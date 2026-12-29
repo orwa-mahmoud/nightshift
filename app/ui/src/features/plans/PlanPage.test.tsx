@@ -7,12 +7,14 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../test/fetch-stub";
+import { NO_CATALOGS, NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 import { agentOf, overviewOf } from "../../../test/agents";
-import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans";
+import { openAgent } from "../../../test/item-lines";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_TEMPLATES, NO_WORK } from "../../../test/plans";
+import { settingsAnswer } from "../../../test/rule-settings";
 
 const PLAN: Plan = {
   key: "alpha",
@@ -20,8 +22,8 @@ const PLAN: Plan = {
   path: ".nightshift/staging/plans/alpha.md",
   updated: null, contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
-  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, priority: null }],
-  record: null, ...NOTHING_LACKS,
+  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, what: "Keep it short.", priority: null }],
+  record: null, ...NOTHING_LACKS, opening: { heading: "", text: "Keep the contract.", revision: "o1" },
 };
 const SEAT = { host: "", connection: "", model: "", effort: "" };
 const WORKERS: AgentDefaults = { coordinator: { host: "claude", connection: "", model: "opus", effort: "" }, builder: SEAT, reviewer: SEAT };
@@ -48,26 +50,25 @@ const start = () => {
 
 const EDITS = "/api/projects/p1/plans/alpha/edits";
 
-/** The plan's first item with its agents open to change. */
-const openItem = async (): Promise<HTMLElement> => {
+/** The plan's first item with one of its agents open to change. */
+const openItem = async (role: string): Promise<HTMLElement> => {
   const item = await screen.findByTestId("plan-item");
-  await userEvent.click(within(item).getByRole("button", { name: /^Change who works:/ }));
+  await openAgent(item, role);
   return item;
 };
 
 /** Opens the project defaults on a plan's page, and answers the fields of a role by its name. */
 const openDefaults = async (): Promise<(role: string) => HTMLElement> => {
   start();
-  await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "Settings" }));
   const defaults = (await screen.findByRole("heading", { name: "Project defaults" })).closest("section");
   if (defaults === null) throw new Error("no project defaults section");
   await userEvent.click(await within(defaults).findByRole("button", { name: "Change" }));
   return (role) => within(defaults).getByRole("group", { name: role });
 };
 
-/** Opens a role's fields and picks one option in the field called `field`. */
-const pick = async (item: HTMLElement, role: string, field: string, option: string) => {
-  await userEvent.click(within(item).getByRole("button", { name: `Change: ${role}` }));
+/** Picks one option in the field called `field`. */
+const pick = async (item: HTMLElement, field: string, option: string) => {
   await userEvent.click(within(item).getByRole("combobox", { name: field }));
   await userEvent.click(await screen.findByRole("option", { name: option }));
 };
@@ -86,6 +87,7 @@ describe("the plan screen", () => {
     modelChoices = { connections: {}, roles: {}, projects: {} };
     stubFetch(({ url, method, body }) => {
       if (url.includes("/permissions?")) return json(NO_PERMISSIONS);
+      if (url.endsWith("/catalogs")) return json(NO_CATALOGS);
       if (url.endsWith("/labels")) return json(NO_LABELS);
       if (method === "POST") {
         posts.push({ url, body });
@@ -98,6 +100,8 @@ describe("the plan screen", () => {
         if (url.endsWith("/shifts")) return json({ outcome: "started", shiftId: "alpha-run" });
         return json({ plan: shown });
       }
+      if (url.endsWith("/contract-templates")) return json(NO_TEMPLATES);
+      if (url.includes("/settings?")) return json(settingsAnswer([]));
       if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
@@ -140,8 +144,8 @@ describe("the plan screen", () => {
     };
     start();
     const roles = within(await screen.findByTestId("plan-item")).getByTestId("plan-item-roles");
-    expect(roles).toHaveTextContent("Builder:The Coordinator");
-    await waitFor(() => { expect(roles).toHaveTextContent("Reviewer:codex · gpt-5"); });
+    expect(roles).toHaveTextContent("BuilderThe Coordinator");
+    await waitFor(() => { expect(roles).toHaveTextContent("Reviewerscodex · gpt-5"); });
     expect(roles).toHaveTextContent("Stand-in 1:claude · opus");
     expect(roles).toHaveTextContent("Stand-in 2:antigravity");
   });
@@ -149,9 +153,9 @@ describe("the plan screen", () => {
   it("shows an item's text and the contract, and writes one changed line with the others as they were", async () => {
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
-    const item = await openItem();
+    const item = await openItem("Reviewer");
     expect(within(item).getByTestId("plan-item-body")).toHaveTextContent("Keep it short.");
-    await pick(item, "Reviewer", "Agent and model of Reviewer", "claude · opus");
+    await pick(item, "Agent and model of Reviewer", "claude · opus");
     await waitFor(() => { expect(posts).toMatchObject([{ url: EDITS, body: { op: "agent", item: "aa11", at: "reviewer", to: { host: "claude", model: "opus" } } }]); });
   });
 
@@ -163,9 +167,9 @@ describe("the plan screen", () => {
       projects: {},
     };
     start();
-    const item = await openItem();
-    for (const role of ["Builder", "Reviewer"]) await userEvent.click(within(item).getByRole("button", { name: `Change: ${role}` }));
+    const item = await screen.findByTestId("plan-item");
     const listed = async (role: string): Promise<string[]> => {
+      await openAgent(item, role);
       await userEvent.click(within(item).getByRole("combobox", { name: `Agent and model of ${role}` }));
       const all = (await screen.findAllByRole("option")).map((option) => option.textContent);
       await userEvent.keyboard("{Escape}");
@@ -178,8 +182,7 @@ describe("the plan screen", () => {
 
   it("takes the first agent that fits what is typed on Enter", async () => {
     start();
-    const item = await openItem();
-    await userEvent.click(within(item).getByRole("button", { name: "Change: Reviewer" }));
+    const item = await openItem("Reviewer");
     await userEvent.click(within(item).getByRole("combobox", { name: "Agent and model of Reviewer" }));
     await userEvent.keyboard("opus{Enter}");
     await waitFor(() => { expect(posts).toHaveLength(1); });
@@ -189,8 +192,8 @@ describe("the plan screen", () => {
   it("says why a line was not written", async () => {
     refuseAssignment = true;
     start();
-    const item = await openItem();
-    await pick(item, "Reviewer", "Agent and model of Reviewer", "claude · opus");
+    const item = await openItem("Reviewer");
+    await pick(item, "Agent and model of Reviewer", "claude · opus");
     expect(await within(item).findByText(/^Reviewer was not changed\. The plan was not saved/)).toBeInTheDocument();
   });
 
@@ -226,7 +229,7 @@ describe("the plan screen", () => {
     workerDefaultsAvailable = false;
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Settings" }));
     const alert = await screen.findByRole("alert");
 
     workerDefaultsAvailable = true;

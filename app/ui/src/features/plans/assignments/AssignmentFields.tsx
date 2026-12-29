@@ -9,6 +9,7 @@ import { ModelFlag } from "@shared/agents/ModelFlag";
 import type { ModelChoice } from "@shared/agents/use-agents";
 import { useCharacters } from "@shared/characters/api";
 import { seatChoiceOf, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { useFormat } from "@shared/format";
 import { sameSkill, useSkills } from "@shared/skills/api";
 import { skillOfValue, skillValueOf, useSkillGroups, useSourceName } from "@shared/skills/choices";
 import { withSaved } from "@shared/ui/choices";
@@ -95,12 +96,22 @@ const SkillSwitches = ({ shown, name, disabled, onSwitch }: Readonly<{ shown: re
   );
 };
 
+/** The skills in use, in one line. */
+const NamedSkills = ({ skills }: Readonly<{ skills: readonly ShownSkill[] }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
+  const using = skills.filter((skill) => skill.on).map(({ key }) => key);
+  return (
+    <Text size="xs" c="dimmed" data-testid="assignment-skills-named">{using.length === 0 ? t("skills.none") : t("skills.using", { skills: format.names(using) })}</Text>
+  );
+};
+
 /**
  * Who one line of a plan names: the agent and its model, the character it acts as and the skills
  * it has here. What is left out is shown as it will be, and nothing chosen here changes the
  * character itself or another assignment.
  */
-export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, choices, offersNobody = false, needsAgent = false, disabled, onChange }: Readonly<{
+export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, choices, offersNobody = false, needsAgent = false, skillsElsewhere = false, disabled, onChange }: Readonly<{
   projectId: string;
   /** What the fields are named by for a screen reader, such as "Judge 2". */
   name: string;
@@ -116,6 +127,8 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, c
   /** It cannot be left to a wider line: it takes over from that one. */
   needsAgent?: boolean;
   disabled: boolean;
+  /** Its skills are changed on a line of their own: here they are only named. */
+  skillsElsewhere?: boolean;
   onChange: (next: ReviewAssignment | null) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -198,9 +211,9 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, c
       <ModelFlag seat={seat} />
       {!nobody && !plain && (
         <Group gap="xs">
-          <Button size="compact-xs" variant="subtle" color="gray" aria-expanded={showingSkills} rightSection={<IconChevronDown size={12} style={{ transform: showingSkills ? "rotate(180deg)" : undefined }} />} onClick={() => { setShowingSkills(!showingSkills); }}>
+          {!skillsElsewhere && <Button size="compact-xs" variant="subtle" color="gray" aria-expanded={showingSkills} rightSection={<IconChevronDown size={12} style={{ transform: showingSkills ? "rotate(180deg)" : undefined }} />} onClick={() => { setShowingSkills(!showingSkills); }}>
             {t("agents.skills.label", { on: skills.filter((skill) => skill.on).length, total: skills.length })}
-          </Button>
+          </Button>}
           {suggests && character !== undefined && (
             <Button size="compact-xs" variant="light" disabled={disabled} onClick={usePreferred} data-testid="use-preferred">
               {t("agents.usePreferred", { character: character.name, agent: words.nameOf(seatFrom({ ...preferred, effort: null })) })}
@@ -216,6 +229,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, c
           )}
         </Group>
       )}
+      {!nobody && skillsElsewhere && <NamedSkills skills={skills} />}
       <Collapse expanded={showingSkills && !nobody && !plain}>
         {showingSkills && <SkillSwitches shown={skills} name={name} disabled={disabled} onSwitch={(skill, on) => { onChange(switching(lines, character, skill, on)); }} />}
       </Collapse>

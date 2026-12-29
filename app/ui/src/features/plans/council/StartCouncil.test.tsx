@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../../test/agents";
-import { stubFetch } from "../../../../test/fetch-stub";
+import { NO_CATALOGS, stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { PlanPage } from "../PlanPage";
 import { NOTHING_LACKS, NO_ROLES, NO_WORK } from "../../../../test/plans";
@@ -71,6 +71,7 @@ describe("starting a planning council from the plan", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url === "/api/settings") return json({ settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false });
+      if (url.endsWith("/catalogs")) return json(NO_CATALOGS);
       if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/agent-defaults")) return json({ agents: WORKERS });
       return json({ plan: PLAN });

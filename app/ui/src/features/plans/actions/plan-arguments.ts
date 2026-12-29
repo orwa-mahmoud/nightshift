@@ -1,4 +1,4 @@
-import { type Assignment, type CompetitionJudge, type ItemAssignment, type PlanItemParts, type PlanRoles, type ReviewLimits, type Seat, AGREEMENTS, REVIEW_CHOICES } from "@contracts/plans";
+import { type Assignment, type CompetitionJudge, type ItemAssignment, type PlanRoles, type ReviewLimits, type Seat, AGREEMENTS, REVIEW_CHOICES } from "@contracts/plans";
 import { isRecord, textArgument } from "@shared/catalog/arguments";
 import { ASSIGNMENT_SCHEMA, assignmentGiven, assignmentsGiven } from "../assignment-arguments";
 import { reviewersNamed } from "../assignments/lines";
@@ -21,22 +21,6 @@ export const ROLE_ARGUMENTS = {
   reviewMessage: { type: ["string", "null"], description: "What a Reviewer past the soft limit is told, on one line. Null is Nightshift's own words." },
   fallback: { type: ["string", "array", "null"], items: ASSIGNMENT_SCHEMA, description: "What takes over, in order, each as builder is and each naming its host; as text, separated by `;`. None clears it." },
 } as const;
-export const REVISION = { type: "string", description: "The revision it was read at. Given, the change is refused when someone changed that part since, and the answer says what it says now." } as const;
-export const PARTS = {
-  what: { type: "string", description: "What to build, as Markdown bullets. What it waits for is a bullet of its own: - After item 2." },
-  verify: { type: "string", description: "How it is checked before it counts as done: the commands or the look at the screen." },
-  evidence: { type: "string", description: "What shows the work to a reader, such as a screenshot's name." },
-  commit: { type: "string", description: "The commit's message." },
-  touches: { type: "string", description: "The files it touches, as paths in the project with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time." },
-  budget: { type: "string", description: "The most it may use, in time, tokens or both: soft 30m, hard 45m / 2M tokens. At soft it is wrapped up, at hard it is stopped." },
-} as const;
-
-const PART_NAMES = ["title", "what", "verify", "evidence", "commit", "touches", "budget"] as const;
-
-export const partsOf = (args: Arguments): PlanItemParts => Object.fromEntries(PART_NAMES.filter((name) => args[name] !== undefined).map((name) => [name, textArgument(args[name])]));
-
-export const revisionOf = (args: Arguments) => (args.revision === undefined ? {} : { revision: textArgument(args.revision) });
-
 /** Writes a seat a call names as its agent takes it. */
 export type Placed = (seat: Seat) => Seat;
 

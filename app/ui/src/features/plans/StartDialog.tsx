@@ -1,5 +1,5 @@
 import { seatOf, seatText } from "@contracts/agents";
-import type { Plan, PlanShift } from "@contracts/plans";
+import type { Plan, PlanShift, ShiftChecks } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Select, Stack, Text } from "@mantine/core";
 import { ModelFlag } from "@shared/agents/ModelFlag";
@@ -25,14 +25,15 @@ import { startSeatHint } from "./assignments/start-seat";
 import { Fold } from "./Fold";
 import { HooksMissing } from "./HooksMissing";
 import { ShiftSettings } from "./ShiftSettings";
+import { NO_PROFILE, StartProfile, useProfileChecks } from "./StartProfile";
 
 /** The choice that starts a plan on the project's own rules, with no member settings. */
 const NO_SETTINGS = "";
 
 /** What the shift will do about its checks, its questions and its length, a sentence each. */
-const HowItWorks = ({ shift }: Readonly<{ shift: PlanShift }>) => {
+const HowItWorks = ({ shift, checks }: Readonly<{ shift: PlanShift; checks: ShiftChecks | null }>) => {
   const lines = useShiftLines();
-  return [lines.checks(shift.checks.value), lines.questions(shift.questions.value), lines.hours(shift.hours.value)].map((line) => <div key={line}>{line}</div>);
+  return [lines.checks(checks), lines.questions(shift.questions.value), lines.hours(shift.hours.value)].map((line) => <div key={line}>{line}</div>);
 };
 
 /**
@@ -65,6 +66,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   const [branch, setBranch] = useState(FIRST_BRANCH);
   const [settings, setSettings] = useState<string>(NO_SETTINGS);
   const [seat, setSeat] = useState<string | null>(null);
+  const [profile, setProfile] = useState<string | null>(null);
   const nameOf = useSeatName(projectId);
   const data = options.data;
   const projectSeat = data === undefined || choiceOfSeat(data.coordinator) === null ? null : seatText(data.coordinator);
@@ -78,10 +80,13 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   // A project of files alone has no branch to name.
   const hasBranches = data !== undefined && (data.branch !== null || data.branches.length > 0 || plan.repositories.length > 0);
   const empty = plan.items.length === 0;
+  // A catalog with no profile leaves nothing to ask.
+  const asksProfile = data !== undefined && data.asksProfile && data.profiles.length > 0;
+  const checksOfProfile = useProfileChecks(projectId, plan, profile);
   const chosenSeat = seat ?? namedSeat;
   const chosen = chosenSeat === null ? null : seatOf(chosenSeat);
   // Left as it is, the agent keeps its effort, which no picker value carries.
-  const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(asked === null ? {} : { seat: asked }), ...(trustFolder ? { trustFolder } : {}) }); };
+  const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(asked === null ? {} : { seat: asked }), ...(profile === null || profile === NO_PROFILE ? {} : { profile }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
     <Dialog opened={opened} onClose={onClose} title={t("start.label")} radius="lg" size="lg">
       <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
@@ -106,13 +111,14 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
             </PlanInHandProvider>
             {working.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void working.refetch() }} />}
             <AgentChecks projectId={projectId} plan={plan} all />
+            {asksProfile && <StartProfile projectId={projectId} planKey={plan.key} options={data} value={profile} onChange={setProfile} />}
             {hasBranches && (
               <Fold label={t("start.branch.label")} says={branchName === null ? [t("start.branch.agent"), branch.instruction.trim()].filter((part) => part !== "").join(": ") : <bdi>{branchName}</bdi>} problem={branchProblem !== null}>
                 <BranchChoice options={data} draft={branch} problem={branchProblem} onChange={setBranch} />
               </Fold>
             )}
             {(plan.shift !== null || data.settings.length > 0) && (
-              <Fold label={t("shift.label")} says={<>{settings !== NO_SETTINGS && <div>{`${t("start.settings")}: ${settings}`}</div>}{plan.shift !== null && <HowItWorks shift={plan.shift} />}</>}>
+              <Fold label={t("shift.label")} says={<>{settings !== NO_SETTINGS && <div>{`${t("start.settings")}: ${settings}`}</div>}{plan.shift !== null && <HowItWorks shift={plan.shift} checks={checksOfProfile ?? plan.shift.checks.value} />}</>}>
                 <Stack gap="md">
                   {data.settings.length > 0 && (
                     <Select
@@ -127,7 +133,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
                 </Stack>
               </Fold>
             )}
-            <PermissionsNote projectId={projectId} place={{ kind: "plan", planKey: plan.key }} asked={{ settings }} />
+            <PermissionsNote projectId={projectId} place={{ kind: "plan", planKey: plan.key }} asked={{ settings, ...(profile === null ? {} : { profile }) }} asksProfile={asksProfile} />
             {data.changed.length > 0 && (
               <Text size="sm" c="dimmed" data-testid="start-changed">
                 {t("start.changed")} <bdi>{data.changed.join(", ")}</bdi>
@@ -151,7 +157,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
                 </>
               }
             >
-              <Button fullWidth loading={busy} disabled={empty || chosenSeat === null || branchProblem !== null} onClick={() => { go(false); }}>
+              <Button fullWidth loading={busy} disabled={empty || chosenSeat === null || (asksProfile && profile === null) || branchProblem !== null} onClick={() => { go(false); }}>
                 {t("start.go")}
               </Button>
             </DialogFooter>

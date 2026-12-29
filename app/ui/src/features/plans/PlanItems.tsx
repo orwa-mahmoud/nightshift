@@ -1,4 +1,4 @@
-import type { WorkSuggestion } from "@contracts/plans";
+import type { PlanItem, WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Stack } from "@mantine/core";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
@@ -9,8 +9,11 @@ import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { usePlanInHand } from "./assignments/context";
-import { ItemEditor, type ItemWords } from "./ItemEditor";
+import { AGENT_PARTS } from "./assignments/ItemAgents";
+import type { ItemDraft } from "@shared/items/draft";
+import { ItemEditor } from "@shared/items/ItemEditor";
 import { PlanItemCard } from "./PlanItemCard";
+import { planList } from "./action-keys";
 import type { PlanPart } from "./PlanLacks";
 
 /** How many items the page opens with. A long plan's others follow right after, so the page can be read and used meanwhile. */
@@ -23,11 +26,11 @@ export interface Picked {
 }
 
 /** The button that adds an item, or the form that writes it. */
-const AddItem = ({ open, onOpen }: Readonly<{ open: boolean; onOpen: (open: boolean) => void }>) => {
+const AddItem = ({ open, onOpen, onAdded }: Readonly<{ open: boolean; onOpen: (open: boolean) => void; /** Goes on to who works on the item just added. */ onAdded: (id: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan } = usePlanInHand();
   const addButton = useOpenerFocus(open);
-  if (open) return <ItemEditor projectId={projectId} planKey={plan.key} item={null} fields={plan.itemFields} onClose={() => { onOpen(false); }} />;
+  if (open) return <ItemEditor list={planList(projectId, plan.key)} item={null} fields={plan.itemFields} before={plan.items} onAdded={onAdded} onClose={() => { onOpen(false); }} />;
   return (
     <Group>
       <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { onOpen(true); }}>
@@ -50,7 +53,7 @@ const AboutItems = () => {
 };
 
 /** The items of the plan in hand, each to read and change, and a way to add another. */
-export const PlanItems = ({ picked, suggestions }: Readonly<{ picked: Picked | null; suggestions: readonly WorkSuggestion[] }>) => {
+export const PlanItems = ({ picked, suggestions, onGates }: Readonly<{ picked: Picked | null; suggestions: readonly WorkSuggestion[]; /** Opens the gates, which hold for every item. */ onGates: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan } = usePlanInHand();
   const { items } = plan;
@@ -60,8 +63,13 @@ export const PlanItems = ({ picked, suggestions }: Readonly<{ picked: Picked | n
   // It opens once and stays: an item added elsewhere meanwhile must not take away what is being typed.
   if (items.length === 0 && adding === null) setAdding(true);
   /** What was being written in an item that someone else took out of the plan. */
-  const [lost, setLost] = useState<ItemWords | null>(null);
-  const pickedOf = (item: number) => (picked !== null && "item" in picked.place && picked.place.item === item ? { part: picked.place.part, ask: picked.ask } : null);
+  const [lost, setLost] = useState<ItemDraft | null>(null);
+  /** The item added a moment ago to go on with who works on it. */
+  const [added, setAdded] = useState<string | null>(null);
+  const pickedOf = ({ id, number }: PlanItem) => {
+    if (picked !== null && "item" in picked.place && picked.place.item === number) return { part: picked.place.part, ask: picked.ask };
+    return added !== null && added === id ? { part: AGENT_PARTS.builder, ask: 0 } : null;
+  };
   return (
     <Section>
       <Group justify="space-between" gap="xs">
@@ -69,15 +77,15 @@ export const PlanItems = ({ picked, suggestions }: Readonly<{ picked: Picked | n
         <AboutItems />
       </Group>
       {(whole ? items : items.slice(0, FIRST_DRAWN)).map((item) => (
-        <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={suggestions.find((each) => each.item === item.id) ?? null} onLost={setLost} />
+        <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item)} suggestion={suggestions.find((each) => each.item === item.id) ?? null} onLost={setLost} onGates={onGates} />
       ))}
       {lost !== null && (
         <Stack gap="xs" data-testid="lost-item">
           <Alert color="yellow" variant="light" role="alert">{t("edit.goneMeanwhile")}</Alert>
-          <ItemEditor projectId={projectId} planKey={plan.key} item={null} words={lost} fields={plan.itemFields} onClose={() => { setLost(null); }} />
+          <ItemEditor list={planList(projectId, plan.key)} item={null} words={lost} fields={plan.itemFields} onClose={() => { setLost(null); }} />
         </Stack>
       )}
-      <AddItem open={adding === true} onOpen={setAdding} />
+      <AddItem open={adding === true} onOpen={setAdding} onAdded={setAdded} />
     </Section>
   );
 };

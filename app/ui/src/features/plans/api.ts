@@ -1,13 +1,15 @@
 import { seatFrom } from "@shared/agents/seat-from";
 import { textArgument } from "@shared/catalog/arguments";
-import type { AgentDefaultsResponse, ItemAssignment, NewPlan, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanManaged, PlanManageRequest, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, SeatRole, StartOptions, TemplatesResponse } from "@contracts/plans";
+import type { AgentDefaultsResponse, HeldProfileChange, ItemAssignment, NewPlan, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanManaged, PlanManageRequest, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, SeatRole, StartOptions, TemplatesResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_AGENTS_QUERY, PLAN_PATHS } from "@contracts/plans";
 import { SHIFT_PATHS, type BranchNameResponse, type ShiftActionReceipt, type StartShiftRequest } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { useQuery } from "@tanstack/react-query";
+import { clickOf } from "@shared/delegation/api";
+import { refreshSettings } from "@shared/settings/rules";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export const usePlan = (projectId: string, planKey: string) =>
   useQuery({ queryKey: QUERY_KEYS.plan(projectId, planKey), queryFn: ({ signal }) => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey }), signal) });
@@ -66,9 +68,11 @@ interface StartChoices {
   readonly settings: string | null;
   /** The person trusts the project's folder, for an agent that asks before it works in one. */
   readonly trustFolder?: boolean;
+  /** The profile a plan without one takes; left out, none. */
+  readonly profile?: string;
 }
 
-export const startPlan = (projectId: string, plan: string, choices: StartChoices) =>
+export const startPlan = (projectId: string, plan: string, choices: StartChoices, byPerson: boolean) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.shifts, { projectId }), "POST", {
     plan,
     host: choices.seat.host,
@@ -80,7 +84,8 @@ export const startPlan = (projectId: string, plan: string, choices: StartChoices
     ...(choices.branchInstruction === undefined || choices.branchInstruction === "" ? {} : { branchInstruction: choices.branchInstruction }),
     ...(choices.settings === null ? {} : { settings: choices.settings }),
     ...(choices.trustFolder === true ? { trustFolder: true } : {}),
-  } satisfies StartShiftRequest);
+    ...(choices.profile === undefined || choices.profile === "" ? {} : { profile: choices.profile }),
+  } satisfies StartShiftRequest, undefined, clickOf(byPerson));
 
 /** Gives every item of the plan that has none its id, as Start would, and answers the plan as it then stands. */
 export const assignItemIds = (projectId: string, planKey: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.itemIds, { projectId, planKey }), "POST", {});
@@ -120,3 +125,12 @@ export const usePlanAgents = (projectId: string, planKey: string, asked: StartSe
   useQuery({ queryKey: QUERY_KEYS.planAgents(projectId, planKey, asked === null ? "" : seatText(asked)), queryFn: ({ signal }) => getJson<PlanAgentsResponse>(agentsPath(projectId, planKey, asked), signal) });
 
 export const readPlanAgents = (projectId: string, planKey: string) => getJson<PlanAgentsResponse>(fillPath(PLAN_PATHS.planAgents, { projectId, planKey }));
+
+/** Changes what a waiting plan's own copy of its profile holds. Its settings follow the copy, so both are read again. */
+export const useChangeHeldProfile = (projectId: string, planKey: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: HeldProfileChange) => sendJson(fillPath(PLAN_PATHS.planProfile, { projectId, planKey }), "POST", change),
+    onSettled: () => refreshSettings(queryClient, projectId),
+  });
+};

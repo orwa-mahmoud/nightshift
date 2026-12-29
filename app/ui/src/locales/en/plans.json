@@ -79,7 +79,26 @@
     "hooksAgain": "Check again",
     "hooksInstall": "Set it up on the Agents page",
     "schedule": "Schedule",
-    "noItems": "This plan has no items yet. Add what to build first."
+    "noItems": "This plan has no items yet. Add what to build first.",
+    "profile": {
+      "label": "Profile",
+      "ask": "This plan has none. Choose one for its shift, or start without.",
+      "choose": "Choose",
+      "none": "No profile",
+      "noneSays": "The shift takes the project's settings, and Nightshift's own where the project says nothing.",
+      "stands": "Set on this plan already, so it stays: {{parts}}"
+    }
+  },
+  "heldProfile": {
+    "copied": {
+      "plan": "Copied from \"{{profile}}\" when it was chosen. A later change to that profile does not reach this plan.",
+      "shift": "Copied from \"{{profile}}\" when it was chosen. A later change to that profile does not reach this shift."
+    },
+    "named": {
+      "plan": "Follows the profile \"{{profile}}\", so a change to it reaches this plan. Choose the profile again to keep a copy.",
+      "shift": "Follows the profile \"{{profile}}\", so a change to it reaches this shift."
+    },
+    "change": "Change what it holds"
   },
   "saved": "Saved",
   "openOfTotal": "{{open}} open of {{total}} items",
@@ -90,6 +109,11 @@
   "contractEmpty": "This plan has no contract text.",
   "contractOpening": "Opening",
   "read": "Read the plan here",
+  "talk": {
+    "label": "With one agent",
+    "about": "It reads the plan and the project, asks what is unclear and changes the plan with you.",
+    "message": "Open the plan room with the plan skill for the plan \"{{name}}\" ({{key}}). Read the plan and the project, tell me in a few lines what is unclear or missing, then ask me what I want to change and shape it with me."
+  },
   "council": {
     "label": "Planning council",
     "intro": "Ask several models about this plan together. They answer, reply to each other, and you decide.",
@@ -556,6 +580,14 @@
         "skills": "The shift works with skills I chose. Before it starts, write them under `## Shift`, on its `- Main:` line and on the line of every Builder it names, in these words: `{{words}}`.",
         "show": "Show me the shift before you start it."
       }
+    },
+    "brings": {
+      "shiftOnly": "This profile sets nothing on the plan, and applies to its shift.",
+      "skills": "Its skills come with it: {{skills}}. Those you choose are added to them.",
+      "answers": "It answers these, so they are not asked: {{answers}}. You can still change them.",
+      "brainstorming": "brainstorming",
+      "evidence": "evidence",
+      "review": "the review of each item"
     }
   },
   "pick": {
@@ -591,13 +623,14 @@
       "evidence": "What a reader can look at, such as a screenshot. Optional.",
       "commit": "Optional.",
       "touches": "Paths with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time.",
-      "budget": "Such as \"soft 30m, hard 45m / 2M tokens\": it is wrapped up at soft and stopped at hard. Empty: the project's own.",
+      "budget": "The most this item may use. Leave everything empty to go by the project's own.",
       "commands": "One command on each line, as you would type it.",
-      "emptied": "Saved with no text, the section is taken out of the contract."
+      "receipt": "The form its receipt takes. Empty: the one the project uses."
     },
     "headingTaken": "The plan already has a section called {{heading}}. Change that one, or write another heading.",
     "ownHeading": "No line can start with \"# \" or \"## \", since that opens another section. Start a heading inside this one with \"### \".",
-    "commandMark": "A command cannot hold the mark {{mark}}. Write it without."
+    "commandMark": "A command cannot hold the mark {{mark}}. Write it without.",
+    "receipt": "Receipt"
   },
   "lacks": {
     "label": "Plan recommendations",
@@ -714,7 +747,8 @@
         "none": "The Coordinator works every item itself.",
         "some": "Builders working at the same time, at most: {{number}}."
       },
-      "upTo": "Up to {{number}} at once"
+      "upTo": "Up to {{number}} at once",
+      "ask": "How many Builders"
     },
     "models": {
       "label": "Who the Builders are",
@@ -725,7 +759,8 @@
     },
     "every": {
       "label": "For every item",
-      "hint": "An item that names its own replaces these."
+      "hint": "These hold for the whole plan. An item can name its own agents instead.",
+      "builder": "The same Builder for all"
     },
     "commits": {
       "label": "Who commits the Builders' work",
@@ -736,7 +771,6 @@
         "coordinator": "Builders leave their edits. The Coordinator reviews them and commits them on the same branches."
       }
     },
-    "summary": "Who works on this plan",
     "review": {
       "label": "Review of every item",
       "says": "A Reviewer reads each finished item before it counts as done. Without one, no other agent reads it."
@@ -752,6 +786,7 @@
     }
   },
   "order": {
+    "title": "How the items are worked",
     "together": {
       "label": "At the same time",
       "why": "They touch different files and wait for nothing."
@@ -1002,9 +1037,8 @@
   },
   "views": {
     "items": "Items",
-    "team": "Who works",
-    "settings": "Checks and settings",
     "contract": "Contract",
+    "settings": "Settings",
     "council": "Plan together"
   },
   "rules": {
@@ -1037,6 +1071,7 @@
         "profile": "From the profile"
       }
     },
+    "fromProfile": "From the profile {{profile}}",
     "differs": "Differs from the project",
     "projectSays": "The project's: {{value}}",
     "defaultSays": "Built-in: {{value}}",
@@ -1306,6 +1341,10 @@
         "warn": {
           "name": "Warn about unsigned actions",
           "hint": "Notes each one without refusing it."
+        },
+        "confirmedOnly": {
+          "name": "Trust only keys you compared",
+          "hint": "A teammate's key counts only after you compared its fingerprint with them. Off: the first key seen for a person counts."
         }
       },
       "receipts": {
@@ -1811,6 +1850,24 @@
           "name": "Edge cases: template under its older name",
           "hint": "Read while the newer setting of this catalog is empty."
         }
+      },
+      "takeOutSecrets": {
+        "name": "Take out passwords and keys",
+        "hint": "In the records a running shift shares. Nightshift looks for common ones and can miss some, and it can take out harmless text that looks like one. Check what goes in before you push."
+      },
+      "useOwnSecretList": {
+        "name": "Use Nightshift's own list",
+        "hint": "Off: only your own patterns are looked for."
+      },
+      "alsoTakeOutSecrets": {
+        "name": "Also take out",
+        "hint": "Your own patterns, such as ACME-[0-9]{12}.",
+        "empty": "No pattern of your own."
+      },
+      "neverTakeOutSecrets": {
+        "name": "Never take out",
+        "hint": "Patterns for text that stays, although it looks like a password or key.",
+        "empty": "Nothing is kept by a pattern."
       }
     },
     "groups": {
@@ -1933,6 +1990,10 @@
       "pickPath": "Choose it on the disk: {{name}}"
     },
     "shown": "Settings",
+    "changedHere": {
+      "plan": "Changed on this plan",
+      "shift": "Changed for this shift"
+    },
     "first": "Changed most often",
     "rest": "Everything else, by subject",
     "changed_one": "{{count}} changed",
@@ -2036,6 +2097,104 @@
       "unknown": "“{{words}}” sets no limit that can be read. Type the numbers again.",
       "softWords": "asked to wrap up after round {{number}}",
       "hardWords": "no review after round {{number}}"
+    }
+  },
+  "item": {
+    "addParts": "What the item can still be given",
+    "add": "Add {{part}}",
+    "addAndAssign": "Add and choose who works",
+    "receiptInUse": "The one in use",
+    "evidence": {
+      "kinds": "Kinds of evidence",
+      "pick": "Pick what to collect",
+      "unread": "The kinds of evidence could not be read.",
+      "words": "In your own words"
+    },
+    "budget": {
+      "soft": "Soft limit",
+      "softSays": "The agent is asked to wrap up.",
+      "hard": "Hard limit",
+      "hardSays": "The item stops there.",
+      "timeOf": "{{limit}}: working time",
+      "tokensOf": "{{limit}}: tokens",
+      "noTime": "No time limit",
+      "noTokens": "No token limit",
+      "minutes": "minutes",
+      "tokens": "tokens",
+      "amount": "{{tokens}} tokens",
+      "softWords": "wrap up after {{limit}}",
+      "hardWords": "stop at {{limit}}",
+      "unread": "“{{words}}” is no budget that can be read. Set it again.",
+      "order": "The soft limit cannot be above the hard one."
+    },
+    "fromPlan": "as the plan says",
+    "place": {
+      "label": "Place",
+      "last": "Last",
+      "before": "Before “{{title}}”"
+    }
+  },
+  "section": {
+    "about": "The rules every item of this plan follows. The shift reads them before it starts.",
+    "preview": "How it will read",
+    "previewEmpty": "Nothing written yet.",
+    "empty": "Nothing is written in this section.",
+    "renamesRead": "The shift finds this section by its heading. Under another one it no longer reads it.",
+    "reads": {
+      "gates": "The shift runs these checks",
+      "settings": "The shift takes settings from this"
+    },
+    "delete": "Delete",
+    "deleteTitle": "Delete the section {{heading}}?",
+    "loses": {
+      "rules": "Its rules no longer bind the shift. The other sections stay as they are.",
+      "gates": "The shift then runs no checks of this plan before it closes an item. The other sections stay as they are.",
+      "settings": "What this section says about who works and how is gone, and the shift goes by the project's settings. The other sections stay as they are."
+    }
+  },
+  "skills": {
+    "label": "Skills",
+    "about": "Instructions the shift's agents can use while they work. The Coordinator has them, and uses each when the work calls for it. A Builder's own skills are set where the Builder is chosen.",
+    "fromProfile": "From the profile {{profile}}",
+    "fromCharacter": "From the character {{character}}",
+    "added": "Added on this plan",
+    "none": "No skills are used.",
+    "notUsed": "Not used on this plan",
+    "putBack": "Put back",
+    "putBackOf": "Use {{key}} on this plan again",
+    "using": "Skills: {{skills}}"
+  },
+  "profileReview": {
+    "title": "What changes with “{{profile}}”",
+    "intro": "These still use the copy they took before the profile changed. Tick where it should apply. The rest stays as it is.",
+    "asProject": "As the project has it",
+    "becomes": "becomes",
+    "kept": "Stays as it was set by hand: {{names}}",
+    "apply": "Apply",
+    "applyTo_one": "Apply to {{count}}",
+    "applyTo_other": "Apply to {{count}}",
+    "open": "Review",
+    "old": "{{what}} use the old version.",
+    "planChanged": "The profile “{{profile}}” has changed since this plan took it.",
+    "kinds": {
+      "plan": {
+        "name": "Waiting plans",
+        "note": "They have not started yet.",
+        "count_one": "{{count}} plan",
+        "count_other": "{{count}} plans"
+      },
+      "running": {
+        "name": "Running shifts",
+        "note": "Their agents are told of what you apply.",
+        "count_one": "{{count}} running shift",
+        "count_other": "{{count}} running shifts"
+      },
+      "paused": {
+        "name": "Paused shifts",
+        "note": "They go on with it once they are started again.",
+        "count_one": "{{count}} paused shift",
+        "count_other": "{{count}} paused shifts"
+      }
     }
   }
 }

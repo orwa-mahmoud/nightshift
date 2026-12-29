@@ -9,8 +9,6 @@ import { StateView } from "@shared/ui/StateView";
 import { IconArrowsSplit2, IconHelpCircle, IconHourglass, IconListNumbers, IconSparkles, type Icon } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
-import type { TeamAsk } from "./team-parts";
-import { TeamSettings } from "./TeamSettings";
 import { useSeatName } from "@shared/agents/use-seat-name";
 
 interface OrderLine {
@@ -88,10 +86,10 @@ const History = ({ projectId, history }: Readonly<{ projectId: string; history: 
 };
 
 /**
- * Who works on what: the Coordinator and its Builders, what can run at the same time and why, and an
+ * How the items are worked: what can run at the same time and why, how each model did before, and an
  * agent's suggestion of a model for each item. Nothing suggested reaches the plan until it is taken.
  */
-export const WhoWorks = ({ projectId, plan, work, asked, onNameFiles }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; /** The part of the team a click elsewhere asked to see. */ asked: TeamAsk | null; /** Opens an item where the files it touches are written. */ onNameFiles: (item: number) => void }>) => {
+export const WhoWorks = ({ projectId, plan, work, onNameFiles }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; /** Opens an item where the files it touches are written. */ onNameFiles: (item: number) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("suggest.needsAgent"), { plugin: false });
   const taking = useActionClick(PLAN_ACTIONS.accept);
@@ -102,7 +100,6 @@ export const WhoWorks = ({ projectId, plan, work, asked, onNameFiles }: Readonly
   const problem = failure ?? taking.problem ?? ignoring.problem;
   return (
     <Stack gap="lg" data-testid="who-works">
-      <TeamSettings asked={asked} />
       <Order order={work.order} onNameFiles={onNameFiles} />
       <History projectId={projectId} history={work.history} />
       <Group gap="xs">

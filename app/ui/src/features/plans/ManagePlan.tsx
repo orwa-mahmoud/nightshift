@@ -1,10 +1,9 @@
-import type { Plan, PlanItem } from "@contracts/plans";
+import type { Plan } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Checkbox, List, Stack, Text, TextInput } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
-import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useNameTaken } from "@shared/plans/use-plans";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
@@ -82,27 +81,5 @@ export const ManagePlan = ({ projectId, plan }: Readonly<{ projectId: string; pl
       {(open === "rename" || open === "duplicate") && <NameDialog projectId={projectId} plan={plan} op={open} onClose={close} />}
       {open === "delete" && <DeleteDialog projectId={projectId} plan={plan} onClose={close} />}
     </>
-  );
-};
-
-/** Moves or copies an item into another plan, waiting or new. */
-export const ItemToPlan = ({ projectId, planKey, item, copy, onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem; copy: boolean; onClose: () => void }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const [to, setTo] = useState("");
-  const sending = useActionClick(PLAN_ACTIONS.itemToPlan, useWhileShown(onClose));
-  return (
-    <Dialog opened onClose={onClose} title={t(copy ? "manage.item.copy" : "manage.item.move")}>
-      <form onSubmit={(event) => { event.preventDefault(); if (to.trim() !== "") sending.send({ projectId, planKey, item: item.id ?? item.number, to: to.trim(), newPlan: true, copy }); }}>
-        <Stack gap="md" data-testid="item-to-plan">
-          <Text size="sm" fw={600}><InlineText text={item.title} /></Text>
-          <PlanPicker projectId={projectId} label={t("manage.item.plan")} value={to} onChange={setTo} except={planKey} />
-          <DialogFooter note={sending.problem !== null && <StateView state={{ kind: "failed", message: sending.problem }} />}>
-            <Button type="submit" loading={sending.pending} disabled={to.trim() === ""}>
-              {t(copy ? "manage.item.doCopy" : "manage.item.doMove")}
-            </Button>
-          </DialogFooter>
-        </Stack>
-      </form>
-    </Dialog>
   );
 };

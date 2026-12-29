@@ -5,6 +5,7 @@ import { Alert, Button, Radio, Select, SimpleGrid, Stack, Text, TextInput, Theme
 import { isRecord } from "@shared/catalog/arguments";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
+import { useFormat } from "@shared/format";
 import { useNameTaken } from "@shared/plans/use-plans";
 import { PermissionsNote } from "@shared/settings/PermissionsNote";
 import { PROJECT_SETTINGS } from "@shared/settings/rules";
@@ -95,6 +96,7 @@ const usePicks = (contracts: readonly PlanTemplate[], items: readonly PlanTempla
   const picks: PlanPicks | null = asks ? { contract, itemTemplate, profile: profile === projectProfile ? null : profile } : null;
   return {
     profile,
+    chosen,
     contract,
     itemTemplate,
     picks,
@@ -108,6 +110,20 @@ const usePicks = (contracts: readonly PlanTemplate[], items: readonly PlanTempla
 /** One choice among a catalog's entries; nothing where the catalog leaves none. */
 const Pick = ({ label, about, all, value, onPick }: Readonly<{ label: string; about?: string; all: readonly { key: string; title: string }[]; value: string; onPick: (key: string) => void }>) =>
   all.length > 1 && <Select label={label} description={about} data={choices(all)} value={value} onChange={(key) => { if (key !== null) onPick(key); }} allowDeselect={false} />;
+
+/** What the chosen profile settles before the plan is there: the skills it brings and what the plan room will not ask, or that it sets nothing on the plan. */
+const ProfileBrings = ({ profile: { forPlan, skills, brainstorming, evidence, review } }: Readonly<{ profile: PlanProfile }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
+  const answered = Object.entries({ brainstorming, evidence, review }).flatMap(([asked, answer]) => (answer === null ? [] : [t(`new.brings.${asked as "brainstorming" | "evidence" | "review"}`)]));
+  if (!forPlan) return <Text size="sm" data-testid="profile-shift-only">{t("new.brings.shiftOnly")}</Text>;
+  return (
+    <>
+      {skills.length > 0 && <Text size="xs" c="dimmed" data-testid="profile-skills">{t("new.brings.skills", { skills: format.names(skills.map(({ key }) => key)) })}</Text>}
+      {answered.length > 0 && <Text size="xs" c="dimmed" data-testid="profile-answers">{t("new.brings.answers", { answers: format.names(answered) })}</Text>}
+    </>
+  );
+};
 
 /**
  * Begins a plan. The person picks one of the ways: talking it through with an agent, writing it by hand from a name, or
@@ -140,7 +156,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
   const [importing, setImporting] = useState(false);
   const [name, setName] = useState("");
   const [finding, setFinding] = useState(NOTHING_SOUGHT);
-  const { profile, contract, itemTemplate, picks, missing, chooseProfile, chooseContract, chooseItemTemplate } = usePicks(contracts, items, profiles);
+  const { profile, chosen, contract, itemTemplate, picks, missing, chooseProfile, chooseContract, chooseItemTemplate } = usePicks(contracts, items, profiles);
   const creating = useActionClick(PLAN_ACTIONS.create, (made) => { if (isRecord(made)) onCreated(String(made.planKey)); });
   const taken = useNameTaken(projectId, name) && !creating.underway;
   const request = requestOf(finding, picks?.profile ?? null, skills);
@@ -185,6 +201,7 @@ export const NewPlanDialog = ({ projectId, onClose, contracts, items, profiles =
             </Stack>
             <Stack gap="md">
               <Pick label={t("new.choose.profile")} about={t("new.choose.profileAbout")} all={profiles} value={profile} onPick={chooseProfile} />
+              {chosen !== undefined && <ProfileBrings profile={chosen} />}
               {profiles.length > 1 && <TeammatesLack projectId={projectId} profile={profile} />}
               <div className={styles.may}>
                 <PermissionsNote projectId={projectId} place={PROJECT_SETTINGS} {...(profiles.length < 2 ? {} : { asked: { profile } })} />

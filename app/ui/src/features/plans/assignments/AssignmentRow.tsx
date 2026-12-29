@@ -155,7 +155,7 @@ export const AssignmentRow = ({ line, label, onRemove, keptBecause, needsAgent =
         </Group>
       ))}
       {opened && (
-        <AssignmentFields projectId={projectId} name={name} said={said} wider={widerThan(plan, line)} agent={agent} unset={line.place === PLAN_PLACES.reviewer && agent === undefined ? t("agents.nobodyReviews") : words.inherited(agent)} choices={choices[modelRoleOf(line.place)]} needsAgent={needsAgent} offersNobody={offersNobody} disabled={pending} onChange={(next) => { write(line, next); }} />
+        <AssignmentFields projectId={projectId} name={name} said={said} wider={widerThan(plan, line)} agent={agent} unset={line.place === PLAN_PLACES.reviewer && agent === undefined ? t("agents.nobodyReviews") : words.inherited(agent)} choices={choices[modelRoleOf(line.place)]} needsAgent={needsAgent} offersNobody={offersNobody} disabled={pending} skillsElsewhere={line.place === PLAN_PLACES.coordinator} onChange={(next) => { write(line, next); }} />
       )}
       {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
     </Stack>

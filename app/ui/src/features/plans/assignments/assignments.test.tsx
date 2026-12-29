@@ -9,8 +9,10 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../../test/agents";
 import { characterOf, charactersOf } from "../../../../test/characters";
-import { NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../../test/fetch-stub";
-import { NO_PARTS, NO_ROLES, NO_WORK, NOTHING_LACKS, planAgent } from "../../../../test/plans";
+import { NO_CATALOGS, NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../../test/fetch-stub";
+import { openAgent, openLine, openEvery } from "../../../../test/item-lines";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_TEMPLATES, NO_WORK, planAgent } from "../../../../test/plans";
+import { settingsAnswer } from "../../../../test/rule-settings";
 import { renderWithProviders } from "../../../../test/render";
 import { PLAN_ACTIONS } from "../action-keys";
 import { PlanActions } from "../PlanActions";
@@ -40,10 +42,7 @@ const start = () => {
 /** The fields of one agent of the item, open. */
 const fieldsOf = async (name: string): Promise<HTMLElement> => {
   const card = await screen.findByTestId("plan-item");
-  await userEvent.click(within(card).getByRole("button", { name: /^Change who works:/ }));
-  const row = within(card).getByRole("group", { name });
-  await userEvent.click(within(row).getByRole("button", { name: `Change: ${name}` }));
-  return row;
+  return openAgent(card, name);
 };
 const choose = async (row: HTMLElement, field: string, option: string) => {
   await userEvent.click(within(row).getByRole("combobox", { name: field }));
@@ -75,12 +74,15 @@ describe("who works on an item of a plan", () => {
       if (url.endsWith("/plans/tides/agents?host=codex&model=gpt-5")) return Response.json({ agents: askedAgents, misread: [] });
       if (url.endsWith("/start-options")) return Response.json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "", model: "", effort: "" }, changed: [] });
       if (url.endsWith("/work")) return Response.json({ work: NO_WORK });
+      if (url.endsWith("/contract-templates")) return Response.json(NO_TEMPLATES);
+      if (url.includes("/settings?")) return Response.json(settingsAnswer([]));
       if (url.startsWith("/api/councils")) return Response.json({ councils: [] });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: [] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/claude") return Response.json(agentOf("claude", ["opus", "haiku"], effortsOfClaude.length === 0 ? {} : { connections: [connectionOf("sign-in", { models: effortsOfClaude })] }));
       if (url === "/api/agents/codex") return Response.json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/agent-defaults")) return Response.json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
+      if (url.endsWith("/catalogs")) return Response.json(NO_CATALOGS);
       if (url.endsWith("/labels")) return Response.json(NO_LABELS);
       return Response.json({ plan });
     });
@@ -139,9 +141,9 @@ describe("who works on an item of a plan", () => {
     const [codex, claude] = [{ host: "codex" }, { host: "claude", model: "opus" }];
     plan = { ...plan, roles: { ...NO_ROLES, review: [codex, claude], reviewing: AGREEMENTS.everyone }, items: [item({ review: [codex, claude] }), item({ id: "d2aw", number: 2, title: "Draw." })] };
     start();
-    const [first, second] = await screen.findAllByTestId("item-agents");
+    const [first, second] = await screen.findAllByTestId("plan-item");
     if (first === undefined || second === undefined) throw new Error("two items are expected");
-    await userEvent.click(within(first).getByRole("button", { name: /^Change who works/ }));
+    await openLine(first, "Reviewers");
     const own = within(first).getByRole("group", { name: "Reviewers" });
     // The item says nothing of how they agree, so the plan's way holds.
     expect(within(own).getByRole("radio", { name: "Everyone approves" })).toBeChecked();
@@ -151,7 +153,7 @@ describe("who works on an item of a plan", () => {
     await waitFor(() => { expect(written()).toContainEqual({ op: "agent", item: "r1ad", at: "reviewer", entry: 2, was: claude, to: null }); });
 
     // An item that names nobody shows the plan's Reviewers, and can go without.
-    await userEvent.click(within(second).getByRole("button", { name: /^Change who works/ }));
+    await openLine(second, "Reviewers");
     const plans = within(second).getByTestId("plans-reviewers");
     expect(plans).toHaveTextContent("Reviewer 2:claude · opus");
     await userEvent.click(within(second).getByRole("button", { name: "No review" }));
@@ -198,7 +200,7 @@ describe("who works on an item of a plan", () => {
     plan = { ...plan, items: [item({ competition: competitionOf() })] };
     start();
     const card = await screen.findByTestId("plan-item");
-    await userEvent.click(within(card).getByRole("button", { name: /^Change who works:/ }));
+    await openLine(card, "Several compete");
     const judges = within(card).getByTestId("judges");
     expect(within(judges).getByRole("radio", { name: "Majority vote" })).toBeDisabled();
     await choose(judges, "Add a Judge", "codex · gpt-5");
@@ -208,18 +210,14 @@ describe("who works on an item of a plan", () => {
   it("makes an item a competition from the item itself, and shows its Judges and how they decide", async () => {
     start();
     const card = await screen.findByTestId("plan-item");
-    await userEvent.click(within(card).getByRole("button", { name: /^Let several Builders compete/ }));
+    await userEvent.click(within(card).getByRole("button", { name: /^Add Several compete/ }));
     await waitFor(() => { expect(written()).toEqual([{ op: "competition", item: "r1ad", count: 2 }]); });
     expect(within(card).getByTestId("competition")).toBeVisible();
   });
 
-  it("goes from the team above the items to where every item's Reviewer is chosen", async () => {
+  it("chooses the Reviewer of every item above the items", async () => {
     start();
-    const review = within(await screen.findByTestId("plan-team")).getByRole("group", { name: "Review of every item" });
-    expect(review).toHaveTextContent("Nobody");
-    await userEvent.click(within(review).getByRole("button", { name: /^Change/ }));
-    const team = await screen.findByTestId("team-settings");
-    await choose(team, "Agent and model of Reviewer", "codex · gpt-5");
+    await choose(await openEvery("Reviewers"), "Agent and model of Reviewer", "codex · gpt-5");
     await waitFor(() => { expect(written()).toEqual([{ op: "agent", at: "reviewer", to: { host: "codex", model: "gpt-5" } }]); });
   });
 
@@ -228,7 +226,7 @@ describe("who works on an item of a plan", () => {
     plan = { ...plan, items: [item({ competition: competitionOf({ judge, candidates: [{ host: "claude" }, null] }) })] };
     start();
     const card = await screen.findByTestId("plan-item");
-    await userEvent.click(within(card).getByRole("button", { name: /^Change who works:/ }));
+    await openLine(card, "Several compete");
     await userEvent.click(within(card).getByRole("radio", { name: "One Builder" }));
     const asked = await screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
     expect(asked).toHaveTextContent(/Builder of candidate 1: .* and Judge 1: /);
@@ -311,9 +309,9 @@ describe("who works on an item of a plan", () => {
   it("narrows an item to some of the project's repositories, and back to all of them", async () => {
     plan = { ...plan, repositories: ["api", "web"], items: [item()] };
     start();
-    const works = await screen.findByTestId("item-repositories");
+    const works = await screen.findByTestId("plan-item");
     expect(works).toHaveTextContent("every repository");
-    await userEvent.click(within(works).getByRole("button", { name: /^Change/ }));
+    await userEvent.click(within(works).getByRole("button", { name: /^Change: Works in/ }));
     await userEvent.click(within(works).getByRole("checkbox", { name: "web" }));
     await waitFor(() => { expect(written()).toEqual([{ op: "repositories", item: "r1ad", names: ["api"] }]); });
   });

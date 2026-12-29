@@ -8,8 +8,10 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
-import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
-import { NO_PARTS, NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
+import { NO_CATALOGS, NO_LABELS, stubFetch } from "../../../test/fetch-stub";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_TEMPLATES } from "../../../test/plans";
+import { openEvery } from "../../../test/item-lines";
+import { settingsAnswer } from "../../../test/rule-settings";
 import { renderWithProviders } from "../../../test/render";
 import { PLAN_ACTIONS } from "./action-keys";
 import { PlanActions } from "./PlanActions";
@@ -66,6 +68,8 @@ describe("who works on what in a plan", () => {
         edits.push(body as PlanEdit);
         return Response.json({ plan, itemId: null });
       }
+      if (url.endsWith("/contract-templates")) return Response.json(NO_TEMPLATES);
+      if (url.includes("/settings?")) return Response.json(settingsAnswer([]));
       if (url.startsWith("/api/councils")) return Response.json({ councils: [] });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: [] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex", "cursor"]));
@@ -73,6 +77,7 @@ describe("who works on what in a plan", () => {
       if (url === "/api/agents/codex") return Response.json({ ...agentOf("codex", ["gpt-5"]), connection: "none" });
       if (url === "/api/agents/cursor") return Response.json(agentOf("cursor", [], { connections: [connectionOf("sign-in", { models: ["low", "high"].map((effort) => modelOf(`grok-${effort}`, { carriedEffort: effort })) })] }));
       if (url.endsWith("/agent-defaults")) return Response.json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
+      if (url.endsWith("/catalogs")) return Response.json(NO_CATALOGS);
       if (url.endsWith("/labels")) return Response.json(NO_LABELS);
       return Response.json({ plan });
     });
@@ -103,7 +108,7 @@ describe("who works on what in a plan", () => {
 
   it("writes one more Builder on the plan and leaves the others out of it", async () => {
     start();
-    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+    await openEvery("Builders");
     const seats = await screen.findByTestId("builder-seats");
     await userEvent.click(within(seats).getByRole("combobox", { name: "Add a Builder" }));
     await userEvent.click(await screen.findByRole("option", { name: /opus/ }));
@@ -112,7 +117,7 @@ describe("who works on what in a plan", () => {
 
   it("has the Coordinator only direct its Builders", async () => {
     start();
-    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+    await openEvery("Builders");
     await userEvent.click(await screen.findByRole("combobox", { name: "What the Coordinator does" }));
     await userEvent.click(await screen.findByRole("option", { name: "Only directs" }));
     await waitFor(() => { expect(edits).toEqual([{ op: "team", onlyDirects: true }]); });
@@ -120,9 +125,9 @@ describe("who works on what in a plan", () => {
 
   it("asks before switching the Builders off takes the ones it names out of the plan", async () => {
     start();
-    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
+    await openEvery("Builders");
     const switchOff = async () => {
-      await userEvent.click(within(await screen.findByTestId("team-settings")).getByRole("combobox", { name: "Builders" }));
+      await userEvent.click(within(await screen.findByTestId("builders-fields")).getByRole("combobox", { name: "Builders" }));
       await userEvent.click(await screen.findByRole("option", { name: "None: the Coordinator builds" }));
       return screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
     };

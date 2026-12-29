@@ -1,7 +1,7 @@
 import type { Assignment, ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
 import { ITEM_STATES, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { Accordion, Badge, Code, Group, Stack, Text } from "@mantine/core";
 import { usePlainView } from "@shared/characters/characters";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
@@ -72,7 +72,7 @@ export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
 };
 
 /** A plan's contract as its sections, each opened on its own, read as text and never as Markdown; with `onEdit`, each can be changed. */
-export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: ((heading: string) => void) | undefined }>) => {
+export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { sections } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
   const keyOf = (section: RecordSection, index: number) => `${String(index)}-${section.heading}`;
@@ -90,13 +90,6 @@ export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: (
           <Accordion.Control>{section.heading === "" ? t("contractOpening") : <InlineText text={section.heading} />}</Accordion.Control>
           <Accordion.Panel>
             <Blocks blocks={section.blocks} />
-            {onEdit !== undefined && section.heading !== "" && (
-              <Group justify="flex-end">
-                <Button size="compact-xs" variant="subtle" aria-label={`${t("changeRoles")}: ${section.heading}`} onClick={() => { onEdit(section.heading); }}>
-                  {t("changeRoles")}
-                </Button>
-              </Group>
-            )}
           </Accordion.Panel>
         </Accordion.Item>
       ))}

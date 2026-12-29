@@ -6,6 +6,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_PERMISSIONS, stubFetch } from "../../../test/fetch-stub";
+import { profileOf } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { PLAN_ACTIONS } from "./action-keys";
 import { NewPlanDialog } from "./NewPlanDialog";
@@ -15,8 +16,8 @@ const CONTRACTS = [entry("lenient", "Lenient — a quick pass"), entry("recommen
 const ITEMS = [entry("recommended", "Recommended — a title and what the person wants", true)];
 
 const PROFILES: readonly PlanProfile[] = [
-  { key: "recommended", title: "Recommended", inUse: true, contract: null, itemTemplate: null },
-  { key: "no-push", title: "No push", inUse: false, contract: null, itemTemplate: null },
+  profileOf("recommended", "Recommended", { inUse: true }),
+  profileOf("no-push", "No push"),
 ];
 
 const ready = (key: string, title: string, ending: string, hiddenFor: CatalogEntry["hiddenFor"] = []): CatalogEntry => ({ key, title, description: "", when: "", facts: [{ name: "ending", value: ending }], source: "shipped", sourceLabel: null, forAll: true, replaced: [], hiddenFor, location: "" });
@@ -90,6 +91,17 @@ describe("NewPlanDialog", () => {
     expect(within(dialog).getAllByTestId("chosen-skill").map((row) => row.dataset.key)).toEqual(["draw", "ask-first"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Start the conversation" }));
     expect(onStart).toHaveBeenCalledWith(null, [{ source: "team", key: "draw" }, { source: "personal", key: "ask-first" }]);
+  });
+
+  it("says what the chosen profile brings, and when it sets nothing on the plan", async () => {
+    start(ITEMS, [profileOf("house", "House", { inUse: true, skills: [{ source: "team", key: "draw" }], evidence: "none" }), profileOf("quiet", "Quiet", { forPlan: false })]);
+    const dialog = await screen.findByTestId("new-plan-dialog");
+    expect(within(dialog).getByTestId("profile-skills")).toHaveTextContent("draw");
+    expect(within(dialog).getByTestId("profile-answers")).toHaveTextContent("evidence");
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Profile" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Quiet" }));
+    expect(within(dialog).getByTestId("profile-shift-only")).toBeVisible();
+    expect(within(dialog).queryByTestId("profile-skills")).toBeNull();
   });
 
   it("creates a plan from its name alone and hands on the plan it made", async () => {

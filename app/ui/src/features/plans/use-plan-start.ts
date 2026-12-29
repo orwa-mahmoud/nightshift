@@ -46,6 +46,7 @@ export const usePlanStart = ({ projectId, planKey, plan, planSeat, startSeats }:
             branch: { type: "string", description: "The branch to work on, used as written; left out, the Coordinator names it from the plan." },
             branchInstruction: { type: "string", description: "How the Coordinator should name the branch, in the person's words; only without branch." },
             settings: { type: "string", description: "The member settings the shift reads, by name." },
+            profile: { type: "string", description: "The profile, by its key, that a plan without one takes a copy of; left out, the shift takes the project's settings." },
             trustFolder: { type: "boolean", description: "Only when the person said they trust the project's folder, after a start answered folder-untrusted: the agent may then run code there." },
           },
           required: [],
@@ -53,12 +54,12 @@ export const usePlanStart = ({ projectId, planKey, plan, planSeat, startSeats }:
         },
       },
       isAvailable: () => plan !== undefined,
-      run: async (args) => {
+      run: async (args, _signal, _onBehalf, byPerson) => {
         const named = textArgument(args.seat) || (planSeat ?? "");
         const coordinator = named === "" ? (await readStartOptions(projectId, planKey)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = withEffort(coordinator ?? startSeatOfChoice(named), args.effort);
-        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
+        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: textArgument(args.settings) || null, profile: textArgument(args.profile), trustFolder: args.trustFolder === true }, byPerson);
         started.current = { shiftId: result.shiftId, watched: result.unwatched === undefined };
         if (result.unwatched !== undefined) setUnwatched({ shiftId: result.shiftId, why: result.unwatched });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });

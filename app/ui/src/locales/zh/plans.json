@@ -79,7 +79,26 @@
     "hooksAgain": "重新检查",
     "hooksInstall": "在智能体页面中设置",
     "schedule": "定时",
-    "noItems": "此计划还没有条目。请先添加要构建的内容。"
+    "noItems": "此计划还没有条目。请先添加要构建的内容。",
+    "profile": {
+      "label": "配置方案",
+      "ask": "此计划没有配置方案。为它的班次选择一个，或不使用配置方案直接开始。",
+      "choose": "选择",
+      "none": "不使用配置方案",
+      "noneSays": "班次采用项目的设置；项目未设定的部分采用 Nightshift 自带的设置。",
+      "stands": "此计划已自行设定，因此保持不变：{{parts}}"
+    }
+  },
+  "heldProfile": {
+    "copied": {
+      "plan": "选择时从“{{profile}}”复制而来。之后对该配置方案的更改不会影响此计划。",
+      "shift": "选择时从“{{profile}}”复制而来。之后对该配置方案的更改不会影响此班次。"
+    },
+    "named": {
+      "plan": "此计划跟随配置方案“{{profile}}”，对它的更改会影响此计划。重新选择即可保留一份副本。",
+      "shift": "此班次跟随配置方案“{{profile}}”，对它的更改会影响此班次。"
+    },
+    "change": "更改其中的内容"
   },
   "saved": "已保存",
   "openOfTotal": "{{total}} 个条目中有 {{open}} 个未完成",
@@ -90,6 +109,11 @@
   "contractEmpty": "这个计划没有约定内容。",
   "contractOpening": "开头",
   "read": "在这里阅读计划",
+  "talk": {
+    "label": "和一个智能体",
+    "about": "它会阅读计划和项目，询问不清楚的地方，并和你一起修改计划。",
+    "message": "请用 plan 技能为计划“{{name}}”（{{key}}）打开计划室。阅读计划和项目，用几行话告诉我哪里不清楚或缺少什么，再问我想改什么，并和我一起修改。"
+  },
   "council": {
     "label": "规划评议会",
     "intro": "让多个模型一起讨论这个计划。它们回答、互相回应，由你决定。",
@@ -555,6 +579,14 @@
         "skills": "这个班次使用我选择的技能。开始之前，把它们写在 `## Shift` 下的 `- Main:` 行，以及其中指定的每个 Builder 的行里，原样写成：`{{words}}`。",
         "show": "开始之前先把班次给我看。"
       }
+    },
+    "brings": {
+      "shiftOnly": "此配置不设置计划本身，只用于它的班次。",
+      "skills": "它自带这些技能：{{skills}}。你选择的技能会加在后面。",
+      "answers": "这些已由它回答，不再询问：{{answers}}。你仍可更改。",
+      "brainstorming": "头脑风暴",
+      "evidence": "证据",
+      "review": "每个事项的审阅"
     }
   },
   "pick": {
@@ -590,13 +622,14 @@
       "evidence": "读者可以查看的东西，例如截图。可选。",
       "commit": "可选。",
       "touches": "用逗号分隔的路径，例如 src/app.ts, docs/。没有共同文件的条目可以同时进行。",
-      "budget": "例如 \"soft 30m, hard 45m / 2M tokens\"：到 soft 时收尾，到 hard 时停止。留空则使用项目的预算。",
+      "budget": "此条目最多可以使用多少。全部留空则按项目的设置。",
       "commands": "每行一条命令，按你平时输入的写法。",
-      "emptied": "如果保存时没有文字，这一部分会从约定中移除。"
+      "receipt": "回执采用的格式。留空则使用项目的格式。"
     },
     "headingTaken": "计划中已有名为“{{heading}}”的部分。请修改那一部分，或换一个标题。",
     "ownHeading": "任何一行都不能以“# ”或“## ”开头，因为那会开始另一个部分。此部分内的标题请以“### ”开头。",
-    "commandMark": "命令中不能包含符号 {{mark}}。请去掉它。"
+    "commandMark": "命令中不能包含符号 {{mark}}。请去掉它。",
+    "receipt": "回执"
   },
   "lacks": {
     "label": "计划建议",
@@ -708,7 +741,8 @@
         "none": "每个条目都由协调者自己完成。",
         "some": "同时工作的构建者最多：{{number}}。"
       },
-      "upTo": "同时最多 {{number}} 个"
+      "upTo": "同时最多 {{number}} 个",
+      "ask": "构建者数量"
     },
     "models": {
       "label": "使用哪些构建者",
@@ -719,7 +753,8 @@
     },
     "every": {
       "label": "适用于所有条目",
-      "hint": "条目自己的指定会取代这些设置。"
+      "hint": "这些适用于整个计划。事项可以改为指定自己的智能体。",
+      "builder": "所有事项用同一构建者"
     },
     "commits": {
       "label": "谁提交构建者的工作",
@@ -730,7 +765,6 @@
         "coordinator": "构建者留下改动，由协调者审阅后提交到同一分支。"
       }
     },
-    "summary": "谁来做这个计划",
     "review": {
       "label": "每个条目的审阅",
       "says": "每个条目完成后，先由审阅者阅读才算完成。没有审阅者时，不会有其他智能体阅读它。"
@@ -746,6 +780,7 @@
     }
   },
   "order": {
+    "title": "事项如何进行",
     "together": {
       "label": "可同时进行",
       "why": "涉及不同文件，也无需等待。"
@@ -990,9 +1025,8 @@
   },
   "views": {
     "items": "事项",
-    "team": "谁来做",
-    "settings": "检查与设置",
     "contract": "约定",
+    "settings": "设置",
     "council": "一起规划"
   },
   "rules": {
@@ -1025,6 +1059,7 @@
         "profile": "来自配置方案"
       }
     },
+    "fromProfile": "来自配置方案 {{profile}}",
     "differs": "与项目不同",
     "projectSays": "项目的设置：{{value}}",
     "defaultSays": "默认值：{{value}}",
@@ -1294,6 +1329,10 @@
         "warn": {
           "name": "提醒未签名的操作",
           "hint": "逐一记录，但不拒绝。"
+        },
+        "confirmedOnly": {
+          "name": "只信任你核对过的密钥",
+          "hint": "同事的密钥只有在你与对方核对指纹后才算数。关闭时：某人首次出现的密钥即算数。"
         }
       },
       "receipts": {
@@ -1799,6 +1838,24 @@
           "name": "边界情况：旧名称下的模板",
           "hint": "当此目录的新设置为空时读取。"
         }
+      },
+      "takeOutSecrets": {
+        "name": "去掉密码和密钥",
+        "hint": "针对运行中的班次所共享的记录。Nightshift 查找常见的密码和密钥，可能遗漏，也可能去掉看起来相似的无害文本。推送前请检查内容。"
+      },
+      "useOwnSecretList": {
+        "name": "使用 Nightshift 自带的列表",
+        "hint": "关闭时：只查找你自己的规则。"
+      },
+      "alsoTakeOutSecrets": {
+        "name": "另外去掉",
+        "hint": "你自己的规则，例如 ACME-[0-9]{12}。",
+        "empty": "没有你自己的规则。"
+      },
+      "neverTakeOutSecrets": {
+        "name": "永不去掉",
+        "hint": "看起来像密码或密钥、但应保留的文本的规则。",
+        "empty": "没有按规则保留的内容。"
       }
     },
     "groups": {
@@ -1921,6 +1978,10 @@
       "pickPath": "从磁盘中选择：{{name}}"
     },
     "shown": "设置",
+    "changedHere": {
+      "plan": "在此计划中更改过",
+      "shift": "为此班次更改过"
+    },
     "first": "最常更改",
     "rest": "其他所有设置，按主题",
     "changed_other": "已更改 {{count}} 项"
@@ -2022,6 +2083,100 @@
       "unknown": "无法从“{{words}}”读出限制。请重新输入数字。",
       "softWords": "第 {{number}} 轮后要求收尾",
       "hardWords": "第 {{number}} 轮后不再审阅"
+    }
+  },
+  "item": {
+    "addParts": "还可以为条目添加的内容",
+    "add": "添加{{part}}",
+    "addAndAssign": "添加并选择由谁来做",
+    "receiptInUse": "当前使用的格式",
+    "evidence": {
+      "kinds": "证据类型",
+      "pick": "选择要收集的内容",
+      "unread": "无法读取证据类型。",
+      "words": "用你自己的话"
+    },
+    "budget": {
+      "soft": "软限制",
+      "softSays": "请智能体收尾。",
+      "hard": "硬限制",
+      "hardSays": "条目到此停止。",
+      "timeOf": "{{limit}}：工作时间",
+      "tokensOf": "{{limit}}：词元",
+      "noTime": "不限时间",
+      "noTokens": "不限词元",
+      "minutes": "分钟",
+      "tokens": "词元",
+      "amount": "{{tokens}} 词元",
+      "softWords": "{{limit}} 后收尾",
+      "hardWords": "到 {{limit}} 停止",
+      "unread": "“{{words}}”无法作为预算读取。请重新设置。",
+      "order": "软限制不能高于硬限制。"
+    },
+    "fromPlan": "按计划",
+    "place": {
+      "label": "位置",
+      "last": "最后",
+      "before": "在“{{title}}”之前"
+    }
+  },
+  "section": {
+    "about": "此计划的每个事项都遵守的规则。班次开始前会先阅读。",
+    "preview": "显示效果",
+    "previewEmpty": "还没有内容。",
+    "empty": "这一部分没有内容。",
+    "renamesRead": "班次按标题查找这一部分。换了标题，班次就不再读取它。",
+    "reads": {
+      "gates": "班次会运行这些检查",
+      "settings": "班次从这里读取设置"
+    },
+    "delete": "删除",
+    "deleteTitle": "删除“{{heading}}”这一部分？",
+    "loses": {
+      "rules": "其中的规则不再约束班次。其他部分保持不变。",
+      "gates": "此后班次在关闭事项前不再运行此计划的任何检查。其他部分保持不变。",
+      "settings": "这一部分关于谁来做、怎么做的内容将消失，班次改用项目的设置。其他部分保持不变。"
+    }
+  },
+  "skills": {
+    "label": "技能",
+    "about": "班次的智能体工作时可以使用的说明。它们归协调者所有，工作需要时才使用。构建者自己的技能在选择构建者的地方设置。",
+    "fromProfile": "来自配置方案“{{profile}}”",
+    "fromCharacter": "来自角色“{{character}}”",
+    "added": "在此计划中添加",
+    "none": "未使用任何技能。",
+    "notUsed": "此计划不使用",
+    "putBack": "恢复",
+    "putBackOf": "在此计划中重新使用 {{key}}",
+    "using": "技能：{{skills}}"
+  },
+  "profileReview": {
+    "title": "“{{profile}}”带来的变化",
+    "intro": "以下内容仍在使用配置方案更改前的副本。勾选要应用的位置，其余保持不变。",
+    "asProject": "按项目的设置",
+    "becomes": "变为",
+    "kept": "保留手动设置：{{names}}",
+    "apply": "应用",
+    "applyTo_other": "应用到 {{count}} 项",
+    "open": "查看",
+    "old": "{{what}}仍在使用旧版本。",
+    "planChanged": "此计划采用配置方案“{{profile}}”之后，该方案已更改。",
+    "kinds": {
+      "plan": {
+        "name": "等待中的计划",
+        "note": "尚未开始。",
+        "count_other": "{{count}} 个计划"
+      },
+      "running": {
+        "name": "运行中的班次",
+        "note": "你应用的更改会告知其智能体。",
+        "count_other": "{{count}} 个运行中的班次"
+      },
+      "paused": {
+        "name": "已暂停的班次",
+        "note": "再次启动后按新设置继续。",
+        "count_other": "{{count}} 个已暂停的班次"
+      }
     }
   }
 }

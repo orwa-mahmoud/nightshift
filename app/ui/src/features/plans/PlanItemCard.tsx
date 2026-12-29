@@ -6,7 +6,7 @@ import { classNames } from "@core/class-names";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Group, Menu, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import { OnwardArrow } from "@shared/ui/reading-arrows";
-import { IconArrowDown, IconArrowUp, IconCopy, IconDots, IconPencil, IconTrash } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowsExchange, IconArrowUp, IconChecklist, IconCopy, IconDots, IconPencil, IconTrash, IconTrophy, IconUserCheck } from "@tabler/icons-react";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
@@ -21,51 +21,91 @@ import { recordLinks } from "@shared/records/paths";
 import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
 
-import { ItemEditor, type ItemPart, type ItemWords } from "./ItemEditor";
-import { ItemToPlan } from "./ManagePlan";
+import { draftOf, isSet, type ItemDraft, type ItemPart, SIDE_PARTS, type SidePart } from "@shared/items/draft";
+import { ItemEditor } from "@shared/items/ItemEditor";
+import { AddParts, ItemLine } from "@shared/items/ItemLine";
+import { PART_ICONS } from "@shared/items/part-looks";
+import { usePartWords } from "@shared/items/use-part-words";
+import parts from "@shared/items/item-parts.module.css";
+import { ItemToPlan } from "@shared/items/ItemToPlan";
 import { ItemSuggestion } from "./ItemSuggestion";
 import { usePlanInHand } from "./assignments/context";
-import { ItemAgents } from "./assignments/ItemAgents";
+import { AGENT_PARTS, type AgentPart, Beside, ItemAgents, standInsOf } from "./assignments/ItemAgents";
+import { FIRST_CANDIDATES, useCompete } from "./assignments/use-compete";
+import { reviewersOf } from "./assignments/lines";
+import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { ItemRepositories, unknownRepositories } from "./assignments/ItemRepositories";
 import classes from "./plan-item.module.css";
-import { PLAN_ACTIONS } from "./action-keys";
-import { numberedTitle } from "./item-title";
+import { PLAN_ACTIONS, planList } from "./action-keys";
+import { numberedTitle } from "@shared/items/item-title";
 import { useFresh } from "./use-fresh";
 
 /** A long item folds to its first lines, so the plan can be read down. */
 const BODY_FOLD = 150;
 
+/** What a part says on its line: Markdown where it is written as such. */
+const PartSays = ({ text, markdown }: Readonly<{ text: string; markdown: boolean }>) => (
+  <Text component="div" size="sm" lineClamp={3} dir="auto">
+    {markdown ? <Blocks blocks={parseBlocks(text)} /> : text}
+  </Text>
+);
+
+/** What a click on a card opens: a part of what the item says, who works it, or its repositories. */
+export type CardPart = ItemPart | AgentPart | "repositories";
+const isAgentPart = (part: CardPart | "item" | null): part is AgentPart => Object.values(AGENT_PARTS).some((each) => each === part);
+
 /**
- * One item: what it says, who builds it, reviews it and takes over, and the repositories it works in
- * when the project has several. Who works it reads at a glance and is changed on demand.
+ * One item: what to build, then a line for each thing it says beside that, who works it among them,
+ * and a button for each thing it could still be given. Every line opens where it stands, one at a time.
  */
-export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestion, onLost }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles" | "repositories"; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null; /** Takes what was being written in it when someone else took it out of the plan. */ onLost: (words: ItemWords) => void }>) {
+export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestion, onLost, onGates }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: CardPart; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null; /** Takes what was being written in it when someone else took it out of the plan. */ onLost: (words: ItemDraft) => void; /** Opens the gates, which hold for every item. */ onGates: () => void }>) {
   const { projectId, plan } = usePlanInHand();
   const planKey = plan.key;
+  const list = planList(projectId, planKey);
   const count = plan.items.length;
   const { t } = useTranslation(NAMESPACES.plans);
   const labels = useLabels(projectId);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
-  const blocks = useMemo(() => parseBlocks(item.body), [item.body]);
+  const said = draftOf(item);
+  const partWords = usePartWords(projectId);
+  const competing = useCompete(item);
+  const labelling = useActionClick(PLAN_ACTIONS.change);
+  const blocks = useMemo(() => parseBlocks(item.what ?? ""), [item.what]);
   const links = useMemo(() => recordLinks(projectId, plan.path), [projectId, plan.path]);
-  const [editing, setEditing] = useState<ItemPart | "title" | null>(null);
+  const [editing, setEditing] = useState<CardPart | "item" | null>(null);
   const [removing, setRemoving] = useState(false);
   /** The item on its way to another plan. */
   const [sending, setSending] = useState<"move" | "copy" | null>(null);
   const moving = useActionClick(PLAN_ACTIONS.move);
   const taking = useActionClick(PLAN_ACTIONS.remove);
   const card = useRef<HTMLDivElement>(null);
-  const editButton = useOpenerFocus(editing !== null);
+  const isWhole = editing === "item" || editing === "what";
+  const editButton = useOpenerFocus(isWhole);
   const fresh = useFresh(item.revision);
   useEffect(() => {
     if (picked === null) return;
     card.current?.scrollIntoView({ block: "center" });
-    if (picked.part !== "roles" && picked.part !== "repositories") setEditing(picked.part);
+    setEditing(picked.part);
   }, [picked?.ask]);
   const named = { projectId, planKey, item: item.id ?? item.number };
   const move = (place: number) => { moving.send({ ...named, place }); };
-  const moveProblem = moving.problem ?? taking.problem;
+  const problem = moving.problem ?? taking.problem ?? labelling.problem;
+  const isOpen = item.state === ITEM_STATES.open;
+  const about = plainWords(item.title);
+  const lost = taking.sent === undefined ? onLost : undefined;
+  const close = () => { setEditing(null); };
+  const toggle = (part: CardPart) => (opened: boolean) => { setEditing(opened ? part : null); };
+  const isUnreadBudget = item.limits !== null && "unread" in item.limits;
+  const holds = (part: SidePart) => isSet(said, part) || (part === "budget" && isUnreadBudget);
+  const hasRepositories = plan.repositories.length > 1 || unknownRepositories(plan, item).length > 0;
+  /** What the item can still be given: the parts it does not have, a second look at it, a stand-in, and Builders that compete. */
+  const toAdd = [
+    ...SIDE_PARTS.filter((part) => !holds(part) && editing !== part).map((part) => ({ part, icon: PART_ICONS[part], label: t(`edit.${part}`), onAdd: () => { setEditing(part); } })),
+    ...(reviewersOf(plan, item.number).length > 0 || editing === AGENT_PARTS.reviewers ? [] : [{ part: AGENT_PARTS.reviewers, icon: IconUserCheck, label: t("agents.places.reviewer"), onAdd: () => { setEditing(AGENT_PARTS.reviewers); } }]),
+    ...(standInsOf(item, plan.roles.fallback).length > 0 || editing === AGENT_PARTS.fallback ? [] : [{ part: AGENT_PARTS.fallback, icon: IconArrowsExchange, label: t("fallback"), onAdd: () => { setEditing(AGENT_PARTS.fallback); } }]),
+    ...(item.competition !== null || !isOpen ? [] : [{ part: "competition", icon: IconTrophy, label: t("competition.compared"), pending: competing.pending, onAdd: () => { competing.change({ count: FIRST_CANDIDATES }); setEditing(AGENT_PARTS.builder); } }]),
+  ];
   return (
     <Paper p="md" radius="lg" ref={card} className={classNames(surfaces.solid, fresh ? classes.fresh : "")} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
       <Stack gap="sm">
@@ -81,7 +121,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
               </Badge>
             )}
             <Tooltip label={t("edit.item")}>
-              <ActionIcon ref={editButton} variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${plainWords(item.title)}`} onClick={() => { setEditing("title"); }}>
+              <ActionIcon ref={editButton} variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${plainWords(item.title)}`} onClick={() => { setEditing("item"); }}>
                 <IconPencil size={14} />
               </ActionIcon>
             </Tooltip>
@@ -102,11 +142,15 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
           </Group>
         </Group>
         <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={plainWords(item.title)} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
-        {sending !== null && <ItemToPlan projectId={projectId} planKey={planKey} item={item} copy={sending === "copy"} onClose={() => { setSending(null); }} />}
-        {moveProblem !== null && <StateView state={{ kind: "failed", message: moveProblem }} />}
-        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} fields={plan.itemFields} focus={editing} onLost={taking.sent === undefined ? onLost : undefined} onClose={() => { setEditing(null); }} />}
-        <LabelBadges labels={labels} priority={item.priority} tags={[]} />
-        {editing === null && blocks.length > 0 && (
+        {sending !== null && <ItemToPlan projectId={projectId} actionKey={PLAN_ACTIONS.itemToPlan} on={{ planKey, item: item.id ?? item.number, copy: sending === "copy" }} title={item.title} except={planKey} copy={sending === "copy"} onClose={() => { setSending(null); }} />}
+        {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
+        <Group gap="md">
+          <LabelBadges labels={labels} priority={item.priority} tags={[]} onPriority={(priority) => { labelling.send({ ...named, priority }); }} />
+          {/* One agent is named on its line; several are counted by role first. */}
+          {isOpen && assignedInAll(item.assigned) > 1 && <AssignedAgents assigned={item.assigned} />}
+        </Group>
+        {isWhole && <ItemEditor list={list} item={item} fields={plan.itemFields} onLost={lost} onClose={close} />}
+        {!isWhole && blocks.length > 0 && (
           <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
             <Text component="div" size="sm" data-testid="plan-item-body">
               <Blocks blocks={blocks} context={links} />
@@ -114,8 +158,19 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
           </Spoiler>
         )}
         {suggestion !== null && <ItemSuggestion projectId={projectId} planKey={planKey} suggestion={suggestion} />}
-        <ItemAgents item={item} openAsk={picked?.part === "roles" ? picked.ask : undefined} />
-        {(plan.repositories.length > 1 || unknownRepositories(plan, item).length > 0) && <ItemRepositories item={item} openAsk={picked?.part === "repositories" ? picked.ask : undefined} />}
+        <div className={parts.lines}>
+          {!isWhole && SIDE_PARTS.filter((part) => holds(part) || editing === part).map((part) => (
+            <ItemLine key={part} icon={PART_ICONS[part]} label={t(`edit.${part}`)} about={about} part={part} opened={editing === part} onOpen={toggle(part)} says={part === "budget" && isUnreadBudget ? <Text size="sm" c="orange">{item.budget}</Text> : <PartSays text={partWords(said, part)} markdown={part === "verify"} />}>
+              <ItemEditor list={list} item={item} fields={plan.itemFields} only={part} onLost={lost} onClose={close} />
+            </ItemLine>
+          ))}
+          <ItemAgents item={item} opened={isAgentPart(editing) ? editing : null} onOpen={setEditing} problem={competing.problem} />
+          {isOpen && plan.gates.length > 0 && (
+            <ItemLine icon={IconChecklist} label={t("gates.label")} about={about} part="gates" opened={false} onOpen={onGates} says={<><Text size="sm" lineClamp={2} ff="monospace" dir="ltr">{plan.gates.join(" · ")}</Text><Beside>{t("item.fromPlan")}</Beside></>} />
+          )}
+          {hasRepositories && <ItemRepositories item={item} opened={editing === "repositories"} onOpen={toggle("repositories")} />}
+        </div>
+        {!isWhole && <AddParts parts={toAdd} about={about} />}
       </Stack>
     </Paper>
   );

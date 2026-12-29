@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { NO_PERMISSIONS, stubFetch } from "../../../test/fetch-stub";
-import { NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
+import { NO_ROLES, NOTHING_LACKS, profileOf } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { SKILL_PATHS } from "@contracts/skills";
 import { PlansPanel } from "./PlansPanel";
@@ -86,7 +86,7 @@ describe("the New plan window of a project", () => {
   });
 
   it("tells the agent to put the shift on the profile picked", async () => {
-    profiles = [{ key: "recommended", title: "Recommended", inUse: true, contract: null, itemTemplate: null }, { key: "no-push", title: "No push", inUse: false, contract: null, itemTemplate: null }];
+    profiles = [profileOf("recommended", "Recommended", { inUse: true }), profileOf("no-push", "No push")];
     const dialog = await openWindow();
     await userEvent.click(dialog.getByRole("radio", { name: "Let an agent find the work" }));
     await userEvent.type(dialog.getByRole("textbox", { name: "For how many hours" }), "5");

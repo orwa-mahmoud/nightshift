@@ -6,10 +6,11 @@ import { Section } from "@shared/ui/Section";
 import { IconAlertCircle, IconCircleDashed } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { AgentChecks, useAgentChecks } from "./AgentChecks";
-import type { ItemPart } from "./ItemEditor";
+import { EVERY_PARTS, type EveryPart } from "./every-parts";
+import type { CardPart } from "./PlanItemCard";
 
-/** Where a click on what is missing leads: an item's part, who works it, or the gates. */
-export type PlanPart = { readonly item: number; readonly part: ItemPart | "roles" | "repositories" } | { readonly gates: true };
+/** Where a click on what is missing leads: an item's part, who works it, or a line that holds for every item. */
+export type PlanPart = { readonly item: number; readonly part: CardPart } | { readonly every: EveryPart };
 
 /** The part of an item a click on each kind opens. */
 const PART_OF = { [PLAN_LACKS.evidence]: "evidence", [PLAN_LACKS.missing]: "what", [PLAN_LACKS.later]: "what" } as const;
@@ -73,7 +74,7 @@ export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: str
             text={said(lack)}
             items={lack.items}
             {...(lack.kind === PLAN_LACKS.gates ? { action: t("lacks.addGates") } : {})}
-            onPick={(item) => { onPick(lack.kind === PLAN_LACKS.gates || item === null ? { gates: true } : { item, part: PART_OF[lack.kind] }); }}
+            onPick={(item) => { onPick(lack.kind === PLAN_LACKS.gates || item === null ? { every: EVERY_PARTS.gates } : { item, part: PART_OF[lack.kind] }); }}
           />
         ))}
         <Text size="xs" c="dimmed">

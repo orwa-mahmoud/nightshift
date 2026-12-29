@@ -6,6 +6,7 @@ import { NAMESPACES } from "@core/constants";
 import { Button, Group, SegmentedControl, Select, Stack, Switch, Text } from "@mantine/core";
 import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Count } from "../SettingRow";
 import { AddAgent } from "./AddAgent";
@@ -110,7 +111,7 @@ const leftOut = ({ number, competition }: PlanItem, count: number): readonly Nam
  * builds each, who judges them and how the winner is found. Each is written as it is chosen; a
  * number that takes named agents out of the plan is asked about first.
  */
-export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAsk?: number | undefined }>) => {
+export const Competition = ({ item, builder }: Readonly<{ item: PlanItem; /** The line of the item's own Builder. */ builder: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId } = usePlanInHand();
   const { change, pending, problem } = useCompete(item);
@@ -144,11 +145,12 @@ export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAs
       <Text size="xs" c="dimmed">{t(competition === null ? "competition.onceSays" : "competition.comparedSays")}</Text>
       {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
       {question}
+      {builder}
       {competition !== null && (
         <>
           <Stack gap="xs">
             {numbered(competition.candidates).map(({ key, entry }) => (
-              <AssignmentRow key={key} line={{ place: PLAN_PLACES.candidate, item: item.number, entry }} {...(openAsk === undefined ? {} : { openAsk })} />
+              <AssignmentRow key={key} line={{ place: PLAN_PLACES.candidate, item: item.number, entry }} />
             ))}
           </Stack>
           <Judges item={item.number} competition={competition} change={change} pending={pending} />

@@ -1,4 +1,4 @@
-import type { Plan, PlanItem } from "@contracts/plans";
+import type { Plan } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { ActionCatalog } from "@shared/catalog/catalog";
@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PLAN_ACTIONS } from "./action-keys";
-import { ItemToPlan, ManagePlan } from "./ManagePlan";
+import { ItemToPlan } from "@shared/items/ItemToPlan";
+import { ManagePlan } from "./ManagePlan";
 import { ManagePlanActions } from "./ManagePlanActions";
 import { planPagePath } from "./paths";
 
@@ -71,7 +72,7 @@ describe("a waiting plan's own menu", () => {
   });
 
   it("moves an item its writer gave no id by its place in the list", async () => {
-    const { sent } = show(<ItemToPlan projectId="p1" planKey="later" item={{ ...item(1, "Lamp", ITEM_STATES.open), id: null } as unknown as PlanItem} copy={false} onClose={() => undefined} />);
+    const { sent } = show(<ItemToPlan projectId="p1" actionKey={PLAN_ACTIONS.itemToPlan} on={{ planKey: "later", item: 1, copy: false }} title="Lamp" except="later" onClose={() => undefined} />);
     fireEvent.click(await screen.findByRole("combobox", { name: "Plan" }));
     fireEvent.click(await screen.findByRole("option", { name: "Bright house" }));
     fireEvent.click(screen.getByRole("button", { name: "Move it" }));

@@ -6,9 +6,10 @@ import { isRecord, projectIdField, requiredTextArgument, textArgument, textListA
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { noted } from "@shared/agents/use-seat-asked";
+import { ITEM, refOf } from "@shared/items/arguments";
 import { assignItem, assignItemIds, readPlan } from "../api";
 import { PLAN_ACTIONS } from "../action-keys";
-import { ITEM, itemIn, refOf } from "../item-ref";
+import { itemIn } from "../item-ref";
 import { ASSIGNMENT_SCHEMA, assignmentGiven } from "../assignment-arguments";
 import { reviewerSaid } from "../assignments/lines";
 import { type Arguments, PLAN, ROLE_ARGUMENTS, judgeGiven, rolesGiven } from "./plan-arguments";

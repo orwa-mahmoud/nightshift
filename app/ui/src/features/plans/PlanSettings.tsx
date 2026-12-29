@@ -1,42 +1,22 @@
-import { useOpenerFocus } from "@shared/hooks/use-return-focus";
-import type { Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group } from "@mantine/core";
-import { PlanGates } from "@shared/records/PlanView";
+import type { HeldProfile, SeatRole } from "@contracts/plans";
+import type { ModelChoice } from "@shared/agents/use-agents";
 import { RuleSettings } from "@shared/settings/RuleSettings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
-import { sectionOf } from "./ContractEditor";
-import { GATES_HEADING, TextEditor } from "./TextEditor";
+import { PlanProfile } from "./PlanProfile";
+import { ProjectDefaults } from "./ProjectDefaults";
 
-interface PlanSettingsProps {
-  readonly projectId: string;
-  readonly planKey: string;
-  readonly plan: Plan;
-  readonly editingGates: boolean;
-  readonly onEditGates: (editing: boolean) => void;
-}
-
-/** How the plan's shift runs: the checks it must pass, and its own rules. */
-export const PlanSettings = ({ projectId, planKey, plan, editingGates, onEditGates }: PlanSettingsProps) => {
+/** How the plan's shift runs: its own rules, and who works for the project where a plan names nobody. */
+export const PlanSettings = ({ projectId, planKey, held, choices }: Readonly<{ projectId: string; planKey: string; held: HeldProfile | null; choices: Readonly<Record<SeatRole, readonly ModelChoice[]>> }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const editButton = useOpenerFocus(editingGates);
   return (
     <>
-      <Section title={t("gates.label")}>
-        {editingGates ? (
-          <TextEditor projectId={projectId} planKey={planKey} heading={GATES_HEADING} part={sectionOf(plan, GATES_HEADING)} commands={plan.gates} onClose={() => { onEditGates(false); }} />
-        ) : (
-          <Group justify="space-between" wrap="nowrap" align="flex-start">
-            <PlanGates plan={plan} />
-            <Button ref={editButton} size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { onEditGates(true); }}>
-              {t("changeRoles")}
-            </Button>
-          </Group>
-        )}
-      </Section>
       <Section title={t("shift.label")}>
-        <RuleSettings projectId={projectId} place={{ kind: "plan", planKey }} />
+        <RuleSettings projectId={projectId} place={{ kind: "plan", planKey }} underProfile={held !== null && <PlanProfile projectId={projectId} planKey={planKey} held={held} />} />
+      </Section>
+      <Section title={t("defaults.label")}>
+        <ProjectDefaults projectId={projectId} choices={choices} />
       </Section>
     </>
   );

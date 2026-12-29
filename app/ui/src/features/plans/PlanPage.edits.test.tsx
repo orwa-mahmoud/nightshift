@@ -1,4 +1,5 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { CATALOG_SOURCES, type CatalogEntry, type CatalogsResponse } from "@contracts/catalogs";
 import type { Plan, PlanEdit, PlanItem } from "@contracts/plans";
 import { ITEM_STATES, SETTINGS_PLAN } from "@contracts/plans";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
@@ -10,7 +11,8 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { NO_PERMISSIONS, holdRequests, stubFetch } from "../../../test/fetch-stub";
-import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK, planAgent } from "../../../test/plans";
+import { openLine } from "../../../test/item-lines";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_TEMPLATES, NO_WORK, planAgent } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
 import { PLAN_ACTIONS } from "./action-keys";
@@ -18,6 +20,10 @@ import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 
 const item = (number: number, id: string, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id, number, title, body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
+
+const kind = (key: string, title: string): CatalogEntry => ({ key, title, description: "", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, forAll: true, replaced: [], hiddenFor: [], location: `/plugin/${key}.md` });
+
+const EVIDENCE: CatalogsResponse = { catalogs: [{ name: "evidence", factNames: ["files", "min", "type"], ordered: false, ready: false, entries: [kind("ui", "Pictures of the screen"), kind("tests", "Test report")], groups: [], problems: [] }] };
 
 let plan: Plan;
 let edits: PlanEdit[];
@@ -36,7 +42,8 @@ const edited = (edit: PlanEdit): Response => {
     const parts = Object.fromEntries(Object.entries(edit).filter(([name]) => !["op", "item", "revision"].includes(name)));
     plan = { ...plan, items: plan.items.map((each) => (each === now ? { ...each, ...parts, revision: `${each.revision}+` } : each)), lacks: [] };
   }
-  return json({ plan, itemId: now?.id ?? null });
+  if (edit.op === "add") plan = { ...plan, items: [...plan.items, item(plan.items.length + 1, "ne1w", edit.title)] };
+  return json({ plan, itemId: edit.op === "add" ? "ne1w" : now?.id ?? null });
 };
 
 const start = () => {
@@ -66,6 +73,7 @@ describe("writing a plan on its page", () => {
         return json(settingsAnswer([ruleSetting("shift.commit")]));
       }
       if (url.endsWith("/start-options")) return json({ branch: null, branches: [], settings: [], coordinator: { host: "claude", model: "", effort: "" }, changed: [] });
+      if (url.endsWith("/contract-templates")) return json(NO_TEMPLATES);
       if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
@@ -74,6 +82,7 @@ describe("writing a plan on its page", () => {
       if (url.endsWith("/plans/evening/agents")) return json({ agents: [planAgent("coordinator", "claude"), planAgent("any-builder", "codex", { number: 1 })], misread: [] });
       if (url.endsWith("/work")) return json({ work: { ...NO_WORK, asksFirst: [{ host: "codex", file: "/home/mina/.codex/config.toml" }, { host: "cursor", file: "/home/mina/.cursor/cli-config.json" }] } });
       if (url.endsWith("/agent-defaults")) return json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
+      if (url.endsWith("/catalogs")) return json(EVIDENCE);
       if (url.endsWith("/labels")) return json({ priorities: [], tags: [] });
       return json({ plan });
     });
@@ -90,11 +99,11 @@ describe("writing a plan on its page", () => {
     const shows = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("Missing evidence requirements"));
     if (shows === undefined) throw new Error("no row about evidence");
     await userEvent.click(within(shows).getByRole("button", { name: "Item 1" }));
-    const what = await field("What shows it");
+    const what = await field("In your own words");
     expect(what).toHaveFocus();
     await userEvent.type(what, "a picture");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", evidence: "a picture", revision: "r1" }]); });
+    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", shows: { kinds: [], words: "a picture" }, revision: "r1" }]); });
     await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
   });
 
@@ -127,7 +136,50 @@ describe("writing a plan on its page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
     await field("Title");
     const boxes = within(screen.getByTestId("plan-item-editor")).getAllByRole("textbox");
-    expect(boxes.slice(1)).toEqual([await field("What to build"), await field("Commit message"), await field("How it is checked"), await field("Files it touches"), await field("Budget")]);
+    expect(boxes.slice(1)).toEqual([await field("What to build"), await field("Commit message"), await field("How it is checked")]);
+  });
+
+  it("sets the soft and the hard limit of an item as numbers, and refuses a soft one above the hard one", async () => {
+    const limits = { soft: { seconds: 1800, tokens: null }, hard: { seconds: 2700, tokens: 2_000_000 } };
+    plan = { ...plan, items: [item(1, "la1p", "Light the lamp.", { budget: "soft 30m, hard 45m / 2M tokens", limits })] };
+    start();
+    const card = await screen.findByTestId("plan-item");
+    await openLine(card, "Budget");
+    const soft = within(card).getByRole("textbox", { name: "Soft limit: working time" });
+    expect(soft).toHaveValue("30 minutes");
+    await userEvent.clear(soft);
+    await userEvent.type(soft, "60");
+    expect(within(card).getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.clear(soft);
+    await userEvent.type(within(card).getByRole("textbox", { name: "Hard limit: tokens" }), "{Backspace}");
+    await userEvent.clear(within(card).getByRole("textbox", { name: "Hard limit: tokens" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", limits: { soft: { seconds: null, tokens: null }, hard: { seconds: 2700, tokens: null } }, revision: "r1" }]); });
+  });
+
+  it("sets what shows an item by the kinds of the catalog, and keeps the words written beside them", async () => {
+    plan = { ...plan, items: [item(1, "la1p", "Light the lamp.", { evidence: "kind: ui · the lamp, lit", shows: { kinds: ["ui"], words: "the lamp, lit" } })] };
+    start();
+    const card = await screen.findByTestId("plan-item");
+    await openLine(card, "What shows it");
+    await userEvent.click(within(card).getByRole("combobox", { name: "Kinds of evidence" }));
+    await userEvent.click(await screen.findByRole("option", { name: /^Test report/ }));
+    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", shows: { kinds: ["ui", "tests"], words: "the lamp, lit" }, revision: "r1" }]); });
+  });
+
+  it("goes on from a new item to who works on it", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await userEvent.type(await field("Title"), "Row out.");
+    await userEvent.click(screen.getByRole("button", { name: "Add and choose who works" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "add", title: "Row out." }]); });
+    const added = await waitFor(() => {
+      const last = screen.getAllByTestId("plan-item")[2];
+      if (last === undefined) throw new Error("the item is not in the plan yet");
+      return last;
+    });
+    expect(await within(added).findByRole("combobox", { name: "Agent and model of Builder" })).toBeInTheDocument();
   });
 
   it("shows both when the item changed in an editor meanwhile, and writes over it only when the person says so", async () => {
@@ -167,7 +219,7 @@ describe("writing a plan on its page", () => {
 
   it("offers each setting of the plan's shift once, and changes it on this plan alone", async () => {
     start();
-    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Settings" }));
     await userEvent.click(await screen.findByRole("switch", { name: "Commit the work" }));
     await waitFor(() => { expect(changes).toEqual([{ plan: "evening", change: { name: "shift.commit", value: false } }]); });
   });
@@ -225,12 +277,38 @@ describe("writing a plan on its page", () => {
     plan = { ...plan, contract: "# Evening\n\n## Rules for `main`\n\nKeep it calm.\n", sections: [{ heading: "Rules for `main`", text: "Keep it calm.", revision: "r1" }] };
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
-    await userEvent.click(screen.getByRole("button", { name: "Rules for main" }));
-    await userEvent.click(await screen.findByRole("button", { name: /: Rules for main$/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Change: Rules for main" }));
     expect(await field("Text")).toHaveValue("Keep it calm.");
     await userEvent.type(await field("Text"), " Always.");
     await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "Rules for `main`", text: "Keep it calm. Always.", revision: "r1" }]); });
+  });
+
+  it("renames, moves and deletes a section, and writes the opening, with the other sections still there to read", async () => {
+    const [calm, gates] = [{ heading: "Rules", text: "Keep it calm.", revision: "r1" }, { heading: "Gates", text: "- `npm test`", revision: "g1", reads: true }];
+    plan = { ...plan, opening: { heading: "", text: "The pier at night.", revision: "o1" }, sections: [calm, gates] };
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Change: Rules" }));
+    expect(screen.getAllByTestId("plan-section").map((card) => card.getAttribute("data-heading"))).toEqual(["", "Rules", "Gates"]);
+    await userEvent.type(await field("Heading"), " of the pier");
+    await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "Rules", text: "Keep it calm.", to: "Rules of the pier", revision: "r1" }]); });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Move up: Gates" }));
+    await waitFor(() => { expect(edits[1]).toEqual({ op: "move-section", heading: "Gates", place: 1, revision: "g1" }); });
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete: Gates" }));
+    const asked = await screen.findByRole("dialog", { name: "Delete the section Gates?" });
+    expect(edits).toHaveLength(2);
+    await userEvent.click(within(asked).getByRole("button", { name: "Delete" }));
+    await waitFor(() => { expect(edits[2]).toEqual({ op: "remove-section", heading: "Gates", revision: "g1" }); });
+
+    expect(screen.queryByRole("button", { name: "Delete: Opening" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Change: Opening" }));
+    await userEvent.type(await field("Text"), " In fog too.");
+    await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits[3]).toEqual({ op: "opening", text: "The pier at night. In fog too.", revision: "o1" }); });
   });
 
   it("asks before it lets an item go that is typed and not saved", async () => {
@@ -301,6 +379,6 @@ describe("writing a plan on its page", () => {
     await waitFor(() => { expect(edits[3]).toEqual({ op: "gates", commands: ["npm test", "npm run lint"], revision: "g1" }); });
 
     const read = await catalog.execute(clickCall(PLAN_ACTIONS.read, { projectId: "p1", planKey: "evening" }));
-    expect(read.result).toMatchObject({ link: "/projects/p1/plans/evening", items: [{ number: 1, id: "la1p", revision: "r1" }, { number: 2 }], lacks: plan.lacks });
+    expect(read.result).toMatchObject({ link: "/projects/p1/plans/evening", items: [{ number: 1, id: "la1p", revision: "r1" }, { number: 2 }, { number: 3 }], lacks: plan.lacks });
   });
 });
