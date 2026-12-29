@@ -63,7 +63,12 @@
 
 /* A block too small for its words keeps its colour; its name is said on hover, on focus and to a screen reader. */
 @container (max-height: 44px) { .size { display: none; } }
-@container (max-height: 26px) or (max-width: 52px) {
+/* A tall and narrow one says its name down its side. */
+@container (max-width: 90px) and (min-height: 110px) {
+  .fill { padding-inline: 4px; }
+  .name { min-height: 0; align-self: flex-start; writing-mode: vertical-rl; white-space: nowrap; text-overflow: ellipsis; }
+}
+@container (max-height: 26px) or (max-width: 28px) or ((max-width: 64px) and (max-height: 109px)) {
   .fill { padding: 0; }
   .name, .size { display: none; }
 }
