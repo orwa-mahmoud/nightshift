@@ -114,6 +114,7 @@ order, the deadline, the policy and the other markers below.
 | `runtime/capabilities.json` | The agent, after a tooling commit | A cache; the manifests decide |
 | `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
 | `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured, with the parts worktrees, build output, logs and records. Read it with `ns computer-use --project-total` |
+| `runtime/sync-to-repo/` | The agent, through Sync to repo | The page of decisions as last written for the team's repository, so that a teammate's edit is told from its own words. No decision is read from it |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
 ### Markers the runtime keeps

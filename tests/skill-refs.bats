@@ -609,6 +609,69 @@ LINES
   grep -qF 'never clear `STOP`' "$start"
 }
 
+# Sync to repo writes a page the whole team reads, from records nobody else sees, so each of its rules is
+# held whole: what may be copied, whose name it carries, what never leaves the records, and what happens to
+# words somebody else wrote.
+
+# sync_says RULE... — each rule stands in the skill, however its lines are wrapped.
+sync_says() {
+  local flat words
+  flat="$(tr '\n' ' ' <"$SKILLS/sync-to-repo/SKILL.md" | tr -s ' ')"
+  for words in "$@"; do
+    case "$flat" in *"$words"*) ;; *) echo "Sync to repo does not say: $words"; return 1 ;; esac
+  done
+}
+
+@test "Sync to repo shows the list and the place first, writes on a yes, and commits nothing" {
+  sync_says "With nothing named, suggest the project's big product and architecture decisions" \
+    'One page, `docs/decisions.md` in the repository, newest decision first, unless they name another place or another form' \
+    'Show one message with the place, the entries as they would stand on the page, what is left out and why' \
+    'Then ask for a yes. **Nothing is written before it**, no folder either.' \
+    'When nobody can answer, as in a scheduled prompt, show the list and write nothing.' \
+    'Commit nothing, stage nothing and push nothing. Add nothing to AGENTS.md, CLAUDE.md, a pull request template or any other file of the team.' \
+    'An item of the punch list that asks for this copy is the yes.' \
+    "put the list, with what was left out and why, in the item's receipt."
+}
+
+@test "Sync to repo copies only what a person approved, names no owner by guess, and nothing private" {
+  sync_says 'Copy decisions alone, never plans, receipts, findings or results.' \
+    '**Only what a person approved.** Leave out every other decision and tell the person which, by its title.' \
+    'With no approved decision at all, say so and stop: create no file and no folder.' \
+    'ask who made it. Never guess a name:' \
+    'None of these is ever on the page: a password, a token or a key; an email address; a path of this computer; the id of a conversation; a private note,' \
+    'Tell the person what was left out by its kind and its record, never by its value.' \
+    'the `discussion.md` and the threads in `decisions/` of each folder in `$NS/plans/`, `$NS/shifts/` and the archive'
+}
+
+@test "Sync to repo looks at the place before it writes there" {
+  sync_says 'Say so, and ask whether a copy is still wanted' \
+    'names several repositories: ask which one gets the page' \
+    'When a rule ignores it, name the rule, say that the team would not get the page, and ask' \
+    'Any other file is the team'"'"'s: do not change it before the person says how'
+}
+
+@test "Sync to repo keeps unchanged entries to the byte, and never writes over an edit in silence" {
+  sync_says 'nothing on it is read back as a decision' \
+    'Compare the page with its copy, byte for byte.' \
+    'Show each edit and ask what stays. Never overwrite an edit in silence' \
+    '**Leave every entry whose decision has not changed.** It keeps its words to the byte' \
+    '**A decision that a newer one replaced** changes that entry alone' \
+    '**Leave an entry you find no record for.**' \
+    'With nothing new, replaced or edited, write nothing, and say that the page is up to date and stays as it was.'
+}
+
+# A later sync, and a reader, know the page by its first line, so the page the docs show opens as the
+# skill writes it. The skill is instructions alone: a script or a flag beside it would be a second way.
+@test "Sync to repo is instructions alone, and the commands page shows the page it writes" {
+  local skill="$SKILLS/sync-to-repo/SKILL.md" first shown
+  [ "$(ls "$SKILLS/sync-to-repo")" = SKILL.md ]
+  sync_says 'There are no flags to parse.' 'The first line comes before everything else and says both things'
+  first="$(awk 'on { print; exit } /^~~~markdown$/ { on = 1 }' "$skill")"
+  shown="$(awk 'on { print; exit } /^```markdown$/ { on = 1 }' "$ROOT/docs/commands.md")"
+  case "$first" in *'Copied from Nightshift'*'ask its owner'*) ;; *) echo "the page opens with: $first"; return 1 ;; esac
+  [ "$first" = "$shown" ] || { echo "the skill writes: $first; docs/commands.md shows: $shown"; return 1; }
+}
+
 # Status renders; it does not count.
 #
 # Half the Status skill was instructions for deriving facts by hand — count the boxes below a
