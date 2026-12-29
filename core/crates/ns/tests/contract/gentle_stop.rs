@@ -116,6 +116,24 @@ fn a_stop_now_cuts_the_commands_off() {
     assert!(ended(&p) && leaving::staying(&p.site()).is_empty());
 }
 
+/// The hooks of a plugin up to 0.69.0 record a call without its words. The process that runs says them.
+#[test]
+fn a_call_recorded_without_its_words_still_names_the_command_that_runs() {
+    let p = at_work("gentle-wordless");
+    let site = p.site();
+    let session = nightshift_application::shift::lease::load(&site)
+        .expect("the Coordinator's lease")
+        .session;
+    let who = Caller {
+        session: &session,
+        agent: "",
+    };
+    open_calls::begin(&site, "call", who, "").expect("its command begins");
+    let running = leaving::running(&site).expect("its command is known");
+    assert!(running.what.contains(COMMAND), "{running:?}");
+    stop(&p, &["--now"]);
+}
+
 #[test]
 fn a_conversation_a_person_opened_goes_on_until_its_command_and_its_turn_end() {
     let p = Project::new("gentle-conversation");

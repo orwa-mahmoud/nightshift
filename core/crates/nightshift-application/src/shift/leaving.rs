@@ -84,11 +84,22 @@ fn started_agents(site: &Site, shift: &str) -> Vec<String> {
 #[must_use]
 pub fn running(site: &Site) -> Option<Running> {
     if let Some((what, since)) = open_calls::oldest(site) {
+        // The hooks of a plugin up to 0.69.0 tell of a call without its words.
+        let what = if what.is_empty() {
+            seen_below(site).map(|seen| seen.what).unwrap_or_default()
+        } else {
+            what
+        };
         return Some(Running { what, since });
     }
     if tells_its_calls(site) {
         return None;
     }
+    seen_below(site)
+}
+
+/// The command the process table shows below the worker of the shift or agent `site` selects.
+fn seen_below(site: &Site) -> Option<Running> {
     let pid = worker_pid(site)?.parse().ok()?;
     command_below(pid, &process::table()?, &process::commands()?)
 }
