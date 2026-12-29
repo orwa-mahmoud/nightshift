@@ -182,9 +182,11 @@ export const ShiftPage = () => {
   };
   /** The sections that say how many in them wait for the person. */
   const openIn: Readonly<Partial<Record<ShiftSection, number>>> = { [SECTIONS.decisions]: data?.waits?.decisions ?? 0, [SECTIONS.findings]: data?.waits?.findings ?? 0 };
-  if (isNotThere(shift.error)) return <ShiftGone projectId={projectId} shiftId={shiftId} />;
+  // A shift that is being deleted is gone before the answer says so: the page stands until it goes on to the project's shifts.
+  const isLeaving = isNotThere(shift.error) && deleting.isAsking;
+  if (isNotThere(shift.error) && !isLeaving) return <ShiftGone projectId={projectId} shiftId={shiftId} />;
   return (
-    <QueryState isPending={shift.isPending || (shift.data !== undefined && data === undefined)} error={shift.error} hasData={data !== undefined} onRetry={() => void shift.refetch()}>
+    <QueryState isPending={shift.isPending || (shift.data !== undefined && data === undefined)} error={isLeaving ? null : shift.error} hasData={data !== undefined} onRetry={() => void shift.refetch()}>
       {data !== undefined && (
         <Stack gap="lg" data-testid="shift-page" data-shift={data.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.shift, data.id) }}>
           <PageHeading

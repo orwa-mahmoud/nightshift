@@ -1,5 +1,5 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
+import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, PAUSE_REASONS, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { PLAN_PATHS } from "@contracts/plans";
@@ -7,7 +7,8 @@ import type { TimelineEvent } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { fillPath } from "@shared/api/paths";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,6 +130,40 @@ describe("the shift page", () => {
     expect(gone).toHaveTextContent("long-gone");
     expect(within(gone).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(expect.arrayContaining(["/projects/p1?tab=shifts", "/projects/p1?tab=archive"]));
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("goes on to the project's shifts once the shift is deleted, though the page learns first that it is gone", async () => {
+    let gone = false;
+    let readAfter = false;
+    let answer = (): void => undefined;
+    stubFetch(({ url, method }) => {
+      if (method === "POST" && url.endsWith("/delete")) {
+        gone = true;
+        return new Promise<Response>((resolve) => { answer = () => { resolve(json({ outcome: "deleted", shiftId: "tidy-logs" })); }; });
+      }
+      if (url.endsWith("/delete-preview")) return json({ name: "tidy-logs", title: "Tidy the logs", atWork: null, worktrees: [], branches: [], stays: [] });
+      if (url.endsWith("/shifts/tidy-logs")) readAfter = gone;
+      if (url.endsWith("/shifts/tidy-logs")) return gone ? json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound) : json({ ...SHIFT, state: SHIFT_STATES.stopped, pause: { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.owner, said: null } });
+      return new Response(null, { status: 204 });
+    });
+    const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }, { path: "/projects/:projectId", element: <p>The project</p> }], { initialEntries: ["/projects/p1/shifts/tidy-logs"] });
+    const ReadAgain = () => {
+      const queryClient = useQueryClient();
+      return <button type="button" data-testid="read-again" onClick={() => { void queryClient.invalidateQueries(); }} />;
+    };
+    renderWithProviders(<><ReadAgain /><RouterProvider router={router} /></>);
+    await userEvent.click(await screen.findByTestId("paused-menu"));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete the shift" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(await dialog.findByRole("textbox"), "Tidy the logs");
+    await userEvent.click(dialog.getByRole("button", { name: "Delete the shift" }));
+    await waitFor(() => { expect(gone).toBe(true); });
+    // The server tells of the changed folder before it answers.
+    fireEvent.click(screen.getByTestId("read-again"));
+    await waitFor(() => { expect(readAfter).toBe(true); });
+    answer();
+    expect(await screen.findByText("The project")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?tab=shifts");
   });
 
   it("leads to the project's own page when the project cannot be read, as with its drive unplugged", async () => {

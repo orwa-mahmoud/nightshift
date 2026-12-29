@@ -7,6 +7,7 @@ import { Alert, Button, Checkbox, Divider, List, Stack, Text } from "@mantine/co
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
+import { useWhileShown } from "@shared/hooks/use-while-shown";
 import { plainWords } from "@shared/markdown/parse";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
@@ -152,7 +153,10 @@ export const AskToDelete = ({ projectId, shift, preview, onClose, onDeleted, onR
       personOnly: true,
       run: async () => {
         try {
-          return await deleteShift(projectId, shift.id, deletionOf(preview, ticked));
+          const receipt = await deleteShift(projectId, shift.id, deletionOf(preview, ticked));
+          // Told from here and not from the window: what it shows is read again, and gone, as soon as the shift is.
+          onDeleted(shift);
+          return receipt;
         } catch (cause) {
           onReread();
           throw cause;
@@ -161,11 +165,11 @@ export const AskToDelete = ({ projectId, shift, preview, onClose, onDeleted, onR
         }
       },
     }),
-    [projectId, shift.id, preview, JSON.stringify(ticked), queryClient, onReread],
+    [projectId, shift, preview, JSON.stringify(ticked), queryClient, onReread, onDeleted],
   );
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); if (isReady && busy === null) call(DELETE_KEY, {}, () => { onDeleted(shift); }); }}>
+    <form onSubmit={(event) => { event.preventDefault(); if (isReady && busy === null) call(DELETE_KEY, {}); }}>
       <Stack gap="md" data-testid="delete-shift">
         <Text size="sm">{t("deleting.goes")}</Text>
         {preview.atWork !== null && <Alert color="orange" variant="light">{t("deleting.atWork")}</Alert>}
@@ -203,17 +207,18 @@ const Deletion = ({ projectId, shift, onClose, onDeleted }: Omit<AskProps, "prev
   );
 };
 
-/** Deleting a paused shift from a page that shows it: `ask` opens the window about one, and `onDeleted` hears once it is gone. */
-export const useDeleting = (projectId: string, onDeleted?: (shift: ShiftSummary) => void): { readonly ask: (shift: ShiftSummary) => void; readonly dialog: ReactNode } => {
+/** Deleting a paused shift from a page that shows it: `ask` opens the window about one, `isAsking` says the window is open, and `onDeleted` hears once the shift is gone. */
+export const useDeleting = (projectId: string, onDeleted?: (shift: ShiftSummary) => void): { readonly ask: (shift: ShiftSummary) => void; readonly isAsking: boolean; readonly dialog: ReactNode } => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const [asked, setAsked] = useState<ShiftSummary | null>(null);
   const [opened, setOpened] = useState(false);
   const ask = useCallback((shift: ShiftSummary) => { setAsked(shift); setOpened(true); }, []);
   const close = () => { setOpened(false); };
+  const deleted = useWhileShown((shift: ShiftSummary) => { close(); onDeleted?.(shift); });
   const dialog = (
     <Dialog opened={opened} onClose={close} title={asked === null ? "" : t("deleting.title", { title: plainWords(asked.title) })} size="lg">
-      {asked !== null && <Deletion key={asked.id} projectId={projectId} shift={asked} onClose={close} onDeleted={(shift) => { close(); onDeleted?.(shift); }} />}
+      {asked !== null && <Deletion key={asked.id} projectId={projectId} shift={asked} onClose={close} onDeleted={deleted} />}
     </Dialog>
   );
-  return { ask, dialog };
+  return { ask, isAsking: opened, dialog };
 };

@@ -3,6 +3,7 @@ import { Button, Group, Stack, Text } from "@mantine/core";
 import { projectTabPath } from "@shared/project-tabs";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { PageHeading } from "@shared/ui/PageActions";
+import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useBoard } from "./board/api";
@@ -14,17 +15,21 @@ export const PlanGone = ({ projectId, planKey }: Readonly<{ projectId: string; p
   const trail = useProjectTrail(projectId, "plans");
   const dispatched = useBoard(projectId, planKey).data?.dispatched ?? null;
   return (
-    <Stack gap="sm" align="flex-start" data-testid="plan-gone">
+    <Stack gap="sm" data-testid="plan-gone">
       <PageHeading name={planKey} trail={trail} />
-      {dispatched === null ? <Text size="sm">{t("gone.body")}</Text> : <Dispatched projectId={projectId} dispatched={dispatched} />}
-      <Group gap="xs">
-        <Button component={Link} to={projectTabPath(projectId, "shifts")}>
-          {t("start.openShifts")}
-        </Button>
-        <Button component={Link} to={projectTabPath(projectId, "plans")} variant="default">
-          {t("gone.openPlans")}
-        </Button>
-      </Group>
+      <Section>
+        <Stack gap="sm" align="flex-start">
+          {dispatched === null ? <Text size="sm">{t("gone.body")}</Text> : <Dispatched projectId={projectId} dispatched={dispatched} />}
+          <Group gap="xs">
+            <Button component={Link} to={projectTabPath(projectId, "shifts")}>
+              {t("start.openShifts")}
+            </Button>
+            <Button component={Link} to={projectTabPath(projectId, "plans")} variant="default">
+              {t("gone.openPlans")}
+            </Button>
+          </Group>
+        </Stack>
+      </Section>
     </Stack>
   );
 };
