@@ -61,7 +61,7 @@ follows that folder.
 | **shift lines** | `## Shift` in a plan | how that plan's own shift works: when checks run, what happens to a question, how long it lasts, the Coordinator and the Builders |
 | **touches** | `Touches:` line of an item | the files an item changes, so items that share none can be worked side by side |
 | **fallback** | `Fallback:` line of an item | who takes the item over when its Builder drops out |
-| **item budget** | `Budget:` sub-bullet, `shift.itemBudget` | a soft and/or hard limit in working time and/or tokens; soft tells the agent once to finish up, hard allows only wrap-up |
+| **item budget** | `Budget:` sub-bullet, `shift.itemBudget` | a soft and/or hard limit in working time and/or tokens (new input and output, without cached text); soft tells the agent once to finish up, hard allows only wrap-up |
 | **stopped item** | `- [-]` with a `Stopped:` line | an item closed at its hard budget — never ticked, closed for the gate, open work for the owner |
 | **issue import** | Nightshift Import issues | copies selected GitHub issues into drafts, as quoted source; never searches, never writes back to GitHub; Hunt consumes them only in repository mode |
 | **quitting time** | `.nightshift/shifts/<shift>/runtime/deadline` | UNIX epoch seconds; past that instant the next stop attempt clocks the shift out and starts nothing new — a whistle, not an axe: it bounds the night without killing work mid-item |

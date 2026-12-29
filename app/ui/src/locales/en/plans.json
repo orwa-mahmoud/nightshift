@@ -623,7 +623,7 @@
       "evidence": "What a reader can look at, such as a screenshot. Optional.",
       "commit": "Optional.",
       "touches": "Paths with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time.",
-      "budget": "The most this item may use. Leave everything empty to go by the project's own.",
+      "budget": "The most this item may use. Leave everything empty to go by the project's own. Its tokens leave out the text an agent keeps and reads again, so they are far fewer than the total on a receipt.",
       "commands": "One command on each line, as you would type it.",
       "receipt": "The form its receipt takes. Empty: the one the project uses."
     },

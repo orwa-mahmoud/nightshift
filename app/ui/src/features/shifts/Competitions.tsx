@@ -7,6 +7,7 @@ import { RecordFileLink } from "@shared/records/RecordFileLink";
 import { SortHead } from "@shared/table/SortHead";
 import { useRowOrder } from "@shared/table/use-row-order";
 import { withKeys } from "@shared/ui/keys";
+import { OnPage } from "@shared/ui/OnPage";
 import { STRATEGIES, type Strategy } from "@contracts/timeline";
 import classes from "./competitions.module.css";
 import { useSceneWords } from "./floor/floor-words";
@@ -225,9 +226,11 @@ export const Competitions = ({ projectId, shift }: Readonly<{ projectId: string;
   if (shift.competitions.length === 0) return null;
   return (
     <Stack gap="sm" data-testid="competitions">
-      <Text component="h3" size="sm" fw={600} m={0}>
-        {t("competition.title")}
-      </Text>
+      <OnPage>
+        <Text component="h3" size="sm" fw={600} m={0}>
+          {t("competition.title")}
+        </Text>
+      </OnPage>
       {shift.competitions.map((competition) => (
         <ItemCompetitionCard key={competition.itemId} projectId={projectId} shift={shift} competition={competition} />
       ))}
