@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
 import { SETTINGS_PATHS } from "../contracts/settings.js";
+import type { RuleSettingsResponse } from "../contracts/plans.js";
 import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
@@ -450,6 +451,26 @@ describe("run actions", () => {
       },
       (code) => code === 0 || code === 2,
     );
+  }, 60_000);
+
+  it("reads a shift stopped with every item done as finished, not as paused", async () => {
+    const { root, left } = await copies();
+    const list = join(left, ".nightshift", "shifts", "tidy-logs");
+    await writeList(list, (await readList(list)).replaceAll("- [ ]", "- [x]"));
+    const app = await startListed(root, left, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    const project = `${app.url}/api/projects/${projectIdOf(left)}`;
+    try {
+      const stopped = await fetch(`${project}/shifts/tidy-logs/stop`, { method: "POST", headers: headers(app), body: JSON.stringify({ reason: "enough" }) });
+      expect(stopped.status).toBe(200);
+      const shift = (await (await fetch(`${project}/shifts/tidy-logs`, { headers: headers(app) })).json()) as ShiftDetail;
+      expect(shift.open).toBe(0);
+      expect(shift.history?.finishedAt).toEqual(expect.any(String));
+      expect(shift.history?.pauses.filter(({ to }) => to === null)).toEqual([]);
+      const settings = (await (await fetch(`${project}/settings?shift=tidy-logs`, { headers: headers(app) })).json()) as RuleSettingsResponse;
+      expect(settings.ended).toBe(true);
+    } finally {
+      await app.close();
+    }
   }, 60_000);
 
   it("starts a plan by the same ns verb, and the files match", async () => {

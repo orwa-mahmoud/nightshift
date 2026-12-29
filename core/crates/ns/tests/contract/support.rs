@@ -1193,6 +1193,7 @@ pub fn native(fixture: &Fixture, verb: &str, args: &[&str]) -> (String, String, 
 
 /// The plugin folder of the repository, resolved.
 pub fn plugin_root() -> PathBuf {
+    nightshift_application::connect(nightshift_infra::adapters());
     nightshift_application::system::fs::resolved(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
     )

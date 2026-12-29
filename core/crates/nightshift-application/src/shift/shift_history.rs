@@ -301,6 +301,12 @@ pub fn read_files(files: &Files<'_>) -> History {
             }
         }
     }
+    // One stopped with nothing left to do is no pause: that is where it finished.
+    if files.finished {
+        if let Some(stop) = history.pauses.pop_if(|last| last.to.is_none()) {
+            history.finished = history.finished.or(Some(stop.from));
+        }
+    }
     history
 }
 

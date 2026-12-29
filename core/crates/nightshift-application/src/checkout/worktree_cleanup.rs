@@ -499,12 +499,9 @@ pub(crate) fn lock(site: &Site, when: When) -> Result<Option<PidLock>, String> {
 pub fn at(site: &Site, path: &Path) -> Option<(String, String, PathBuf)> {
     let held =
         |record: &PathBuf| records::field(record, "path").is_some_and(|p| Path::new(&p) == path);
-    builders(site).into_iter().find_map(|(agent, _)| {
-        standing(site, &agent)
-            .into_iter()
-            .find(|(_, record)| held(record))
-            .map(|(repository, record)| (agent, repository, record))
-    })
+    of_builders(site)
+        .into_iter()
+        .find(|(_, _, record)| held(record))
 }
 
 /// Take away the worktree at `path` of the site's shift, which the owner chose; `None` when no
@@ -520,6 +517,18 @@ pub fn take_one(site: &Site, path: &Path) -> Result<Option<Looked>, String> {
     let looked = look(site, &agent, &repository, &record, When::Chosen);
     note(site, &record, &looked);
     Ok(Some(looked))
+}
+
+/// Every worktree of the site's Builders that is not known to be removed: whose it is, the repository
+/// it is of and its record.
+pub(crate) fn of_builders(site: &Site) -> Vec<(String, String, PathBuf)> {
+    let mut out = Vec::new();
+    for (agent, _) in builders(site) {
+        for (repository, record) in standing(site, &agent) {
+            out.push((agent.clone(), repository, record));
+        }
+    }
+    out
 }
 
 /// What becomes of each worktree of the site's Builders that this is the time to look at.

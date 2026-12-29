@@ -16,7 +16,7 @@ import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
 import { ShiftFacts } from "./ShiftFacts";
 import { neverWorked, type ShiftPace, workersOf } from "./shift-insights";
-import { isDoneUnrecorded } from "@shared/shifts/standing";
+import { isDoneUnrecorded, standingOf } from "@shared/shifts/standing";
 import { countMoved } from "./moved-work";
 import classes from "./shift.module.css";
 
@@ -128,7 +128,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
           {neverWorked(shift) ? unworked : format.duration(took)}
         </Text>
-        {took !== null && shift.state === SHIFT_STATES.ended && (
+        {took !== null && standingOf(shift) === SHIFT_STATES.ended && (
           <Text size="sm" c="dimmed">
             {t("hero.startToFinish")}
           </Text>

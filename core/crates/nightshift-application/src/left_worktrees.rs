@@ -4,13 +4,14 @@
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::at_once;
 use crate::checkout::checkouts;
 use crate::checkout::project_disk;
 use crate::checkout::project_worktrees;
 use crate::checkout::worktree_aside;
 use crate::checkout::worktree_build::Cleared;
 use crate::checkout::worktree_choice;
-use crate::checkout::worktree_cleanup::{self as cleanup, Fate, Swept, When};
+use crate::checkout::worktree_cleanup::{self as cleanup, Fate, When};
 use crate::checkout::worktree_release::{self, Loss, Of, Released, Stray};
 use crate::project::site::Site;
 use crate::record::records::field;
@@ -110,62 +111,98 @@ fn site_of(project: &Path, shift: &Shift) -> Result<Site, String> {
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))
 }
 
+/// Whose worktree a record is of, which says what decides about it.
+enum Whose {
+    /// A Builder's of a shift that is not filed, in the repository of this name.
+    Builder {
+        site: Box<Site>,
+        agent: String,
+        repository: String,
+    },
+    Settled(Of<'static>),
+}
+
+/// The worktrees of `shift`, by their records.
+fn records_of(project: &Path, shift: &Shift) -> Result<Vec<(Whose, PathBuf)>, String> {
+    let mut out = Vec::new();
+    if shift.archive.is_none() {
+        let site = Box::new(site_of(project, shift)?);
+        for (agent, repository, record) in cleanup::of_builders(&site) {
+            let site = site.clone();
+            let whose = Whose::Builder {
+                site,
+                agent,
+                repository,
+            };
+            out.push((whose, record));
+        }
+    }
+    out.extend(
+        settled_records(shift)
+            .into_iter()
+            .map(|(record, of)| (Whose::Settled(of), record)),
+    );
+    Ok(out)
+}
+
+/// How the worktree of `record`, which `shift` made, stands now; `None` for one that is gone.
+fn left(project: &Path, shift: &Shift, whose: &Whose, record: &Path) -> Option<Left> {
+    let archived = shift.archive.is_some();
+    let (path, branch, stays, loss) = match whose {
+        Whose::Builder {
+            site,
+            agent,
+            repository,
+        } => {
+            let one = cleanup::look(site, agent, repository, record, When::Offered);
+            let why = match &one.fate {
+                Fate::Removed => None,
+                Fate::Gone => return None,
+                Fate::Kept(why) => Some(stays(why)),
+                Fate::Failed(_) | Fate::Unread(_) => Some(("unknown".to_owned(), Vec::new())),
+            };
+            (one.path, one.branch, why, None)
+        }
+        Whose::Settled(of) => {
+            let path = is_there(record)?;
+            let (why, loss) = match worktree_release::may_go(project, record, *of) {
+                Ok(()) => (None, None),
+                Err(why) if archived => {
+                    let (why, loss) = left_behind(project, record, &why);
+                    (Some(why), loss)
+                }
+                Err(why) => (Some(stays(&why)), None),
+            };
+            (path, field(record, "branch").unwrap_or_default(), why, loss)
+        }
+    };
+    Some(Left {
+        path,
+        branch,
+        shift: shift.title.clone(),
+        folder: shift.archive.as_ref().unwrap_or(&shift.live_name).clone(),
+        archived,
+        stays,
+        loss,
+    })
+}
+
 /// Every worktree the project's shifts have, as each stands now. Changes nothing.
 ///
 /// # Errors
 /// The shifts cannot be read.
 pub fn all(project: &Path) -> Result<Vec<Left>, String> {
-    let mut out = Vec::new();
-    for shift in coordinators(project)? {
-        let archived = shift.archive.is_some();
-        let folder = shift.archive.as_ref().unwrap_or(&shift.live_name);
-        let mut add = |path: PathBuf, branch: String, stays, loss| {
-            out.push(Left {
-                path,
-                branch,
-                shift: shift.title.clone(),
-                folder: folder.clone(),
-                archived,
-                stays,
-                loss,
-            });
-        };
-        if shift.archive.is_none() {
-            let Swept::Looked(looked) = cleanup::sweep(&site_of(project, &shift)?, When::Offered)?
-            else {
-                continue;
-            };
-            for one in looked {
-                let why = match &one.fate {
-                    Fate::Removed => None,
-                    Fate::Gone => continue,
-                    Fate::Kept(why) => Some(stays(why)),
-                    Fate::Failed(_) | Fate::Unread(_) => Some(("unknown".to_owned(), Vec::new())),
-                };
-                add(one.path, one.branch, why, None);
-            }
-        }
-        for (record, of) in settled_records(&shift) {
-            let Some(path) = is_there(&record) else {
-                continue;
-            };
-            let (why, loss) = match worktree_release::may_go(project, &record, of) {
-                Ok(()) => (None, None),
-                Err(why) if archived => {
-                    let (why, loss) = left_behind(project, &record, &why);
-                    (Some(why), loss)
-                }
-                Err(why) => (Some(stays(&why)), None),
-            };
-            add(
-                path,
-                field(&record, "branch").unwrap_or_default(),
-                why,
-                loss,
-            );
+    let shifts = coordinators(project)?;
+    let mut trees = Vec::new();
+    for shift in &shifts {
+        for (whose, record) in records_of(project, shift)? {
+            trees.push((shift, whose, record));
         }
     }
-    Ok(out)
+    let looked = at_once::each(&trees, |(shift, whose, record)| {
+        left(project, shift, whose, record)
+    });
+    Ok(looked.into_iter().flatten().collect())
 }
 
 /// What the report says of the worktree at `path`, which stays: what would be lost with it, and the command that takes it away all the same.

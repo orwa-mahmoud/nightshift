@@ -12,6 +12,7 @@ mod telling;
 
 use std::path::{Path, PathBuf};
 
+use crate::at_once;
 use crate::planning::plan_choice;
 use crate::project::site::Site;
 use crate::project::workspace::records_folder;
@@ -425,10 +426,9 @@ fn shift_and_agents(
     dir: &Path,
     name: &str,
     filed: Option<&Filed>,
-    out: &mut Vec<Shift>,
-) -> Result<(), RecordError> {
+) -> Result<Vec<Shift>, RecordError> {
     if !records::is_shift_name(name) {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let archive = filed.map(|f| f.archive.as_str());
     let (called, filed_on, ordered_on) = match filed {
@@ -471,9 +471,9 @@ fn shift_and_agents(
         shift.last_work = shift.last_work.max(agent.last_work);
         its_agents.push(agent);
     }
-    out.push(shift);
+    let mut out = vec![shift];
     out.append(&mut its_agents);
-    Ok(())
+    Ok(out)
 }
 
 /// Every shift of the project at `project`, live then filed, each agent titled by its item and
@@ -507,26 +507,23 @@ fn those(
         return Ok(out);
     }
     let live = root.join(shared(&table, "shifts")?);
-    for name in record_files::entries(&live)
+    let mut folders: Vec<(PathBuf, String, Option<Filed>)> = record_files::entries(&live)
         .map_err(|e| unreadable(&live, &e))?
         .0
         .into_iter()
         .filter(|name| wanted(&records::listed_shift_id(None, name)))
-    {
-        shift_and_agents(&table, project, &live.join(&name), &name, None, &mut out)?;
-    }
-    for filed in filed_shifts(&table, project)?
-        .into_iter()
-        .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
-    {
-        shift_and_agents(
-            &table,
-            project,
-            &filed.dir,
-            &filed.name,
-            Some(&filed),
-            &mut out,
-        )?;
+        .map(|name| (live.join(&name), name, None))
+        .collect();
+    folders.extend(
+        filed_shifts(&table, project)?
+            .into_iter()
+            .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
+            .map(|f| (f.dir.clone(), f.name.clone(), Some(f))),
+    );
+    for read in at_once::each(&folders, |(dir, name, filed)| {
+        shift_and_agents(&table, project, dir, name, filed.as_ref())
+    }) {
+        out.append(&mut read?);
     }
     let titles: Vec<(String, String)> = out
         .iter()
@@ -707,7 +704,7 @@ pub fn settings_place(project: &Path, shift_id: &str) -> Result<Place, RecordErr
     if let Some(parent) = shift.parent_id.take() {
         shift = one(project, &parent)?.0;
     }
-    let over = shift.archive.is_some() || shift.state == ShiftState::Ended;
+    let over = shift.archive.is_some() || shift.standing() == ShiftState::Ended;
     Ok(if over {
         Place::Over(shift.dir)
     } else {

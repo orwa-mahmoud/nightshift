@@ -83,7 +83,7 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
         usage: &at("usage")?,
         policy: &at("shift-policy")?,
         ended: &at("ended")?,
-        finished: shift.state == ShiftState::Ended,
+        finished: shift.standing() == ShiftState::Ended,
     })))
 }
 
