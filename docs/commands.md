@@ -61,7 +61,7 @@ With nothing named, it suggests the big product and architecture decisions and t
 `docs/` folder. You see the list and the place first, and it writes on your yes:
 
 ```markdown
-Copied from Nightshift. To change a decision, ask its owner.
+Copied from Nightshift, the tool that keeps our decisions. To change one, ask its owner, the person named under its title.
 
 # Decisions
 

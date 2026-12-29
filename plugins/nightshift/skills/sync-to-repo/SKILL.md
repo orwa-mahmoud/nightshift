@@ -106,7 +106,7 @@ never seen Nightshift, in the language the repository's documents use: no shift,
 Nightshift, and no link into `.nightshift/`, which a teammate cannot open. The page:
 
 ~~~markdown
-Copied from Nightshift. To change a decision, ask its owner.
+Copied from Nightshift, the tool that keeps our decisions. To change one, ask its owner, the person named under its title.
 
 # Decisions
 
@@ -122,7 +122,8 @@ Rejected: <the option, and why not>
 ~~~
 
 - The first line comes before everything else and says both things: that the page is copied from Nightshift, and
-  that a decision is changed by asking its owner. In another form, each file opens with it.
+  that a decision is changed by asking its owner. It also tells a newcomer what Nightshift is and whose name
+  stands under a title. In another form, each file opens with it.
 - The newest decision comes first.
 - `Rejected:` is there only where it helps the reader, such as an option they are likely to propose again.
 - Say only what the record says. When it gives no reason, leave the `Why:` line out and say so in the list.
@@ -150,7 +151,9 @@ commit.
 
 The copy in `$NS/runtime/sync-to-repo/` says where a page was written, and with which words. Without one, look
 for the page at the place the person names or at `docs/decisions.md`. When the page is gone but its copy is
-there, say so and ask whether to write it again.
+there, say so and ask whether to write it again. With copies of several pages, go through each: a decision that
+was replaced changes on every page that has it, and a page made for the decisions a person named gets no others
+unless they ask.
 
 1. **Look for edits first.** Compare the page with its copy, byte for byte. When they differ, somebody edited
    the page, or this branch holds an older one: `git log -p` on the page tells which, who and when. Show each
@@ -171,6 +174,7 @@ Show the changes and ask for the yes, as above. Then edit those entries in place
 again. Bring the copy up to date with the page, also when the person only chose which edits stay.
 
 With nothing new, replaced or edited, write nothing, and say that the page is up to date and stays as it was.
+Of what is left out, name only what is new since the last sync: the person has seen the rest.
 
 ## In a shift
 

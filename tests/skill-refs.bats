@@ -656,6 +656,7 @@ sync_says() {
     'Show each edit and ask what stays. Never overwrite an edit in silence' \
     '**Leave every entry whose decision has not changed.** It keeps its words to the byte' \
     '**A decision that a newer one replaced** changes that entry alone' \
+    'a decision that was replaced changes on every page that has it' \
     '**Leave an entry you find no record for.**' \
     'With nothing new, replaced or edited, write nothing, and say that the page is up to date and stays as it was.'
 }
