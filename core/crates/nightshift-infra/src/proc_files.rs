@@ -15,6 +15,8 @@ pub(crate) struct Entry {
     /// One letter; `Z` for a process that ended and was not collected.
     pub state: String,
     pub parent: u32,
+    /// The process that leads its group.
+    pub group: u32,
     /// CPU time used so far, in hundredths of a second.
     pub cpu: i64,
     /// The clock ticks from the start of the computer to its own start.
@@ -32,6 +34,7 @@ impl Entry {
             name: name.to_owned(),
             state: (*fields.first()?).to_owned(),
             parent: fields.get(1)?.parse().ok()?,
+            group: fields.get(2)?.parse().ok()?,
             cpu: (count(11)? + count(12)?) * 100 / TICKS,
             began: count(19)?,
         })
@@ -145,6 +148,7 @@ mod tests {
             name: "my (odd) cli".to_owned(),
             state: "S".to_owned(),
             parent: 1,
+            group: 4242,
             cpu: 15,
             began: 918_273,
         };

@@ -196,6 +196,7 @@ pub fn table() -> Option<Vec<Row>> {
                 Some(Row {
                     pid: p.pid,
                     parent: p.parent,
+                    group: None,
                     cpu: counted.cpu,
                     memory: counted.memory,
                     age: counted.started.map(|at| now - at),

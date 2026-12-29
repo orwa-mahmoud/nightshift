@@ -39,6 +39,7 @@ import { isOver } from "@shared/shifts/standing";
 import { WaitingChanges } from "./WaitingChanges";
 import { ShiftGone } from "./ShiftGone";
 import { ShiftHero } from "./ShiftHero";
+import { StoppingShift } from "./StoppingShift";
 import { ShiftActions } from "./shift-panels";
 import { type LogRecord, LogReader } from "./shift-records";
 import { ITEM_TABS, itemOfDecisions, type OpensItem } from "./item-records";
@@ -193,6 +194,7 @@ export const ShiftPage = () => {
               <DamagedShift projectId={projectId} shift={data} />
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
+              <StoppingShift projectId={projectId} shift={data} />
               <PausedShift projectId={projectId} shift={data} />
               <EvidenceMissing shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />

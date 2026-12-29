@@ -519,7 +519,8 @@ pub fn stop_to_migrate(id: &str, shift: &str) -> Result<Migrated, String> {
     if !goes_on {
         return Ok(standing);
     }
-    super::shift_actions::stop(Path::new(&standing.project.path), shift, None)
+    let order = super::shift_actions::StopOrder::default();
+    super::shift_actions::stop(Path::new(&standing.project.path), shift, &order)
         .map_err(why_refused)?;
     migrate(id, &[], false)
 }

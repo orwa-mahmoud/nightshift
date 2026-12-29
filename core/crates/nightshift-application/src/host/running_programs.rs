@@ -493,6 +493,7 @@ mod tests {
         let row = |&(pid, parent, _): &(u32, u32, &str)| Row {
             pid,
             parent,
+            group: None,
             cpu: None,
             memory: None,
             age: None,

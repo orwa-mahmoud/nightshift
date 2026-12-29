@@ -22,6 +22,7 @@ export const SHIFT_PATHS = {
   itemCompetition: "/api/projects/:projectId/shifts/:shiftId/items/:itemId/competition",
   /** A portion of what one of the shift's commands printed; `offset` and `limit` count characters. */
   commandOutput: "/api/projects/:projectId/shifts/:shiftId/commands/:callId/output",
+  /** POST a `StopRequest`: stop a shift, or one of its agents. */
   stop: "/api/projects/:projectId/shifts/:shiftId/stop",
   /** POST a `ResumeRequest`: go on with a paused shift in place. */
   resume: "/api/projects/:projectId/shifts/:shiftId/resume",
@@ -557,6 +558,26 @@ export interface ShiftLog {
   readonly lines: readonly string[];
 }
 
+/** Stops a shift or an agent. A command that runs finishes first, unless `now` cuts it off. */
+export interface StopRequest {
+  /** Why, in one line. */
+  readonly reason?: string;
+  /** Ends the agents Nightshift started at once, whatever they run. */
+  readonly now?: boolean;
+}
+
+/** One that still works on a shift that was told to stop. */
+export interface StillAtWork {
+  /** The agent, by its id; null for the Coordinator. */
+  readonly agentId: string | null;
+  /** The host of a conversation a person opened, which only they can interrupt; null for an agent Nightshift started. */
+  readonly conversation: string | null;
+  /** The command it waits for, without secrets; null while it runs none. */
+  readonly command: string | null;
+  /** When that command began, as an ISO time. */
+  readonly since: string | null;
+}
+
 /** A shift, or one of its agents: each agent keeps records of its own, which read the same way. */
 export interface ShiftSummary {
   readonly id: string;
@@ -579,6 +600,8 @@ export interface ShiftSummary {
   readonly gone?: LeaveReason;
   /** When its work stopped, as an ISO time: only while it is armed and nobody works on it, as in a usage limit. */
   readonly idleSince?: string;
+  /** Who still works on it although it was told to stop. Only there until the last of them has left; it can be resumed then. */
+  readonly stopping?: readonly StillAtWork[];
   /** When it started, as an ISO time. Only on a shift that did, and whose records say when. */
   readonly startedAt?: string;
   /** When its Coordinator or one of its agents last worked on it, as an ISO time. Only on a shift somebody worked on, and whose records say when. */

@@ -13,6 +13,7 @@ pub mod handover;
 pub mod idle;
 pub mod keep_folder;
 pub mod lease;
+pub mod leaving;
 pub mod list_history;
 pub mod messages;
 pub mod notify;

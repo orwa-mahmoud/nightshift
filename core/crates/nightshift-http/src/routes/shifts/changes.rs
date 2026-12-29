@@ -273,15 +273,15 @@ pub(super) fn stop(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
         Ok(v) => v,
         Err(a) => return a,
     };
-    let reason = match shift_actions::parse_stop(parsed.as_ref()) {
-        Ok(reason) => reason,
+    let order = match shift_actions::parse_stop(parsed.as_ref()) {
+        Ok(order) => order,
         Err(wrong) => return unfit(&wrong),
     };
     let name = match shifts::action_name(&project, shift_id) {
         Ok(n) => n,
         Err(e) => return record_error("finding a shift to stop", e),
     };
-    match shift_actions::stop(&project, &name, reason.as_deref()) {
+    match shift_actions::stop(&project, &name, &order) {
         Ok(()) => acted("stopped", shift_id),
         Err(e) => verb_error(&e),
     }

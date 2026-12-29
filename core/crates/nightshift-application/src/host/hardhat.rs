@@ -928,6 +928,7 @@ impl<'a> Guard<'a> {
                 "parking-lot",
                 "parked",
                 "snag-log",
+                "shift-log",
             ],
             "plan" => {
                 let place = self

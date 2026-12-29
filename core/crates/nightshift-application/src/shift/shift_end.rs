@@ -25,6 +25,7 @@ use crate::rules::prefs::pref;
 use crate::shift::control;
 use crate::shift::gate_usage;
 use crate::shift::lease;
+use crate::shift::leaving;
 use crate::shift::shift_log;
 use crate::shift::shift_records::{receipts_enabled, session_line};
 use crate::system::clock::{epoch_now, today};
@@ -438,7 +439,8 @@ pub fn end(site: &Site, summary: &str) -> bool {
     }
     let at = epoch_now();
     // Whatever ends the shift ends its agents.
-    if let Err(e) = control::stop_agents(site, &run, "stopped with its shift") {
+    let agents = control::stop_agents(site, &run, "stopped with its shift", control::Stop::Gently);
+    if let Err(e) = agents {
         shift_log::note(site, &format!("its agents were not all stopped: {e}"));
     }
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
@@ -464,8 +466,11 @@ pub fn end(site: &Site, summary: &str) -> bool {
     }
     disarm_copies(site, &run);
     release_lease(site);
-    // One that fails stays on record, and Archive tries it again.
-    if let Err(why) = resources::release_all(site, &run) {
+    // What an agent still uses goes once it has left.
+    if leaving::agents_stay(site) {
+        leaving::see_off(site);
+    } else if let Err(why) = resources::release_all(site, &run) {
+        // One that fails stays on record, and Archive tries it again.
         eprintln!("nightshift: {why}");
     }
     let id = crate::checkout::work_target::policy_shift_id(site).unwrap_or_default();

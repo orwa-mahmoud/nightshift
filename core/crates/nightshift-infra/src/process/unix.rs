@@ -380,6 +380,7 @@ fn row(pid: u32) -> Option<Row> {
     Some(Row {
         pid,
         parent: entry.parent,
+        group: Some(entry.group),
         cpu: Some(entry.cpu),
         memory: proc_files::memory(&id),
         age: entry.age(),
@@ -390,8 +391,8 @@ fn row(pid: u32) -> Option<Row> {
 pub fn table() -> Option<Vec<Row>> {
     let mut cmd = ps_naming();
     cmd.args([
-        "-ax", "-o", "pid=", "-o", "ppid=", "-o", "time=", "-o", "rss=", "-o", "etime=", "-o",
-        "comm=",
+        "-ax", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "time=", "-o", "rss=", "-o",
+        "etime=", "-o", "comm=",
     ]);
     let Some(out) = quiet(cmd).filter(|out| out.status.success()) else {
         return Some(proc_files::ids()?.into_iter().filter_map(row).collect());
@@ -401,12 +402,13 @@ pub fn table() -> Option<Vec<Row>> {
         text.lines()
             .filter_map(|line| {
                 let mut f = line.split_whitespace();
-                let (pid, parent, time) = (f.next()?, f.next()?, f.next()?);
-                let (resident, elapsed) = (f.next()?, f.next()?);
+                let (pid, parent, group) = (f.next()?, f.next()?, f.next()?);
+                let (time, resident, elapsed) = (f.next()?, f.next()?, f.next()?);
                 let comm: Vec<&str> = f.collect();
                 Some(Row {
                     pid: pid.parse().ok()?,
                     parent: parent.parse().ok()?,
+                    group: group.parse().ok(),
                     cpu: super::table::centiseconds(time),
                     memory: resident.parse::<u64>().ok().map(|kib| kib * 1024),
                     age: super::table::centiseconds(elapsed).map(|c| c / 100),

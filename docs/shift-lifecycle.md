@@ -98,6 +98,11 @@ list of changes all use that branch. When somebody renames it with Git itself, t
 items open and an item stopped at its [budget](item-budgets.md#item-budgets). A paused shift keeps its whole
 folder, worktrees, branch and receipts, and nothing of it is filed, however many of its items are done.
 
+A stop is gentle: each agent finishes the command it runs and starts nothing new. Until the last one has left, the
+shift's page says **Stopping**, with the command it waits for and how long that has run. Then it says **Paused**
+and offers Resume. **Stop now** ends the agents Nightshift started without waiting; it names the commands it
+would cut off and asks first. A conversation you opened is interrupted only by you, with Stop in that conversation.
+
 Start resumes it in place, with the same history:
 
 ```bash

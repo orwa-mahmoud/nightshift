@@ -68,7 +68,7 @@ export const useShiftWork = (): void => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.stopShift,
         kind: ACTION_KINDS.destructive,
-        description: "Issue a stop-work order to one shift of a project; unfinished items stay open. Answers with what the shift came to, read once it stopped.",
+        description: "Issue a stop-work order to one shift of a project; unfinished items stay open. A running command finishes first, and the shift is paused once every agent has left. Answers with what the shift came to so far.",
         arguments: objectSchema({ projectId: PROJECT, shiftId: SHIFT, reason: { type: "string", description: "Why, in one line; empty for none." } }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
@@ -76,7 +76,7 @@ export const useShiftWork = (): void => {
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
         const reason = textArgument(args.reason);
-        const result = await stopShift(projectId, requiredTextArgument(args, "shiftId"), reason === "" ? null : reason);
+        const result = await stopShift(projectId, requiredTextArgument(args, "shiftId"), reason === "" ? {} : { reason });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         return { ...result, ...(await tellShift(args, reportOf)) };
       },

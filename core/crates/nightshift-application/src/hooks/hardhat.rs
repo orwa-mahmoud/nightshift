@@ -19,6 +19,7 @@ use crate::planning::plan_room;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::rules::owner_request as proof;
+use crate::shift::fence;
 use crate::shift::lease;
 use crate::shift::shift_log;
 use crate::shift::shift_records;
@@ -364,6 +365,16 @@ pub fn run(hook: &Hook) -> u8 {
     0
 }
 
+/// What the call runs, as it is safe to show: its command, or the tool's name.
+fn shown_call(hook: &Hook) -> String {
+    let input = &hook.input;
+    if shell_tool(hook.host, &input.tool) && !input.command.trim().is_empty() {
+        nightshift_domain::observed::describe(&input.command)
+    } else {
+        input.tool.clone()
+    }
+}
+
 /// The record and the pulse of a call that begins, so the time it runs is told from a session that
 /// sits still. A subagent's call is its own conversation's, and beats the pulse of the item it works.
 fn begun(hook: &Hook) {
@@ -382,7 +393,7 @@ fn begun(hook: &Hook) {
         ),
         None => pulse::begin(&site, who.session),
     };
-    if let Err(e) = beaten.and(open_calls::begin(&site, id, who)) {
+    if let Err(e) = beaten.and(open_calls::begin(&site, id, who, &shown_call(hook))) {
         eprintln!("nightshift: this call was not recorded: {e}");
     }
 }
@@ -539,6 +550,7 @@ fn runtime_owned(
 }
 
 const RECORDS_FOLDER_DENY: &str = "BLOCKED: where a project keeps its records is the owner's to change, and never while a shift works. Park the need in {lot} and keep working. ns records-folder on its own only says which folder is in use.";
+const STOPPED_DENY: &str = "BLOCKED: a stop-work order is in place for this shift, so nothing new starts. Only wrap-up runs: commit the work in hand as a wip: commit (git add, then git commit -m \"wip: ...\"), say in the item's receipt where it stands, and end your turn.";
 const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing. Any other ns command has its verb written out, not held in a variable.";
 
 /// The answer for one of the owner's two commands, which change the armed shift's rules or
@@ -712,6 +724,9 @@ fn rules(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
     };
     if let Some(denial) = owner_files_denial(c, site, guard) {
         return Answer::Deny(denial);
+    }
+    if fence::site_paused(site) && !guard.restricted_allows(c.tool, c.raw, &c.scrubbed, "wrapup") {
+        return Answer::Deny(STOPPED_DENY.into());
     }
     let deny_of = |tool: &str| {
         tool_rules

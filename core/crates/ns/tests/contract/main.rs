@@ -57,6 +57,8 @@ mod floor;
 mod fresh_session;
 mod gate_inert;
 mod gate_usage;
+#[cfg(unix)]
+mod gentle_stop;
 mod hardhat;
 mod hardhat_control;
 mod hooks;

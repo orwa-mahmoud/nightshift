@@ -57,6 +57,8 @@ pub struct Listener {
 pub struct Row {
     pub pid: u32,
     pub parent: u32,
+    /// The process that leads its group; `None` where the system has no groups.
+    pub group: Option<u32>,
     /// Hundredths of a second of processor time.
     pub cpu: Option<i64>,
     /// Memory in bytes, what it shares with others included.
@@ -194,6 +196,7 @@ mod tests {
         Row {
             pid,
             parent,
+            group: None,
             cpu: Some(0),
             memory: Some(1),
             age: Some(age),

@@ -251,22 +251,36 @@ pub fn parse_resume(body: &Value) -> Result<Resume, Invalid> {
     })
 }
 
+/// An order to stop a shift or one of its agents.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StopOrder {
+    pub reason: Option<String>,
+    /// Whether what runs is cut off, where a running command is left to finish otherwise.
+    pub now: bool,
+}
+
 /// A stop request's reason, checked; an empty body names none.
 ///
 /// # Errors
 /// The field that cannot take its value.
-pub fn parse_stop(body: Option<&Value>) -> Result<Option<String>, Invalid> {
+pub fn parse_stop(body: Option<&Value>) -> Result<StopOrder, Invalid> {
     let Some(body) = body.filter(|b| !b.is_null()) else {
-        return Ok(None);
+        return Ok(StopOrder::default());
     };
-    let f = object(body, &["reason"])?;
-    match f.get("reason") {
-        None => Ok(None),
+    let f = object(body, &["reason", "now"])?;
+    let reason = match f.get("reason") {
+        None => None,
         Some(Value::String(r)) if !r.trim().is_empty() && !r.contains(['\r', '\n', '\0']) => {
-            Ok(Some(r.clone()))
+            Some(r.clone())
         }
-        Some(_) => Err(Invalid("reason".into())),
-    }
+        Some(_) => return Err(Invalid("reason".into())),
+    };
+    let now = match f.get("now") {
+        None => false,
+        Some(Value::Bool(now)) => *now,
+        Some(_) => return Err(Invalid("now".into())),
+    };
+    Ok(StopOrder { reason, now })
 }
 
 /// A message's text, checked.
@@ -462,7 +476,8 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
 /// to do, as after a start whose agent did not come up, or evidence to add.
 fn startable(shift: &Shift) -> bool {
     match shift.state {
-        ShiftState::Stopped => true,
+        // Whoever works on it still leaves first.
+        ShiftState::Stopped => shift.stopping.is_empty(),
         ShiftState::NotArmed => {
             shift.count(ItemState::Open) > 0 || !shift.evidence_missing.is_empty()
         }
@@ -478,6 +493,11 @@ fn startable(shift: &Shift) -> bool {
 /// The shift runs or is over, no agent is known for it, or the start itself was refused.
 pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started, StartError> {
     let refused = |why: &str| StartError::Unavailable(why.to_owned());
+    if !shift.stopping.is_empty() {
+        return Err(refused(
+            "the shift is still stopping: it can go on once everyone who works on it has left",
+        ));
+    }
     if shift.role != Role::Shift || shift.archive.is_some() || !startable(shift) {
         return Err(refused(
             "only a paused shift, or one that never started, can be started",
@@ -531,14 +551,17 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
 ///
 /// # Errors
 /// No plugin, or the verb refused.
-pub fn stop(project: &Path, shift: &str, reason: Option<&str>) -> Result<(), VerbError> {
+pub fn stop(project: &Path, shift: &str, order: &StopOrder) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
     let mut a = args(&["stop-shift", "--project", &path]);
     if !shift.is_empty() {
         a.extend(args(&["--shift", shift]));
     }
-    if let Some(r) = reason {
-        a.extend(["--reason".to_owned(), r.to_owned()]);
+    if let Some(r) = &order.reason {
+        a.extend(["--reason".to_owned(), r.clone()]);
+    }
+    if order.now {
+        a.push("--now".to_owned());
     }
     verbs::run_accepted_on(shift, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
 }
@@ -569,7 +592,7 @@ mod tests {
 
     use super::{
         parse_extend, parse_message, parse_rule, parse_start, parse_stop, start_args, Invalid,
-        Target,
+        StopOrder, Target,
     };
 
     #[test]
@@ -639,8 +662,14 @@ mod tests {
 
     #[test]
     fn a_stop_reason_and_a_message_are_one_clean_text() {
-        assert_eq!(parse_stop(None), Ok(None));
-        assert_eq!(parse_stop(Some(&json!({}))), Ok(None));
+        assert_eq!(parse_stop(None), Ok(StopOrder::default()));
+        assert_eq!(
+            parse_stop(Some(&json!({ "now": true }))),
+            Ok(StopOrder {
+                reason: None,
+                now: true
+            })
+        );
         assert_eq!(
             parse_stop(Some(&json!({ "reason": "a\nb" }))),
             Err(Invalid("reason".into()))
@@ -656,7 +685,10 @@ mod tests {
         let reason = "why ".repeat(500);
         assert_eq!(
             parse_stop(Some(&json!({ "reason": reason }))),
-            Ok(Some(reason.clone()))
+            Ok(StopOrder {
+                reason: Some(reason.clone()),
+                now: false
+            })
         );
     }
 }

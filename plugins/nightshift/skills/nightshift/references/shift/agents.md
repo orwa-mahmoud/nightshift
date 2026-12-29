@@ -97,7 +97,8 @@ why: `runtime/worker-output.log` and `runtime/worker-result` in the agent's fold
 next one goes on in the same worktree, with its commits and edits.
 
 One that is stuck, with no commit and no progress in its receipt for the item's soft budget or the stall
-window, is ended first: `ns stop-shift --shift <agent> --reason "stuck: <what you saw>"`. At the end of
+window, is ended first: `ns stop-shift --shift <agent> --now --reason "stuck: <what you saw>"`. `--now` cuts off
+the command it runs; without it, that command finishes first. At the end of
 the order, work the item yourself, or leave it open with the reason. The receipt names who built the
 item, who reviewed it, and each fallback with its reason.
 

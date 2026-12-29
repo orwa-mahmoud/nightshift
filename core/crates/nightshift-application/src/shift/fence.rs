@@ -88,7 +88,7 @@ impl Occupant {
     #[must_use]
     pub fn gives_way(&self, site: &Site) -> String {
         match (self, site_paused(site)) {
-            (Self::Worker(pid), true) => format!("it leaves as its turn ends: run this again then, or end process {pid} to start at once"),
+            (Self::Worker(_), true) => format!("it leaves once its command has finished: run this again then, or cut it off with {} --now", shift_command(site, "stop-shift")),
             (Self::Worker(_), false) => format!("leave the shift to it, see how it goes with ns status, or pause the shift with {} and run this again once it has left", shift_command(site, "stop-shift")),
             (_, true) => format!("let its turn end, then run this again. When nothing runs there, {} takes the shift from it, with its deadline and its id, and this starts it", shift_command(site, "reset-shift")),
             (Self::Seen { until: Some(until), .. }, false) => format!("go on in that conversation, or, if it was closed or crashed, run this again after {}. To take the shift from it sooner, pause it with {}", crate::shift::deadline::spoken(*until), shift_command(site, "stop-shift")),

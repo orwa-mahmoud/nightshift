@@ -110,7 +110,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   the same conversation where it can. Work stops while the computer is off; after a restart, Start goes on with the
   shift where it was. → docs how-it-works.md, settings `watchMinutes`, `watchAfterUsageLimit`,
   `watchLimitMaxWaitHours`
-- **stop-and-pause** — Stops a shift, or one of its agents, and keeps everything for going on later.
+- **stop-and-pause** — Stops a shift, or one of its agents, once the running command has finished or at once, and keeps
+  everything for going on later.
   → skill stop, `ns stop-shift --help`, app: the shift's page
 - **deadline** — A shift can have a length or an end time, moved later while it runs. → `ns extend --help`,
   `ns plan-settings --help`

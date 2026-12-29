@@ -65,6 +65,7 @@ mod schedule;
 mod schedule_path;
 mod schedule_records;
 mod schedule_tasks;
+mod see_off;
 mod send_message;
 mod set_rule;
 mod setup_project;
@@ -267,6 +268,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     ("evidence-compare", evidence_compare::run, ""),
     ("hook", crate::hooks::run, ""),
     ("link-workspace", link_workspace::run, ""),
+    (crate::shift::leaving::VERB, see_off::run, ""),
     ("version", version, ""),
     ("watchman", crate::watchman::run, ""),
     ("worker-done", worker_done::run, ""),

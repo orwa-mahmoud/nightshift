@@ -1,5 +1,6 @@
 //! What only this computer and this moment can say of a shift: who works it, and since when.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::crew::agents;
@@ -9,6 +10,7 @@ use crate::project::site::Site;
 use crate::receipt::computer_use;
 use crate::shift::active;
 use crate::shift::gate_usage;
+use crate::shift::leaving;
 use crate::shift::shift_history;
 use crate::system::process::Processes;
 use nightshift_domain::leaving::Why;
@@ -17,13 +19,18 @@ use nightshift_domain::shift_records::ShiftState;
 use super::{Role, Shift};
 
 /// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is
-/// in hand and which subagents work besides its agents, as `ns status` tells it; and of a finished
-/// shift which items lack their evidence.
+/// in hand and which subagents work besides its agents, as `ns status` tells it; of one told to stop,
+/// who still works on it; and of a finished shift which items lack their evidence.
 pub(super) fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Processes) {
+    let ids: BTreeMap<String, String> = shifts
+        .iter()
+        .filter(|s| s.archive.is_none())
+        .map(|s| (s.live_name.clone(), s.id.clone()))
+        .collect();
     let mut asked = shifts
         .iter_mut()
         .filter(|s| s.archive.is_none())
-        .filter(|s| s.state == ShiftState::Armed || (s.role == Role::Shift && s.is_ticked_off()))
+        .filter(|s| s.state != ShiftState::NotArmed || (s.role == Role::Shift && s.is_ticked_off()))
         .peekable();
     if asked.peek().is_none() {
         return;
@@ -39,15 +46,29 @@ pub(super) fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Process
         }
     };
     for shift in asked {
+        let own = site.for_shift(&shift.live_name);
+        if shift.state != ShiftState::Armed {
+            shift.stopping = leaving::staying(&own);
+            for one in &mut shift.stopping {
+                one.agent = one
+                    .agent
+                    .take()
+                    .map(|name| ids.get(&name).cloned().unwrap_or(name));
+            }
+        }
         if let Role::Agent(_) = shift.role {
-            let own = site.for_shift(&shift.live_name);
+            if shift.state != ShiftState::Armed {
+                continue;
+            }
             shift.gone = agents::gone_why(&site, &shift.live_name);
             shift.idle_since = idle_since(&own, shift.gone.is_some());
             shift.count_in_hand(gate_usage::in_hand(&own));
             continue;
         }
-        let own = site.for_shift(&shift.live_name);
         if shift.state != ShiftState::Armed {
+            if !shift.is_ticked_off() {
+                continue;
+            }
             let lacking = shift_history::lacking_evidence(&own);
             shift.evidence_missing = lacking.into_iter().map(|item| item.label).collect();
             continue;

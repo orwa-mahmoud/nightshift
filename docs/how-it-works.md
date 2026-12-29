@@ -520,8 +520,9 @@ Native Windows PowerShell:
 ns.ps1 stop-shift --project C:\absolute\task\root
 ```
 
-Add `--shift <name>` when several shifts are present. The command writes the shift's `STOP` marker,
-stands down its verified watchman, and stops its verified agents. A watchman that the host's sandbox
+Add `--shift <name>` when several shifts are present. The command writes the shift's `STOP` marker and
+stands down its verified watchman. Each agent finishes the command it runs, the guard refuses anything new but
+the wrap-up, and then the agent ends. With `--now`, the agents Nightshift started end at once. A watchman that the host's sandbox
 hides from the command obeys the marker itself within 15 seconds. The gate honors the order at
 the next stop attempt and writes the shift's `.ended` marker. The deadline and punch list stay.
 Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge

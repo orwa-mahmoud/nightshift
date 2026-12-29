@@ -18,6 +18,7 @@ use crate::shift::closing;
 use crate::shift::handover::{self, HandedOver};
 use crate::shift::punch_file;
 use crate::system::fs::OnDisk as _;
+use crate::verbs::stop_shift;
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
@@ -113,6 +114,13 @@ pub fn run(hook: &Hook) -> u8 {
     }
     if pulse::holds(&site, session) {
         super::cut_calls(hook, &site, Over::Prompt);
+        // The turn that had to leave is over: the conversation is the person's own again.
+        if site.path("stop").is_some_and(|stop| stop.holds_file()) {
+            if !stop_shift::end_unattended(&site) {
+                eprintln!("nightshift: the stopped shift could not be clocked out");
+            }
+            return 0;
+        }
         if let Err(e) = turn::began(&site) {
             eprintln!("nightshift: the end of the last turn still stands on record: {e}");
         }

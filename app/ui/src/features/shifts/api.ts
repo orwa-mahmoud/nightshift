@@ -1,6 +1,6 @@
 import type { ComputerUse } from "@contracts/computer-use";
 import { COMPUTER_USE_PATH } from "@contracts/computer-use";
-import type { ArchiveRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, WaitingChangeAnswer } from "@contracts/shifts";
+import type { ArchiveRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDiffResponse, StopRequest, WaitingChangeAnswer } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_PATH } from "@contracts/timeline";
@@ -38,8 +38,8 @@ export const useComputerUse = (projectId: string, shiftId: string, { enabled, li
     refetchInterval: ({ state }) => (live && state.data !== null ? COMPUTER_USE_EVERY_MS : false),
   });
 
-export const stopShift = (projectId: string, shiftId: string, reason: string | null) =>
-  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.stop, { projectId, shiftId }), "POST", reason === null ? {} : { reason });
+export const stopShift = (projectId: string, shiftId: string, request: StopRequest) =>
+  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.stop, { projectId, shiftId }), "POST", request);
 
 /** Goes on with a paused shift in place. */
 export const resumeShift = (projectId: string, shiftId: string, request: ResumeRequest) =>

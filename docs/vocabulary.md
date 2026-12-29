@@ -66,7 +66,7 @@ follows that folder.
 | **issue import** | Nightshift Import issues | copies selected GitHub issues into drafts, as quoted source; never searches, never writes back to GitHub; Hunt consumes them only in repository mode |
 | **quitting time** | `.nightshift/shifts/<shift>/runtime/deadline` | UNIX epoch seconds; past that instant the next stop attempt clocks the shift out and starts nothing new — a whistle, not an axe: it bounds the night without killing work mid-item |
 | **red-tag** | stall guard | a stuck shift is flagged in its log and held open by default; `NIGHTSHIFT_STALL_MAX=N` clocks it out after N stuck attempts instead |
-| **stop-work order** | `.nightshift/shifts/<shift>/STOP` | Nightshift Stop — or the platform-native terminal command that creates this file — pauses the shift at the agent's next stop attempt; the rules stay armed until it actually stops |
+| **stop-work order** | `.nightshift/shifts/<shift>/STOP` | Nightshift Stop — or the platform-native terminal command that creates this file — lets the running command finish, starts nothing new and pauses the shift once every agent has left; the rules stay armed until then |
 | **morning whistle** | `NIGHTSHIFT_NOTIFY_CMD` | optional shift-end ping (ntfy / Pushover / `say`) |
 | **night watchman** | `plugins/nightshift/runtime/` | one per host and operating-system runtime — after positive death evidence it advances the process lease and resumes its recorded session; host-specific pause and close signals determine when it stands down |
 

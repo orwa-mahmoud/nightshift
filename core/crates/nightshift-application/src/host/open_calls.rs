@@ -45,6 +45,8 @@ struct Call {
     generation: String,
     pid: String,
     start: String,
+    /// The command or the tool, as it is safe to show; empty in a file an earlier version wrote.
+    what: String,
     cut: bool,
 }
 
@@ -60,6 +62,7 @@ impl Call {
             generation: cells.next()?,
             pid: cells.next()?,
             start: cells.next()?,
+            what: cells.next().unwrap_or_default(),
             cut: lines.next() == Some(CUT),
             file,
         })
@@ -123,24 +126,25 @@ fn maker(site: &Site, lease: Option<&lease::Lease>) -> (String, String) {
     })
 }
 
-/// The call `id` begins now.
+/// The call `id` of `what`, a command or a tool, begins now.
 ///
 /// # Errors
 /// Its file could not be written.
-pub fn begin(site: &Site, id: &str, who: Caller<'_>) -> io::Result<()> {
+pub fn begin(site: &Site, id: &str, who: Caller<'_>, what: &str) -> io::Result<()> {
     let Some(dir) = folder(site) else {
         return Ok(());
     };
     let lease = lease::load(site);
     let (pid, start) = maker(site, lease.as_ref());
     let text = format!(
-        "{}\t{}\t{}\t{}\t{}\t{}\n",
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
         epoch_now(),
         who.session,
         who.agent,
         generation(lease.as_ref()),
         pid,
         start,
+        what.replace(['\t', '\n', '\r'], " "),
     );
     fs::create_dir_all(&dir)?;
     let name = name_of(id);
@@ -251,6 +255,12 @@ fn running(site: &Site) -> Vec<Call> {
 #[must_use]
 pub fn any(site: &Site) -> bool {
     !running(site).is_empty()
+}
+
+/// What the conversation of `site`, or one of its subagents, runs the longest now, and since when.
+#[must_use]
+pub fn oldest(site: &Site) -> Option<(String, i64)> {
+    running(site).into_iter().next().map(|c| (c.what, c.since))
 }
 
 /// When the conversation of `site` made the call its process ended in: nothing told the call's end,

@@ -44,6 +44,7 @@ import { NOBODY } from "@features/shifts/at-work";
 import { PausedShift } from "@features/shifts/PausedShift";
 import { ShiftActions } from "@features/shifts/shift-panels";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
+import { StoppingShift } from "@features/shifts/StoppingShift";
 import { WaitingChanges } from "@features/shifts/WaitingChanges";
 import { LEFT_OUT, useArgumentWords } from "@shared/approval/argument-words";
 import { ActionCatalog, type ActionDefinition } from "@shared/catalog/catalog";
@@ -152,6 +153,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} />,
   "features/shifts/PausedShift.tsx": <PausedShift projectId="p1" shift={NIGHT} />,
   "features/shifts/use-archiving.tsx": <ShiftsPanel projectId="p1" />,
+  "features/shifts/StoppingShift.tsx": <StoppingShift projectId="p1" shift={NIGHT} />,
   "features/shifts/WaitingChanges.tsx": <WaitingChanges projectId="p1" shift={NIGHT} />,
   "features/shifts/shift-panels.tsx": <ShiftActions projectId="p1" shift={NIGHT} work={NOBODY} />,
   "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => true); }} />,

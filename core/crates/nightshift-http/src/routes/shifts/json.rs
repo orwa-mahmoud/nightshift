@@ -145,6 +145,17 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
     if let Some(at) = shift.idle_since {
         told["idleSince"] = json!(utc_text(at));
     }
+    if !shift.stopping.is_empty() {
+        let staying = shift.stopping.iter().map(|one| {
+            json!({
+                "agentId": one.agent,
+                "conversation": one.conversation,
+                "command": one.running.as_ref().map(|r| &r.what),
+                "since": one.running.as_ref().map(|r| utc_text(r.since)),
+            })
+        });
+        told["stopping"] = staying.collect();
+    }
     if shift.subagents > 0 {
         told["subagents"] = json!(shift.subagents);
     }

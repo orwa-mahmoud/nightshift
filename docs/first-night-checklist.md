@@ -11,7 +11,7 @@ Go through this once before you leave a shift running on its own.
   top; they are not a sandbox.
 - **Try the stop before you sleep.** From another terminal, run `ns stop-shift` (native Windows:
   `ns.ps1 stop-shift`). If several shifts are present, pass `--shift <name>` for the one you want to
-  stop. Confirm the selected shift stops with unfinished boxes still open. Start resumes it when
+  stop. Confirm the selected shift stops, once its running command has finished, with unfinished boxes still open. Start resumes it when
   you are ready.
 - **Decide how a stuck shift ends.** By default a stalled shift is held and flagged for you. Set
   `stallMax` to clock out after a number of stuck attempts, and give open-ended work a deadline. While you are there,

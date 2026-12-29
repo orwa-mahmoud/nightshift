@@ -17,7 +17,8 @@
     "ended": "已完成",
     "not-armed": "未开始",
     "unfinished": "未完成",
-    "gone": "无人工作"
+    "gone": "无人工作",
+    "stopping": "正在停止"
   },
   "item": {
     "notStarted": "未开始",
@@ -138,11 +139,11 @@
     "messagePlaceholder": "班次需要知道什么？",
     "send": "发送",
     "openReceipt": "打开回执",
-    "stopBody": "每个智能体做完手上的步骤后停止。未完成的条目保持不变，你可以在这里继续这个班次。",
+    "stopBody": "正在运行的命令会先完成，不会开始新的工作。未完成的事项保持打开，所有代理离开后，你可以在这里恢复班次。",
     "stopClosedBody": "已经没有未完成的条目。班次停止后，就可以归档。",
     "stopAgent": "停止这个智能体",
     "stopAgentTitle": "停止{{who}}？",
-    "stopAgentBody": "只有这个智能体停止。班次和其他智能体继续工作，由协调者决定谁接手这个条目。",
+    "stopAgentBody": "只有这个代理会停止，并先完成正在运行的命令。班次和其他代理继续工作，由协调者决定谁接手该事项。",
     "stopTitle": "停止班次 {{title}}？",
     "stopsWith": "一起停止的有：{{agents}}。"
   },
@@ -731,7 +732,8 @@
     "armed": "工作中",
     "stopped": "已停止",
     "ended": "已结束",
-    "not-armed": "未开始"
+    "not-armed": "未开始",
+    "stopping": "正在停止"
   },
   "emptyArchivedTitle": "全部收尾完成",
   "emptyArchived": "这个项目的所有班次都已归档。",
@@ -751,6 +753,18 @@
     "nobody": "此刻没有人在工作。",
     "subagents_other": "另有 {{count}} 个子智能体",
     "itemUnknown": "尚未记录每个子智能体在处理哪个条目。"
+  },
+  "stopping": {
+    "lead": "正在运行的命令会先完成，不会开始新的工作。所有人离开后，班次即暂停。",
+    "leadAgent": "它正在运行的命令会先完成，不会开始新的工作。",
+    "command": "{{who}}正在等待一条已运行 {{time}} 的命令：",
+    "turn": "{{who}}没有正在运行的命令，本轮结束后即离开。",
+    "conversation": "你在 {{host}} 上的对话",
+    "theirs": "你打开的对话只有你能中断：请在那里按“停止”。",
+    "now": "立即停止",
+    "nowTitle": "不再等待，立即停止？",
+    "cutsOff": "这会中断正在运行的命令，可能只完成一半：",
+    "nowIdle": "没有正在运行的命令。代理会在本轮结束前被终止。"
   },
   "pause": {
     "why": {

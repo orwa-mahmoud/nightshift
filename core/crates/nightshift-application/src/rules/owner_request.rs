@@ -540,6 +540,7 @@ mod tests {
         Row {
             pid,
             parent: pid + 1,
+            group: None,
             cpu: None,
             memory: None,
             age: None,
@@ -596,6 +597,7 @@ mod tests {
                 .map(|(n, pid)| Row {
                     pid,
                     parent: pid - 1,
+                    group: None,
                     cpu: None,
                     memory: None,
                     age: None,

@@ -17,7 +17,8 @@
     "ended": "Finished",
     "not-armed": "Not started",
     "unfinished": "Unfinished",
-    "gone": "Nobody at work"
+    "gone": "Nobody at work",
+    "stopping": "Stopping"
   },
   "item": {
     "notStarted": "Not started",
@@ -138,11 +139,11 @@
     "messagePlaceholder": "What should the shift know?",
     "send": "Send",
     "openReceipt": "Open the receipt",
-    "stopBody": "Each agent finishes the step it is on and stops. Open items stay open, and you can resume the shift from here.",
+    "stopBody": "A running command finishes first, and nothing new starts. Open items stay open, and you can resume the shift from here once every agent has left.",
     "stopClosedBody": "No item is open any more. Once the shift is stopped, you can archive it.",
     "stopAgent": "Stop this agent",
     "stopAgentTitle": "Stop the {{who}}?",
-    "stopAgentBody": "Only this agent stops. The shift and its other agents go on, and the Coordinator decides who takes the item up.",
+    "stopAgentBody": "Only this agent stops, once the command it runs has finished. The shift and its other agents go on, and the Coordinator decides who takes the item up.",
     "stopTitle": "Stop the shift {{title}}?",
     "stopsWith": "Stops with it: {{agents}}."
   },
@@ -738,7 +739,8 @@
     "armed": "Working",
     "stopped": "Stopped",
     "ended": "Ended",
-    "not-armed": "Not started"
+    "not-armed": "Not started",
+    "stopping": "Stopping"
   },
   "emptyArchivedTitle": "All wrapped up",
   "emptyArchived": "Every shift of this project is in the Archive.",
@@ -764,6 +766,18 @@
     "subagents_one": "{{count}} other subagent",
     "subagents_other": "{{count}} other subagents",
     "itemUnknown": "Which item each subagent works on is not recorded yet."
+  },
+  "stopping": {
+    "lead": "A running command finishes first, and nothing new starts. The shift is paused once everyone has left.",
+    "leadAgent": "The command it runs finishes first, and nothing new starts.",
+    "command": "{{who}} waits for a command that has run for {{time}}:",
+    "turn": "{{who}} runs no command and leaves as its turn ends.",
+    "conversation": "Your {{host}} conversation",
+    "theirs": "Only you can interrupt a conversation you opened: press Stop there.",
+    "now": "Stop now",
+    "nowTitle": "Stop now, without waiting?",
+    "cutsOff": "This cuts off the running command, which may be left half done:",
+    "nowIdle": "No command runs. The agent ends before its turn is over."
   },
   "pause": {
     "why": {

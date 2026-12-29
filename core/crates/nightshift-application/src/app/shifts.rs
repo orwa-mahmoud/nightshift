@@ -19,6 +19,7 @@ use crate::project::workspace::records_folder;
 use crate::record::record_files;
 use crate::rules::settings_view::Place;
 use crate::shift::gate_usage::InHand;
+use crate::shift::leaving::Staying;
 use crate::system::process::Processes;
 pub use branch::{branch, diff, Branch, Diff, NoDiff};
 pub use carried::{carried, Carried};
@@ -141,6 +142,8 @@ pub struct Shift {
     pub gone: Option<Why>,
     /// When its work stopped, while it is armed and neither it nor an agent of it works.
     pub idle_since: Option<i64>,
+    /// Who still works on it although it was told to stop, an agent by its id.
+    pub stopping: Vec<Staying>,
     /// The ids of the items somebody works on now, in list order.
     pub in_hand: Vec<String>,
     /// How many subagents work inside its sessions now that no record names.
@@ -420,6 +423,7 @@ fn load(
         state,
         evidence_missing: Vec::new(),
         gone: None,
+        stopping: Vec::new(),
         idle_since: None,
         in_hand: Vec::new(),
         subagents: 0,

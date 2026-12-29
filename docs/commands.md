@@ -67,7 +67,7 @@ Where your shell exports a variable another agent is known by, such as `CODEX_HO
 
 | Command | What it does |
 | --- | --- |
-| `ns stop-shift [--shift <name>]` | Records a stop-work order and stands down recovery for the selected shift, which is then paused. A session at work honors the order at its next stop attempt; with none at work, the shift is off at once. Open items and the deadline are kept. With an agent's name, as `ns status` prints it, ends that agent alone. |
+| `ns stop-shift [--shift <name>] [--now]` | Records a stop-work order and stands down recovery for the selected shift. A running command finishes, nothing new starts, and the shift is paused once every agent has left; with none at work, it is off at once. `--now` cuts off what the agents Nightshift started run. Open items and the deadline are kept. With an agent's name, as `ns status` prints it, stops that agent alone. |
 | `ns extend --hours <n>\|--until <time> [--shift <name>]` | Moves an armed shift's deadline later, when you asked for it. Prints the new and the old time. [Which messages count](shift-lifecycle.md#which-messages-count). |
 | `ns set-rule <rule> <value>\|--unset --scope shift\|plan\|project [--shift <name>\|--plan <name>]` | Sets one rule for this shift, for a plan that waits, or for the project, [where it counts](knobs.md#where-a-setting-counts). While a shift is armed, only at your request, except for a plan. |
 | `ns reset-shift [--shift <name>]` | Drops the runtime markers, the deadline and a leftover STOP. Keeps the punch list, the history, and what open items have already spent. |
@@ -154,7 +154,7 @@ Where your shell exports a variable another agent is known by, such as `CODEX_HO
 Use `stop-shift --shift <name>` to target a named shift. With several shifts and no selection, the
 command lists their names without stopping any. `NIGHTSHIFT_SHIFT=<name>` selects one for every command of a
 terminal. A stop-work order can be written by hand too: it is a file named `STOP` in the shift's folder, and
-`ns path stop` prints where. It takes effect at the agent's next stop attempt.
+`ns path stop` prints where. The guard refuses new commands from then on, and the shift ends as the agent's turn does.
 
 When a shift is not where you expect, run `/nightshift:doctor`, then follow
 [Troubleshooting](troubleshooting.md#troubleshooting). Doctor reports; it never repairs. The

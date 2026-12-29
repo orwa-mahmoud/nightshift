@@ -211,6 +211,131 @@ fn order_stop(stop: &Path, reason: &str) {
     }
 }
 
+/// Write the stop-work order of the agent `agent`, unless it has one.
+///
+/// # Errors
+/// This layout keeps no such order.
+pub fn order_agent(site: &Site, agent: &str, reason: &str) -> Result<(), String> {
+    let stop = site.for_shift(agent).path("stop").ok_or("no stop path")?;
+    order_stop(&stop, reason);
+    Ok(())
+}
+
+fn exited(pid: &str) -> bool {
+    match crate::system::process::pid_alive(pid) {
+        Alive::No | Alive::Invalid => true,
+        Alive::Yes => crate::system::process::finished(pid),
+        Alive::Unknown => false,
+    }
+}
+
+/// Wait until a worker told to end has exited, killing one that ignores it after a short grace.
+fn exits(pid: &str) -> bool {
+    let settle = || {
+        // Long enough for an agent to finish renewing its sign-in.
+        (0..50).any(|_| {
+            exited(pid) || {
+                crate::system::clock::sleep(std::time::Duration::from_millis(100));
+                false
+            }
+        })
+    };
+    if settle() {
+        return true;
+    }
+    let ended = pid
+        .parse()
+        .is_ok_and(|n| crate::system::process::end_group(n, crate::system::process::Signal::Kill));
+    if !ended {
+        eprintln!("ns: worker {pid} could not be signalled");
+    }
+    settle()
+}
+
+/// `end`, which ends the agent's process `pid`, and then every command of that agent that goes on
+/// without it: a host may give a command a process group of its own.
+fn with_its_commands<T>(pid: &str, end: impl FnOnce() -> T) -> T {
+    let commands = crate::shift::leaving::commands_of(pid);
+    let out = end();
+    for (command, start) in commands {
+        if recorded(&command, &start) == Alive::Yes && term_group(&command) && !exits(&command) {
+            eprintln!("ns: the command {command} of a stopped agent did not end");
+        }
+    }
+    out
+}
+
+/// End the worker process `pid` with the commands it runs, by force when it does not go. Whether it
+/// is gone.
+#[must_use]
+pub fn end_process(pid: &str) -> bool {
+    if !names_a_process(pid) || exited(pid) {
+        return true;
+    }
+    with_its_commands(pid, || {
+        end_agent(pid);
+        exits(pid)
+    })
+}
+
+/// End the agent `agent` at once, whatever it runs, and wait until its process is gone. Answers as
+/// [`agent_stop`].
+///
+/// # Errors
+/// Its worker could not be shown to be the agent's, or would not go.
+pub fn end_agent_now(site: &Site, agent: &str, reason: &str) -> Result<String, String> {
+    let pid = crate::shift::lease::load(&site.for_shift(agent))
+        .map(|lease| lease.pid)
+        .or_else(|| crate::crew::agents::worker_result(site, agent, "pid"))
+        .unwrap_or_default();
+    with_its_commands(&pid, || {
+        let state = agent_stop(site, agent, reason)?;
+        if state == "stopped" && names_a_process(&pid) && !exits(&pid) {
+            return Err("unverified".into());
+        }
+        Ok(state)
+    })
+}
+
+/// Add to the shift log of the agent's shift that `agent` came to `state`, for `reason`.
+pub fn log_agent(site: &Site, agent: &str, state: &str, reason: &str) {
+    let said = if reason.is_empty() {
+        state.to_owned()
+    } else if reason.starts_with(state) {
+        reason.to_owned()
+    } else {
+        format!("{state}: {reason}")
+    };
+    let shift = site
+        .layout()
+        .agent_field(agent, "parent")
+        .unwrap_or_default();
+    let line = agent_line::line(agent, &said);
+    if let Err(e) = crate::shift::shift_log::append(&site.for_shift(&shift), &line) {
+        eprintln!("ns: the shift log was not written: {e}");
+    }
+}
+
+/// How the agents of a shift are stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    /// Each finishes the command it runs and starts nothing new.
+    Gently,
+    /// Whatever it runs is cut off.
+    Now,
+}
+
+/// Stop the agent `agent` as `how` says: `stopped`, `absent`, or that it leaves later.
+///
+/// # Errors
+/// As [`end_agent_now`].
+pub fn stop_agent(site: &Site, agent: &str, reason: &str, how: Stop) -> Result<String, String> {
+    match how {
+        Stop::Gently => crate::shift::leaving::tell(site, agent, reason),
+        Stop::Now => end_agent_now(site, agent, reason),
+    }
+}
+
 /// TERM to the agent's process, said when it cannot be sent.
 fn end_agent(pid: &str) {
     if !term_group(pid) {
@@ -242,7 +367,7 @@ fn stop_unleased(site: &Site, agent: &str) -> Result<String, String> {
 /// The recorded worker could not be shown to be the agent's.
 pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, String> {
     let one = site.for_shift(agent);
-    order_stop(&one.path("stop").ok_or("no stop path")?, reason);
+    order_agent(site, agent, reason)?;
     let lease = crate::shift::lease::load(&one).filter(|l| !l.pid.is_empty());
     let Some(lease) = lease else {
         return stop_unleased(site, agent);
@@ -289,7 +414,7 @@ pub fn agent_close(site: &Site, agent: &str) -> std::io::Result<()> {
 ///
 /// # Errors
 /// An agent could not be stopped or closed; the lines are still given.
-pub fn stop_agents(site: &Site, run: &str, reason: &str) -> Result<String, String> {
+pub fn stop_agents(site: &Site, run: &str, reason: &str, how: Stop) -> Result<String, String> {
     let (mut out, mut ok) = (String::new(), true);
     for h in crate::crew::agents::of(site, run) {
         if site
@@ -299,18 +424,16 @@ pub fn stop_agents(site: &Site, run: &str, reason: &str) -> Result<String, Strin
         {
             continue;
         }
-        let state = agent_stop(site, &h, reason).unwrap_or_else(|s| {
+        let state = stop_agent(site, &h, reason, how).unwrap_or_else(|s| {
             ok = false;
             s
         });
         if (state == "stopped" || state == "absent") && agent_close(site, &h).is_err() {
             ok = false;
         }
-        if let Err(e) = crate::shift::shift_log::append(
-            &site.for_shift(run),
-            &agent_line::line(&h, &format!("{state}: {reason}")),
-        ) {
-            eprintln!("ns: the shift log was not written: {e}");
+        // One that still leaves is told of once it is gone.
+        if state != crate::shift::leaving::STOPPING {
+            log_agent(site, &h, &state, reason);
         }
         let item = site.layout().agent_field(&h, "item").unwrap_or_default();
         put!(out, "agent {h} {item} {state}\n");
