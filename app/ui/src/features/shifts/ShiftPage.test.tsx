@@ -187,13 +187,13 @@ describe("the shift page", () => {
     await waitFor(() => { expect(box).toHaveValue("And test it."); });
   });
 
-  it("lets an agent show one part of the page, and offers it no settings once the shift is over", async () => {
+  it("lets an agent show one part of the page, the settings of a shift that is over among them", async () => {
     stubFetch(({ url }) => (url.endsWith("/shifts/tidy-logs") ? json({ ...SHIFT, state: SHIFT_STATES.ended }) : new Response(null, { status: 204 })));
     const catalog = start();
     await screen.findByTestId("shift-page");
     await catalog.execute({ key: "shift.tab", args: { tab: "log" }, idempotencyKey: "tab-1" });
     expect(await screen.findByRole("radio", { name: "Shift log" })).toBeChecked();
-    expect(catalog.describe("shift.tab")?.arguments.properties.tab).toMatchObject({ enum: expect.not.arrayContaining(["settings"]) as unknown });
+    expect(catalog.describe("shift.tab")?.arguments.properties.tab).toMatchObject({ enum: expect.arrayContaining(["settings"]) as unknown });
   });
 
   it("adds a sent message to the thread, and a reason of only spaces stops the shift with no reason", async () => {

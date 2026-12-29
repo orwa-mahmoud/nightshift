@@ -90,9 +90,8 @@ export const ShiftPage = () => {
   const shift = useShift(projectId, shiftId);
   const trail = useShiftTrail(projectId, shift.data?.place);
   const timeline = useTimeline(projectId, shiftId);
-  // An agent has the one item its shift gave it, and no list of its own.
+  // An agent has the one item its shift gave it, and works under its shift's settings.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
-  // An agent works under its shift's settings, and a shift that is over has no next step here for a change to reach.
   const over = shift.data !== undefined && isOver(shift.data);
   // What a shift uses of the computer is counted for all its agents together, once one has worked.
   const worked = shift.data !== undefined && !ofAgent && !neverWorked(shift.data);
@@ -100,8 +99,8 @@ export const ShiftPage = () => {
   const hasComputer = worked && computer.data !== null;
   const hasEvidence = shift.data !== undefined && shift.data.evidence.length > 0;
   const sections = useMemo(
-    () => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || over) && each === SECTIONS.settings) && (hasComputer || each !== SECTIONS.computer) && (hasEvidence || each !== SECTIONS.evidence)),
-    [ofAgent, over, hasComputer, hasEvidence],
+    () => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !(ofAgent && each === SECTIONS.settings) && (hasComputer || each !== SECTIONS.computer) && (hasEvidence || each !== SECTIONS.evidence)),
+    [ofAgent, hasComputer, hasEvidence],
   );
   const [section, show] = useViewParam<ShiftSection>(SHIFT_SECTION_PARAM, sections, SETTING_PARAM);
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
