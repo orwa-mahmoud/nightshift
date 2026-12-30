@@ -391,6 +391,8 @@ mod tests {
                 scope.spawn(move || {
                     for n in 0..200 {
                         add(log, &format!("- {writer}.{n}\n"));
+                        // A writer that never pauses can hold the name for as long as it writes.
+                        clock::sleep(Duration::from_millis(5));
                     }
                 });
             }
