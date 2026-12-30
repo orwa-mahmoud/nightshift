@@ -819,7 +819,7 @@ fn person_folder(f: &Fixture) -> PathBuf {
 }
 
 /// Signing on, with a key of Ana's already registered.
-fn ready_to_sign(f: &Fixture) {
+pub fn ready_to_sign(f: &Fixture) {
     let folder = person_folder(f);
     std::fs::create_dir_all(&folder).expect("the user folder");
     std::fs::write(

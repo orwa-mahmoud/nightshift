@@ -33,8 +33,10 @@ pub const WARNING_MARK: &str = "nightshift: ";
 /// Who did the act, as the caller saw it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Did {
-    /// The person, by a click, a terminal confirmation, or a bound yes.
+    /// The person, by a click or a terminal confirmation.
     Person(Presence),
+    /// The person, by a yes in this conversation, bound to the act that was shown.
+    Said { session: String },
     /// The agent of this session.
     Agent { session: String, host: String },
     /// The agent recorded the person's decision; there was no clear yes.
@@ -59,6 +61,16 @@ pub fn session_here() -> (String, String) {
     let session = hosts::bound_session();
     let host = hosts::here().unwrap_or_default().to_owned();
     (session, host)
+}
+
+/// The conversation this command runs in, or `named` where its host names none.
+fn session_named(named: &str) -> (String, String) {
+    let (session, host) = session_here();
+    if session.is_empty() {
+        (named.to_owned(), host)
+    } else {
+        (session, host)
+    }
 }
 
 /// What the app said of this call; `None` when the app did not run it. The app runs a verb outside
@@ -94,12 +106,18 @@ pub fn confirm_in_terminal(what: &str) -> Option<Presence> {
 /// The pass is not used up here.
 #[must_use]
 pub fn did_of_call(site: &Site, req: &ActionRequest, asked_to_choose: bool) -> Did {
+    did_in(site, req, asked_to_choose, "")
+}
+
+/// [`did_of_call`] in the conversation `named`, for a host that names none to its commands.
+#[must_use]
+pub fn did_in(site: &Site, req: &ActionRequest, asked_to_choose: bool, named: &str) -> Did {
     if app_act().as_deref() == Some(APP_PERSON) {
         return Did::Person(Presence::Clicked);
     }
-    let (session, host) = session_here();
+    let (session, host) = session_named(named);
     if shown::peek(site, &session, req) {
-        return Did::Person(Presence::Said);
+        return Did::Said { session };
     }
     if asked_to_choose || app_act().as_deref() == Some(APP_AGENT) {
         return Did::Agent { session, host };
@@ -153,7 +171,7 @@ pub fn before_act(ctx: &Context<'_>, did: &Did, action: &str) -> Done<()> {
     if !setting(ctx)?.sign_what_i_do {
         return Ok(());
     }
-    if !matches!(did, Did::Person(_)) {
+    if !matches!(did, Did::Person(_) | Did::Said { .. }) {
         return Err(AttestError::Refused(format!(
             "the rules require your own signature for {action} (signing.require); click it in the app, confirm it in a terminal, or answer yes in the chat"
         )));
@@ -252,9 +270,9 @@ pub fn after_act(ctx: &Context<'_>, did: Did, mut req: ActionRequest) -> Done<Af
     }
     let need = required(ctx, &req.action)? && setting(ctx)?.sign_what_i_do;
     let for_person = matches!(&did, Did::ForPerson { .. });
-    match did {
-        Did::Person(presence) => {
-            if presence == Presence::Said && !shown::consume(ctx.site, &req) {
+    let did = match did {
+        Did::Said { session } => {
+            if !shown::consume_in(ctx.site, &session, &req) {
                 return report(
                     Err(AttestError::Failed(
                         "the yes bound to this act could not be used; the act is saved".into(),
@@ -262,6 +280,13 @@ pub fn after_act(ctx: &Context<'_>, did: Did, mut req: ActionRequest) -> Done<Af
                     need,
                 );
             }
+            Did::Person(Presence::Said)
+        }
+        other => other,
+    };
+    match did {
+        Did::Said { .. } => Ok(AfterAct::default()),
+        Did::Person(presence) => {
             if let Err(e) = ensure_on_roster(ctx) {
                 return report(Err(e), need);
             }
@@ -270,7 +295,7 @@ pub fn after_act(ctx: &Context<'_>, did: Did, mut req: ActionRequest) -> Done<Af
         }
         Did::Agent { session, host } | Did::ForPerson { session, host } => {
             if session.is_empty() {
-                let why = "the act is saved unsigned: this call names no conversation to sign as";
+                let why = "the act is saved unsigned: this call names no conversation to sign as; name it with --conversation where the command takes it";
                 return if need {
                     Err(AttestError::Refused(why.into()))
                 } else {
@@ -351,6 +376,64 @@ pub fn before_verb(site: &Site, did: &Did, action: &str) -> Result<(), String> {
 pub fn tell(done: &AfterAct) {
     if let Some(w) = &done.warning {
         eprintln!("{WARNING_MARK}{w}");
+    }
+}
+
+/// What the agent is told once it saved what the person decided in this conversation: the one question
+/// whose yes signs it as them, and the command to run after it. `None` where nothing is to be asked:
+/// the act is not the person's, they do not sign that kind, or the host cannot show that a yes is theirs.
+/// `act` says what is signed, in the words the person reads.
+#[must_use]
+pub fn ask_after(site: &Site, did: &Did, req: &ActionRequest, act: &str) -> Option<String> {
+    let Did::ForPerson { session, host } = did else {
+        return None;
+    };
+    let can_sign = |ctx: &Context<'_>| {
+        Ok(signing_this(ctx, &req.action)?
+            && super::held(ctx)?
+                .iter()
+                .any(|key| key.kind == KeyKind::Device))
+    };
+    let signs = person::signing_on()
+        && with_ctx(site, can_sign).is_ok_and(|on: Done<bool>| on.unwrap_or(false));
+    // A host that hands over the person's last message at every step cannot tell a new yes from an old one.
+    let hears = shown::app_hears() || hosts::field(host, "PROMPT_REPEATS").as_deref() != Some("1");
+    if !signs || !hears || session.is_empty() {
+        return None;
+    }
+    let act = nightshift_domain::line_ends::one_line(act).replace(['?', '？', '؟'], "");
+    let question = format!("Sign this as you: {act}. Reply yes to sign it?");
+    let kept = shown::shown_of(site, &req.action, &req.targets, &req.outcome, &question)
+        .and_then(|shown| shown::ask(site, session, &shown));
+    if let Err(why) = kept {
+        eprintln!("{WARNING_MARK}the act is saved, and its signature was not asked for: {why}");
+        return None;
+    }
+    let named = if session_here().0.is_empty() {
+        format!(" --conversation {session}")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "sign it is saved, and you signed that you recorded it for them. Write them this question exactly as it stands, as the last thing you write: {question} After a plain yes run ns sign-ask --answered{named}. After anything else leave it as it is. Never write the yes yourself."
+    ))
+}
+
+/// Sign, as the person, the act they answered yes to in this conversation. The act and the record are
+/// the ones that were shown: a record changed since is not signed.
+///
+/// # Errors
+/// No yes of the person's stands for a shown act, or it cannot be signed.
+pub fn sign_answered(site: &Site, named: &str) -> Result<ActionRequest, String> {
+    let (session, _) = session_named(named);
+    let req = shown::answered(site, &session).ok_or_else(|| {
+        "no yes of the person's stands for what was shown: they answered something else, the record changed since, or it waited too long. It stays as you recorded it for them".to_owned()
+    })?;
+    let done = after_verb(site, Did::Said { session }, req.clone())?;
+    match done.warning {
+        Some(why) => Err(why),
+        None if done.signed => Ok(req),
+        None => Err("signing is off for this kind of act".into()),
     }
 }
 

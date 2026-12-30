@@ -344,13 +344,13 @@ public part goes into the project so the team can check a signature. Changing it
 the person's own click; from a command it needs them at their own terminal.
 No key is made otherwise, and without one nothing is signed. While it is on, what the person clicks
 in the app is signed as them at once. What they say in a chat is signed as them after one yes: the
-agent shows exactly what will be signed and asks, with `ns sign-ask`. The yes counts for that one
-act, as it was shown. With no clear yes, the act is saved and the agent signs that it recorded it
-for the person. What an agent decides is signed by that agent. No work waits for a signature, except
+act is saved, the agent signs that it recorded it for the person, and it asks one question that shows
+exactly what will be signed. A yes signs it as the person, for that one act as it was shown; anything
+else leaves it as it is. A start is asked about only when the shift runs in the background. What an agent decides is signed by that agent. No work waits for a signature, except
 where `signing.require` names the act. A click or a yes shows that the person's key signed it. A yes
 in a chat is a little weaker, since another program on the same computer could type it. Where a
 host's record cannot show that the message is the person's, the agent's own signature is used:
-that is so for Cursor and Antigravity when the record cannot show a person line.
+always on Antigravity, and on Cursor when its record of the conversation holds no line of the person's.
 
 The first key a computer sees for a person is remembered in that person's user folder, beside the
 fingerprints they compared, and shown as known since that day, with who brought it in through Git.

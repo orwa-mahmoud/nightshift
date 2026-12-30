@@ -383,11 +383,19 @@ impl Run<'_> {
             Role::Executed,
         );
         let did = attestation::did_of_call(&self.site, &req, false);
-        match attestation::after_verb(&self.site, did, req) {
+        match attestation::after_verb(&self.site, did.clone(), req.clone()) {
             Ok(done) => {
                 attestation::tell(&done);
                 if let Some(w) = done.warning {
                     warn(&w);
+                }
+                // A shift worked in this conversation begins at once: no work waits for a signature.
+                let act = format!("the plan “{}” starts as it stands", self.key);
+                if let Some(line) = Some(())
+                    .filter(|()| self.o.background)
+                    .and_then(|()| attestation::ask_after(&self.site, &did, &req, &act))
+                {
+                    println!("{line}");
                 }
                 Ok(())
             }

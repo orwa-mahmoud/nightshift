@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::host::hook_io;
 use crate::project::person;
 use crate::project::site::Site;
-use crate::record::attestation::{revision_of, Revision};
+use crate::record::attestation::{revision_of, whole_of, Revision};
 use crate::rules::owner_request;
 use crate::system::clock;
 use crate::system::lock::PidLock;
@@ -30,7 +30,7 @@ const WAITS: i64 = WAITS_FOR;
 pub const FOLDER: &str = "sign-asks";
 
 /// The words a host is told when a yes stands and the host can carry them.
-const BOUND: &str = "nightshift: your yes is bound to the act that was shown. The next command that saves that act signs it as you.";
+const BOUND: &str = "nightshift: the person's yes is bound to the act that was shown. Run ns sign-ask --answered now to sign it, or, for an act that is not saved yet, the command that saves it.";
 
 /// One act as it was shown to the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +40,8 @@ pub struct Shown {
     pub revision: String,
     pub outcome: String,
     pub question: String,
+    /// The whole record as it stood when it was shown, its answer included.
+    pub record: String,
     pub digest: String,
     pub at: i64,
     pub until: i64,
@@ -55,6 +57,7 @@ impl Shown {
             revision: revision.to_owned(),
             outcome: outcome.to_owned(),
             question: question.to_owned(),
+            record: String::new(),
             digest,
             at,
             until: at + WAITS,
@@ -74,6 +77,7 @@ impl Shown {
             revision: text("revision")?,
             outcome: text("outcome")?,
             question: text("question")?,
+            record: text("record").unwrap_or_default(),
             digest: text("digest")?,
             at: v.get("at")?.as_i64()?,
             until: v.get("until")?.as_i64()?,
@@ -87,6 +91,7 @@ impl Shown {
             "revision": self.revision,
             "outcome": self.outcome,
             "question": self.question,
+            "record": self.record,
             "digest": self.digest,
             "at": self.at,
             "until": self.until,
@@ -173,6 +178,35 @@ fn current_revision(site: &Site, targets: &[String]) -> String {
         .unwrap_or_default()
 }
 
+/// The records of `targets` as they stand, their answers included. A revision leaves a decision's
+/// answer out, so a change of the answer between the question and the yes is seen by this.
+fn whole_record(site: &Site, targets: &[String]) -> String {
+    targets
+        .iter()
+        .filter_map(|target| whole_of(site, target))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Whether this process answers a chat of the app, which writes the person's line itself.
+#[must_use]
+pub fn app_hears() -> bool {
+    owner_request::app_conversation().is_some()
+}
+
+/// The act a standing yes of `session` answers, while its record is still the one that was shown.
+#[must_use]
+pub fn answered(site: &Site, session: &str) -> Option<ActionRequest> {
+    let shown = shown_of_session(site, &conversation_key(session))?;
+    let req = ActionRequest {
+        action: shown.action,
+        targets: shown.targets,
+        outcome: shown.outcome,
+        ..ActionRequest::default()
+    };
+    (peek(site, session, &req) && whole_record(site, &req.targets) == shown.record).then_some(req)
+}
+
 /// Keep the act the agent showed, so a later yes can bind to it.
 ///
 /// # Errors
@@ -216,7 +250,10 @@ pub fn shown_of(
             targets.join(", ")
         ));
     }
-    Ok(Shown::of(action, targets, &revision, outcome, question))
+    Ok(Shown {
+        record: whole_record(site, targets),
+        ..Shown::of(action, targets, &revision, outcome, question)
+    })
 }
 
 fn shown_of_session(site: &Site, session: &str) -> Option<Shown> {
@@ -290,7 +327,7 @@ fn take_yes(
         return false;
     }
     let revision = current_revision(site, &shown.targets);
-    if revision != shown.revision {
+    if revision != shown.revision || whole_record(site, &shown.targets) != shown.record {
         return false;
     }
     // The host writes the person's line after this hook. A pass left now is used only when
@@ -423,14 +460,7 @@ pub fn peek(site: &Site, session: &str, req: &ActionRequest) -> bool {
         && pass.get("revision").and_then(Value::as_str) == Some(revision.as_str())
 }
 
-/// Use up the pass that matches `req`, after the act was saved. `true` when it matched.
-#[must_use]
-pub fn consume(site: &Site, req: &ActionRequest) -> bool {
-    let session = super::acting::session_here().0;
-    consume_in(site, &session, req)
-}
-
-/// [`consume`] for a named conversation.
+/// Use up the pass of `session` that matches `req`, after the act was saved. `true` when it matched.
 #[must_use]
 pub fn consume_in(site: &Site, session: &str, req: &ActionRequest) -> bool {
     if !peek(site, session, req) {

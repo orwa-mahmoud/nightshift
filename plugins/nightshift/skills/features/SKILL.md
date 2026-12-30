@@ -201,7 +201,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   → `ns snag --help`, app: a project's Findings
 - **signatures** — Decisions, approvals and plan changes can be signed with a key of the device, checked in any
   clone, disputed or required. Sign what I do, off by default, signs a person's click at once and a chat yes
-  after the agent shows the act (`ns sign-ask`). The first key a computer sees for a person is trusted unless the project
+  to the question the command prints (`ns sign-ask --answered`). The first key a computer sees for a person is trusted unless the project
   trusts only keys compared by hand; when one of that person's keys vouches for another, that first key is the one no other of theirs vouches for. → `ns sign --help`, `ns sign-ask --help`, `ns verify --help`, `ns keys --help`, setting `signing`, app: Signatures
 
 ## See and review the work

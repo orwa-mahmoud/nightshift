@@ -430,8 +430,9 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
             Some(&super::write_again(site)),
         );
     }
+    let mut asks = None;
     if let Some((did, req)) = pending {
-        match attestation::after_verb(site, did, req) {
+        match attestation::after_verb(site, did.clone(), req.clone()) {
             Ok(done) => attestation::tell(&done),
             Err(why) => {
                 return super::refuse(
@@ -440,8 +441,13 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
                 )
             }
         }
+        let act = format!("the plan “{}” is approved as it stands", p.key);
+        asks = attestation::ask_after(site, &did, &req, &act);
     }
     println!("ok record {} by {who} at revision {}", p.action, p.rev);
+    if let Some(line) = asks {
+        println!("{line}");
+    }
     0
 }
 

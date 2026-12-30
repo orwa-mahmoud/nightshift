@@ -192,11 +192,9 @@ pub fn run(args: &[String]) -> u8 {
     if c.id == RECORD {
         return record_made(&c).err().unwrap_or(0);
     }
-    let of_record = [&c.title, &c.decision, &c.why, &c.rejected, &c.conversation];
+    let of_record = [&c.title, &c.decision, &c.why, &c.rejected];
     if of_record.iter().any(|said| !said.is_empty()) {
-        return usage_error(
-            "--title, --decision, --why, --rejected and --conversation are for record",
-        );
+        return usage_error("--title, --decision, --why and --rejected are for record");
     }
     match c.answer.as_str() {
         "wait" => wait(&c),
@@ -248,7 +246,8 @@ fn give(c: &Call) -> Result<(), u8> {
         )
     })?;
     drop(lock);
-    finish_sign(&site, pending)?;
+    finish_sign(&site, pending.as_ref())?;
+    let project = site.clone();
     let pages_site = pages_site(site, &ns, &file);
     // A finished shift has nobody to send the reject to; a running or paused one still hears it.
     let reaches_shift =
@@ -261,6 +260,12 @@ fn give(c: &Call) -> Result<(), u8> {
     let drafted = status == ask::PUT_OFF || (c.answer == "reject" && c.draft && finished);
     list_again(&pages_site, &file, drafted)?;
     println!("ok answer {status} {} by {by}", c.id);
+    let said = if note.is_empty() {
+        status.to_owned()
+    } else {
+        format!("{status}, {note}")
+    };
+    ask_yes(&project, pending.as_ref(), &format!("“{title}”: {said}"));
     if c.answer == "reject" && finished && !placed {
         println!(
             "ask where the correction goes: ns decide {} reject --plan <name>, or ns decide {} reject --draft",
@@ -364,9 +369,10 @@ fn record_made(c: &Call) -> Result<(), u8> {
         req.targets = vec![format!("{DECISION_TARGET}{id}")];
         (did, req)
     });
-    finish_sign(&site, pending)?;
+    finish_sign(&site, pending.as_ref())?;
     list_again(&pages_site(site.clone(), &ns, &file), &file, false)?;
     println!("ok record {id} {}", file.display());
+    ask_yes(&site, pending.as_ref(), &format!("“{title}”: {said}"));
     Ok(())
 }
 
@@ -397,9 +403,14 @@ fn put_off_again(
     }
     drop(lock);
     list_again(&pages_site(site.clone(), ns, file), file, true)?;
-    finish_sign(&site, pending)?;
+    finish_sign(&site, pending.as_ref())?;
     let by = decision::answerer(text);
     println!("ok answer {} {} by {by}", ask::PUT_OFF, c.id);
+    ask_yes(
+        &site,
+        pending.as_ref(),
+        &format!("“{}”: {}", title_of(text, &c.id), ask::PUT_OFF),
+    );
     Ok(())
 }
 
@@ -438,7 +449,7 @@ fn ready_sign(
         Role::Executed
     };
     let req = attestation::request(action, &format!("{DECISION_TARGET}{id}"), outcome, role);
-    let did = attestation::did_of_call(site, &req, c.asked_to_choose);
+    let did = attestation::did_in(site, &req, c.asked_to_choose, &c.conversation);
     attestation::before_verb(site, &did, action).map_err(|why| {
         refuse(
             &why,
@@ -450,11 +461,11 @@ fn ready_sign(
 
 /// Sign the saved act. A signature that cannot be made is a warning beside it, except when the
 /// rules require it.
-fn finish_sign(site: &Site, pending: Option<(Did, attestation::ActionRequest)>) -> Result<(), u8> {
+fn finish_sign(site: &Site, pending: Option<&(Did, attestation::ActionRequest)>) -> Result<(), u8> {
     let Some((did, req)) = pending else {
         return Ok(());
     };
-    match attestation::after_verb(site, did, req) {
+    match attestation::after_verb(site, did.clone(), req.clone()) {
         Ok(done) => {
             attestation::tell(&done);
             Ok(())
@@ -463,6 +474,14 @@ fn finish_sign(site: &Site, pending: Option<(Did, attestation::ActionRequest)>) 
             &why,
             "the act is saved; sign it with your own key, then run ns verify",
         )),
+    }
+}
+
+/// Prints the question whose yes signs the saved act as the person, once every page is written.
+fn ask_yes(site: &Site, pending: Option<&(Did, attestation::ActionRequest)>, act: &str) {
+    let asked = pending.and_then(|(did, req)| attestation::ask_after(site, did, req, act));
+    if let Some(line) = asked {
+        println!("{line}");
     }
 }
 

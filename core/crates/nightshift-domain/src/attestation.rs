@@ -449,7 +449,14 @@ fn signature_verdict(p: &Payload, f: &Facts<'_>, key_id: &str) -> Verdict {
     } else {
         verdict(
             Verification::Verified,
-            format!("signed with {}'s trusted key {key_id}", key.person),
+            if key.kind == KeyKind::Agent {
+                format!(
+                    "signed by an agent, with the key {key_id} that {} gave it",
+                    key.person
+                )
+            } else {
+                format!("signed with {}'s trusted key {key_id}", key.person)
+            },
         )
     };
     if key.uncertain_since.is_some_and(|since| at >= since) {

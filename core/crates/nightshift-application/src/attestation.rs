@@ -24,14 +24,15 @@ use nightshift_domain::roster::{Entry, KeyKind, Line, Op};
 use devices::Read;
 
 pub use acting::{
-    after_act, after_verb, app_act, app_env, before_act, before_verb, confirm_in_terminal,
-    did_of_call, grant_actions, request, seal, session_here, setting_covers, tell, turn_on_key,
-    warning_in, AfterAct, Did, SealError, APP_ACT, CONFIRM_WORD, WARNING_MARK,
+    after_act, after_verb, app_act, app_env, ask_after, before_act, before_verb,
+    confirm_in_terminal, did_in, did_of_call, grant_actions, request, seal, session_here,
+    setting_covers, sign_answered, tell, turn_on_key, warning_in, AfterAct, Did, SealError,
+    APP_ACT, CONFIRM_WORD, WARNING_MARK,
 };
 pub use actions::{dispute, grant, record, ActionRequest, GrantRequest, Recorded};
 pub use checking::{alerts_for, verify, Checked, Report};
 pub use devices::{endorse, ensure_signing_device, keys, register, revoke, rotate, trust_key};
-pub use shown::{ask, consume, on_app_message, on_prompt, shown_at, shown_of, Shown};
+pub use shown::{ask, on_app_message, on_prompt, shown_at, shown_of, Shown};
 
 /// How the person showed they were there: a click on the app's own screen, their typed
 /// confirmation in a terminal, a bound yes in a chat, or the setting they turned on, which

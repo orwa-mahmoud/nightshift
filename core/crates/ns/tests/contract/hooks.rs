@@ -480,6 +480,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         .args(args)
         .env("CLAUDE_PROJECT_DIR", &f.project)
         .env("CLAUDE_CODE_SESSION_ID", "s1")
+        .env("NIGHTSHIFT_KEYCHAIN", "memory")
         .env("NIGHTSHIFT_HOST", "claude");
     run(command, f, None)
 }
@@ -720,6 +721,81 @@ fn a_claude_yes_after_the_shown_question_binds() {
     );
     recorded(&transcript, "user", "yes");
     assert!(has_pass(&f), "{:?}", sign_asks(&f));
+}
+
+/// The person's words in a chat, recorded by the agent, whose question they answer with `answer` after
+/// `between`: what `ns sign-ask --answered` says then, and how the record's signatures stand.
+#[cfg(unix)]
+fn answered_with(name: &str, answer: &str, between: impl FnOnce(&Fixture)) -> (String, String) {
+    let f = Fixture::new(name);
+    f.file("state-version", "5\n");
+    crate::decide::ready_to_sign(&f);
+    let (out, err, code) = ns(
+        &f,
+        &[
+            "decide",
+            "record",
+            "--title",
+            "Dates",
+            "--decision",
+            "All dates are in UTC.",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let told = out
+        .lines()
+        .find(|l| l.starts_with("sign "))
+        .expect("the question");
+    let question =
+        &told[told.find("Sign this").expect("it starts")..=told.find('?').expect("it ends")];
+    assert!(question.contains("All dates are in UTC."), "{question}");
+    let transcript = f.project.join("s1.jsonl");
+    recorded(&transcript, "assistant", question);
+    between(&f);
+    prompt_ended(
+        &f,
+        "claude",
+        "claude",
+        "CLAUDE_PROJECT_DIR",
+        &json!({ "session_id": "s1", "prompt": answer, "cwd": f.project, "transcript_path": transcript }),
+    );
+    recorded(&transcript, "user", answer);
+    let (out, err, _) = ns(&f, &["sign-ask", "--answered"]);
+    let (verified, _, _) = ns(&f, &["verify"]);
+    (format!("{out}{err}"), verified)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_decision_said_in_a_chat_is_signed_as_the_person_after_their_yes_and_only_as_shown() {
+    let own = "signed with Ana's trusted key";
+    let agents = "signed by an agent";
+    let (said, verified) = answered_with("sign-said-yes", "yes", |_| {});
+    assert!(said.starts_with("ok signed decision:"), "{said}");
+    assert!(
+        verified.contains(own) && verified.contains(agents),
+        "{verified}"
+    );
+    let (said, verified) = answered_with("sign-said-later", "not now", |_| {});
+    assert!(!said.contains("ok signed"), "{said}");
+    assert!(
+        !verified.contains(own) && verified.contains(agents),
+        "{verified}"
+    );
+    let (said, verified) = answered_with("sign-said-changed", "yes", |f| {
+        let folder = f.project.join(".nightshift/inbox/decisions");
+        let file = std::fs::read_dir(folder)
+            .expect("the decisions")
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .find(|p| p.to_string_lossy().contains("dates"))
+            .expect("the decision");
+        let text = crate::support::read_record(&file).expect("it reads");
+        crate::support::write_record(&file, text.replace("in UTC", "in local time"))
+            .expect("written");
+    });
+    assert!(!said.contains("ok signed"), "{said}");
+    assert!(!verified.contains(own), "{verified}");
 }
 
 #[cfg(unix)]

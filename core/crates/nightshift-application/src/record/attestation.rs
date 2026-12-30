@@ -750,6 +750,20 @@ pub fn revision_of(site: &Site, target: &str) -> Revision {
     read.map_or(Revision::Missing, Revision::At)
 }
 
+/// The record a target names as it stands, a decision's answer included; `None` when it is not here.
+#[must_use]
+pub fn whole_of(site: &Site, target: &str) -> Option<String> {
+    match record_of(site, target) {
+        Found::Decision(p) => fs::read(p)
+            .ok()
+            .map(|b| nightshift_domain::digest::sha256_hex(&b)),
+        _ => match revision_of(site, target) {
+            Revision::At(at) => Some(at),
+            _ => None,
+        },
+    }
+}
+
 /// Where an action's line came from in Git, apart from who signed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Introduced {

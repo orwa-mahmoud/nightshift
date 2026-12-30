@@ -1,17 +1,23 @@
-ns sign-ask — keep the act a chat will sign, so the person's yes can bind to it.
+ns sign-ask — sign, as the person, what they said yes to in a chat.
 
+  ns sign-ask --answered [--conversation ID] [--project DIR]
   ns sign-ask --action KEY --target ID [--target ID ...] --outcome TEXT --question TEXT
               [--project DIR]
 
-Signing must be on (see ns person). Show the person exactly what will be signed: the action, the
-records, the outcome. Put --question last, as the last thing you write, and wait. Their whole next
-message must be a yes, in their language. That yes binds to this act as it was shown, and to nothing
-else. Then run the command that saves the act. A change of the record between the question and the
-yes drops the bind. Any other reply saves the act unsigned as them; the agent signs that it recorded
-it for the person. With signing off this refuses, asks nothing and makes no key.
+A command that saves what the person decided in a chat, such as ns decide, signs that the agent
+recorded it for them and prints one question. Write it as it stands, as the last thing you write, and
+wait. After a plain yes run ns sign-ask --answered: it signs that act as the person. After any other
+answer run nothing: it stays saved, signed by the agent for the person. A record changed between the
+question and the yes is not signed as them.
 
-A yes counts as the person's only when the host's own record holds it as their line. Where that
-record cannot show it, the agent's own signature is used.
+The second form keeps a question yourself, before the act is saved. It is for an act the project's rules
+accept only with the person's own signature. Show exactly what will be signed, put --question last and
+wait. After their yes run the command that saves the act.
 
-Prints: the question
-Exit: 0 kept · 1 usage or a failure · 2 refused
+Signing must be on (see ns person). With it off this refuses, asks nothing and makes no key. A yes
+counts as the person's only when the host's own record holds it as their line. Where that record cannot
+show it, the agent's own signature is used and nothing is asked. --conversation names the conversation
+on a host that names none to its commands.
+
+Prints: ok signed RECORD as the person · or the question
+Exit: 0 signed or kept · 1 usage or a failure · 2 refused

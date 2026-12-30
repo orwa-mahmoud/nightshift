@@ -23,6 +23,8 @@ struct Args {
     targets: Vec<String>,
     outcome: Option<String>,
     question: Option<String>,
+    answered: bool,
+    conversation: String,
 }
 
 fn parse(raw: &[String]) -> Result<Args, String> {
@@ -32,6 +34,8 @@ fn parse(raw: &[String]) -> Result<Args, String> {
         targets: Vec::new(),
         outcome: None,
         question: None,
+        answered: false,
+        conversation: String::new(),
     };
     let mut i = 0;
     while i < raw.len() {
@@ -39,6 +43,11 @@ fn parse(raw: &[String]) -> Result<Args, String> {
         if a == "-h" || a == "--help" {
             print!("{USAGE}");
             return Err("help".into());
+        }
+        if a == "--answered" {
+            args.answered = true;
+            i += 1;
+            continue;
         }
         let Some(name) = a.strip_prefix("--") else {
             return Err(format!("unknown argument: {a}"));
@@ -52,6 +61,7 @@ fn parse(raw: &[String]) -> Result<Args, String> {
             "action" => args.action = Some(value),
             "target" => args.targets.push(value),
             "outcome" => args.outcome = Some(value),
+            "conversation" => args.conversation = value,
             "question" => args.question = Some(value),
             other => return Err(format!("unknown argument: --{other}")),
         }
@@ -68,6 +78,21 @@ fn site(project: Option<&str>) -> Result<Site, String> {
     Site::open(&workspace, None).map_err(|e| format!("the layout table cannot be read: {e}"))
 }
 
+/// `ns sign-ask --answered [--conversation ID]`: sign, as the person, what they said yes to.
+fn answered(args: &Args) -> u8 {
+    let site = match site(args.project.as_deref()) {
+        Ok(s) => s,
+        Err(e) => return fail(FAILED, &e),
+    };
+    match attestation::sign_answered(&site, &args.conversation) {
+        Ok(req) => {
+            println!("ok signed {} as the person", req.targets.join(", "));
+            DONE
+        }
+        Err(why) => fail(REFUSED, &why),
+    }
+}
+
 /// `ns sign-ask --action KEY --target ID [--target ID] --outcome TEXT --question TEXT`.
 pub fn run(raw: &[String]) -> u8 {
     let args = match parse(raw) {
@@ -80,6 +105,9 @@ pub fn run(raw: &[String]) -> u8 {
             REFUSED,
             "signing is off: nothing is asked and nothing is signed",
         );
+    }
+    if args.answered {
+        return answered(&args);
     }
     let (Some(action), Some(outcome), Some(question)) = (
         args.action.as_deref(),

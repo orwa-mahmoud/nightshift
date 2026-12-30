@@ -493,7 +493,7 @@ fn work(a: &Args) -> Result<String, Stop> {
         return Err(usage("send-back needs --reason"));
     }
     let pending = signed(a, &it)?;
-    let said = write_down(a, &it, &mut record, now)?;
+    let mut said = write_down(a, &it, &mut record, now)?;
     reviews::save(&it.record, &it.label, &record).map_err(|e| {
         refuse(
             format!("record {} was not written: {e}", it.record.display()),
@@ -502,7 +502,7 @@ fn work(a: &Args) -> Result<String, Stop> {
     })?;
     drop(lock);
     if let Some((did, req)) = pending {
-        match attestation::after_verb(&it.site, did, req) {
+        match attestation::after_verb(&it.site, did.clone(), req.clone()) {
             Ok(done) => attestation::tell(&done),
             Err(why) => {
                 return Err(refuse(
@@ -510,6 +510,11 @@ fn work(a: &Args) -> Result<String, Stop> {
                     "the review is saved; sign it with your own key, then run ns verify",
                 ))
             }
+        }
+        let act = format!("the work of “{}” is {}", it.label, req.outcome);
+        if let Some(line) = attestation::ask_after(&it.site, &did, &req, &act) {
+            said.push_str(&line);
+            said.push('\n');
         }
     }
     Ok(said)
