@@ -426,6 +426,7 @@ fn a_subagent_stopped_with_the_shift_keeps_its_figures() {
     n.declare("aa11", "a1");
     let (out, err, code) = ns_with(&n.f, &["stop-shift"], &[]);
     assert_eq!(code, 0, "{out}{err}");
+    crate::support::wait_stop_settled(&n.f.project);
     let rows = n.rows("aa11");
     assert_eq!(rows.len(), 1, "{rows:#?}");
     assert_eq!(row(&rows[0]).1, truth(&one));
