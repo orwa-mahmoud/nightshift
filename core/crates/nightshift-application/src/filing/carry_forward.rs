@@ -27,7 +27,7 @@ use crate::filing::filing_links::{moving, place};
 use crate::filing::shift_folder::tail;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
-use crate::record::revise::{revise, Attempt, Revised};
+use crate::record::revise::{Attempt, Changes, Revised};
 use crate::record::snags;
 use crate::system::write;
 
@@ -314,8 +314,14 @@ fn take_back<T>(dest: &Path, made: bool) -> Result<Attempt<T>, String> {
 
 /// Write `now` over the record at `path`, which read `seen`: false when it was edited since. Lines
 /// added to it stay, after the new text.
-pub(crate) fn put_over(path: &Path, seen: &str, now: &str) -> Result<bool, String> {
-    revise(path, seen.as_bytes(), Some(now.as_bytes()))
+pub(crate) fn put_over(
+    changes: &mut Changes,
+    path: &Path,
+    seen: &str,
+    now: &str,
+) -> Result<bool, String> {
+    changes
+        .revise(path, seen.as_bytes(), Some(now.as_bytes()))
         .map(|revised| revised == Revised::Done)
         .map_err(|e| format!("{} was not written: {e}", path.display()))
 }

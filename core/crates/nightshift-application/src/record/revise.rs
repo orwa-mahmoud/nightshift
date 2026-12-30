@@ -9,8 +9,8 @@
 use crate::system::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use crate::project::state_dir::is_plain_file;
 use crate::system::clock;
@@ -62,7 +62,10 @@ pub const ATTEMPTS: u8 = 3;
 ///
 /// # Errors
 /// The attempt's own, or `gave_up` when the record was edited each time.
-pub fn attempted<T, E>(gave_up: E, attempt: impl Fn() -> Result<Attempt<T>, E>) -> Result<T, E> {
+pub fn attempted<T, E>(
+    gave_up: E,
+    mut attempt: impl FnMut() -> Result<Attempt<T>, E>,
+) -> Result<T, E> {
     for _ in 0..ATTEMPTS {
         if let Attempt::Done(done) = attempt()? {
             return Ok(done);
@@ -165,12 +168,9 @@ fn place(
     )))
 }
 
-/// Give the writers that had one of `asides` open the time to finish, add what they wrote to the
-/// record at `path`, and remove what was set aside. The change `took` that long so far. Only a page gets lines added to it.
-fn settle(path: &Path, mut asides: Vec<Aside>, took: Duration) -> io::Result<()> {
-    if path.extension().is_some_and(|x| x == "md") {
-        clock::sleep((took * AS_SLOW).clamp(LINGER, LINGER_AT_MOST));
-    }
+/// Add what the writers that had one of `asides` open wrote since to the record at `path`, and remove
+/// what was set aside.
+fn settle(path: &Path, mut asides: Vec<Aside>) -> io::Result<()> {
     let mut late = Vec::new();
     for aside in &mut asides {
         late.extend(aside.late()?);
@@ -194,20 +194,96 @@ fn clear(asides: &[PathBuf], next: &Path) -> io::Result<()> {
     fs::drop_file(next)
 }
 
+/// One record that was changed, whose late writers still have time to finish.
+struct Lingering {
+    path: PathBuf,
+    asides: Vec<Aside>,
+    since: Instant,
+    /// How long they have.
+    time: Duration,
+}
+
+impl Lingering {
+    fn settle(self) -> io::Result<()> {
+        clock::sleep(self.time.saturating_sub(clock::since(self.since)));
+        settle(&self.path, self.asides)
+    }
+}
+
+/// Records changed one after another, whose late writers get their time together, so that many
+/// changes take hardly longer than one. Until [`Changes::settle`], what was set aside stays beside
+/// each record; a process that stops before leaves it for [`recover`]. The thread that holds this
+/// changes records through it alone.
+pub struct Changes {
+    lingering: Vec<Lingering>,
+    _in_turn: MutexGuard<'static, ()>,
+}
+
+impl Changes {
+    #[must_use]
+    pub fn begin() -> Self {
+        Self {
+            lingering: Vec::new(),
+            _in_turn: IN_TURN.lock().unwrap_or_else(PoisonError::into_inner),
+        }
+    }
+
+    /// As [`revise`], with the time for the record's late writers still to come.
+    ///
+    /// # Errors
+    /// As [`revise`].
+    pub fn revise(&mut self, path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<Revised> {
+        // What is set aside is named by its record, so an earlier change of this one ends first.
+        if let Some(at) = self.lingering.iter().position(|one| one.path == path) {
+            self.lingering.swap_remove(at).settle()?;
+        }
+        let began = clock::instant();
+        let (revised, asides) = change(path, seen, now)?;
+        // Only a page gets lines added to it.
+        let time = if path.extension().is_some_and(|x| x == "md") {
+            (clock::since(began) * AS_SLOW).clamp(LINGER, LINGER_AT_MOST)
+        } else {
+            Duration::ZERO
+        };
+        self.lingering.push(Lingering {
+            path: path.to_path_buf(),
+            asides,
+            since: clock::instant(),
+            time,
+        });
+        Ok(revised)
+    }
+
+    /// Give the late writers of every record changed so far the rest of their time, and finish.
+    ///
+    /// # Errors
+    /// The first record that could not be finished; the others are.
+    pub fn settle(self) -> io::Result<()> {
+        let done = self.lingering.into_iter().map(Lingering::settle);
+        done.fold(Ok(()), io::Result::and)
+    }
+}
+
 /// Change the record at `path`, which read `seen`, to `now`, or remove it when that is `None`.
 /// Lines added to it since follow the new text; a removed record then stays with those alone.
 ///
 /// # Errors
 /// A link at `path`, no record there, or a step failing; what was set aside stays for [`recover`].
 pub fn revise(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<Revised> {
+    let mut changes = Changes::begin();
+    let revised = changes.revise(path, seen, now)?;
+    changes.settle()?;
+    Ok(revised)
+}
+
+/// The change itself: what became of the record, and what was set aside for it.
+fn change(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<(Revised, Vec<Aside>)> {
     if !is_plain_file(path) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("{} is not a plain file", path.display()),
         ));
     }
-    let _held = IN_TURN.lock().unwrap_or_else(PoisonError::into_inner);
-    let began = clock::instant();
     let was = beside(path, WAS)?;
     fs::write(beside(path, NEXT)?, b"")?;
     patiently(|| fs::rename(path, &was))?;
@@ -231,8 +307,7 @@ pub fn revise(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<Revise
         place(path, old.clone(), &old, &mut asides)?;
         Revised::Changed
     };
-    settle(path, asides, clock::since(began))?;
-    Ok(revised)
+    Ok((revised, asides))
 }
 
 /// The record, the process and the part a file that [`revise`] sets aside names.
@@ -417,6 +492,36 @@ mod tests {
             }
         }
         only_file(&dir);
+    }
+
+    #[test]
+    fn many_records_changed_together_keep_their_late_lines_and_wait_once() {
+        let dir = scratch("together");
+        let page = |n: usize| dir.join(format!("{n}.md"));
+        let mut writers = Vec::new();
+        for n in 0..40 {
+            fs::write(page(n), "one\n").unwrap();
+            let opened = std::fs::OpenOptions::new().append(true).open(page(n));
+            writers.push(opened.unwrap());
+        }
+        let mut changes = Changes::begin();
+        for n in 0..40 {
+            let done = changes.revise(&page(n), b"one\n", Some(b"two\n")).unwrap();
+            assert_eq!(done, Revised::Done);
+        }
+        // The same record again is changed from how it stands now.
+        let done = changes.revise(&page(0), b"two\n", Some(b"three\n"));
+        assert_eq!(done.unwrap(), Revised::Done);
+        // A writer that had a record open before its change ends its line only now.
+        for mut writer in writers.into_iter().skip(1) {
+            writer.write_all(b"late\n").unwrap();
+        }
+        changes.settle().unwrap();
+        assert_eq!(fs::read_to_string(page(0)).unwrap(), "three\n");
+        for n in 1..40 {
+            assert_eq!(fs::read_to_string(page(n)).unwrap(), "two\nlate\n");
+        }
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 40);
     }
 
     #[test]

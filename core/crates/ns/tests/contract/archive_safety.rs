@@ -154,9 +154,13 @@ fn add(path: &Path, line: &str) -> bool {
 
 /// Every file under the state folder whose text holds `words`, once for each time it does.
 fn places(f: &Fixture, words: &str) -> Vec<String> {
-    all(f)
-        .into_iter()
-        .flat_map(|(path, text)| vec![path; text.matches(words).count()])
+    places_in(&all(f), words)
+}
+
+/// As [`places`], in the files `held` that were read once for many words.
+fn places_in(held: &[(String, String)], words: &str) -> Vec<String> {
+    held.iter()
+        .flat_map(|(path, text)| vec![path.clone(); text.matches(words).count()])
         .collect()
 }
 
@@ -229,23 +233,29 @@ fn file_until_whole(f: &Fixture) -> usize {
 
 /// `line` is in one record, the one it belongs to: a snag in a file of its own, which the `project`
 /// log leads to once.
-fn kept_once(f: &Fixture, line: &str, project: &str) {
+fn kept_once(all: &[(String, String)], line: &str, project: &str) {
     if let Some((title, _)) = line.trim_start_matches("- ").split_once(" · seen") {
         let own = format!("\n# {title}\n");
-        let held = places(f, &own);
+        let held = places_in(all, &own);
         assert!(
             held.len() == 1 && held[0].starts_with("inbox/snags/"),
-            "{title}: {held:?}"
+            "{title}: {held:?}, and as typed in {:?}",
+            places_in(all, line)
         );
         let row = format!("| [{title}](snags/");
         assert_eq!(project.matches(&row).count(), 1, "{title}");
-        assert_eq!(places(f, line), [] as [&str; 0], "{title}");
+        assert_eq!(places_in(all, line), [] as [&str; 0], "{title}");
         return;
     }
-    assert_eq!(places(f, line).len(), 1, "{line}: {:?}", places(f, line));
+    assert_eq!(
+        places_in(all, line).len(),
+        1,
+        "{line}: {:?}",
+        places_in(all, line)
+    );
     if line.starts_with("# Question") {
-        assert!(places(f, line)[0].contains("inbox/decisions/"));
-        assert!(!places(f, line)[0].contains("archive/"), "{line}");
+        assert!(places_in(all, line)[0].contains("inbox/decisions/"));
+        assert!(!places_in(all, line)[0].contains("archive/"), "{line}");
     }
 }
 
@@ -284,14 +294,18 @@ fn what_is_written_while_a_shift_is_filed_is_kept_exactly_once() {
         // What the last write left is told by the next look, and filed.
         let (out, code) = repair(&f);
         assert_eq!(code, 0, "after {tries} tries: {out}");
+        // A line typed into the project's log after the filing gets its file with the next pages.
+        let (out, code) = ns(&f, &["pages"]);
+        assert_eq!(code, 0, "{out}");
         assert!(!there(&f, "shifts/night"));
         assert!(written.len() > 3, "{written:?}");
         let project = read(&f, "inbox/snag-log.md");
+        let held = all(&f);
         for line in written
             .into_iter()
             .chain((0..60).map(|n| format!("- first {n}. · seen\n")))
         {
-            kept_once(&f, &line, &project);
+            kept_once(&held, &line, &project);
         }
         assert_eq!(half_moved(&f), [] as [&str; 0]);
     }

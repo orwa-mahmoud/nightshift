@@ -3,6 +3,7 @@
 
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
+use std::collections::HashSet;
 use std::path::Path;
 
 use nightshift_domain::punch::id_from_bytes;
@@ -80,44 +81,65 @@ fn random_bytes() -> [u8; 4] {
     [b[0], b[1], b[2], b[3]]
 }
 
-fn mentions(dir: &Path, needle: &[u8], id: &str) -> bool {
-    let exact = format!("{id}.md");
-    let (head, tail) = (format!("{id}-"), format!("-{id}.md"));
-    files_below(dir).any(|entry| {
+/// Takes out of `ids` those that a file under `dir` is named by, or says as `id: x `.
+fn drop_mentioned(dir: &Path, ids: &mut HashSet<String>) {
+    for entry in files_below(dir) {
+        if ids.is_empty() {
+            return;
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
-        let md = Path::new(&name).extension().is_some_and(|e| e == "md");
-        name == exact
-            || (name.starts_with(&head) && md)
-            || name.ends_with(&tail)
-            || holds(&entry.path(), needle)
-    })
+        if let Some(stem) = name.strip_suffix(".md") {
+            ids.remove(stem);
+            ids.remove(stem.split('-').next().unwrap_or(stem));
+            ids.remove(stem.rsplit('-').next().unwrap_or(stem));
+        }
+        let Ok(bytes) = fs::read(entry.path()) else {
+            continue;
+        };
+        for at in (0..bytes.len()).filter(|at| bytes[*at..].starts_with(SAID)) {
+            let said = &bytes[at + SAID.len()..];
+            let end = said.iter().position(|b| *b == b' ').unwrap_or(0);
+            if let Ok(id) = std::str::from_utf8(&said[..end]) {
+                ids.remove(id);
+            }
+        }
+    }
 }
+
+/// What stands before an id in a record.
+const SAID: &[u8] = b"id: ";
 
 /// Whether the file at `path` holds `needle`.
 fn holds(path: &Path, needle: &[u8]) -> bool {
     fs::read(path).is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle))
 }
 
-/// Whether an id is taken: listed in `taken`, carried by an archived list or a receipt, or
-/// naming a receipt file.
-#[must_use]
-pub fn used(site: &Site, id: &str, taken: &[String]) -> bool {
-    if taken.iter().any(|t| t == id) {
-        return true;
+/// The ids of `ids` that nothing holds yet: neither `taken`, nor an archived list or a receipt, by
+/// its words or its file's name. The history is read once for all of them.
+fn unused(site: &Site, mut ids: HashSet<String>, taken: &[String]) -> HashSet<String> {
+    for id in taken {
+        ids.remove(id);
     }
-    let needle = format!("id: {id} ");
-    ["archive", "receipts"]
+    for dir in ["archive", "receipts"]
         .iter()
         .filter_map(|key| site.path(key))
-        .any(|dir| mentions(&dir, needle.as_bytes(), id))
+    {
+        drop_mentioned(&dir, &mut ids);
+    }
+    ids
 }
 
 /// A fresh id, or `None` after 64 tries.
 #[must_use]
 pub fn fresh(site: &Site, taken: &[String]) -> Option<String> {
-    (0..64)
-        .map(|_| id_from_bytes(random_bytes()))
-        .find(|id| !used(site, id, taken))
+    (0..64).find_map(|_| several_fresh(site, taken, 1).pop())
+}
+
+/// Up to `count` fresh ids, each a different one; fewer when some that were drawn are taken.
+#[must_use]
+pub fn several_fresh(site: &Site, taken: &[String], count: usize) -> Vec<String> {
+    let drawn = (0..count).map(|_| random_id()).collect();
+    unused(site, drawn, taken).into_iter().collect()
 }
 
 /// Whether any file under `dir` holds `needle`.

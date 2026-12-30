@@ -184,36 +184,70 @@ pub(crate) fn log_of(site: &Site, in_hand: Option<&Site>) -> Option<PathBuf> {
 ///
 /// # Errors
 /// The folder or the file could not be written.
-pub fn store(site: &Site, log: &Path, mut snag: Snag) -> Result<PathBuf, String> {
-    let shift = shift_of(site, log);
-    let dir = folder(log);
-    if dir.is_link() {
-        return Err(format!("{} is a link", dir.display()));
-    }
-    if snag.created.is_empty() {
-        snag.created = local_now(Precision::Minute);
-    }
-    if snag.item.is_empty() {
-        snag.item = item_of(&shift, site, &snag);
-    }
-    let known = filed(log).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let same = known.iter().filter(|one| one.snag.title == snag.title);
-    for one in same {
-        if one.snag.says(&snag) {
-            return Ok(one.file.clone());
+pub fn store(site: &Site, log: &Path, snag: Snag) -> Result<PathBuf, String> {
+    Folder::open(log, 1)?.store(site, log, snag)
+}
+
+/// The folder of a log while snags are stored in it: its files are read once for all of them.
+struct Folder {
+    dir: PathBuf,
+    /// The snags with a file, the oldest first.
+    known: Vec<Filed>,
+    names: named_files::Names,
+}
+
+impl Folder {
+    /// The folder of the log at `log`, for about `several` snags. The caller holds the site lock for
+    /// as long as it uses it.
+    fn open(log: &Path, several: usize) -> Result<Self, String> {
+        let dir = folder(log);
+        if dir.is_link() {
+            return Err(format!("{} is a link", dir.display()));
         }
-        if one.snag.is_open() && !snag.is_open() {
-            let more =
-                Some(snag.evidence.as_str()).filter(|more| !one.snag.evidence.contains(more));
-            settle_with(site, &one.file, more, (&snag.done, &closed_at(&snag)))?;
-            return Ok(one.file.clone());
-        }
+        let known = filed(log).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let names = named_files::Names::of(&dir, several);
+        Ok(Self { dir, known, names })
     }
-    crate::system::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let file = named_files::new_file(site, &dir, &snag.title)?;
-    let text = kept(site, &file, &snag.file(&shift));
-    write::replace(&file, &text).map_err(|e| format!("writing {}: {e}", file.display()))?;
-    Ok(file)
+
+    /// As [`store`].
+    fn store(&mut self, site: &Site, log: &Path, mut snag: Snag) -> Result<PathBuf, String> {
+        let shift = shift_of(site, log);
+        if snag.created.is_empty() {
+            snag.created = local_now(Precision::Minute);
+        }
+        if snag.item.is_empty() {
+            snag.item = item_of(&shift, site, &snag);
+        }
+        let same = self
+            .known
+            .iter_mut()
+            .filter(|one| one.snag.title == snag.title);
+        for one in same {
+            if one.snag.says(&snag) {
+                return Ok(one.file.clone());
+            }
+            if one.snag.is_open() && !snag.is_open() {
+                let more =
+                    Some(snag.evidence.as_str()).filter(|more| !one.snag.evidence.contains(more));
+                let text = settle_with(site, &one.file, more, (&snag.done, &closed_at(&snag)))?;
+                one.snag = Snag::read(&text).unwrap_or(snag);
+                return Ok(one.file.clone());
+            }
+        }
+        let dir = &self.dir;
+        crate::system::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let file = self.names.new_file(site, &snag.title)?;
+        let text = kept(site, &file, &snag.file(&shift));
+        write::replace(&file, &text).map_err(|e| format!("writing {}: {e}", file.display()))?;
+        if let Some(snag) = Snag::read(&text) {
+            let at = self
+                .known
+                .partition_point(|one| one.snag.created <= snag.created);
+            let (id, file) = (id_of(&file, &text), file.clone());
+            self.known.insert(at, Filed { file, id, snag });
+        }
+        Ok(file)
+    }
 }
 
 /// The shift the log at `log` belongs to; empty for the project's own.
@@ -256,16 +290,16 @@ fn item_of(shift: &str, site: &Site, snag: &Snag) -> String {
 /// # Errors
 /// The file cannot be read or written, or holds no snag.
 pub fn settle(site: &Site, file: &Path, done: &str, at: &str) -> Result<(), String> {
-    settle_with(site, file, None, (done, at))
+    settle_with(site, file, None, (done, at)).map(drop)
 }
 
-/// As [`settle`], with `more` evidence below what the file says.
+/// As [`settle`], with `more` evidence below what the file says. What the file holds then.
 fn settle_with(
     site: &Site,
     file: &Path,
     more: Option<&str>,
     (done, at): (&str, &str),
-) -> Result<(), String> {
+) -> Result<String, String> {
     let shown = file.display();
     let mut text = write::text_to_change(file).map_err(|e| format!("reading {shown}: {e}"))?;
     if let Some(more) = more {
@@ -273,7 +307,9 @@ fn settle_with(
     }
     let next =
         snag::settled_file(&text, done, at).ok_or_else(|| format!("{shown} holds no snag"))?;
-    write::replace(file, &kept(site, file, &next)).map_err(|e| format!("writing {shown}: {e}"))
+    let next = kept(site, file, &next);
+    write::replace(file, &next).map_err(|e| format!("writing {shown}: {e}"))?;
+    Ok(next)
 }
 
 /// Give every bullet of the log at `log`, which people call `name`, its file: where the one of the open
@@ -381,14 +417,22 @@ pub fn draw_held(site: &Site, log: &Path) -> Result<(), String> {
         let mut gone = Vec::new();
         let name = shift_of(site, log);
         let here = log.parent().unwrap_or(log);
-        for (line, entry) in inbox::read(text).placed() {
+        let read = inbox::read(text);
+        let typed: Vec<_> = read.placed().collect();
+        let mut files = None;
+        for (line, entry) in &typed {
             let mut snag = Snag::of_entry(&trail::moved(site, entry, here, &folder(log)));
             if snag.title.is_empty() {
                 continue;
             }
             snag.bullet = finding::id_of(&name, entry);
-            store(site, log, snag)?;
-            gone.push(line);
+            if files.is_none() {
+                files = Some(Folder::open(log, typed.len())?);
+            }
+            if let Some(files) = &mut files {
+                files.store(site, log, snag)?;
+            }
+            gone.push(*line);
         }
         let table = index(log, &[]).map_err(|e| format!("{}: {e}", log.display()))?;
         Ok(opened(site, log, &snag::page(text, &gone, &table)))

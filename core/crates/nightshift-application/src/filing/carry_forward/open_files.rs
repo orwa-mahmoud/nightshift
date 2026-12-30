@@ -18,7 +18,7 @@ use super::{
 use crate::filing::filing_links::place;
 use crate::project::state_dir::is_plain_folder;
 use crate::record::named_files;
-use crate::record::revise::{attempted, Attempt};
+use crate::record::revise::{attempted, Attempt, Changes};
 
 /// The records of one kind that have a file each: where a shift keeps them, and the project.
 pub(super) struct Sort {
@@ -29,8 +29,8 @@ pub(super) struct Sort {
     /// Whether the file with this text waits for the owner.
     is_open: fn(&str) -> bool,
     title: fn(&str) -> String,
-    /// Whether two files hold the same record, found twice.
-    same: fn(&str, &str) -> bool,
+    /// The words by which a file is known to hold the same record as another, found twice.
+    words: fn(&str) -> Option<String>,
 }
 
 pub(super) const DECISIONS: Sort = Sort {
@@ -43,7 +43,7 @@ pub(super) const DECISIONS: Sort = Sort {
             && decision::standing(text).is_open()
     },
     title: decision::shown_title,
-    same: |_, _| false,
+    words: |_| None,
 };
 
 pub(super) const SNAGS: Sort = Sort {
@@ -52,11 +52,31 @@ pub(super) const SNAGS: Sort = Sort {
     to: "project-snags",
     is_open: |text| Snag::read(text).is_some_and(|snag| snag.is_open()),
     title: |text| Snag::read(text).map_or_default(|snag| snag.title),
-    same: |one, other| {
-        let read = |text| Snag::read(text).filter(Snag::is_open);
-        read(one).is_some_and(|one| read(other).is_some_and(|other| one.says(&other)))
+    words: |text| {
+        let snag = Snag::read(text).filter(Snag::is_open)?;
+        Some(format!("{}\n{}", snag.title, snag.evidence))
     },
 };
+
+/// A record of the project a carried one may already be.
+struct There {
+    file: PathBuf,
+    /// The originals it was carried from.
+    source: String,
+    words: Option<String>,
+}
+
+impl There {
+    /// The record at `file`; `None` when it cannot be read.
+    fn read(sort: &Sort, file: PathBuf) -> Option<Self> {
+        let text = fs::read_to_string(&file).ok()?;
+        Some(Self {
+            file,
+            source: record::get(&text, carry::SOURCE),
+            words: (sort.words)(&text),
+        })
+    }
+}
 
 impl Shift<'_> {
     /// The files of this `sort` still open, in name order.
@@ -98,18 +118,26 @@ impl Shift<'_> {
             log.filter(|_| sort.kind == Kind::Snag)
                 .map(|log| snags::folder(&log))
         });
+        let mut there: Vec<There> = to.as_deref().map_or_default(|to| {
+            let files = named_files::files(to).into_iter();
+            files.filter_map(|f| There::read(sort, f)).collect()
+        });
+        let mut changes = Changes::begin();
         let mut went = 0;
         for file in found {
             let name = file_name(&file);
             let carried = match &to {
                 Some(to) => attempted(KEEPS_CHANGING.into(), || {
-                    self.open_file(sort, (&file, &name), to)
+                    self.open_file(sort, (&file, &name), (to, &there), &mut changes)
                 }),
                 None => Err(format!("this layout keeps no project {word}s")),
             };
             match carried {
                 Ok(Some(at)) => {
                     went += 1;
+                    if !there.iter().any(|one| one.file == at) {
+                        there.extend(There::read(sort, at.clone()));
+                    }
                     out.lines.push(format!(
                         "carried the open {word} {name} to {}",
                         self.site_name(&at)
@@ -118,6 +146,12 @@ impl Shift<'_> {
                 Ok(None) => {}
                 Err(why) => out.failed.push(Unfiled::new(format!("{word} {name}"), why)),
             }
+        }
+        if let Err(why) = changes.settle() {
+            out.failed.push(Unfiled::new(
+                format!("{word}s"),
+                format!("what was written to them meanwhile was not added: {why}"),
+            ));
         }
         went
     }
@@ -128,39 +162,39 @@ impl Shift<'_> {
         &self,
         sort: &Sort,
         (file, name): (&Path, &str),
-        to: &Path,
+        (to, there): (&Path, &[There]),
+        changes: &mut Changes,
     ) -> Result<Attempt<Option<PathBuf>>, String> {
         let text = fs::read_to_string(file).map_err(|e| format!("it cannot be read: {e}"))?;
         let id = carry::identity(self.id, sort.kind, name);
         let source = carry::source_field(&id, &text);
         plain_store(self.site, to)?;
         fs::create_dir_all(to).map_err(|e| format!("{} cannot be made: {e}", to.display()))?;
-        let there: Vec<(PathBuf, String)> = named_files::files(to)
-            .into_iter()
-            .filter_map(|f| fs::read_to_string(&f).ok().map(|text| (f, text)))
-            .collect();
-        let known = there.iter().find_map(|(f, text)| {
-            let there = record::get(text, carry::SOURCE);
-            carry::names(&there, &id).then(|| (f.clone(), there))
-        });
+        let known = there.iter().find(|one| carry::names(&one.source, &id));
         let moved = self
             .moving()
             .relink(&text, &place(file.parent().unwrap_or(file)), &place(to));
-        let same = there.iter().find(|(_, text)| (sort.same)(text, &moved));
+        let words = (sort.words)(&moved);
+        let same = words.and_then(|words| {
+            let mut there = there.iter();
+            there.find(|one| one.words.as_ref() == Some(&words))
+        });
         let title = Some((sort.title)(&text))
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| name.to_owned());
         let (dest, made) = match known {
-            Some((dest, there)) => {
-                same_original(&there, &source, &dest)?;
-                (dest, false)
+            Some(one) => {
+                same_original(&one.source, &source, &one.file)?;
+                (one.file.clone(), false)
             }
             None if !(sort.is_open)(&text) => return Ok(Attempt::Done(None)),
-            None if same.is_some() => (same.map_or_default(|(f, _)| f.clone()), false),
-            None => (
-                self.new_file((file, name), to, &title, (&text, &source))?,
-                true,
-            ),
+            None => match same {
+                Some(one) => (one.file.clone(), false),
+                None => (
+                    self.new_file((file, name), to, &title, (&text, &source))?,
+                    true,
+                ),
+            },
         };
         let dir = file.parent().unwrap_or(file);
         let line = carry::reference(
@@ -169,7 +203,7 @@ impl Shift<'_> {
             "open",
             self.date,
         );
-        if !put_over(file, &text, &format!("{line}\n"))? {
+        if !put_over(changes, file, &text, &format!("{line}\n"))? {
             return take_back(&dest, made);
         }
         Ok(Attempt::Done(Some(dest)))
