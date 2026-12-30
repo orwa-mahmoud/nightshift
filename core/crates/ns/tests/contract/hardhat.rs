@@ -456,6 +456,8 @@ fn a_git_write_is_judged_by_all_that_its_command_stages() {
         format!("git -C \"{at}\" add \"src/my notes.md\""),
         "git commit -m \"$(cat <<'EOF'\nfix: say \"no git push\"\n\nBy: A <a@b>\nEOF\n)\"".into(),
         "git add src/key.txt; git reset -q src/key.txt; git commit -m x".into(),
+        // A script the shell does not read leaves no call hidden, and no quote open.
+        "python3 - <<'EOF'\ntext = '''the owner's rule'''\nEOF\ngit add 'src/my notes.md' && git commit -m 'plant roses'".into(),
     ] {
         assert_eq!(answer(&f, &passes), "", "{passes}");
     }
@@ -465,6 +467,14 @@ fn a_git_write_is_judged_by_all_that_its_command_stages() {
         ("cd vendor && git add lib.txt", "'vendor'"),
         ("git add src && git commit -m x", "never-commit"),
         ("git commit -m x src/key.txt", "never-commit"),
+        (
+            "python3 - <<'EOF'\ntext = '''the owner's rule'''\nEOF\ngit add src/key.txt && git commit -m 'feat: a key'",
+            "never-commit",
+        ),
+        (
+            "python3 - <<'EOF'\ntext = '''the owner's rule'''\nEOF\ngit add vendor/lib.txt",
+            "'vendor'",
+        ),
         (
             "echo x > new.md && git add new.md && git commit -m x",
             "new.md, which is not there yet",

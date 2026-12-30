@@ -3,7 +3,7 @@
 //! are read as the shell reads them, so a path with a space is one path and a quoted text that
 //! mentions a command is no call of it.
 
-use crate::hardhat_heredoc::reduce_data_heredocs;
+use crate::hardhat_heredoc::reduce_unrun_heredocs;
 use crate::replaced::{commands, program_name, started};
 
 /// The options of `git` itself whose value is the next word.
@@ -43,7 +43,7 @@ impl GitCall {
 pub fn git_calls(line: &str) -> Vec<GitCall> {
     let mut folders: Vec<String> = Vec::new();
     let mut calls = Vec::new();
-    for simple in commands(&reduce_data_heredocs(line)) {
+    for simple in commands(&reduce_unrun_heredocs(line)) {
         let words = without_input(simple.words);
         let Some(at) = started(&words) else {
             continue;
@@ -230,6 +230,17 @@ mod tests {
         let there_and_back = git_calls("cd api; git add a; cd -; git add b <<'X'\ngit push\nX");
         assert_eq!(there_and_back[1].folders, Vec::<String>::new());
         assert_eq!(there_and_back[1].args, ["b"]);
+    }
+
+    #[test]
+    fn a_script_the_shell_does_not_run_hides_no_call_after_it() {
+        let cmd = "python3 - <<'EOF'\ntext = '''the owner's rule'''\nEOF\ngit add src/key.txt && git commit -m 'feat: a key'";
+        let verbs: Vec<String> = git_calls(cmd).into_iter().map(|c| c.verb).collect();
+        assert_eq!(verbs, ["add", "commit"], "{cmd}");
+        // A shell runs the body it is handed, so the calls in it are the command's own.
+        let run = "bash <<'EOF'\ngit add a\ngit commit -m x\nEOF";
+        let verbs: Vec<String> = git_calls(run).into_iter().map(|c| c.verb).collect();
+        assert_eq!(verbs, ["add", "commit"], "{run}");
     }
 
     #[test]
