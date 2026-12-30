@@ -89,6 +89,16 @@ pub fn run(hook: &Hook) -> u8 {
     let Some(site) = hook.site(&workspace) else {
         return 0;
     };
+    let session = crate::verbs::fresh_offer::hook_conversation(hook.host, &hook.input.session_id);
+    if let Some(offer) =
+        crate::verbs::fresh_offer::typed_start(hook.host, &site, &session, &hook.input.prompt)
+    {
+        let block = hook_io::prompt_block(hook.host, &offer);
+        if !block.is_empty() {
+            Hook::say(&block);
+            return 0;
+        }
+    }
     if signing {
         if let Some(told) = crate::attestation::on_prompt(
             &site,
