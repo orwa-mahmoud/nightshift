@@ -22,7 +22,7 @@ use super::{plan_edits, verbs};
 
 pub use assigning::{assign, assign_ids};
 pub(super) use assigning::{assignment, role_lines};
-pub use decisions::{all_decisions, answer, decisions, label};
+pub use decisions::{all_decisions, answer, decisions, label, recorded_decisions};
 pub(super) use decisions::{ANSWERS, DECISIONS_DIR, FOLLOW_UP};
 pub use defaults::{agent_defaults, set_agent_defaults, templates, AgentDefaults};
 pub(crate) use project_settings::IN_THE_APP;

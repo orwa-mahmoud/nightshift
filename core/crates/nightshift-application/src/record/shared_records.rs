@@ -16,6 +16,7 @@ use nightshift_domain::layout::{
 use nightshift_domain::secret_text::{self, Found, Look};
 use nightshift_domain::sharing::{covers, is_filed_private, Category};
 
+use crate::at_once;
 use crate::filing::archive;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
@@ -214,15 +215,18 @@ pub fn seeming<'a>(
     files: impl IntoIterator<Item = &'a String>,
 ) -> Result<Vec<Seeming>, String> {
     let (look, _) = look_in_use(site);
+    let root = site.state().root();
+    let files: Vec<&String> = files.into_iter().collect();
+    let read = at_once::each(&files, |rel| {
+        let text = text_of(&root.join(rel))?;
+        Ok(text.map(|text| (found_in(&text, &look), text)))
+    });
     let mut out = Vec::new();
-    for rel in files {
-        let Some(text) = text_of(&site.state().root().join(rel))? else {
+    for (rel, read) in files.into_iter().zip(read) {
+        let read: Result<_, String> = read;
+        let Some((mut found, text)) = read?.filter(|(found, _)| !found.is_empty()) else {
             continue;
         };
-        let mut found = found_in(&text, &look);
-        if found.is_empty() {
-            continue;
-        }
         found.sort_by(|a, b| a.line.cmp(&b.line).then(a.kind.cmp(b.kind)));
         out.push(Seeming {
             path: rel.clone(),

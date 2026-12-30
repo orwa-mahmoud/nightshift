@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::at_once;
 use crate::planning::plan_record;
 use nightshift_domain::archive::is_known_id;
 use nightshift_domain::delivery::{self, Coverage, Delivery};
@@ -467,11 +468,8 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
 /// The project list cannot be read.
 pub fn overview(filter: &Filter) -> Result<Overview, String> {
     let (_, all) = projects::list()?;
-    let sessions: Vec<Placed> = all
-        .iter()
-        .filter(|p| p.state == State::Ready)
-        .flat_map(sessions_of)
-        .collect();
+    let ready: Vec<&Summary> = all.iter().filter(|p| p.state == State::Ready).collect();
+    let sessions = at_once::each(&ready, |p| sessions_of(p)).concat();
     Ok(usage_rollup::roll_up_filtered(&sessions, filter))
 }
 

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use crate::at_once;
 use crate::planning::plans::earliest_date;
 use crate::project::site::Site;
 use crate::project::workspace::records_folder;
@@ -28,7 +29,9 @@ use super::computer_use;
 use super::contract::value;
 use super::drafts::{self, Waiting};
 use super::findings::{self, Listed};
-use super::look_up::{decisions_of, finding_link, newest_first, plain, shift_json, unreadable};
+use super::look_up::{
+    finding_link, newest_first, newest_parked_first, plain, shift_json, unreadable,
+};
 use super::named_projects;
 use super::projects::Summary;
 use super::shifts::{self, Shift};
@@ -100,7 +103,9 @@ impl<'a> Project<'a> {
     /// `processes` says which of those who work its shifts still run.
     fn read(summary: &'a Summary, processes: &Processes) -> Result<Self, String> {
         let folder = Path::new(&summary.path);
-        let mut open = decisions_of(summary)?;
+        let mut open =
+            plans::recorded_decisions(folder).map_err(|e| unreadable(summary, "decisions", e))?;
+        newest_parked_first(&mut open);
         let decided = open.clone();
         // One filed with its shift is a record of that shift; it waits for nobody.
         open.retain(|d| d.state == Standing::Open && !d.archived);
@@ -406,11 +411,14 @@ pub fn every_project() -> Result<Value, String> {
     let ready = named_projects::ready()?;
     let processes = Processes::listed_once();
     let (mut running, mut each, mut missing) = (Vec::new(), Vec::new(), Vec::new());
-    for p in &ready {
-        match Project::read(p, &processes) {
-            Ok(project) => {
-                running.extend(project.running());
-                each.push(project.card());
+    let read = at_once::each(&ready, |p| {
+        Project::read(p, &processes).map(|project| (project.running(), project.card()))
+    });
+    for (p, read) in ready.iter().zip(read) {
+        match read {
+            Ok((at_work, card)) => {
+                running.extend(at_work);
+                each.push(card);
             }
             Err(why) => {
                 eprintln!("ns ui: {why}");

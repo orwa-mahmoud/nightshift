@@ -1,5 +1,6 @@
 //! A state folder on disk, read without following links.
 
+use crate::kept::Kept;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
@@ -80,12 +81,17 @@ pub fn files_below(dir: &Path) -> impl Iterator<Item = fs::DirEntry> {
 
 impl StateView for StateDir {
     fn state_version_line(&self) -> Option<String> {
+        /// Every path of the records is looked up by it.
+        static READ: Kept<PathBuf, String> = Kept::new();
         let path = self.at("state-version");
-        if !is_plain_file(&path) {
-            return None;
-        }
-        let text = fs::read_to_string(path).ok()?;
-        Some(text.lines().next().unwrap_or_default().to_owned())
+        let read = || {
+            if !is_plain_file(&path) {
+                return Err(());
+            }
+            let text = fs::read_to_string(&path).map_err(drop)?;
+            Ok(text.lines().next().unwrap_or_default().to_owned())
+        };
+        READ.or_read(path.clone(), &path, |_| true, read).ok()
     }
 
     fn folders(&self, rel: &str) -> Vec<String> {

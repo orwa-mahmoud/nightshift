@@ -99,7 +99,7 @@ pub fn of(id: &str) -> Result<Value, HealthError> {
 }
 
 fn shifts_of(path: &Path) -> Result<Vec<Shift>, HealthError> {
-    shifts::all(path).map_err(|e| {
+    shifts::recorded(path).map_err(|e| {
         let at = path.display();
         HealthError::Unreadable(format!("the shifts of {at} cannot be read: {e:?}"))
     })

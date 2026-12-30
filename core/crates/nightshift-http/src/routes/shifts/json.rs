@@ -11,6 +11,7 @@ use nightshift_domain::calendar::utc_text;
 use nightshift_domain::model_work::ModelWork;
 use nightshift_domain::observed::Observation;
 use nightshift_domain::plan_edit::{self, Part};
+use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::{ShiftItem, ShiftState, Tokens};
@@ -104,7 +105,16 @@ fn leaves_json(project: &Path, shift: &Shift) -> Value {
 /// What the project has open, to count for each of its shifts. When it cannot be read the shifts
 /// are still listed, without their counts.
 pub(super) fn open_work(project: &Path) -> OpenWork {
-    OpenWork::of(project).unwrap_or_else(|why| {
+    or_unknown(project, OpenWork::of(project))
+}
+
+/// [`open_work`], for a page that has read the project's `undecided` decisions already.
+pub(super) fn open_work_among(project: &Path, undecided: Vec<Decision>) -> OpenWork {
+    or_unknown(project, OpenWork::among(project, undecided))
+}
+
+fn or_unknown(project: &Path, open: Result<OpenWork, String>) -> OpenWork {
+    open.unwrap_or_else(|why| {
         eprintln!(
             "ns ui: what waits in the shifts of {} is unknown: {why}",
             project.display()

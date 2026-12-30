@@ -37,6 +37,8 @@ export type AppEvent =
       readonly type: typeof EVENT_TYPES.recordsChanged;
       readonly projectId: string;
       readonly paths: readonly string[];
+      /** Whether the change is only what a shift at work writes as it goes: its usage, its log, how long ago it moved. A core before this says nothing. */
+      readonly progress?: boolean;
       readonly at: string;
     }
   | {

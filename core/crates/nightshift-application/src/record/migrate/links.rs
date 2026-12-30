@@ -1,6 +1,7 @@
 //! Keeping links whole across a migration: where each moved record lands, and every Markdown link,
 //! plain-text path and symbolic link that names a place the moves empty.
 
+use crate::at_once;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
@@ -53,9 +54,12 @@ fn stays_a_copy(record: &Record) -> Option<(String, String)> {
     }
 }
 
-/// The lines that get other words, as each was and as it is to be, by the file they stand in.
-fn lines_by_file(records: &[Record]) -> BTreeMap<String, Vec<(String, String)>> {
-    let mut lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+/// The lines of a file that get other words, as each was and as it is to be.
+type Named = Vec<(String, String)>;
+
+/// The lines that get other words, by the file they stand in.
+fn lines_by_file(records: &[Record]) -> BTreeMap<String, Named> {
+    let mut lines: BTreeMap<String, Named> = BTreeMap::new();
     for record in records {
         if let Record::Line(file, old, new) = record {
             let named = lines.entry(file.clone()).or_default();
@@ -246,23 +250,33 @@ impl Plan<'_> {
         };
         let lists: Vec<&Split> = splits.iter().chain(&written).collect();
         let mut steps = Vec::new();
-        for rel in &landing.files {
-            let now = carried(map, rel);
-            let untouched = landing.untouched(rel, &archive);
-            let named = lines.remove(&now).unwrap_or_default();
+        let files: Vec<(&String, String, Named)> = landing
+            .files
+            .iter()
+            .map(|rel| {
+                let now = carried(map, rel);
+                let named = lines.remove(&now).unwrap_or_default();
+                (rel, now, named)
+            })
+            .collect();
+        let is_earlier = kind(self.site.workspace()) != StateKind::Current;
+        let read = at_once::each(&files, |(rel, now, named)| {
             let text = fs::read_to_string(self.abs(rel)).unwrap_or_default();
-            let written = with_lines(&text, &named);
-            let (written, mut changes) =
-                self.linked(&written, (rel, &now), (&landing, &made, &whole));
+            let written = with_lines(&text, named);
+            let at = (rel.as_str(), now.as_str(), is_earlier);
+            let (written, mut changes) = self.linked(&written, at, (&landing, &made, &whole));
             let dir = now.rsplit_once('/').map_or("", |(dir, _)| dir);
             let written = followed(&written, dir, &lists, &mut changes);
-            if untouched {
-                out.extend(stale_evidence(&now, changes.len()));
+            (text, written, changes)
+        });
+        for ((rel, now, _), (text, written, changes)) in files.iter().zip(read) {
+            if landing.untouched(rel, &archive) {
+                out.extend(stale_evidence(now, changes.len()));
                 continue;
             }
             let list = List {
                 rel,
-                now: &now,
+                now,
                 text: &text,
                 linked: &written,
             };
@@ -270,8 +284,8 @@ impl Plan<'_> {
                 None => self.old_log(&list, &landing.files, new, out)?,
                 page => page,
             };
-            steps.extend(page.or_else(|| edit(&now, &text, &written)));
-            out.extend(changes.into_iter().map(|c| recorded(&now, c)));
+            steps.extend(page.or_else(|| edit(now, &text, &written)));
+            out.extend(changes.into_iter().map(|c| recorded(now, c)));
         }
         for (now, named) in lines {
             let text = fs::read_to_string(self.abs(&before(map, &now))).unwrap_or_default();
@@ -283,17 +297,16 @@ impl Plan<'_> {
     }
 
     /// The text of the Markdown file at `rel`, which the moves take to `now`, with its links
-    /// written for its new place.
+    /// written for its new place. `is_earlier` says that the project is on an earlier layout.
     fn linked(
         &self,
         text: &str,
-        (rel, now): (&str, &str),
+        (rel, now, is_earlier): (&str, &str, bool),
         (landing, made, whole): (&Landing<'_>, &Moves, &Whole<'_>),
     ) -> (String, Vec<Change>) {
         let folder = |p: &str| p.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         let dir = folder(now);
-        let behind = kind(self.site.workspace()) != StateKind::Current;
-        let prose = (behind || rel != now) && self.is_kept_at(now, &PROSE_KEYS);
+        let prose = (is_earlier || rel != now) && self.is_kept_at(now, &PROSE_KEYS);
         let links = Links {
             was: &|p| landing.was(p),
             exists: &|p| landing.exists(p),

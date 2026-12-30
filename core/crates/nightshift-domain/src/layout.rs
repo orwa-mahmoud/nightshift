@@ -366,6 +366,50 @@ pub fn shifts(view: &dyn StateView) -> Vec<String> {
     names.into_iter().collect()
 }
 
+/// The agents of the shift `parent`, as their own records name it, in byte order. Those kept inside
+/// another shift are its own, so their records are not read.
+#[must_use]
+pub fn agents_of(table: &LayoutTable, view: &dyn StateView, parent: &str) -> Vec<String> {
+    let version = layout_version(view);
+    let Some(record) = table.path_at(version, AGENT_RECORD) else {
+        return Vec::new();
+    };
+    let record = shift_tail(record).unwrap_or(record);
+    let root = shifts_folder_at(version);
+    let inside = format!("{root}/{parent}/{}", agents_folder_at(version));
+    let of_this = |dir: &str| {
+        let text = view.read_text(&format!("{dir}/{record}"));
+        text.and_then(|text| record_field(&text, "parent"))
+            .as_deref()
+            == Some(parent)
+    };
+    let nested = view.folders(&inside).into_iter().filter(|agent| {
+        let named = agent.split_once('-');
+        named.is_some_and(|(role, item)| agent_role_ok(role) && crate::punch::is_item_id(item))
+            && of_this(&format!("{inside}/{agent}"))
+    });
+    let beside = view
+        .folders(root)
+        .into_iter()
+        .filter(|name| shift_name_ok(name) && of_this(&format!("{root}/{name}")));
+    let named = nested.map(|agent| format!("{parent}-{agent}"));
+    named
+        .chain(beside)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+/// One `field=value` line of an agent's record.
+fn record_field(record: &str, field: &str) -> Option<String> {
+    let prefix = format!("{field}=");
+    record.lines().map(crate::line_ends::bare).find_map(|line| {
+        line.strip_prefix(&prefix)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+    })
+}
+
 /// The folder of the shift `name`, relative to the state folder: `shifts/<name>`, or for an
 /// item's agent `shifts/<parent>/agents/<role>-<item>` when that folder exists.
 #[must_use]
@@ -433,12 +477,7 @@ impl Layout<'_> {
         let dir = shift_dir(self.view, shift)?;
         let rel = format!("{dir}/{}", shift_tail(record).unwrap_or(record));
         let text = self.view.read_text(&rel)?;
-        let prefix = format!("{field}=");
-        text.lines().map(crate::line_ends::bare).find_map(|line| {
-            line.strip_prefix(&prefix)
-                .filter(|v| !v.is_empty())
-                .map(str::to_owned)
-        })
+        record_field(&text, field)
     }
 
     /// The path of `key` relative to the state folder, `instance` filling a family's `*`.

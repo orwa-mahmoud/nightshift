@@ -16,6 +16,7 @@ use nightshift_domain::layout::{
 use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
 
 use super::timeline;
+use crate::kept::Kept;
 
 /// Where the first layout kept the shift log, in the folder it was filed in.
 const FIRST_SHIFT_LOG: &str = "shift-log.md";
@@ -205,7 +206,13 @@ impl Filed {
     /// # Errors
     /// A record is there but cannot be read.
     pub fn live_name(&self, table: &LayoutTable) -> Result<String, RecordError> {
-        Ok(in_archive::live_name(table, &self.dir)?)
+        static READ: Kept<PathBuf, String> = Kept::new();
+        READ.or_read(
+            self.dir.clone(),
+            &self.dir,
+            |_| true,
+            || Ok(in_archive::live_name(table, &self.dir)?),
+        )
     }
 
     /// The day the shift was archived; `None` when its records do not say.

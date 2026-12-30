@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::at_once;
 use crate::system::process::Processes;
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::find::{self as domain, Candidate, Facet, Kind, Outcome};
 use nightshift_domain::fits::{titled, PROJECT};
+use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::shift_review::{Check, FindingKind, Review};
@@ -97,6 +99,9 @@ pub struct Project {
     pub name: String,
     pub path: PathBuf,
 }
+
+/// The day, where the person is, of a time in UNIX seconds.
+pub type DayOf = dyn Fn(i64) -> Option<String> + Sync;
 
 /// Everything the search reads beyond each project's own records.
 pub struct Sources {
@@ -217,7 +222,7 @@ impl ShiftScope<'_> {
 fn item_candidates(
     scope: &ShiftScope<'_>,
     insight: &(Vec<Check>, Review),
-    day_of: &dyn Fn(i64) -> Option<String>,
+    day_of: &DayOf,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<Vec<(Facet, Option<i64>)>, RecordError> {
     let (checks, review) = insight;
@@ -281,7 +286,8 @@ fn shift_candidates(
     project: &Project,
     shift: &Shift,
     agents: &[Shift],
-    day_of: &dyn Fn(i64) -> Option<String>,
+    undecided: &[Decision],
+    day_of: &DayOf,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), RecordError> {
     let scope = ShiftScope {
@@ -289,7 +295,7 @@ fn shift_candidates(
         shift,
         page: shift_path(&project.id, &shift.id),
     };
-    let insight = shifts::insight(&project.path, shift, agents)?;
+    let insight = shifts::insight(&project.path, shift, agents, undecided)?;
     let turned = item_candidates(&scope, &insight, day_of, out)?;
     let pages = shift
         .receipts
@@ -328,7 +334,7 @@ fn finding_candidates(
     project: &Project,
     shifts: &[Shift],
     page: &str,
-    day_of: &dyn Fn(i64) -> Option<String>,
+    day_of: &DayOf,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), String> {
     let open = super::findings::open_among(&project.path, shifts)
@@ -359,7 +365,7 @@ fn finding_candidates(
 fn draft_candidates(
     project: &Project,
     page: &str,
-    day_of: &dyn Fn(i64) -> Option<String>,
+    day_of: &DayOf,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), String> {
     use nightshift_domain::draft::State;
@@ -402,7 +408,7 @@ fn draft_candidates(
 fn project_candidates(
     project: &Project,
     processes: &Processes,
-    day_of: &dyn Fn(i64) -> Option<String>,
+    day_of: &DayOf,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), String> {
     let unreadable = |e: RecordError| format!("the records of the project {}: {e:?}", project.name);
@@ -420,17 +426,22 @@ fn project_candidates(
         Vec::new(),
     ));
     let all = shifts::all_asking(&project.path, processes).map_err(unreadable)?;
+    let decisions = super::plans::recorded_decisions(&project.path)
+        .map_err(|e| format!("the decisions of the project {}: {e:?}", project.name))?;
+    let undecided: Vec<Decision> = decisions
+        .iter()
+        .filter(|d| d.state.is_open())
+        .cloned()
+        .collect();
     for shift in &all {
         let agents: Vec<Shift> = all
             .iter()
             .filter(|h| h.parent_id.as_deref() == Some(&shift.id))
             .cloned()
             .collect();
-        shift_candidates(project, shift, &agents, day_of, out).map_err(unreadable)?;
+        shift_candidates(project, shift, &agents, &undecided, day_of, out).map_err(unreadable)?;
     }
-    let decisions = super::plans::all_decisions(&project.path)
-        .map_err(|e| format!("the decisions of the project {}: {e:?}", project.name))?;
-    for d in decisions.iter().filter(|d| !d.notice) {
+    for d in &decisions {
         let at = crate::system::clock::recorded_at(if d.answered_at.is_empty() {
             &d.created
         } else {
@@ -488,13 +499,17 @@ pub fn among(
     sources: &Sources,
     request: &str,
     today: &str,
-    day_of: &dyn Fn(i64) -> Option<String>,
+    day_of: &DayOf,
 ) -> Result<Vec<Destination>, String> {
     let query = domain::parse(request, today);
-    let mut candidates = Vec::new();
     let processes = Processes::listed_once();
-    for project in &sources.projects {
-        project_candidates(project, &processes, day_of, &mut candidates)?;
+    let of_projects = at_once::each(&sources.projects, |project| {
+        let mut found = Vec::new();
+        project_candidates(project, &processes, day_of, &mut found).map(|()| found)
+    });
+    let mut candidates = Vec::new();
+    for found in of_projects {
+        candidates.extend(found?);
     }
     let name_of = |id: Option<&str>| {
         sources

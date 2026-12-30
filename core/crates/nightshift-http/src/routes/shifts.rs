@@ -30,7 +30,7 @@ use changes::{
 use files::{clip, diff, image, record_file};
 use json::{
     agent_review_json, carried_json, check_json, history_json, item_competition_json, item_json,
-    item_review_json, listed, observation_json, open_work, review_json, summary,
+    item_review_json, listed, observation_json, open_work, open_work_among, review_json, summary,
 };
 
 pub(super) fn record_error(what: &str, e: RecordError) -> Answer {
@@ -340,7 +340,8 @@ fn note_list(project: &Path, shift: &Shift) -> bool {
 
 /// Everything the page of `shift` shows.
 fn page(project: &Path, shift: &Shift, agents: &[Shift]) -> Result<Value, RecordError> {
-    let (checks, review) = shifts::insight(project, shift, agents)?;
+    let undecided = shifts::undecided(project)?;
+    let (checks, review) = shifts::insight(project, shift, agents, &undecided)?;
     // Attempts that cannot be read leave the shift readable: its items then show no candidates.
     let attempts = shifts::competitions(project, shift).unwrap_or_default();
     let mut body = detail(project, shift, agents, &checks, &review, &attempts);
@@ -372,7 +373,7 @@ fn page(project: &Path, shift: &Shift, agents: &[Shift]) -> Result<Value, Record
         body["punchList"] = json!(path);
     }
     tell_running(&mut body, project, shift);
-    if let Some(waits) = open_work(project).waits_of(project, shift) {
+    if let Some(waits) = open_work_among(project, undecided).waits_of(project, shift) {
         body["waits"] = json!({ "decisions": waits.decisions, "findings": waits.findings });
     }
     Ok(body)

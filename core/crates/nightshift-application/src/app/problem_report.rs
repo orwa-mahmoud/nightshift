@@ -228,7 +228,7 @@ fn private_of(project: &Summary) -> Result<Private, ReportError> {
         private.folders.push(listed_project.path.clone());
         private.folders.push(listed_project.records.folder.clone());
     }
-    let all = shifts::all(Path::new(&project.path))
+    let all = shifts::recorded(Path::new(&project.path))
         .map_err(|why| ReportError::Unreadable(why.to_string()))?;
     for shift in all {
         // A filed shift's id is its folder and its name, joined.

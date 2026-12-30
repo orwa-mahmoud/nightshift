@@ -7,7 +7,6 @@ use crate::project::site::Site;
 use crate::record::findings::{self, Found};
 use nightshift_domain::plan_records::Decision;
 
-use super::plans;
 use super::shifts::{self, Role, Shift};
 
 /// How many decisions of a shift wait for an answer, and how many of its findings are open.
@@ -30,9 +29,18 @@ impl OpenWork {
     /// # Errors
     /// The project's decisions or snag logs cannot be read.
     pub fn of(project: &Path) -> Result<Self, String> {
+        let undecided = shifts::undecided(project).map_err(|e| format!("{e:?}"))?;
+        Self::among(project, undecided)
+    }
+
+    /// [`OpenWork::of`], for a caller that has read [`shifts::undecided`] already.
+    ///
+    /// # Errors
+    /// The project's snag logs cannot be read.
+    pub fn among(project: &Path, undecided: Vec<Decision>) -> Result<Self, String> {
         let site = Site::open(project, None).map_err(|e| format!("{e:?}"))?;
-        let mut decisions = plans::all_decisions(project).map_err(|e| format!("{e:?}"))?;
-        decisions.retain(|d| d.state.is_open() && !d.notice && !d.archived);
+        let mut decisions = undecided;
+        decisions.retain(|d| !d.archived);
         Ok(Self {
             decisions,
             findings: findings::open(&site)?,

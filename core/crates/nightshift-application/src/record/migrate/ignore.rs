@@ -503,9 +503,13 @@ fn exposed(placed: &Placed<'_>, was: &str, now: &str) -> Result<Vec<String>, Str
         .chain(placed.new.iter().map(|(from, file)| (from, file.clone())))
         .collect();
     let paths: Vec<String> = files.iter().map(|(from, _)| repo.from_top(from)).collect();
-    let private = sharing::ignored_with(repo, was, &paths, &[])?;
     let moved: Vec<String> = files.iter().map(|(_, at)| repo.from_top(at)).collect();
-    let still = sharing::ignored_moved(repo, now, &moved, &place)?;
+    let (private, still) = std::thread::scope(|scope| {
+        let private = scope.spawn(|| sharing::ignored_with(repo, was, &paths, &[]));
+        let still = sharing::ignored_moved(repo, now, &moved, &place);
+        (private.join().expect("no question of Git panics"), still)
+    });
+    let (private, still) = (private?, still?);
     // Each folder once the moves are made, with whether every file below it is private.
     let mut closed: BTreeMap<String, bool> = BTreeMap::new();
     let mut shown: Vec<String> = Vec::new();
