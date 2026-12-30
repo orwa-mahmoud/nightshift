@@ -9,7 +9,7 @@ PLUGIN="$ROOT/plugins/nightshift"
 # Files the owner's workspace holds, not the repository.
 STATE_FILES="contract.md punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
 shift-log.md product-research.md opportunity-map.md shipped.md rules.json shift-policy.json
-shift-defaults.json capabilities.json capability-policy.json provision-transaction.json
+shift-defaults.json settings-in-force.json capabilities.json capability-policy.json provision-transaction.json
 findings.jsonl hooks.json settings.local.json settings.json database.md decisions.md review.md discussion.md"
 
 owned_docs() {
