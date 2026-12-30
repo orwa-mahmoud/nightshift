@@ -124,9 +124,15 @@ export const QUERY_KEYS = {
 /**
  * The first parts of the query keys that read no project records: the person's settings, the
  * agents on the computer, the plugin, conversations and schedules (which have their own events),
- * folders, characters, skills and delegations. A change to a project's records leaves these as they are.
+ * folders, characters, skills and delegations, and a diagram drawn from the text it is given. A change to a project's records leaves these as they are.
  */
-export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.startCommand[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.skills[0], QUERY_KEYS.delegations[0], QUERY_KEYS.asks[0], QUERY_KEYS.folders(null)[0]]);
+export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.startCommand[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.skills[0], QUERY_KEYS.delegations[0], QUERY_KEYS.asks[0], QUERY_KEYS.folders(null)[0], QUERY_KEYS.diagram("", false, "")[0]]);
+
+/** How long a page takes a project's records as they were last read, when it opens again: a change of them is told as it happens, and is read then whatever their age. */
+export const RECORDS_FRESH_MS = 30_000;
+
+/** The first parts of the query keys that read otherwise as a shift goes on with its work, while no plan, decision, finding or setting changes. */
+export const PROGRESS_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.projects[0], QUERY_KEYS.shifts("")[0], QUERY_KEYS.running("")[0], QUERY_KEYS.everyPlan[0], QUERY_KEYS.workers("")[0], QUERY_KEYS.usage[0], QUERY_KEYS.history("")[0], QUERY_KEYS.told[0]]);
 
 /** Word files: one per feature area, plus `common`. */
 export const NAMESPACES = {

@@ -29,9 +29,9 @@ export const answerOnce = (projectId: string, decisionId: string, answer: CardAn
     ...(answer === "reject" && draft ? { draft: true } : {}),
   }, undefined, PERSON_CLICK);
 
-/** Gives a decision the project it belongs to, by what `names` calls it. */
-export const inProject = (project: ProjectSummary, names: ReadonlyMap<string, string>) => (decision: Decision): ProjectDecision =>
-  ({ ...decision, projectId: project.id, projectName: names.get(project.id) ?? project.name });
+/** Gives a decision the project it belongs to, under the name the page gives it. */
+export const inProject = (project: Pick<ProjectSummary, "id">, projectName: string) => (decision: Decision): ProjectDecision =>
+  ({ ...decision, projectId: project.id, projectName });
 
 /** Every decision of every project that a shift put on the owner's screen, each with its project. */
 export const useCardDecisions = (): readonly ProjectDecision[] => {
@@ -47,7 +47,7 @@ export const useCardDecisions = (): readonly ProjectDecision[] => {
       listed.flatMap((project, index) =>
         (decisions[index]?.decisions ?? [])
           .filter((decision: Decision) => decision.ask !== null && !decision.notice && !decision.archived)
-          .map(inProject(project, names)),
+          .map(inProject(project, names.get(project.id) ?? project.name)),
       ),
     [listed, names, decisions],
   );

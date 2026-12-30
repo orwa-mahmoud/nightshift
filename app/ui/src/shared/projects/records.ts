@@ -1,9 +1,9 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { type AcceptLinkRequest, type AcceptLinkResponse, PROJECT_PATHS, type RecordsRequest, type RecordsResponse } from "@contracts/projects";
-import { NOT_RECORD_KEYS, QUERY_KEYS } from "@core/constants";
+import { NOT_RECORD_KEYS, PROGRESS_KEYS, QUERY_KEYS } from "@core/constants";
 import { ApiError, sendJson } from "@shared/api/client";
 import { PERSON_CLICK } from "@shared/delegation/api";
-import { type QueryClient, skipToken, useQuery } from "@tanstack/react-query";
+import { type Query, type QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 import { projectsQuery } from "./use-projects";
 
 /** A change of a project's records folder: how, and to which folder. */
@@ -48,37 +48,51 @@ export const refreshProjects = (queryClient: QueryClient): void => {
   for (const queryKey of LISTED) void queryClient.invalidateQueries({ queryKey });
 };
 
-/** Reads again everything that shows a project's records; with a project named, nothing that shows another one's alone. */
-export const refreshRecords = (queryClient: QueryClient, projectId?: string): Promise<void> => {
+/** Reads again what shows a project's records and `counts`; with a project named, nothing that shows another one's alone. */
+const refreshThose = (queryClient: QueryClient, projectId: string | undefined, counts: (first: string) => boolean): Promise<void> => {
   const others = new Set<unknown>(projectId === undefined ? [] : queryClient.getQueryData(projectsQuery.queryKey)?.projects.map(({ id }) => id).filter((id) => id !== projectId));
-  return queryClient.invalidateQueries({ predicate: ({ queryKey }) => !NOT_RECORD_KEYS.has(String(queryKey[0])) && !queryKey.some((part) => others.has(part)) });
+  const shows = ({ queryKey }: Query): boolean => !NOT_RECORD_KEYS.has(String(queryKey[0])) && counts(String(queryKey[0])) && !queryKey.some((part) => others.has(part));
+  return queryClient.invalidateQueries({ predicate: shows });
 };
+
+/** Reads again everything that shows a project's records; with a project named, nothing that shows another one's alone. */
+export const refreshRecords = (queryClient: QueryClient, projectId?: string): Promise<void> => refreshThose(queryClient, projectId, () => true);
 
 /** The least time between two refreshes of one project's records. */
 export const REFRESH_PAUSE_MS = 2000;
 
+/** The same for its health, which looks through the whole project each time. */
+export const HEALTH_PAUSE_MS = 30_000;
+
+/** Runs `refresh` for a project at its first change, and once more after `pauseMs` for all that came meanwhile, with whether each of them was only a shift going on. */
+const inTurns = (pauseMs: number, refresh: (projectId: string, progress: boolean) => Promise<void>): ((projectId: string, progress: boolean) => void) => {
+  const waiting = new Map<string, boolean | null>();
+  const follow = async (projectId: string): Promise<void> => {
+    for (let progress = waiting.get(projectId); typeof progress === "boolean"; progress = waiting.get(projectId)) {
+      waiting.set(projectId, null);
+      await Promise.all([refresh(projectId, progress), new Promise((resolve) => { setTimeout(resolve, pauseMs); })]);
+    }
+    waiting.delete(projectId);
+  };
+  return (projectId, progress) => {
+    const before = waiting.get(projectId);
+    waiting.set(projectId, progress && before !== false);
+    if (before === undefined) void follow(projectId);
+  };
+};
+
 /**
  * Follows the changes of each project's records. The first change shows at once. Those that come while its
  * reads run, or right after, show together once those are done, so an agent that writes all night neither
- * keeps the app reading nor restarts a slow read before it answers.
+ * keeps the app reading nor restarts a slow read before it answers. While a shift only goes on with its work,
+ * nothing is read that does not follow from that.
  */
-export const followRecords = (queryClient: QueryClient): ((projectId: string) => void) => {
-  const following = new Map<string, { changed: boolean }>();
-  const follow = async (projectId: string, state: { changed: boolean }): Promise<void> => {
-    while (state.changed) {
-      state.changed = false;
-      await Promise.all([refreshRecords(queryClient, projectId), new Promise((resolve) => { setTimeout(resolve, REFRESH_PAUSE_MS); })]);
-    }
-    following.delete(projectId);
-  };
-  return (projectId) => {
-    const state = following.get(projectId);
-    if (state !== undefined) {
-      state.changed = true;
-      return;
-    }
-    const started = { changed: true };
-    following.set(projectId, started);
-    void follow(projectId, started);
+export const followRecords = (queryClient: QueryClient): ((projectId: string, progress?: boolean) => void) => {
+  const isHealth = (first: string): boolean => first === QUERY_KEYS.health[0];
+  const records = inTurns(REFRESH_PAUSE_MS, (projectId, progress) => refreshThose(queryClient, projectId, (first) => !isHealth(first) && (!progress || PROGRESS_KEYS.has(first))));
+  const health = inTurns(HEALTH_PAUSE_MS, (projectId) => refreshThose(queryClient, projectId, isHealth));
+  return (projectId, progress = false) => {
+    records(projectId, progress);
+    health(projectId, progress);
   };
 };

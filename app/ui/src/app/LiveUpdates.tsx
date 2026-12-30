@@ -23,7 +23,7 @@ export const LiveUpdates = () => {
     (event: AppEvent) => {
       if (event.type === EVENT_TYPES.projectsChanged) refreshProjects(queryClient);
       // A shift writes its records often: refresh what reads them, never the agents or the settings.
-      if (event.type === EVENT_TYPES.recordsChanged) recordsChanged(event.projectId);
+      if (event.type === EVENT_TYPES.recordsChanged) recordsChanged(event.projectId, event.progress);
       if (event.type === EVENT_TYPES.catalogAsks || (event.type === EVENT_TYPES.chat && ASKING.has(event.event.kind))) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.asks });
       if (event.type === EVENT_TYPES.chatDeleted) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
       // Where any conversation stands shows in the list, whichever one is open; the open one reads itself again.
