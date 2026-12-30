@@ -537,7 +537,7 @@ fn those(
     if !record_files::is_folder(&root).map_err(|e| unreadable(&root, &e))? {
         return Ok(out);
     }
-    let live = root.join(shared(&table, "shifts")?);
+    let live = root.join(shared(table, "shifts")?);
     let mut folders: Vec<(PathBuf, String, Option<Filed>)> = record_files::entries(&live)
         .map_err(|e| unreadable(&live, &e))?
         .0
@@ -546,13 +546,13 @@ fn those(
         .map(|name| (live.join(&name), name, None))
         .collect();
     folders.extend(
-        filed_shifts(&table, project)?
+        filed_shifts(table, project)?
             .into_iter()
             .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
             .map(|f| (f.dir.clone(), f.name.clone(), Some(f))),
     );
     for read in at_once::each(&folders, |(dir, name, filed)| {
-        shift_and_agents(&table, project, dir, name, filed.as_ref())
+        shift_and_agents(table, project, dir, name, filed.as_ref())
     }) {
         out.append(&mut read?);
     }
@@ -606,7 +606,7 @@ pub fn no_shift(all: &[Shift], name: &str) -> String {
 /// # Errors
 /// No such shift, or its records cannot be read.
 pub fn one(project: &Path, id: &str) -> Result<(Shift, Vec<Shift>), RecordError> {
-    let id = &current_id(&layout()?, project, id)?;
+    let id = &current_id(layout()?, project, id)?;
     // An agent's id opens with its shift's.
     let holds = |shift: &str| {
         id.strip_prefix(shift)
@@ -663,7 +663,7 @@ fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecis
 /// The shift's records cannot be read.
 pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordError> {
     let table = layout()?;
-    let punch = list_text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
+    let punch = list_text(&in_folder(table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = site_of(project, shift)?;
     let Some(checks) = crate::host::pulse::checks::checks_of(&site, &punch) else {
@@ -673,7 +673,7 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
     if gates.is_empty() && checks != nightshift_domain::shift_choices::Checks::Never {
         return Ok(None);
     }
-    let events = nightshift_domain::events::merge(&event_streams(&table, &shift.dir)?).events;
+    let events = nightshift_domain::events::merge(&event_streams(table, &shift.dir)?).events;
     let ticked: Vec<String> = nightshift_domain::punch::items(&punch)
         .into_iter()
         .filter(|i| i.state == ItemState::Ticked)
@@ -700,9 +700,9 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
 pub fn armed_marker(project: &Path, name: &str) -> Result<PathBuf, RecordError> {
     let table = layout()?;
     let dir = records_folder(project)
-        .join(shared(&table, "shifts")?)
+        .join(shared(table, "shifts")?)
         .join(name);
-    in_folder(&table, &dir, "armed")
+    in_folder(table, &dir, "armed")
 }
 
 /// The live `shift` where its own records are.

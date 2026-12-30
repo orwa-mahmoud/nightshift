@@ -33,14 +33,14 @@ pub fn of_receipt(
         return Ok((Vec::new(), Vec::new()));
     };
     let table = layout()?;
-    let events = in_folder(&table, &shift.dir, "events")?;
+    let events = in_folder(table, &shift.dir, "events")?;
     let mut seen = crate::host::observed::in_folder(&events, &label);
     // An agent's shift is the one item it was given, so all it ran belongs under that item.
     for agent in agents
         .iter()
         .filter(|h| link.item_id.is_some() && h.item_id == link.item_id)
     {
-        let events = in_folder(&table, &agent.dir, "events")?;
+        let events = in_folder(table, &agent.dir, "events")?;
         seen.extend(crate::host::observed::whole_folder(&events));
     }
     let site = Site::open(project, None).map_err(|e| RecordError::Unreadable(format!("{e:?}")))?;
@@ -68,7 +68,7 @@ pub fn output(
     let table = layout()?;
     let folders = std::iter::once(&shift)
         .chain(&agents)
-        .map(|r| in_folder(&table, &r.dir, "events"))
+        .map(|r| in_folder(table, &r.dir, "events"))
         .collect::<Result<Vec<_>, _>>()?;
     let session = folders
         .iter()

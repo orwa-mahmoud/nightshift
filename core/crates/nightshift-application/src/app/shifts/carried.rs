@@ -79,17 +79,13 @@ pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordErro
         return Ok(Vec::new());
     }
     let table = layout()?;
-    let mut out = carried_items(
-        project,
-        &in_folder(&table, &shift.dir, "punch-list")?,
-        shift,
-    )?;
-    let log = in_folder(&table, &shift.dir, "snag-log")?;
+    let mut out = carried_items(project, &in_folder(table, &shift.dir, "punch-list")?, shift)?;
+    let log = in_folder(table, &shift.dir, "snag-log")?;
     for reference in references(&text(&log)?.unwrap_or_default()) {
         out.push(Carried::of(project, &log, Carry::Snag, reference)?);
     }
     for (key, kind) in [("snags", Carry::Snag), ("parked", Carry::Decision)] {
-        let folder = in_folder(&table, &shift.dir, key)?;
+        let folder = in_folder(table, &shift.dir, key)?;
         for name in crate::app::records::file_names(&folder, |n| n.ends_with(RECEIPT_SUFFIX))? {
             let file = folder.join(name);
             let left = text(&file)?.filter(|t| carry::is_reference(t));

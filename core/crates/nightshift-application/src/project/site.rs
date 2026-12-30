@@ -21,7 +21,7 @@ use crate::system::process::Processes;
 pub struct Site {
     workspace: PathBuf,
     state: StateDir,
-    table: LayoutTable,
+    table: &'static LayoutTable,
     named_shift: Option<String>,
     /// The keys kept elsewhere than the layout says: the personal ones the person's room moves out
     /// of the shared tree, and a waiting plan's own.
@@ -46,7 +46,7 @@ impl Site {
         Ok(Self {
             workspace: workspace.to_path_buf(),
             state: StateDir::new(records_folder(workspace)),
-            moved: crate::planning::room::moved(workspace, &table),
+            moved: crate::planning::room::moved(workspace, table),
             table,
             named_shift,
             start: None,
@@ -70,7 +70,7 @@ impl Site {
         Self {
             workspace: self.workspace.clone(),
             state: StateDir::new(root),
-            table: self.table.clone(),
+            table: self.table,
             named_shift: None,
             moved: Vec::new(),
             start: None,
@@ -91,13 +91,13 @@ impl Site {
 
     #[must_use]
     pub fn table(&self) -> &LayoutTable {
-        &self.table
+        self.table
     }
 
     #[must_use]
     pub fn layout(&self) -> Layout<'_> {
         Layout {
-            table: &self.table,
+            table: self.table,
             view: &self.state,
             named_shift: self.named_shift.as_deref(),
         }
@@ -282,7 +282,7 @@ impl Site {
         Self {
             workspace: self.workspace.clone(),
             state: self.state.clone(),
-            table: self.table.clone(),
+            table: self.table,
             named_shift: Some(run.to_owned()),
             moved: self.moved.clone(),
             start: self.start.clone(),
@@ -523,7 +523,7 @@ impl Site {
     #[must_use]
     pub fn expand(&self, text: &str) -> String {
         expand_injected(
-            &self.table,
+            self.table,
             &self.workspace.display().to_string(),
             &self.records_name(),
             layout_version(&self.state),

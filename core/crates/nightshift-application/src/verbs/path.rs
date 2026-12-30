@@ -46,7 +46,7 @@ pub fn run(args: &[String]) -> u8 {
     let view = StateDir::new(&ns);
     let (shift, no_shift) = chosen(&workspace);
     let layout = Layout {
-        table: &table,
+        table,
         view: &view,
         named_shift: shift.as_deref(),
     };
@@ -57,7 +57,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     let absolute = |rel: String| format!("{}/{rel}", ns.display());
     // A personal key the person's room moves is where the room keeps it.
-    let moved = crate::planning::room::moved(&workspace, &table);
+    let moved = crate::planning::room::moved(&workspace, table);
     let at = |key: &str, rel: String| {
         moved
             .iter()

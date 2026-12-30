@@ -281,8 +281,8 @@ fn allowances(table: &LayoutTable, dir: &Path) -> Result<Vec<AllowanceTold>, Rec
 /// No such shift, or its records cannot be read.
 pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> {
     let table = layout()?;
-    let current = current_id(&table, project, shift_id)?;
-    let Some((archive, name, _)) = shift_dir(&table, project, &current)? else {
+    let current = current_id(table, project, shift_id)?;
+    let Some((archive, name, _)) = shift_dir(table, project, &current)? else {
         return Err(RecordError::NotFound);
     };
     if archive.is_none() {
@@ -290,23 +290,23 @@ pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> 
             eprintln!("ns: the punch list was not noted: {why}");
         }
     }
-    let (id, name, dir) = shift_of(project, &table, shift_id)?.ok_or(RecordError::NotFound)?;
-    let records = read_shift(project, &table, id.clone(), &name, &dir)?;
+    let (id, name, dir) = shift_of(project, table, shift_id)?.ok_or(RecordError::NotFound)?;
+    let records = read_shift(project, table, id.clone(), &name, &dir)?;
     let (parked, answered) = shift_timeline::decision_counts(&records.decisions);
     Ok(Timeline {
         moments: shift_timeline::build(&records, kind_word),
         decisions: DecisionCounts { parked, answered },
         after: shift_timeline::order(records.punch_list.as_deref()),
         seats: shift_timeline::seats(&records),
-        steps: crate::crew::judging::steps_in(&in_folder(&table, &dir, "events")?),
-        reviews: crate::crew::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
-        allowances: allowances(&table, &dir)?,
+        steps: crate::crew::judging::steps_in(&in_folder(table, &dir, "events")?),
+        reviews: crate::crew::review_steps::steps_in(&in_folder(table, &dir, "events")?),
+        allowances: allowances(table, &dir)?,
         helpers: helpers_of(
             Site::open(project, Some(name.clone()))
                 .ok()
                 .filter(|_| archive.is_none())
                 .as_ref(),
-            &in_folder(&table, &dir, helpers::RECORDS)?,
+            &in_folder(table, &dir, helpers::RECORDS)?,
             &records,
         )?,
         shift_id: id,
@@ -366,9 +366,9 @@ fn carried_touched(
 pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, RecordError> {
     let table = layout()?;
     let state = format!("{}/", records_name(project));
-    let shifts = format!("{}/", shared(&table, "shifts")?);
-    let archive = format!("{}/", archive_folder(&table, project)?);
-    let carried = format!("{}/", shared(&table, "project-decisions")?);
+    let shifts = format!("{}/", shared(table, "shifts")?);
+    let archive = format!("{}/", archive_folder(table, project)?);
+    let carried = format!("{}/", shared(table, "project-decisions")?);
     let mut ids = Vec::new();
     for path in paths {
         let Some(rest) = path.strip_prefix(&state) else {
@@ -380,12 +380,12 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
                 ids.push(name.to_owned());
             }
         } else if let Some(filed) = rest.strip_prefix(&archive) {
-            ids.extend(filed_touched(&table, project, filed)?);
+            ids.extend(filed_touched(table, project, filed)?);
         } else if let Some(file) = rest
             .strip_prefix(&carried)
             .filter(|f| !f.contains('/') && has_extension(f, "md"))
         {
-            ids.extend(carried_touched(&table, project, (&shifts, &carried), file)?);
+            ids.extend(carried_touched(table, project, (&shifts, &carried), file)?);
         }
     }
     ids.sort();
@@ -403,15 +403,15 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
 /// The layout keeps no events folder, or none for what a shift or a project uses of the computer.
 pub fn is_silent(path: &str) -> Result<bool, RecordError> {
     let table = layout()?;
-    let used = in_shift(&table, computer_use::RECORD)?;
+    let used = in_shift(table, computer_use::RECORD)?;
     if path.ends_with(&format!("/{used}")) || path.contains(&format!("/{used}/")) {
         return Ok(true);
     }
-    let disk = shared(&table, project_disk::PLACE)?;
+    let disk = shared(table, project_disk::PLACE)?;
     if path == disk || path.starts_with(&format!("{disk}/")) {
         return Ok(true);
     }
-    let events = in_shift(&table, "events")?;
+    let events = in_shift(table, "events")?;
     let runtime = events.split('/').next().unwrap_or(&events);
     let Some((folder, name)) = path.rsplit_once('/') else {
         return Ok(false);

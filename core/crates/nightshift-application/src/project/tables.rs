@@ -1,5 +1,7 @@
 //! The tables the plugin ships: where the state folder keeps each file, and how long each lives.
 
+use std::sync::LazyLock;
+
 use nightshift_domain::layout::{LayoutTable, TableError};
 
 /// The layout table the plugin ships beside its library, compiled in so the binary needs no file
@@ -22,16 +24,18 @@ pub fn lifecycle_table() -> Result<
     let layout = layout_table()?;
     Ok(nightshift_domain::lifecycle::parse(
         LIFECYCLE_TABLE,
-        &layout,
+        layout,
     )?)
 }
 
-/// The shipped layout table, read.
+/// The shipped layout table, read once for the whole process.
 ///
 /// # Errors
 /// A row of the shipped table that cannot be read.
-pub fn layout_table() -> Result<LayoutTable, TableError> {
-    LayoutTable::parse(LAYOUT_TABLE)
+pub fn layout_table() -> Result<&'static LayoutTable, TableError> {
+    static TABLE: LazyLock<Result<LayoutTable, TableError>> =
+        LazyLock::new(|| LayoutTable::parse(LAYOUT_TABLE));
+    TABLE.as_ref().map_err(Clone::clone)
 }
 
 #[cfg(test)]

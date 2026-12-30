@@ -37,7 +37,7 @@ pub fn receipt(
 /// # Errors
 /// The layout table cannot be read.
 pub fn receipt_file(dir: &Path, receipt_id: &str) -> Result<PathBuf, RecordError> {
-    Ok(in_folder(&layout()?, dir, "receipts")?.join(format!("{receipt_id}{RECEIPT_SUFFIX}")))
+    Ok(in_folder(layout()?, dir, "receipts")?.join(format!("{receipt_id}{RECEIPT_SUFFIX}")))
 }
 
 /// The type a receipts-relative image path is served as; `None` for a path that steps outside its
@@ -110,7 +110,7 @@ pub fn clip(
 ) -> Result<Clip, RecordError> {
     let kind = clip_type(path).ok_or(RecordError::NotFound)?;
     let dir = folder_of(project, shift_id)?.ok_or(RecordError::NotFound)?;
-    let file = in_folder(&layout()?, &dir, "receipts")?.join(path);
+    let file = in_folder(layout()?, &dir, "receipts")?.join(path);
     let failed = |e: std::io::Error| unreadable(&file, &e);
     let length = record_files::length(&file)
         .map_err(failed)?
@@ -144,7 +144,7 @@ pub fn image(
     let kind = image_type(path).ok_or(RecordError::NotFound)?;
     let dir = folder_of(project, shift_id)?.ok_or(RecordError::NotFound)?;
     let table = layout()?;
-    let file = in_folder(&table, &dir, "receipts")?.join(path);
+    let file = in_folder(table, &dir, "receipts")?.join(path);
     if path == TIMELINE_FILE {
         if let Some(drawn) = timeline_now(project, shift_id, &file) {
             return Ok((drawn.into_bytes(), kind));

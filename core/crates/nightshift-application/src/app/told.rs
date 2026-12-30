@@ -976,7 +976,7 @@ fn session_lines_of(shift: &shifts::Shift) -> Result<Vec<String>, ToldError> {
     );
     let mut lines = Vec::new();
     for dir in dirs {
-        lines.extend(history::kept_sessions(&table, &dir)?);
+        lines.extend(history::kept_sessions(table, &dir)?);
     }
     Ok(lines)
 }
@@ -1024,7 +1024,7 @@ fn last_worker_of(shift: &shifts::Shift) -> Result<Option<(u64, Held)>, ToldErro
     );
     let mut best: Option<(u64, Held)> = None;
     for dir in dirs {
-        let Some(text) = records::text(&records::in_folder(&table, &dir, "worker-result")?)? else {
+        let Some(text) = records::text(&records::in_folder(table, &dir, "worker-result")?)? else {
             continue;
         };
         let host = worker_field(&text, "host");
@@ -1102,7 +1102,7 @@ fn last_host_in_records(shift: &shifts::Shift) -> Result<Option<String>, ToldErr
 fn kept_at_start(shift: &shifts::Shift) -> Result<Option<String>, ToldError> {
     let table = records::layout()?;
     Ok(conversation_size::kept_session(&records::in_folder(
-        &table, &shift.dir, "usage",
+        table, &shift.dir, "usage",
     )?))
 }
 

@@ -460,14 +460,14 @@ pub fn item_fields(project: &Path, folder: &Path) -> Vec<&'static str> {
         .map_or_default(|text| plan_edit::template_fields(&text))
 }
 
-/// Record a later reading of the shift `name` as made by hand, when the list moved.
+/// Record a later reading of the shift `name` as made by hand, when the list moved; whether it did.
 ///
 /// # Errors
 /// The list could not be noted.
-pub fn note_shift(project: &Path, name: &str) -> Result<(), String> {
+pub fn note_shift(project: &Path, name: &str) -> Result<bool, String> {
     let site = Site::open(project, Some(name.to_owned()))
         .map_err(|e| format!("the layout table: {e:?}"))?;
-    list_history::note(&site).map(|_| ())
+    list_history::note(&site)
 }
 
 /// Who the app records for a change of the shift `name`.

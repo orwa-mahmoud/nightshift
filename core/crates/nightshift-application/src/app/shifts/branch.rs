@@ -30,7 +30,7 @@ pub fn branch(shift: &Shift) -> Result<Option<Branch>, RecordError> {
         return Ok(None);
     }
     let table = layout()?;
-    let at = |key: &str| in_folder(&table, &shift.dir, key);
+    let at = |key: &str| in_folder(table, &shift.dir, key);
     let only = at("shift-worktree")?;
     let record = checkouts::records_in(only.parent().unwrap_or(&shift.dir))
         .into_iter()
@@ -88,7 +88,7 @@ pub enum NoDiff {
 pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, RecordError> {
     let (shift, _) = one(project, shift_id)?;
     let table = layout()?;
-    let only = in_folder(&table, &shift.dir, "shift-worktree")?;
+    let only = in_folder(table, &shift.dir, "shift-worktree")?;
     let runtime = only.parent().unwrap_or(&shift.dir);
     let several: Vec<PathBuf> = checkouts::records_in(runtime)
         .into_iter()
@@ -96,7 +96,7 @@ pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, Reco
         .collect();
     if several.is_empty() {
         let worktree = text(&only)?;
-        let branch = text(&in_folder(&table, &shift.dir, "shift-branch")?)?;
+        let branch = text(&in_folder(table, &shift.dir, "shift-branch")?)?;
         return Ok(
             match records::shift_branch(worktree.as_deref(), branch.as_deref()) {
                 Some(at) => diff_of(project, &named_now(at, &only), ""),

@@ -171,14 +171,14 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
     let read = || -> Result<Vec<Placed>, RecordError> {
         let table = layout()?;
         let root = records_folder(path);
-        let shifts = shared(&table, "shifts")?;
+        let shifts = shared(table, "shifts")?;
         let mut dirs: Vec<(String, String, std::path::PathBuf, bool)> =
             folder_names(&root.join(&shifts))?
                 .into_iter()
                 .map(|n| (n.clone(), n.clone(), root.join(&shifts).join(n), false))
                 .collect();
-        for filed in kept("the archive", filed_shifts(&table, path)) {
-            let name = kept("a filed shift's name", filed.live_name(&table).map(Some))
+        for filed in kept("the archive", filed_shifts(table, path)) {
+            let name = kept("a filed shift's name", filed.live_name(table).map(Some))
                 .unwrap_or_else(|| filed.name.clone());
             dirs.push((name, filed.id(), filed.dir, true));
         }
@@ -186,17 +186,17 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
         // A shift part of which is filed already has the same sessions in both places.
         let mut counted = HashSet::new();
         for (name, id, dir, filed) in dirs {
-            let teammate = started_by(&table, &dir);
+            let teammate = started_by(table, &dir);
             let at = Place {
                 project_id: project.id.clone(),
                 project_name: project.name.clone(),
                 shift: name,
                 shift_id: id,
-                shift_title: punch_title(punch_list(&table, &dir).as_deref()),
+                shift_title: punch_title(punch_list(table, &dir).as_deref()),
                 filed,
                 teammate,
             };
-            let mut lines = session_lines(&table, &dir);
+            let mut lines = session_lines(table, &dir);
             if !filed {
                 lines.extend(lines_in_hand(path, &at.shift));
             }
@@ -207,7 +207,7 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
             let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
             let sessions = session_spend::dedupe(&refs);
             let all = if is_whole {
-                spent(&table, &dir, &refs)
+                spent(table, &dir, &refs)
             } else {
                 Vec::new()
             };
@@ -274,7 +274,7 @@ fn with_identity(filed: Filed) -> Result<Kept, RecordError> {
 
 /// The shifts whose own records the archive still holds, each with the identity it records.
 fn kept_shifts(project: &Path) -> Vec<Kept> {
-    let found = layout().and_then(|table| filed_shifts(&table, project));
+    let found = layout().and_then(|table| filed_shifts(table, project));
     kept("the archive", found)
         .into_iter()
         .map(|filed| {
@@ -351,11 +351,11 @@ fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
 /// The archive, its index or a shift's identity cannot be read.
 pub fn without_entry(project: &Path) -> Result<Vec<String>, RecordError> {
     let table = layout()?;
-    let shifts = filed_shifts(&table, project)?
+    let shifts = filed_shifts(table, project)?
         .into_iter()
         .map(with_identity)
         .collect::<Result<Vec<Kept>, RecordError>>()?;
-    let entries = index_text(&archive_root(&table, project)?)?
+    let entries = index_text(&archive_root(table, project)?)?
         .map_or_default(|(text, _)| history_index::parse(&text).0);
     let covered: HashSet<String> = entries_of(entries, &shifts)
         .into_iter()
@@ -380,7 +380,7 @@ fn punch_list(table: &LayoutTable, dir: &Path) -> Option<String> {
 /// The items the filed shift's own list has ticked, each `(id, label)`; `None` without a list.
 fn completed(filed: &Filed) -> Option<Vec<(String, String)>> {
     let table = kept("the layout table", layout().map(Some))?;
-    Some(delivery::completed(&punch_list(&table, &filed.dir)?))
+    Some(delivery::completed(&punch_list(table, &filed.dir)?))
 }
 
 /// The delivery summaries the archive keeps, the newest folder first.
@@ -436,7 +436,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
         return Ok(Some((project, empty)));
     }
     let archive = layout()
-        .and_then(|t| archive_root(&t, Path::new(&project.path)))
+        .and_then(|t| archive_root(t, Path::new(&project.path)))
         .map_err(|e| format!("{e:?}"))?;
     let index = kept("the history index", index_text(&archive));
     let index_path = index

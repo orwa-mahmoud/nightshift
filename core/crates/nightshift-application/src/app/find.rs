@@ -174,7 +174,7 @@ fn shift_outcome(state: ShiftState) -> Vec<Outcome> {
 /// The receipt `id`'s text, from the shift's receipts folder.
 fn receipt_text(shift: &Shift, id: &str) -> Result<Option<String>, RecordError> {
     let table = layout()?;
-    super::records::text(&in_folder(&table, &shift.dir, "receipts")?.join(format!("{id}.md")))
+    super::records::text(&in_folder(table, &shift.dir, "receipts")?.join(format!("{id}.md")))
 }
 
 /// One shift as its candidates name it: its project, its page and the words it is searched by.

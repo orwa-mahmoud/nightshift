@@ -104,8 +104,8 @@ fn went(project: &Path) -> Result<BTreeMap<(String, String), Went>, RecordError>
         .filter(|r| r.parent_id.is_none())
     {
         let reviews = shifts::reviews(shift)?;
-        let receipts = in_folder(&table, &shift.dir, "receipts")?;
-        let ledgers = in_folder(&table, &shift.dir, "item-sessions")?;
+        let receipts = in_folder(table, &shift.dir, "receipts")?;
+        let ledgers = in_folder(table, &shift.dir, "item-sessions")?;
         for item in shift.items.iter().filter(|i| i.state != ItemState::Open) {
             let Some(receipt) = &item.receipt_id else {
                 continue;

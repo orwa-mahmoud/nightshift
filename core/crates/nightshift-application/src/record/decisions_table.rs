@@ -391,7 +391,7 @@ pub fn sources(base: &Path, paths: &[String]) -> Vec<Source> {
     for path in paths {
         let text = crate::record::record_files::shown(&base.join(path));
         if path.ends_with(LIST) {
-            out.extend(listed(base, path, &text, layout.as_ref()));
+            out.extend(listed(base, path, &text, layout.as_ref().copied()));
         } else {
             out.push(Source {
                 path: path.clone(),

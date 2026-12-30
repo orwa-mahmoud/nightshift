@@ -163,11 +163,11 @@ fn opened(project: &Path, shift: Option<String>) -> Result<Site, RecordError> {
 /// There is no such shift, or its record cannot be read.
 pub fn of(project: &Path, id: &str) -> Result<ComputerUse, RecordError> {
     let table = layout()?;
-    let id = current_id(&table, project, id)?;
-    let (archive, name, dir) = shift_dir(&table, project, &id)?.ok_or(RecordError::NotFound)?;
-    let folder = in_folder(&table, &dir, record::RECORD)?;
+    let id = current_id(table, project, id)?;
+    let (archive, name, dir) = shift_dir(table, project, &id)?.ok_or(RecordError::NotFound)?;
+    let folder = in_folder(table, &dir, record::RECORD)?;
     let kept = record::kept(&folder).map_err(|e| unreadable(&folder, &e))?;
-    let limits = Limits::of(&table, &dir, &kept)?;
+    let limits = Limits::of(table, &dir, &kept)?;
     let Kept {
         samples, computer, ..
     } = kept;
@@ -201,9 +201,9 @@ pub fn named(project: &Path, name: &str) -> Result<ComputerUse, RecordError> {
     }
     let table = layout()?;
     let mut called = Vec::new();
-    for filed in filed_shifts(&table, project)? {
-        if filed.archive == name || filed.live_name(&table)? == name {
-            called.push((filed.day(&table)?, filed.id()));
+    for filed in filed_shifts(table, project)? {
+        if filed.archive == name || filed.live_name(table)? == name {
+            called.push((filed.day(table)?, filed.id()));
         }
     }
     let (_, id) = called.into_iter().max().ok_or(RecordError::NotFound)?;
@@ -337,25 +337,22 @@ pub fn of_project(project: &Path) -> Result<ProjectUse, RecordError> {
     let mut unrecorded = 0;
     let mut take = |used: Option<ShiftUse>, dir: &Path| -> Result<(), RecordError> {
         // A folder with no list is what is left of a shift, as no page lists it.
-        if used.is_none() && list_text(&in_folder(&table, dir, "punch-list")?)?.is_some() {
+        if used.is_none() && list_text(&in_folder(table, dir, "punch-list")?)?.is_some() {
             unrecorded += 1;
         }
         shifts.extend(used);
         Ok(())
     };
     for name in site.planned_shifts() {
-        let Some((_, _, dir)) = shift_dir(&table, project, &name)? else {
+        let Some((_, _, dir)) = shift_dir(table, project, &name)? else {
             continue;
         };
         let working = record::at_work(&site.for_shift(&name));
-        take(
-            of_folder(&table, (name.clone(), name), &dir, working)?,
-            &dir,
-        )?;
+        take(of_folder(table, (name.clone(), name), &dir, working)?, &dir)?;
     }
-    for filed in filed_shifts(&table, project)? {
-        let called = (filed.id(), filed.live_name(&table)?);
-        take(of_folder(&table, called, &filed.dir, false)?, &filed.dir)?;
+    for filed in filed_shifts(table, project)? {
+        let called = (filed.id(), filed.live_name(table)?);
+        take(of_folder(table, called, &filed.dir, false)?, &filed.dir)?;
     }
     // One with no sample yet has just begun.
     shifts.sort_by_key(|shift| Reverse(shift.last_at.unwrap_or(i64::MAX)));
@@ -394,7 +391,7 @@ mod tests {
     /// Has the shift in `dir` begin with this isolation, and its record say `told` of itself.
     fn began(dir: &Path, isolation: &str, told: &str) {
         let table = layout().expect("the layout");
-        let at = |key| in_folder(&table, dir, key).expect("the layout has it");
+        let at = |key| in_folder(table, dir, key).expect("the layout has it");
         let policy = json!({ "shift": { "isolation": isolation } }).to_string();
         for (file, text) in [
             (at("shift-policy"), policy.as_str()),
@@ -408,7 +405,7 @@ mod tests {
     /// Puts a shift that recorded `samples` in its folder `dir`.
     fn put(dir: &Path, samples: &[Sample]) {
         let table = layout().expect("the layout");
-        let at = |key| in_folder(&table, dir, key).expect("the layout has it");
+        let at = |key| in_folder(table, dir, key).expect("the layout has it");
         let list = (
             at("punch-list"),
             "# Punch List — Night\n\n## Items\n".to_owned(),

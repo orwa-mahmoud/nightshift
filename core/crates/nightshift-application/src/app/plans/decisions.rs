@@ -92,9 +92,9 @@ fn link_shifts(
     let table = layout()?;
     let root = records_folder(project);
     let mut filed = Vec::new();
-    for shift in crate::app::records::filed_shifts(&table, project)? {
+    for shift in crate::app::records::filed_shifts(table, project)? {
         let folder = crate::app::records::relative(&root, &shift.dir);
-        filed.push((shift.live_name(&table)?, folder));
+        filed.push((shift.live_name(table)?, folder));
     }
     // A shift parks many decisions, so its list is read once.
     let mut lists: HashMap<String, Vec<Item>> = HashMap::new();
@@ -104,7 +104,7 @@ fn link_shifts(
             continue;
         }
         for folder in records::shift_folders(d, &filed) {
-            let items = items_in(&table, &root, &mut lists, folder)?;
+            let items = items_in(table, &root, &mut lists, folder)?;
             if let Some(item) = items.iter().find(|i| i.id == d.item) {
                 d.item_title = Some(item.label.clone());
                 break;

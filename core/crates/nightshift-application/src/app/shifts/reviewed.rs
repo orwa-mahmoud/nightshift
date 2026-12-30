@@ -103,7 +103,7 @@ fn receipt_base(site: Option<&Site>, item: &ShiftItem) -> Option<String> {
 /// The layout keeps no receipts folder.
 pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition>, RecordError> {
     use crate::crew::competition as on_disk;
-    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    let folder = in_folder(layout()?, &shift.dir, "receipts")?;
     // A filed shift has no live agents to read; its record says how each candidate ended.
     let site = live_site(project, shift);
     Ok(shift
@@ -180,7 +180,7 @@ pub struct ItemReview {
 /// # Errors
 /// The layout keeps no receipts folder.
 pub fn reviews(shift: &Shift) -> Result<Vec<ItemReview>, RecordError> {
-    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    let folder = in_folder(layout()?, &shift.dir, "receipts")?;
     Ok(shift
         .items
         .iter()
@@ -212,7 +212,7 @@ pub struct AgentReview {
 /// # Errors
 /// The layout keeps no receipts folder.
 pub fn agent_reviews(project: &Path, shift: &Shift) -> Result<Vec<AgentReview>, RecordError> {
-    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    let folder = in_folder(layout()?, &shift.dir, "receipts")?;
     let site = live_site(project, shift);
     let mut out = Vec::new();
     for item in &shift.items {

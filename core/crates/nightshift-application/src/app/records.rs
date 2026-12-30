@@ -139,7 +139,7 @@ pub fn archive_folder(table: &LayoutTable, project: &Path) -> Result<String, Rec
 
 /// # Errors
 /// A row of the shipped layout table cannot be read.
-pub fn layout() -> Result<LayoutTable, RecordError> {
+pub fn layout() -> Result<&'static LayoutTable, RecordError> {
     crate::project::tables::layout_table()
         .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))
 }
@@ -328,15 +328,15 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
 /// A folder cannot be listed, or the layout keeps no archive.
 pub fn filed_without_list(project: &Path) -> Result<(usize, usize), RecordError> {
     let table = layout()?;
-    let root = archive_root(&table, project)?;
-    let listed = filed_shifts(&table, project)?;
+    let root = archive_root(table, project)?;
+    let listed = filed_shifts(table, project)?;
     let (mut folders, mut receipts) = (0, 0);
     for archive in folder_names(&root)? {
         if listed.iter().any(|filed| filed.archive == archive) {
             continue;
         }
         let dir = root.join(archive);
-        let pages = in_folder(&table, &dir, "receipts")?;
+        let pages = in_folder(table, &dir, "receipts")?;
         let kept = is_folder(&pages)?;
         if !kept && !present(&dir.join(FIRST_SHIFT_LOG))? {
             continue;
@@ -344,7 +344,7 @@ pub fn filed_without_list(project: &Path) -> Result<(usize, usize), RecordError>
         folders += 1;
         if kept {
             let (_, files) = record_files::entries(&pages).map_err(|e| unreadable(&pages, &e))?;
-            let other = timeline::receipts_pages(&table)?;
+            let other = timeline::receipts_pages(table)?;
             let its = files
                 .iter()
                 .filter(|name| timeline::is_receipt(name, &other));
@@ -394,25 +394,25 @@ pub fn title_at(table: &LayoutTable, dir: &Path) -> Result<Option<String>, Recor
 /// A record is there but cannot be read.
 pub fn title_of_started(project: &Path, plan: &str) -> Result<Option<String>, RecordError> {
     let table = layout()?;
-    let folder = records_folder(project).join(shared(&table, "shifts")?);
+    let folder = records_folder(project).join(shared(table, "shifts")?);
     let live = folder_names(&folder)?;
-    let filed = filed_shifts(&table, project)?;
+    let filed = filed_shifts(table, project)?;
     let all = live.iter().map(|name| folder.join(name));
     for dir in all.chain(filed.iter().map(|f| f.dir.clone())) {
-        let kept = crate::planning::plans::identity_at(&in_folder(&table, &dir, "shift-identity")?);
+        let kept = crate::planning::plans::identity_at(&in_folder(table, &dir, "shift-identity")?);
         if kept.is_some_and(|i| i.id == plan) {
-            return title_at(&table, &dir);
+            return title_at(table, &dir);
         }
     }
     let mut called: Vec<PathBuf> = Vec::new();
     called.extend(live.iter().filter(|n| *n == plan).map(|n| folder.join(n)));
     for shift in filed {
-        if shift.live_name(&table)? == plan {
+        if shift.live_name(table)? == plan {
             called.push(shift.dir);
         }
     }
     match called.as_slice() {
-        [only] => title_at(&table, only),
+        [only] => title_at(table, only),
         _ => Ok(None),
     }
 }
@@ -556,11 +556,11 @@ pub fn shift_dir(
 /// A folder cannot be looked at, or the layout cannot be read.
 pub fn folder_of(project: &Path, id: &str) -> Result<Option<PathBuf>, RecordError> {
     let table = layout()?;
-    let id = current_id(&table, project, id)?;
+    let id = current_id(table, project, id)?;
     let Some(parsed) = records::parse_shift_id(&id) else {
         return Ok(None);
     };
-    let Some((_, shift, dir)) = shift_dir(&table, project, &id)? else {
+    let Some((_, shift, dir)) = shift_dir(table, project, &id)? else {
         return Ok(None);
     };
     if let Some((owner, role, item)) = records::agent_name_parts(parsed.name()) {
@@ -571,7 +571,7 @@ pub fn folder_of(project: &Path, id: &str) -> Result<Option<PathBuf>, RecordErro
                 ShiftId::Live { .. } => owner,
                 ShiftId::Filed { archive, .. } => records::listed_shift_id(Some(archive), &owner),
             };
-            shift_dir(&table, project, &owner_id)?.map(|(_, _, d)| d)
+            shift_dir(table, project, &owner_id)?.map(|(_, _, d)| d)
         };
         if let Some(owner_dir) = of_owner {
             let agent = agents_of(&owner_dir)?
@@ -727,7 +727,7 @@ pub fn record_folders(root: &Path, project: Option<&Path>) -> BTreeSet<PathBuf> 
     let archive = project
         .map_or_else(
             || Ok(ARCHIVE.to_owned()),
-            |project| archive_folder(&layout()?, project),
+            |project| archive_folder(layout()?, project),
         )
         .unwrap_or_else(|e| {
             eprintln!(
@@ -800,18 +800,18 @@ mod tests {
         /// The name each filed folder's shift had while live.
         fn names(&self) -> Vec<(String, String)> {
             let table = layout().expect("the layout");
-            filed_shifts(&table, &self.0)
+            filed_shifts(table, &self.0)
                 .expect("the archive reads")
                 .into_iter()
                 .map(|f| {
-                    let name = f.live_name(&table).expect("its records read");
+                    let name = f.live_name(table).expect("its records read");
                     (f.archive, name)
                 })
                 .collect()
         }
 
         fn now(&self, id: &str) -> String {
-            current_id(&layout().expect("the layout"), Path::new(&self.0), id)
+            current_id(layout().expect("the layout"), Path::new(&self.0), id)
                 .expect("the archive reads")
         }
     }
@@ -878,7 +878,7 @@ mod tests {
             fs::write(project.join(LINK_FILE), link).expect("the link is written");
             let (records, name) = (records_folder(&project), records_name(&project));
 
-            let filed = filed_shifts(&layout().expect("the layout"), &project).expect("it reads");
+            let filed = filed_shifts(layout().expect("the layout"), &project).expect("it reads");
             let ids: Vec<String> = filed.iter().map(Filed::id).collect();
             assert_eq!(ids, ["filed~filed"], "{place}");
             let watched = record_folders(&records, Some(&project));
@@ -1014,7 +1014,7 @@ mod tests {
         let (a, agents) = crate::app::shifts::one(&p.0, "2026-12-04~a").expect("the shift opens");
         assert_eq!((a.receipts.len(), agents.len()), (1, 1));
         let table = layout().expect("the layout");
-        let log = super::in_folder(&table, &a.dir, "shift-log").expect("the log has a place");
+        let log = super::in_folder(table, &a.dir, "shift-log").expect("the log has a place");
         assert!(log.is_file(), "{}", log.display());
         let agent = super::folder_of(&p.0, "2026-12-04~a-attempt2-ab12").expect("it reads");
         assert_eq!(agent, Some(agents[0].dir.clone()), "an earlier id opens it");

@@ -40,7 +40,7 @@ struct Origins<'a> {
 impl<'a> Origins<'a> {
     /// None when the archive cannot be read, so the drafts still show.
     fn of(project: &Path, site: &'a Site) -> Self {
-        let filed = layout().and_then(|table| filed_shifts(&table, project));
+        let filed = layout().and_then(|table| filed_shifts(table, project));
         let filed = filed.unwrap_or_else(|e| {
             eprintln!("ns ui: the archived shifts the drafts came from are unknown: {e:?}");
             Vec::new()

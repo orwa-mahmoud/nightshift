@@ -313,25 +313,29 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         Ok(p) => p,
         Err(a) => return a,
     };
-    if let Ok((shift, _)) = shifts::one(&project, shift_id) {
-        note_list(&project, &shift);
+    let mut read = shifts::one(&project, shift_id);
+    if read
+        .as_ref()
+        .is_ok_and(|(shift, _)| note_list(&project, shift))
+    {
+        read = shifts::one(&project, shift_id);
     }
-    let read =
-        shifts::one(&project, shift_id).and_then(|(shift, agents)| page(&project, &shift, &agents));
-    match read {
+    match read.and_then(|(shift, agents)| page(&project, &shift, &agents)) {
         Ok(body) => Answer::json(status("ok"), &body),
         Err(e) => record_error("reading a shift", e),
     }
 }
 
-/// Note what changed in the punch list of a live `shift` since it was last noted.
-fn note_list(project: &Path, shift: &Shift) {
+/// Note what changed in the punch list of a live `shift` since it was last noted; whether anything
+/// did.
+fn note_list(project: &Path, shift: &Shift) -> bool {
     if shift.archive.is_some() || shift.role != shifts::Role::Shift {
-        return;
+        return false;
     }
-    if let Err(why) = shift_edits::note_shift(project, &shift.live_name) {
+    shift_edits::note_shift(project, &shift.live_name).unwrap_or_else(|why| {
         eprintln!("ns ui: the punch list was not noted: {why}");
-    }
+        false
+    })
 }
 
 /// Everything the page of `shift` shows.
