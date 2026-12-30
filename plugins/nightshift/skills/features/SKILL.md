@@ -192,7 +192,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **parked-decisions** — A question only the owner can answer is written down with the default the shift used, so
   work goes on. Each record says whether the person decided or the agent did, and names the agent by its program
   and model. Approve, reject, answer, put off or turn it into work of a plan, one or many at once. An answer
-  given while the shift is open is carried out by that shift.
+  given while the shift is open is carried out by that shift. A decision made in a chat, with or without a shift,
+  is recorded with `ns decide record`.
   → `ns decide --help`, ref shift/park-and-draft.md, app: Decisions
 - **ask-live** — Puts such a question on the owner's screen in the app, with any agent, or on their phone, with Claude
   Code and its Remote Control, and waits a set time before the default holds.

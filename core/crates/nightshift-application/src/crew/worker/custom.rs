@@ -243,13 +243,18 @@ pub fn custom_launch(
         .collect();
     // The trampoline drops the coordinator's lease from the worker's environment, runs the
     // worker and hands its status to `ns custom-done`.
+    let marks = crate::host::hosts::conversation_marks();
+    let unset: Vec<&str> = [
+        "NIGHTSHIFT_REVIVAL",
+        "NIGHTSHIFT_LEASE_GENERATION",
+        "NIGHTSHIFT_LEASE_NONCE",
+    ]
+    .into_iter()
+    .chain(marks.iter().map(String::as_str))
+    .collect();
     let given = process::Given {
         env: &env,
-        unset: &[
-            "NIGHTSHIFT_REVIVAL",
-            "NIGHTSHIFT_LEASE_GENERATION",
-            "NIGHTSHIFT_LEASE_NONCE",
-        ],
+        unset: &unset,
         input: None,
     };
     let made = process::supervised(&argv, given, &done);

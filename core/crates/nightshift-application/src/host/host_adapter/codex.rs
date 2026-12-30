@@ -54,8 +54,7 @@ impl HostAdapter for Codex {
 
     /// A command an agent of Codex runs carries the conversation's thread id, which names its
     /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
-    /// also make it the session a command is bound to (`hosts::bound_session`) and a variable an
-    /// agent started for another conversation goes without (`hosts::conversation_bindings`).
+    /// also make it the session a command is bound to (`hosts::bound_session`).
     fn conversation(&self) -> Option<String> {
         crate::system::env::var("CODEX_THREAD_ID").ok()
     }

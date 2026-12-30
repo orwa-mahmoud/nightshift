@@ -742,10 +742,12 @@ fn started(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         .map(|text| prompt::keep(site, &text))
         .transpose()
         .map_err(|e| Refused::NotStarted(format!("its prompt could not be written: {e}")))?;
+    let marks = crate::host::hosts::conversation_marks();
+    let unset: Vec<&str> = marks.iter().map(String::as_str).collect();
     let given = process::Given {
         env: &env,
+        unset: &unset,
         input: input.as_deref(),
-        ..process::Given::default()
     };
     let made = process::supervised(&argv, given, &then);
     let pid = process::detach_supervised(&made, spec.work, spec.output)

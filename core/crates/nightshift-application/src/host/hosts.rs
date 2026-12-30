@@ -356,22 +356,33 @@ pub fn project_bindings() -> Vec<String> {
 }
 
 /// What ties a command to the conversation it runs in, under any registered host: the variables
-/// that name its project and its session, and Nightshift's own for its workspace and shift. An
-/// agent the app starts for another conversation is started without them.
+/// that name its project and its session, those the host sets in what its agent runs, and
+/// Nightshift's own for its workspace and shift. An agent the app starts for another conversation is
+/// started without them, so its commands never read as another host's.
 #[must_use]
 pub fn conversation_bindings() -> Vec<String> {
     let mut out = project_bindings();
+    out.extend(conversation_marks());
+    out.extend(["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_SHIFT"].map(str::to_owned));
+    out
+}
+
+/// The variables by which any registered host tells a command whose conversation runs it. An agent
+/// of a shift is started without those of the conversation that starts it, whose work it would
+/// otherwise be taken for.
+#[must_use]
+pub fn conversation_marks() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
     for host in names() {
-        for name in field(host, "SESSION_ENV")
-            .unwrap_or_default()
-            .split_whitespace()
-        {
+        let named = ["SESSION_ENV", "AGENT_SHELL_ENV"]
+            .map(|key| field(host, key).unwrap_or_default())
+            .join(" ");
+        for name in named.split_whitespace() {
             if !out.iter().any(|n| n == name) {
                 out.push(name.to_owned());
             }
         }
     }
-    out.extend(["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_SHIFT"].map(str::to_owned));
     out
 }
 
