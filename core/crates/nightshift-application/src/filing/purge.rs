@@ -15,6 +15,7 @@ use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::{fmt, io};
 
 use nightshift_domain::layout::{STATE_FOLDER, STATE_VERSION_FILE};
@@ -39,8 +40,13 @@ use crate::project::workspace::{
 use crate::record::records::field;
 use crate::record::records_move::{checkouts, Checkout};
 use crate::record::sharing::{self, Repo};
+use crate::system::clock;
 use crate::system::fs::resolved;
 use crate::system::write;
+
+/// How often a folder that is written to meanwhile is emptied, and the time between.
+const CLEARINGS: u32 = 40;
+const BETWEEN_CLEARINGS: Duration = Duration::from_millis(50);
 
 /// Why the records of a project are not deleted. Nothing was changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,6 +141,8 @@ impl fmt::Display for Kept {
 pub struct Left {
     pub path: PathBuf,
     pub why: String,
+    /// A folder that was emptied and then written to: emptying it again can still delete it.
+    written_to: bool,
 }
 
 impl Left {
@@ -142,6 +150,15 @@ impl Left {
         Self {
             path: path.to_path_buf(),
             why: why.to_string(),
+            written_to: false,
+        }
+    }
+
+    /// The folder `path` was emptied and could not be removed after that.
+    fn emptied(path: &Path, why: &io::Error) -> Self {
+        Self {
+            written_to: why.kind() == io::ErrorKind::DirectoryNotEmpty,
+            ..Self::new(path, why)
         }
     }
 }
@@ -647,9 +664,24 @@ fn is_absent(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::NotFound
 }
 
+/// As [`clear_once`], again while all that stopped it is another program, such as the app, that wrote
+/// into a folder as it was deleted.
+fn clear(folder: &Path, last: &str, left: &mut Vec<Left>) {
+    let mut found = Vec::new();
+    for _ in 0..CLEARINGS {
+        found.clear();
+        clear_once(folder, last, &mut found);
+        if !found.iter().any(|one| one.written_to) {
+            break;
+        }
+        clock::sleep(BETWEEN_CLEARINGS);
+    }
+    left.append(&mut found);
+}
+
 /// Deletes `folder` with everything in it, its entry `last` after all the rest. While something
 /// could not go, that entry stays, and the folder is still known by it.
-fn clear(folder: &Path, last: &str, left: &mut Vec<Left>) {
+fn clear_once(folder: &Path, last: &str, left: &mut Vec<Left>) {
     let before = left.len();
     let all = match fs::paths_in(folder) {
         Ok(all) => all,
@@ -668,7 +700,7 @@ fn clear(folder: &Path, last: &str, left: &mut Vec<Left>) {
     let Some(why) = gone.err().filter(|e| !is_absent(e)) else {
         return;
     };
-    left.push(Left::new(folder, why));
+    left.push(Left::emptied(folder, &why));
     let taken = said.filter(|_| !mark.is_named());
     if let Some(Err(e)) = taken.map(|said| fs::write(&mark, said)) {
         left.push(Left::new(&mark, e));
@@ -696,7 +728,7 @@ fn drop_all(path: &Path, left: &mut Vec<Left>) -> bool {
     if left.len() == before {
         return match fs::remove_dir(path) {
             Err(e) if !is_absent(&e) => {
-                left.push(Left::new(path, e));
+                left.push(Left::emptied(path, &e));
                 some
             }
             _ => true,
