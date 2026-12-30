@@ -101,13 +101,22 @@ fn of(site: &Site, key: &str) -> io::Result<Option<Helper>> {
 /// # Errors
 /// A record is there and cannot be read.
 pub fn all(site: &Site) -> io::Result<Vec<Helper>> {
-    let Some(folder) = folder(site).filter(|folder| folder.holds_folder()) else {
+    folder(site).map_or_else(|| Ok(Vec::new()), |folder| kept_in(&folder))
+}
+
+/// Every helper on record in `folder`, a filed shift's too, the first to begin first.
+///
+/// # Errors
+/// A record is there and cannot be read.
+pub fn kept_in(folder: &Path) -> io::Result<Vec<Helper>> {
+    if !folder.holds_folder() {
         return Ok(Vec::new());
-    };
-    let (_, files) = record_files::entries(&folder)?;
+    }
+    let (_, files) = record_files::entries(folder)?;
     let mut found = Vec::new();
     for key in files {
-        found.extend(of(site, &key)?);
+        let text = record_files::text(&folder.join(&key))?;
+        found.extend(text.and_then(|text| Helper::parse(&key, &text)));
     }
     found.sort_by(|a, b| (a.from, &a.key).cmp(&(b.from, &b.key)));
     Ok(found)

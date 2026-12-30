@@ -6,6 +6,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use nightshift_application::project::site::Site;
+use nightshift_application::receipt::computer_use;
 use nightshift_application::system::{clock, process};
 use nightshift_domain::helpers::{Ended, Helper, Noticed};
 use serde_json::{json, Value};
@@ -130,6 +131,25 @@ fn an_agent_a_command_asks_is_on_record_from_the_commands_start_to_its_end() {
         ]
     );
     assert!(all.iter().all(|h| h.to.is_some()));
+
+    // The page shows them, one that still works without an end, and none left open once the shift is over.
+    begins(&f, "toolu_4", ask);
+    let shown = || {
+        let timeline = nightshift_application::app::timeline::counted(&f.project, "night");
+        let helpers = timeline.expect("a timeline").helpers;
+        let commands = helpers
+            .into_iter()
+            .filter(|h| h.noticed == Noticed::Command);
+        commands.map(|h| h.to.is_some()).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(), [true, true, false]);
+    let site = Site::open(&f.project, Some("night".into())).expect("the shift opens");
+    assert!(computer_use::beside_coordinator(&site).any_helper());
+    f.file(
+        "shifts/night/runtime/.ended",
+        "ended 2026-12-20T05:00:00+00:00\n",
+    );
+    assert_eq!(shown(), [true, true, true]);
 }
 
 #[cfg(unix)]

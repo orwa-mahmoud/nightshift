@@ -13,6 +13,7 @@ use std::{io, thread};
 use nightshift_domain::computer_use::{
     self as figures, Figures, Process, Reading, Sample, Together,
 };
+use nightshift_domain::helpers::Noticed;
 use nightshift_domain::layout::shift_dir;
 
 use crate::checkout::checkouts;
@@ -695,19 +696,29 @@ pub struct AgentsNow {
     told: usize,
     /// Everyone who works inside a session of the shift, told of or not.
     inside: usize,
+    /// The subagents among them that were noticed, and so have a name.
+    named: usize,
+    /// The agents of other programs that were noticed.
+    helpers: usize,
 }
 
 impl AgentsNow {
     /// All of them, the Coordinator among them.
     #[must_use]
     pub fn total(self) -> usize {
-        usize::from(self.coordinator) + self.own + self.inside
+        usize::from(self.coordinator) + self.own + self.inside + self.helpers
     }
 
     /// The subagents at work that no record of the shift names.
     #[must_use]
     pub fn untold(self) -> usize {
-        self.inside - self.told
+        (self.inside - self.told).saturating_sub(self.named)
+    }
+
+    /// Whether anybody works on it that is neither the Coordinator nor one of its own agents.
+    #[must_use]
+    pub fn any_helper(self) -> bool {
+        self.inside > self.told || self.helpers > 0
     }
 }
 
@@ -722,15 +733,10 @@ pub fn agents_now(site: &Site) -> AgentsNow {
     }
 }
 
-/// How many subagents work on the shift now that no record of it names, as [`agents_now`] counts
-/// them, without asking whether its Coordinator is at work.
+/// The agents of the shift at work beside its Coordinator, which is not asked for.
 #[must_use]
-pub fn untold_now(site: &Site) -> usize {
-    beside_coordinator(&site.listing_processes_once()).untold()
-}
-
-/// The agents of the shift at work beside its Coordinator.
-fn beside_coordinator(site: &Site) -> AgentsNow {
+pub fn beside_coordinator(site: &Site) -> AgentsNow {
+    let site = &site.listing_processes_once();
     let (told, own): (Vec<String>, Vec<String>) = agents_of(site)
         .into_iter()
         .filter(|agent| agents::at_work(site, agent))
@@ -740,8 +746,18 @@ fn beside_coordinator(site: &Site) -> AgentsNow {
             .iter()
             .map(|agent| fence::subagents_inside(&site.for_shift(agent)))
             .sum::<usize>();
+    let noticed = helpers::at_work(site).unwrap_or_else(|why| {
+        eprintln!("ns: the shift's helpers were not counted: {why}");
+        Vec::new()
+    });
+    let named = noticed
+        .iter()
+        .filter(|helper| helper.noticed == Noticed::Subagent)
+        .count();
     AgentsNow {
         coordinator: false,
+        named,
+        helpers: noticed.len() - named,
         own: own.len(),
         told: told.len(),
         inside,

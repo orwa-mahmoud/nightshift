@@ -3,11 +3,15 @@
 use std::path::{Path, PathBuf};
 
 use crate::checkout::project_disk;
+use crate::crew::helpers;
 use crate::filing::filed_shift::MORNING;
 use crate::host::allowance;
+use crate::project::site::Site;
 use crate::project::workspace::{records_folder, records_name};
 use crate::receipt::computer_use;
+use crate::system::clock;
 use nightshift_domain::allowance::Observation;
+use nightshift_domain::helpers::{Ended, Helper};
 use nightshift_domain::layout::{
     LayoutTable, ACTIVE_FILE, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE,
     RESUMES_FILE,
@@ -207,6 +211,9 @@ pub struct Timeline {
     pub after: Vec<(String, Vec<String>)>,
     /// Who held each item and when.
     pub seats: Vec<shift_timeline::Seat>,
+    /// The agents that worked on it without a place of their own among its agents, the first to
+    /// begin first.
+    pub helpers: Vec<Helper>,
     /// The steps of its items' competitions, in the order they happened.
     pub steps: Vec<crate::crew::judging::Told>,
     /// The steps of its items' reviews, in the order they happened.
@@ -222,6 +229,30 @@ pub struct AllowanceTold {
     /// The agent by its role and item; `None` for the Coordinator.
     pub agent: Option<(AgentRole, String)>,
     pub said: Observation,
+}
+
+/// The agents noticed at work on a shift. One whose record says no end worked until now when its
+/// shift is at work and its process is gone, and until the shift's last moment when that is over.
+fn helpers_of(
+    live: &Option<Site>,
+    folder: &Path,
+    records: &Records,
+) -> Result<Vec<Helper>, RecordError> {
+    let mut found = helpers::kept_in(folder)?;
+    let at_work = live.as_ref().filter(|site| site.is_live());
+    let last = || {
+        let ended = shift_timeline::build(records, kind_word);
+        ended.last().and_then(|m| clock::recorded_at(&m.at))
+    };
+    for helper in found.iter_mut().filter(|helper| helper.to.is_none()) {
+        if at_work.is_some_and(|site| helpers::works(site, helper)) {
+            continue;
+        }
+        let end = at_work.map_or_else(last, |_| Some(clock::epoch_now()));
+        helper.to = Some(end.unwrap_or(helper.from).max(helper.from));
+        helper.ended = Some(Ended::Unknown);
+    }
+    Ok(found)
 }
 
 /// What was recorded of allowances in the shift's own events and in each of its agents'. Every
@@ -270,6 +301,13 @@ pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> 
         steps: crate::crew::judging::steps_in(&in_folder(&table, &dir, "events")?),
         reviews: crate::crew::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
         allowances: allowances(&table, &dir)?,
+        helpers: helpers_of(
+            &Site::open(project, Some(name.clone()))
+                .ok()
+                .filter(|_| archive.is_none()),
+            &in_folder(&table, &dir, helpers::RECORDS)?,
+            &records,
+        )?,
         shift_id: id,
     })
 }

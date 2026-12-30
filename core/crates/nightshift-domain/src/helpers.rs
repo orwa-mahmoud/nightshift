@@ -93,10 +93,10 @@ pub struct Helper {
 /// The longest a task is kept, in characters.
 const TASK_MAX: usize = 200;
 
-/// What an agent was asked, as its record keeps it: one line, cut at a length a row can show.
+/// What an agent was asked, as its record keeps it: one line with nothing secret in it, cut at a length a row can show.
 #[must_use]
 pub fn task_line(asked: &str) -> Option<String> {
-    let line = crate::line_ends::one_line(asked);
+    let line = crate::observed::without_secrets(&crate::line_ends::one_line(asked));
     let line = line.trim();
     if line.is_empty() {
         return None;
@@ -162,6 +162,22 @@ impl Helper {
                 .and_then(|pid| pid.parse().ok())
                 .zip(own("started")),
         })
+    }
+}
+
+impl Helper {
+    /// Who it is, what it works at and what it was asked, on one line.
+    #[must_use]
+    pub fn line(&self) -> String {
+        let who = self.name.as_deref().unwrap_or(&self.host);
+        let model = self.model.as_ref().map(|m| format!(" ({m})"));
+        let item = self.item.as_deref().unwrap_or("not known");
+        let task = self.task.as_ref().map(|t| format!(": {t}"));
+        format!(
+            "{who}{} at work, item {item}{}",
+            model.unwrap_or_default(),
+            task.unwrap_or_default()
+        )
     }
 }
 
@@ -234,6 +250,8 @@ mod tests {
     fn a_long_task_is_cut_and_an_empty_one_is_none() {
         assert_eq!(task_line(" \n "), None);
         assert_eq!(task_line("One\ntwo").as_deref(), Some("One two"));
+        let told = task_line("Use password=hunter2secret99 to look").expect("a task");
+        assert!(!told.contains("hunter2secret99"), "{told}");
         let long = task_line(&"å".repeat(500)).expect("a task");
         assert_eq!(long.chars().count(), 201);
     }

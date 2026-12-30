@@ -75,8 +75,9 @@ pub(super) fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Process
         }
         shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
         shift.in_hand = active::at_work(&own);
-        shift.subagents = computer_use::untold_now(&own);
-        if shift.subagents == 0 && !agent_works(&own, &shift.live_name) {
+        let beside = computer_use::beside_coordinator(&own);
+        shift.subagents = beside.untold();
+        if !beside.any_helper() && !agent_works(&own, &shift.live_name) {
             shift.idle_since = idle_since(&own, shift.gone.is_some());
         }
         shift.count_in_hand(gate_usage::all_in_hand(&own));

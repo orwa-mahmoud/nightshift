@@ -83,6 +83,35 @@ export interface TimelineSeat {
   readonly character: { readonly id: string; readonly name: string } | null;
 }
 
+/** How an agent that was noticed ended; `unknown` when only its going was seen. */
+export const HELPER_ENDS = { finished: "finished", failed: "failed", unknown: "unknown" } as const;
+
+/**
+ * An agent that worked on the shift and is none of its Builders, Reviewers and Judges: one a command or
+ * a script ran, one that answered a short question, or a subagent of a conversation nobody declared.
+ */
+export interface TimelineHelper {
+  readonly id: string;
+  /** Epoch seconds it began. */
+  readonly from: number;
+  /** Epoch seconds it ended; null while it works. */
+  readonly to: number | null;
+  /** Null while it works. */
+  readonly ended: (typeof HELPER_ENDS)[keyof typeof HELPER_ENDS] | null;
+  /** The item it worked at; null when nothing says which. */
+  readonly itemId: string | null;
+  readonly host: string;
+  /** Null when its command named none. */
+  readonly model: string | null;
+  /** The kind of subagent it is, in its host's words; null for any other agent. */
+  readonly name: string | null;
+  /** What it was asked, on one line; null when that is not known. */
+  readonly task: string | null;
+  readonly subagent: boolean;
+  /** Everything it read and wrote; null when its program does not tell. */
+  readonly tokens: number | null;
+}
+
 /** What else a shift records about its items and its agents, besides the moments. */
 export const RECORD_KINDS = { review: "review", competition: "competition", competitionStep: "competition-step", allowance: "allowance" } as const;
 
@@ -253,6 +282,8 @@ export interface TimelineResponse {
   readonly after: Readonly<Record<string, readonly string[]>>;
   /** Who held each item and when, oldest first. */
   readonly seats: readonly TimelineSeat[];
+  /** The agents noticed at work besides, the first to begin first; left out by a core that does not notice them. */
+  readonly helpers?: readonly TimelineHelper[];
   /** What else was recorded, oldest first; none for a shift from before such records. */
   readonly records: readonly TimelineRecord[];
 }

@@ -8,6 +8,7 @@ use nightshift_application::app::timeline::{self, AllowanceTold, Timeline};
 use nightshift_application::crew::judging::Told;
 use nightshift_application::crew::review_steps;
 use nightshift_domain::allowance::{Availability, Observation};
+use nightshift_domain::helpers::{Helper, Noticed};
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::shift_timeline::{format_at, Moment, Seat};
 
@@ -53,6 +54,23 @@ fn seat_json(s: &Seat) -> Value {
         "model": s.model,
         "subagent": s.subagent,
         "character": s.character.as_ref().map(|c| json!({ "id": c.id, "name": c.name })),
+    })
+}
+
+/// An agent that was noticed at work, as the contract shapes it.
+fn helper_json(h: &Helper) -> Value {
+    json!({
+        "id": h.key,
+        "from": h.from,
+        "to": h.to,
+        "ended": h.ended.map(|e| value("HELPER_ENDS", e.word())),
+        "itemId": h.item,
+        "host": h.host,
+        "model": h.model,
+        "name": h.name,
+        "task": h.task,
+        "subagent": h.noticed == Noticed::Subagent,
+        "tokens": h.tokens,
     })
 }
 
@@ -150,6 +168,7 @@ pub fn timeline_json(project_id: &str, t: Timeline) -> Value {
         "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
         "records": records_json(&t),
         "seats": t.seats.iter().map(seat_json).collect::<Vec<_>>(),
+        "helpers": t.helpers.iter().map(helper_json).collect::<Vec<_>>(),
         "after": t.after.into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
     })
 }

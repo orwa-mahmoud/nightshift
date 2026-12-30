@@ -195,7 +195,7 @@ fn a_silent_conversation_is_there_while_a_subagent_of_it_works_and_gone_once_its
     }
     let now = || {
         (
-            computer_use::untold_now(&site),
+            computer_use::beside_coordinator(&site).untold(),
             agents::coordinator_gone(&site),
         )
     };

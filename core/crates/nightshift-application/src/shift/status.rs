@@ -18,6 +18,7 @@ use nightshift_domain::watch_reason;
 
 use crate::checkout::work_target;
 use crate::crew::agents;
+use crate::crew::helpers;
 use crate::crew::worker;
 use crate::host::accounts;
 use crate::installed::installs;
@@ -733,8 +734,16 @@ fn work(out: &mut String, site: &Site) {
             fact(out, "worktree of", &line);
         }
     }
+    match helpers::at_work(site) {
+        Ok(noticed) => {
+            for helper in noticed {
+                fact(out, "helper", &helper.line());
+            }
+        }
+        Err(why) => fact(out, "helper", &format!("not read: {why}")),
+    }
     let untold = if computer_use::at_work(site) {
-        computer_use::untold_now(site)
+        computer_use::beside_coordinator(site).untold()
     } else {
         0
     };
