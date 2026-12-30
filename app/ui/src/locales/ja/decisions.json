@@ -1,8 +1,7 @@
 {
   "table": "判断",
   "columns": {
-    "project": "プロジェクト",
-    "shift": "シフト",
+    "where": "場所",
     "item": "項目",
     "status": "状態",
     "labels": "優先度とタグ"

@@ -1,8 +1,7 @@
 {
   "table": "决定",
   "columns": {
-    "project": "项目",
-    "shift": "班次",
+    "where": "位置",
     "item": "条目",
     "status": "状态",
     "labels": "优先级和标签"

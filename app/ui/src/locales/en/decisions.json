@@ -1,8 +1,7 @@
 {
   "table": "Decisions",
   "columns": {
-    "project": "Project",
-    "shift": "Shift",
+    "where": "Where",
     "item": "Item",
     "status": "Status",
     "labels": "Priority and tags"

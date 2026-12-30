@@ -158,6 +158,8 @@ interface Props<TRow> {
    * brings its own, and the list shows only its rows.
    */
   readonly toolsIn?: "bar" | "list" | "none";
+  /** Told whether the list has room for its table, for a page that brings its own switch and hides it where there is nothing to switch. */
+  readonly onRoom?: (hasRoom: boolean) => void;
   /**
    * The layout to show, `cards` or `table`, when the page chooses it itself (and keeps it, say in
    * its address); the list's own layout switch is then left out, unless `onLayout` takes its choice.
@@ -249,11 +251,12 @@ const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ 
  * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
  * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing, onRoom }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const { watch, tooNarrow } = useTableRoom();
   const narrow = useMediaQuery(`(max-width: ${String(LAYOUT.cardsMaxWidth)}px)`) || tooNarrow;
+  useEffect(() => { onRoom?.(!narrow); }, [onRoom, narrow]);
   const [session, setSession] = useState<AgentSession | null>(null);
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();

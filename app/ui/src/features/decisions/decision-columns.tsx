@@ -2,7 +2,7 @@ import type { ColumnInput } from "@adapttable/mantine";
 import type { LabelsResponse } from "@contracts/drafts";
 import { DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Group } from "@mantine/core";
+import { Group, Stack, Text } from "@mantine/core";
 import { DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
 import { DecidedBy, useDecidedBy } from "@shared/decisions/DecidedBy";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
@@ -14,10 +14,18 @@ import { useTranslation } from "react-i18next";
 import { SORT_COLUMNS, type sortValuesOf } from "./decision-order";
 import type { DecisionFilters, Sort } from "./filters";
 
-const titleCell = nameCell((decision: ProjectDecision) => decision.title, 220);
+const titleCell = nameCell((decision: ProjectDecision) => decision.title, 180);
 const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
-const shiftCell = nameCell((decision: ProjectDecision) => decision.shift, 130);
-const itemCell = nameCell((decision: ProjectDecision) => itemWords(decision), 130);
+
+/** Where a decision was met: its project, its shift and its item, each on a line of its own. */
+const whereOf = (decision: ProjectDecision, showProject: boolean): readonly string[] => [showProject ? decision.projectName : "", decision.shift, itemWords(decision)].filter((part) => part !== "");
+const whereCell = (showProject: boolean) => (decision: ProjectDecision) => (
+  <Stack gap={0} miw={130}>
+    {whereOf(decision, showProject).map((part, at) => (
+      <Text key={part} size="sm" {...(at === 0 ? {} : { c: "dimmed" })} style={{ overflowWrap: "anywhere" }}>{part}</Text>
+    ))}
+  </Stack>
+);
 
 const stateCell = (decision: ProjectDecision) => <DecisionStateBadge decision={decision} />;
 const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;
@@ -48,25 +56,29 @@ export const useDecisionColumns = ({ shown, state, sortValues, labelsOf, showPro
   const who = useWho();
   const decidedBy = useDecidedBy();
   /** Whether a column of the table would hold anything. */
-  const someHave = (field: "shift" | "answer"): boolean => shown.some((decision) => decision[field] !== "");
+  const someAnswer = shown.some((decision) => decision.answer !== "");
+  const saysWho = shown.some((decision) => decidedBy(decision) !== "");
+  /** Who decided it, or who answered a record from before that was kept. */
+  const byCell = (decision: ProjectDecision) => (decidedBy(decision) === "" ? who(decision) : <DecidedBy decision={decision} />);
+  const when = (moment: string): string => (moment === "" ? "" : format.dateTime(moment));
+  const createdCell = momentCell((decision: ProjectDecision) => when(decision.created));
+  /** When it was written down and, on a line under it, when it was answered, where that is another moment. */
+  const datesCell = (decision: ProjectDecision) => (
+    <Stack gap={0}>
+      {createdCell(decision)}
+      {decision.answeredAt !== "" && decision.answeredAt !== decision.created && <Text size="xs" c="dimmed">{t("card.answeredOn", { when: when(decision.answeredAt) })}</Text>}
+    </Stack>
+  );
   const sortedBy = (sort: Sort) => ({ key: SORT_COLUMNS[sort], sortable: true, sortValue: sortValues[sort] });
   return [
     { ...sortedBy("title"), header: tCommon("columns.name"), accessor: titleCell },
     { ...sortedBy("state"), header: t("columns.status"), accessor: stateCell },
     { ...sortedBy("priority"), header: t("columns.labels"), accessor: labelsCell(labelsOf) },
-    ...(showProject ? [{ ...sortedBy("project"), header: t("columns.project"), accessor: ({ projectName }: ProjectDecision) => projectName }] : []),
-    ...(someHave("shift") ? [{ ...sortedBy("shift"), header: t("columns.shift"), accessor: shiftCell }] : []),
-    ...(shown.some((decision) => itemWords(decision) !== "") ? [{ ...sortedBy("item"), header: t("columns.item"), accessor: itemCell }] : []),
-    ...(shown.some((decision) => decidedBy(decision) !== "") ? [{ key: "decidedBy", header: t("filters.decidedBy"), accessor: (decision: ProjectDecision) => <DecidedBy decision={decision} /> }] : []),
-    { ...sortedBy("parked"), header: tCommon("columns.created"), accessor: momentCell((decision: ProjectDecision) => (decision.created === "" ? "" : format.dateTime(decision.created))) },
-    // Open decisions have no answer, so its columns come only with a list that holds answered ones.
-    ...(state === DECISION_STATES.open
-      ? []
-      : [
-          ...(someHave("answer") ? [{ ...sortedBy("answer"), header: t("card.answer"), accessor: answerCell }] : []),
-          { ...sortedBy("by"), header: t("card.by"), accessor: who },
-          { ...sortedBy("answered"), header: t("sort.answered"), accessor: momentCell((decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt))) },
-        ]),
+    ...(shown.some((decision) => whereOf(decision, showProject).length > 0) ? [{ ...sortedBy(showProject ? "project" : "shift"), header: t("columns.where"), accessor: whereCell(showProject) }] : []),
+    { ...sortedBy("parked"), header: tCommon("columns.created"), accessor: datesCell },
+    ...(saysWho || state !== DECISION_STATES.open ? [{ ...sortedBy("by"), header: saysWho ? t("filters.decidedBy") : t("card.by"), accessor: byCell }] : []),
+    // Open decisions have no answer, so its column comes only with a list that holds answered ones.
+    ...(state !== DECISION_STATES.open && someAnswer ? [{ ...sortedBy("answer"), header: t("card.answer"), accessor: answerCell }] : []),
     {
       key: "actions",
       header: tCommon("columns.actions"),
