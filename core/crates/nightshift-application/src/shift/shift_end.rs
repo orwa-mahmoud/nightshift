@@ -213,6 +213,8 @@ fn morning_receipt(site: &Site, id: &str) {
     ) {
         Ok(()) => {
             if receipts_enabled(site) {
+                // What reads the last figures back draws the same page meanwhile.
+                let _held = site.hold(crate::system::lock::SHORT_WAIT);
                 if let Err(e) = receipts_index::write_index(site, false) {
                     shift_log::note(site, &format!("the receipts index was not redrawn: {e}"));
                 }
