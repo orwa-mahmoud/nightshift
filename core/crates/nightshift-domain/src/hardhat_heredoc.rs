@@ -57,26 +57,6 @@ fn closes(line: &str, delim: &str) -> bool {
     line == delim || line.trim_start_matches([' ', '\t']) == delim
 }
 
-/// The programs that run what they are handed as a script: a shell, and the programs that pass
-/// their input to one.
-const RUNS_INPUT: [&str; 15] = [
-    "ash",
-    "bash",
-    "cmd",
-    "csh",
-    "dash",
-    "eval",
-    "fish",
-    "ksh",
-    "powershell",
-    "pwsh",
-    "sh",
-    "ssh",
-    "su",
-    "tcsh",
-    "zsh",
-];
-
 /// The command on `line` that opens its heredoc, when it is one command that runs nothing of its
 /// own: no pipe, second command, substitution or subshell.
 fn heredoc_command(line: &str) -> Option<&str> {
@@ -92,22 +72,26 @@ fn heredoc_command(line: &str) -> Option<&str> {
     (command.contains("<<") && !command.contains(['|', ';', '&', '`', '('])).then_some(command)
 }
 
-/// Whether the command on `line` runs what it hands its heredoc as a script rather than reading it
-/// as data. A program the shell works out may do either, so its body stays under inspection.
-fn runs_its_input(line: &str) -> bool {
-    let Some(command) = heredoc_command(line) else {
+/// Whether the command on `line` reads what it hands its heredoc as data: an interpreter that takes
+/// its input as a value. A body any other program may run stays under inspection, so a form nobody
+/// listed is still checked, and so does one whose program the shell works out.
+fn reads_as_data(line: &str) -> bool {
+    if is_data_write(line) {
         return true;
+    }
+    let Some(command) = heredoc_command(line) else {
+        return false;
     };
     // The words before the heredoc name the program it is handed to.
     let asked = command.split("<<").next().unwrap_or("");
     let Some(words) = crate::hardhat_text::split_tokens(asked) else {
-        return true;
+        return false;
     };
     let Some(at) = crate::replaced::started(&words) else {
-        return true;
+        return false;
     };
-    let program = crate::replaced::program_name(&words[at]);
-    program.contains(['$', '`']) || RUNS_INPUT.contains(&program.to_ascii_lowercase().as_str())
+    let program = crate::replaced::program_name(&words[at]).to_ascii_lowercase();
+    crate::hardhat_lex::INTERPRETERS.contains(&program.as_str())
 }
 
 /// Whether the heredoc this line opens is data: written to a file by `cat` or `tee`, or a message
@@ -213,11 +197,10 @@ fn open_quoted(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
     quoted_heredoc(line, out, is_data_write)
 }
 
-/// The heredoc a line opens with a quoted delimiter no shell runs: the shell reads nothing in a
-/// quoted body, so one handed to any other program is that program's data, and its words are no
-/// command. One a shell runs is followed as the script it is.
-fn open_unrun(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
-    quoted_heredoc(line, out, |line| !runs_its_input(line))
+/// The heredoc a line opens with a quoted delimiter its program reads as data: the shell runs nothing
+/// in a quoted body, so the words are the program's value, not a command.
+fn open_read(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
+    quoted_heredoc(line, out, reads_as_data)
 }
 
 /// The heredoc a line opens with an unquoted delimiter: followed only when it is a data write, and
@@ -230,11 +213,11 @@ fn open_unquoted(line: &str) -> Option<Heredoc> {
     })
 }
 
-/// The heredoc a line opens with an unquoted delimiter no shell runs: the shell expands what stands
-/// in it and runs none of the rest, so only its substitutions stay.
-fn open_unquoted_unrun(line: &str) -> Option<Heredoc> {
+/// The heredoc a line opens with an unquoted delimiter its program reads as data: the shell expands
+/// what stands in it and runs none of the rest, so only its substitutions stay.
+fn open_unquoted_read(line: &str) -> Option<Heredoc> {
     let delim = UNQUOTED.captures(line).map(|c| c[1].to_owned())?;
-    (!runs_its_input(line)).then_some(Heredoc {
+    reads_as_data(line).then_some(Heredoc {
         delim,
         body: Body::Substitutions,
     })
@@ -246,10 +229,10 @@ fn open_data(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
     open_quoted(line, out).or_else(|| open_unquoted(line))
 }
 
-/// The heredoc a line opens, as the calls of `git` are read: a body no shell runs is data, so a
-/// quoted one is dropped and an unquoted one keeps only what the shell expands in it.
-fn open_unrun_or_data(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
-    open_unrun(line, out).or_else(|| open_unquoted_unrun(line))
+/// The heredoc a line opens, as the calls of `git` are read: one its program reads as data is no
+/// command, so a quoted body is dropped and an unquoted one keeps only what the shell expands in it.
+fn open_read_or_data(line: &str, out: &mut Vec<String>) -> Option<Heredoc> {
+    open_read(line, out).or_else(|| open_unquoted_read(line))
 }
 
 /// The command with each heredoc `opener` recognizes reduced as its body says. An unterminated
@@ -294,13 +277,14 @@ pub fn strip_quoted_heredocs(input: &str) -> String {
     reduce_heredocs(input, open_quoted)
 }
 
-/// The command with the body of every quoted heredoc no shell runs replaced by the placeholder: a
-/// program reads those words as data, so a `git` call written in them is no call of it, and a quote
-/// in them leaves nothing open. A body a shell runs stays under inspection, and so does an
-/// unterminated one.
+/// The command with the body of every heredoc its program reads as data replaced by the
+/// placeholder: a `cat`, `tee` or `git` write, or an interpreter taking its input as a value. Those
+/// words are the program's data, so a `git` call written in them is no call of it, and a quote in
+/// them leaves nothing open. Every other body stays under inspection, and so does an unterminated
+/// one.
 #[must_use]
-pub fn reduce_unrun_heredocs(input: &str) -> String {
-    reduce_heredocs(input, open_unrun_or_data)
+pub fn reduce_heredocs_read_as_data(input: &str) -> String {
+    reduce_heredocs(input, open_read_or_data)
 }
 
 /// Blank the message argument of `-m`, a bundle such as `-am`, and `--message`, and the `--title` and
@@ -472,35 +456,49 @@ mod tests {
     }
 
     #[test]
-    fn a_quoted_body_no_shell_runs_is_data() {
+    fn a_body_its_program_reads_is_data() {
         let script = "python3 - <<'EOF'\ntext = '''the owner's rule'''\nEOF\ngit add a";
         assert_eq!(
-            reduce_unrun_heredocs(script),
+            reduce_heredocs_read_as_data(script),
             format!("python3 - <<'EOF'\n{BODY}\nEOF\ngit add a")
         );
-        // A shell runs its body, so what it holds is read; a program the shell works out may be one.
+        let node = "node - <<'EOF'\nconst x = `a`; // it's\nEOF\nrm x";
+        assert_eq!(
+            reduce_heredocs_read_as_data(node),
+            format!("node - <<'EOF'\n{BODY}\nEOF\nrm x")
+        );
+        // A body a program may run stays under inspection, handed over in any of the ways a shell
+        // takes its script, and one whose program the shell works out.
         for read in [
             "bash <<'EOF'\ngit add a\nEOF",
+            "bash - <<'EOF'\ngit add a\nEOF",
+            "bash -s one <<'EOF'\ngit add a\nEOF",
+            "bash /dev/stdin <<'EOF'\ngit add a\nEOF",
+            "source /dev/stdin <<'EOF'\ngit add a\nEOF",
+            ". /dev/stdin <<'EOF'\ngit add a\nEOF",
+            "su deploy <<'EOF'\ngit add a\nEOF",
+            "docker exec -i box bash <<'EOF'\ngit add a\nEOF",
             "sudo bash -eu <<'EOF'\ngit add a\nEOF",
             "$S <<'EOF'\nrm x\nEOF",
+            "bash - <<EOF\ngit add a\nEOF",
             "sh -c cat <<'EOF'\nrm x\nEOF",
         ] {
-            assert_eq!(reduce_unrun_heredocs(read), read);
+            assert_eq!(reduce_heredocs_read_as_data(read), read);
         }
         // An unquoted data write keeps only what the shell runs in it.
         let expanded = "cat > a <<EOF\nhello $(touch b) world\nEOF";
         assert_eq!(
-            reduce_unrun_heredocs(expanded),
+            reduce_heredocs_read_as_data(expanded),
             "cat > a <<EOF\n$(touch b)\nEOF"
         );
-        // An unquoted body no shell runs keeps its substitutions and loses the rest.
+        // An unquoted body its program reads keeps its substitutions and loses the rest.
         let script = "python3 - <<EOF\ntext = \"the owner's rule\"\n$(touch b)\nEOF\ngit add a";
         assert_eq!(
-            reduce_unrun_heredocs(script),
+            reduce_heredocs_read_as_data(script),
             "python3 - <<EOF\n$(touch b)\nEOF\ngit add a"
         );
         let open = "python3 - <<'EOF'\nno end";
-        assert_eq!(reduce_unrun_heredocs(open), open);
+        assert_eq!(reduce_heredocs_read_as_data(open), open);
     }
 
     #[test]

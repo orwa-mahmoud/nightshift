@@ -475,6 +475,27 @@ fn a_git_write_is_judged_by_all_that_its_command_stages() {
             "python3 - <<'EOF'\ntext = '''the owner's rule'''\nEOF\ngit add vendor/lib.txt",
             "'vendor'",
         ),
+        // A shell handed its script through stdin runs it, so the write is still judged.
+        (
+            "bash - <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
+        (
+            "bash -s one <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
+        (
+            "source /dev/stdin <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
+        (
+            "su deploy <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
+        (
+            "docker exec -i box bash <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
         (
             "echo x > new.md && git add new.md && git commit -m x",
             "new.md, which is not there yet",
