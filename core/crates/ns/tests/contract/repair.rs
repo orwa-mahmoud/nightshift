@@ -63,8 +63,21 @@ fn state(f: &Fixture) -> PathBuf {
     f.project.join(".nightshift")
 }
 
+/// `text` with the day a record was written and not the minute, which two archives need not share.
+fn without_minutes(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| match line.strip_prefix("created: ") {
+            Some(at) => format!(
+                "created: {}\n",
+                at.split(' ').next().unwrap_or(at).trim_end()
+            ),
+            None => line.to_owned(),
+        })
+        .collect()
+}
+
 fn files(f: &Fixture) -> Vec<(String, String)> {
-    let read = |text: String| crate::support::snag_ids_read_as_one(&text);
+    let read = |text: String| without_minutes(&crate::support::snag_ids_read_as_one(&text));
     tree(&state(f), &f.project)
         .into_iter()
         .map(|(path, text)| (read(path), read(text)))

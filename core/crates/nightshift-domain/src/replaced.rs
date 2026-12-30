@@ -219,6 +219,15 @@ pub fn started(words: &[String]) -> Option<usize> {
     }
 }
 
+/// Whether a shell is named anywhere in `words`: it may run what the command is given as its input,
+/// whatever its other arguments are called.
+#[must_use]
+pub(crate) fn names_shell(words: &[String]) -> bool {
+    words
+        .iter()
+        .any(|word| SHELLS.contains(&program_name(word).to_ascii_lowercase().as_str()))
+}
+
 /// The variable a word gives a value, as a POSIX shell spells it: `NAME=value`.
 fn variable_of(word: &str) -> Option<&str> {
     let (name, _) = word.split_once('=')?;
