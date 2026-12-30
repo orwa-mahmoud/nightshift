@@ -47,12 +47,6 @@ impl HostAdapter for Codex {
         "codex"
     }
 
-    /// A worker is started with no approval flag, so Codex's own settings decide whether it asks,
-    /// and at the shipped launch scope no sandbox flag, so they also decide what it may write.
-    fn asks_in_background(&self) -> Option<&'static str> {
-        Some("Nightshift starts Codex's worker with no approval flag, so Codex's own settings decide whether it asks, and at the shipped launch scope no sandbox flag, so they also decide what it may write")
-    }
-
     /// A command an agent of Codex runs carries the conversation's thread id, which names its
     /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
     /// also make it the session a command is bound to (`hosts::bound_session`).
@@ -154,9 +148,7 @@ impl HostAdapter for Codex {
             return Err(Refused::NoCommand(String::new()));
         }
         let mut argv = vec![cli(self.name()), "exec".to_owned()];
-        if let Some(sandbox) = recorded {
-            argv.extend(["-s".to_owned(), sandbox.to_owned()]);
-        }
+        argv.extend(unattended_args(site, ask.project, ask.account, recorded));
         let work = crate::checkout::work_target::work_target(site).ok();
         argv.extend(work.and_then(|dir| codex_outside_git(&dir)));
         argv.extend([
@@ -179,7 +171,7 @@ impl HostAdapter for Codex {
     }
 
     fn permissions(&self, _site: &Site, _target: &Path, v: &mut Verdicts) -> bool {
-        v.warn("permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access; a scheduled one runs in the workspace-write sandbox with the project's .git writable and never asks, unless schedule.codexAccess is full");
+        v.warn("permissions a background or scheduled Codex shift never asks (approval_policy=never) and runs in the workspace-write sandbox with the project's .git writable, unless your own Codex settings choose a sandbox or schedule.codexAccess is full; without full access the network is blocked, so pushing, opening a pull request and installing packages will fail");
         true
     }
 
@@ -250,6 +242,113 @@ pub fn codex_outside_git(dir: &Path) -> Option<String> {
         .then(|| "--skip-git-repo-check".to_owned())
 }
 
+/// The access arguments every unattended Codex launch shares, background and scheduled alike:
+/// the scheduled agent named in `codex.conf` (`SCHEDULE_AGENT`, or `SCHEDULE_AGENT_FULL` when
+/// `schedule.codexAccess` is `full`), with `.git` made the project's own. A sandbox the person
+/// chose in their Codex settings is kept (no `-s` is passed, full access included); a recorded
+/// scope names its sandbox instead. Approvals are always `never`: nobody can answer a prompt.
+/// The projects list folder is writable too, so `ns projects add` works inside the sandbox.
+#[must_use]
+pub fn unattended_args(
+    site: &Site,
+    project: &Path,
+    account: Option<&Path>,
+    recorded: Option<&str>,
+) -> Vec<String> {
+    let full = crate::rules::prefs::pref(site, "schedule", "codexAccess") == "full";
+    let chosen = recorded.is_none() && !full && own_sandbox_chosen(project, account);
+    let agent = crate::host::hosts::schedule_agent("codex", full);
+    let mut args = access_args(&agent, project, recorded, chosen);
+    if let Some(folder) =
+        crate::project::projects::list_file().and_then(|file| file.parent().map(Path::to_owned))
+    {
+        args.extend(["--add-dir".to_owned(), folder.display().to_string()]);
+    }
+    args
+}
+
+/// [`unattended_args`] from the scheduled agent's words: everything after `codex exec`, with
+/// `.git` resolved under `project`, the recorded sandbox in place of the shipped one, and no
+/// sandbox flag at all when the person chose their own.
+fn access_args(agent: &str, project: &Path, recorded: Option<&str>, chosen: bool) -> Vec<String> {
+    let words: Vec<&str> = agent.split_whitespace().collect();
+    let words = match words.as_slice() {
+        [_, "exec", rest @ ..] => rest,
+        _ => &[],
+    };
+    let mut args: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < words.len() {
+        match words[i] {
+            "-s" if i + 1 < words.len() => {
+                if let Some(sandbox) = recorded {
+                    args.extend(["-s".to_owned(), sandbox.to_owned()]);
+                } else if !chosen {
+                    args.extend(["-s".to_owned(), words[i + 1].to_owned()]);
+                }
+                i += 2;
+            }
+            "--add-dir" if i + 1 < words.len() => {
+                let dir = if words[i + 1] == ".git" {
+                    project.join(".git")
+                } else {
+                    PathBuf::from(words[i + 1])
+                };
+                args.extend(["--add-dir".to_owned(), dir.display().to_string()]);
+                i += 2;
+            }
+            word => {
+                args.push(word.to_owned());
+                i += 1;
+            }
+        }
+    }
+    if recorded.is_some() && !args.iter().any(|a| a == "-s") {
+        args.splice(
+            0..0,
+            ["-s".to_owned(), recorded.unwrap_or_default().to_owned()],
+        );
+    }
+    if !args.iter().any(|a| a == "approval_policy=never") {
+        args.extend(["-c".to_owned(), "approval_policy=never".to_owned()]);
+    }
+    if !args
+        .iter()
+        .any(|a| Path::new(a).file_name().is_some_and(|n| n == ".git"))
+    {
+        args.extend([
+            "--add-dir".to_owned(),
+            project.join(".git").display().to_string(),
+        ]);
+    }
+    args
+}
+
+/// Whether the person's own Codex settings choose a sandbox: `sandbox_mode`,
+/// `default_permissions` or a `profile` at the top of the account's or the project's
+/// `config.toml`.
+fn own_sandbox_chosen(project: &Path, account: Option<&Path>) -> bool {
+    let home = account.map_or_else(|| accounts::settings_folder("codex"), Path::to_owned);
+    [home.join("config.toml"), project.join(".codex/config.toml")]
+        .iter()
+        .any(|file| fs::read_to_string(file).is_ok_and(|text| config_chooses_sandbox(&text)))
+}
+
+/// Whether a Codex `config.toml` chooses a sandbox at its top level, before any table.
+fn config_chooses_sandbox(text: &str) -> bool {
+    text.lines()
+        .take_while(|line| !line.trim_start().starts_with('['))
+        .any(|line| {
+            let line = line.trim();
+            ["sandbox_mode", "default_permissions", "profile"]
+                .iter()
+                .any(|key| {
+                    line.strip_prefix(key)
+                        .is_some_and(|rest| rest.trim_start().starts_with('='))
+                })
+        })
+}
+
 /// The models Codex's own picker lists, from its catalog.
 fn codex_models(text: &str) -> Vec<nightshift_domain::agent_identity::Model> {
     use nightshift_domain::agent_identity::Model;
@@ -289,4 +388,63 @@ fn codex_models(text: &str) -> Vec<nightshift_domain::agent_identity::Model> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{access_args, config_chooses_sandbox};
+    use std::path::Path;
+
+    const SCHEDULED: &str = "codex exec -s workspace-write -c approval_policy=never --add-dir .git";
+    const FULL: &str = "codex exec -s danger-full-access -c approval_policy=never";
+
+    #[test]
+    fn background_shares_the_scheduled_access() {
+        assert_eq!(
+            access_args(SCHEDULED, Path::new("/p"), None, false),
+            [
+                "-s",
+                "workspace-write",
+                "-c",
+                "approval_policy=never",
+                "--add-dir",
+                "/p/.git"
+            ]
+        );
+        assert_eq!(
+            access_args(FULL, Path::new("/p"), None, false),
+            [
+                "-s",
+                "danger-full-access",
+                "-c",
+                "approval_policy=never",
+                "--add-dir",
+                "/p/.git"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_own_sandbox_is_kept_and_a_recorded_one_named() {
+        let kept = access_args(SCHEDULED, Path::new("/p"), None, true);
+        assert!(!kept.iter().any(|a| a == "-s"));
+        assert!(kept.iter().any(|a| a == "approval_policy=never"));
+        let recorded = access_args(SCHEDULED, Path::new("/p"), Some("read-only"), false);
+        assert_eq!(recorded[..2], ["-s", "read-only"]);
+    }
+
+    #[test]
+    fn only_a_top_level_setting_chooses_a_sandbox() {
+        assert!(config_chooses_sandbox(
+            "sandbox_mode = \"danger-full-access\"\n"
+        ));
+        assert!(config_chooses_sandbox(
+            "default_permissions = \":workspace\"\n"
+        ));
+        assert!(!config_chooses_sandbox("approval_policy = \"never\"\n"));
+        assert!(!config_chooses_sandbox(
+            "[profiles.x]\nsandbox_mode = \"read-only\"\n"
+        ));
+        assert!(!config_chooses_sandbox("# sandbox_mode = \"read-only\"\n"));
+    }
 }

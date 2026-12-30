@@ -275,11 +275,12 @@ changes them, and recovery never adds bypass flags: `recovery.launchScope` decid
 session uses your host's defaults or a recorded Codex sandbox. Nightshift's guards stay active
 within whatever the host allows.
 
-On Codex, unattended execution is `-a never` and the sandbox is a separate choice. Codex's
-`workspace-write` sandbox protects `.git`; with `--add-dir .git` a contract that commits runs
-under it, and anything outside the project, the network included, is refused. `-s
-danger-full-access` lifts the sandbox. The owner-defined Nightshift guards remain active in
-either sandbox mode.
+On Codex, a background or scheduled shift never asks (`approval_policy=never`) and runs in the
+`workspace-write` sandbox with the project's `.git` writable, so it can commit. Anything outside
+the project, the network included, is refused: without full access, pushing, opening a pull
+request and installing packages will fail. A sandbox you chose in your own Codex settings is kept
+instead, and one setting, `schedule.codexAccess` set to `full` in rules.json, lifts the sandbox
+for both. The owner-defined Nightshift guards remain active in either sandbox mode.
 
 ## Start at a fixed time
 

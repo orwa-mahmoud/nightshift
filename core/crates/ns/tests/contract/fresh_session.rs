@@ -347,12 +347,10 @@ fn an_offer_for_a_shift_whose_main_agent_is_on_another_host_names_that_agent() {
     );
 }
 
-/// Nightshift passes a Codex worker no approval flag, so Codex's own settings decide whether it
-/// asks before a command, and at the shipped launch scope no sandbox flag, so they also decide what
-/// it may write: a Main agent on Codex gets a new chat there, whatever the Claude Code settings
-/// say, and still no stay.
+/// A Codex worker never asks in the background, so a Main agent on Codex is started there in
+/// the background, whatever the Claude Code settings say, and still with no stay.
 #[test]
-fn an_offer_for_a_shift_whose_main_agent_is_on_codex_is_a_new_chat_there() {
+fn an_offer_for_a_shift_whose_main_agent_is_on_codex_starts_it_in_the_background() {
     let (f, lines) = main_line(
         "fresh-main-codex",
         "codex model gpt-5.5 effort high",
@@ -368,11 +366,9 @@ fn an_offer_for_a_shift_whose_main_agent_is_on_codex_is_a_new_chat_there() {
         [
             "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
           before anything else, say that the plan's Main agent, codex model gpt-5.5 effort high, \
-          works on another host than this conversation's, and offer to start the shift in a new \
-          chat on that host instead of the background, since a worker in the background may stop \
-          at its first prompt (Nightshift starts Codex's worker with no approval flag, so Codex's \
-          own settings decide whether it asks, and at the shipped launch scope no sandbox flag, so \
-          they also decide what it may write)"
+          works on another host than this conversation's, and start the shift in a fresh session \
+          in the background - pass start-shift no --host, --model or --effort, so the plan's Main \
+          line chooses the agent"
         ]
     );
 }
@@ -1215,22 +1211,17 @@ fn codex_offer(name: &str, turn: Option<&str>) -> Vec<String> {
     size_lines(&said).into_iter().map(str::to_owned).collect()
 }
 
-/// Nightshift passes a Codex worker no approval flag, so Codex's own settings decide whether it
-/// asks before a command, and at the shipped launch scope no sandbox flag, so they also decide what
-/// it may write, and nobody in the background can answer: a Codex conversation is offered a new
-/// chat, with the conversation's model and effort left to that chat.
+/// A Codex worker never asks in the background: a Codex conversation is offered the background,
+/// on the conversation's model and effort.
 #[test]
-fn a_codex_conversation_is_offered_a_new_chat_instead_of_the_background() {
+fn a_codex_conversation_is_offered_the_background() {
     let turn = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","model":"gpt-5.5","effort":"high","summary":"auto"}}"#;
     assert_eq!(
         codex_offer("fresh-codex-new-chat", Some(turn)),
         [
             "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
-          before anything else, offer to start the shift in a new chat instead of the \
-          background, since a worker in the background may stop at its first prompt (Nightshift \
-          starts Codex's worker with no approval flag, so Codex's own settings decide whether it \
-          asks, and at the shipped launch scope no sandbox flag, so they also decide what it may \
-          write), or to stay in this conversation"
+          before anything else, offer to start the shift in a fresh session in the background \
+          on model gpt-5.5 at effort high, or to stay in this conversation"
         ]
     );
 }
@@ -2585,7 +2576,7 @@ fn a_plan_whose_main_agent_is_on_another_host_is_offered_no_stay() {
         [
             &format!("ok main {main}"),
             &preflights[0],
-            "ok next the plan has not moved: the owner starts it in the new chat",
+            "ok next the plan has not moved: run this again with --background",
         ]
     );
 }
@@ -2654,13 +2645,9 @@ fn a_start_that_names_its_agent_over_the_main_line_is_offered_that_agent() {
     let names_effort = names("claude model claude-sonnet-5 effort high");
     let names_codex = format!(
         "{above}say that the agent this command names, codex, works on another host than this \
-         conversation's, and offer to start the shift in a new chat on that host instead of the \
-         background, since a worker in the background may stop at its first prompt (Nightshift \
-         starts Codex's worker with no approval flag, so Codex's own settings decide whether it \
-         asks, and at the shipped launch scope no sandbox flag, so they also decide what it may \
-         write)"
+         conversation's, and start the shift in a fresh session in the background"
     );
-    let elsewhere = "ok next the plan has not moved: the owner starts it in the new chat";
+    let elsewhere = "ok next the plan has not moved: run this again with --background";
     for (name, main, command, offer) in [
         (
             "fresh-start-names-model",
@@ -2763,12 +2750,10 @@ fn a_paused_shift_that_was_worked_on_another_host_is_offered_no_stay() {
             "ok shift bank-file",
             "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
              before anything else, say that the agent that worked this shift, codex, works on \
-             another host than this conversation's, and offer to start the shift in a new chat on \
-             that host instead of the background, since a worker in the background may stop at its \
-             first prompt (Nightshift starts Codex's worker with no approval flag, so Codex's own \
-             settings decide whether it asks, and at the shipped launch scope no sandbox flag, so \
-             they also decide what it may write)",
-            "ok next the shift was not started: the owner starts it in the new chat",
+             another host than this conversation's, and start the shift in a fresh session in the \
+             background - pass start-shift no --host, --model or --effort, so the shift goes on \
+             with the agent that worked it",
+            "ok next the shift was not started: run this again with --background",
         ]
     );
 }
@@ -3070,15 +3055,6 @@ const CODEX_IN_THE_BACKGROUND: &str =
      another host than this conversation's, and start the shift in a fresh session in the \
      background - pass start-shift no --host, --model or --effort, so the plan's Main line \
      chooses the agent";
-/// The same Main agent when Nightshift starts Codex's own worker for it.
-const CODEX_IN_A_NEW_CHAT: &str =
-    "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
-     anything else, say that the plan's Main agent, codex model gpt-5.5 effort high, works on \
-     another host than this conversation's, and offer to start the shift in a new chat on that \
-     host instead of the background, since a worker in the background may stop at its first prompt \
-     (Nightshift starts Codex's worker with no approval flag, so Codex's own settings decide \
-     whether it asks, and at the shipped launch scope no sandbox flag, so they also decide what it \
-     may write)";
 const NEW_CHAT_THERE: &str = "ok next the plan has not moved: the owner starts it in the new chat";
 
 /// The size line of a conversation whose own agent cannot be started in the background for `why`.
@@ -3108,7 +3084,7 @@ fn the_member_settings_a_start_names_decide_whether_a_paused_shift_is_offered_th
             false,
             STARTS_WORKERS,
             3,
-            CODEX_IN_A_NEW_CHAT,
+            CODEX_IN_THE_BACKGROUND,
         ),
         (
             "elsewhere-starts-none",
@@ -3170,7 +3146,10 @@ fn a_waiting_plan_is_offered_the_background_only_when_both_of_its_checks_would_p
             true,
             STARTS_WORKERS,
             3,
-            [CODEX_IN_A_NEW_CHAT, NEW_CHAT_THERE],
+            [
+                CODEX_IN_THE_BACKGROUND,
+                "ok next the plan has not moved: run this again with --background",
+            ],
         ),
         ("second", "", true, STARTS_NONE, 3, [&no_scope, new_chat]),
         (
@@ -3225,11 +3204,8 @@ fn a_plan_not_started_yet_is_checked_at_the_scope_of_this_session() {
     assert_eq!(
         within("workspace-write"),
         format!(
-            "{above}new chat instead of the background, since a worker in the background may stop \
-             at its first prompt (Nightshift starts Codex's worker with no approval flag, so \
-             Codex's own settings decide whether it asks, and at the shipped launch scope no \
-             sandbox flag, so they also decide what it may write), or to stay in this \
-             conversation"
+            "{above}fresh session in the background, or to stay in this conversation - ask the \
+             owner for the model and the effort, which the conversation's record does not name"
         )
     );
     assert_eq!(

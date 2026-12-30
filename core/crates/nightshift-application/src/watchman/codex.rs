@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::crew::agent_news::{self, News};
 use crate::host::codex_chat;
-use crate::host::host_adapter::CODEX_READS_INPUT;
+use crate::host::host_adapter::{unattended_args, CODEX_READS_INPUT};
 use crate::host::hosts;
 use crate::host::limits;
 use crate::host::limits::CodexTurn;
@@ -429,11 +429,10 @@ impl Codex {
             w.tell(&format!("watchman: recorded Codex identity is {kind} — starting a fresh session; the punch list is the handover"));
         }
         detail(&format!("watchman: reviving under launch scope {scope}"));
-        let mode = match (scope, sandbox) {
-            ("host-default", _) => None,
-            (_, Some(mode)) => Some(mode),
-            _ => return None,
-        };
+        if scope != "host-default" && sandbox.is_none() {
+            return None;
+        }
+        let access = unattended_args(&w.site, &w.project, None, sandbox);
         let dir = resume
             .then(|| started_in(&rollout(w)))
             .flatten()
@@ -443,14 +442,24 @@ impl Codex {
         if resume {
             argv.push("resume".into());
             argv.extend(outside);
-            if let Some(mode) = mode {
-                argv.extend(["-c".into(), format!("sandbox_mode=\"{mode}\"")]);
+            // `exec resume` takes no `-s` or `--add-dir`: the same access as config words.
+            let mut words = access.iter();
+            while let Some(word) = words.next() {
+                match word.as_str() {
+                    "-s" => {
+                        if let Some(mode) = words.next() {
+                            argv.extend(["-c".into(), format!("sandbox_mode=\"{mode}\"")]);
+                        }
+                    }
+                    "--add-dir" => {
+                        words.next();
+                    }
+                    _ => argv.push(word.clone()),
+                }
             }
             argv.push(sid.to_owned());
         } else {
-            if let Some(mode) = mode {
-                argv.extend(["-s".into(), mode.to_owned()]);
-            }
+            argv.extend(access);
             argv.extend(outside);
             argv.extend(["--add-dir".into(), w.project.display().to_string()]);
         }

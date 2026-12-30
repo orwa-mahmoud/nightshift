@@ -138,7 +138,8 @@ fn cron_line(out: &str) -> &str {
 
 const PROJECT_CODEX: &str =
     "codex exec -s workspace-write -c approval_policy=never --add-dir .git '/nightshift:start'";
-const FULL_CODEX: &str = "codex exec -s danger-full-access '/nightshift:start'";
+const FULL_CODEX: &str =
+    "codex exec -s danger-full-access -c approval_policy=never '/nightshift:start'";
 
 #[test]
 fn a_scheduled_codex_run_stays_in_the_project_and_never_asks_unless_full_access_is_chosen() {
