@@ -83,6 +83,10 @@ strictest counts:
 | `report` | The tick stands, and the receipt and morning receipt list the missing file. |
 | `block` | The item counts as open until the file exists, so the shift cannot clock out on it. |
 
+A `kind:` on the line is checked by the files its entry's `evidence-check` block asks for, named
+one by one: the notice at the item's start says `code/cli-or-tooling/command needs command.txt`
+before the agent writes any evidence, and the hold says the same.
+
 An item receipt that cannot be read stops the check from running, and that never holds the shift.
 With `block`, clock-out parks the item in the parking lot with the read error and the tick stands;
 with `report`, the item's receipt and the morning receipt say the check could not run. Restore read
