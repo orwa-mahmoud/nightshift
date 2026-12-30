@@ -90,6 +90,7 @@ fn usage_sections_match_the_shell() {
 /// role in the current word or in layout 3's.
 #[test]
 fn a_shifts_zeros_beside_its_agents_work_are_blank_under_either_role_word() {
+    crate::support::git_identity();
     // The section under the name `run=` gives the agent, written back as the record first had it.
     let named = |name: &str| {
         native(&MADE[1].replace("night-helper-x", name)).replace(name, "night-helper-x")

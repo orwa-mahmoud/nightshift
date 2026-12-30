@@ -94,9 +94,9 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
                 let text =
                     String::from_utf8_lossy(&std::fs::read(&p).unwrap_or_default()).into_owned();
                 out.push((
-                    crate::support::dated(
-                        &p.strip_prefix(&root).expect("inside").display().to_string(),
-                    ),
+                    crate::support::dated(&crate::support::fixture_path(
+                        p.strip_prefix(&root).expect("inside"),
+                    )),
                     crate::support::dated(&text),
                 ));
             }

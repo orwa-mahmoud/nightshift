@@ -1131,7 +1131,8 @@ fn deleting_a_shift_is_refused_until_its_name_is_typed_and_while_it_is_at_work()
 fn deleting_a_paused_shift_takes_only_what_was_named_and_leaves_no_broken_link() {
     let (n, tree, branch) = with_worktree("delete-named");
     let project = n.0.project.clone();
-    let path = tree.display().to_string();
+    // Named as Git and the preview name it.
+    let path = crate::support::fixture_path(&tree);
     let (out, code) = n.ns(&["delete-shift", "--shift", "night", "--check"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains(&path), "{out}");

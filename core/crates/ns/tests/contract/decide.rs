@@ -445,7 +445,7 @@ fn a_decision_made_in_a_shifts_conversation_joins_the_shifts() {
         assert!(index.contains(title), "{title} is not in {index}");
     }
     let shift = Site::open(&f.project, Some("night".to_owned())).expect("the shift opens");
-    let brief = nightshift_application::shift::handoff::brief(&shift);
+    let brief = nightshift_application::shift::handoff::brief(&shift).replace('\\', "/");
     assert!(
         brief.contains(".nightshift/shifts/night/inbox/decisions"),
         "{brief}"

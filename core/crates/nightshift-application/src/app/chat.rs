@@ -819,6 +819,8 @@ mod tests {
             "{transcript}"
         );
         assert!(!transcript.contains("the turn failed"), "{transcript}");
+        // The open store keeps its file on Windows.
+        drop(chat);
         std::fs::remove_dir_all(&folder).expect("the app folder is removed");
     }
 }

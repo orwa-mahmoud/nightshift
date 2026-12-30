@@ -494,12 +494,14 @@ pub fn symlink(target: &Path, link: &Path) {
 /// Where Windows PowerShell keeps its list of every module's commands.
 const POWERSHELL_LIST: &str = "PSModuleAnalysisCachePath";
 
-/// Give every git the tests run one global config of their own: a test identity and no system
+/// Ready the test's process: connect the program's adapters, and give every git the tests run one
+/// global config of their own: a test identity and no system
 /// config, so no repository a test makes carries the machine's or the person's name. A
 /// repository's own identity, where a test sets one, still wins.
 pub fn git_identity() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+        nightshift_application::connect(nightshift_infra::adapters());
         let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gitconfig");
         std::env::set_var("GIT_CONFIG_GLOBAL", &config);
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
@@ -527,7 +529,6 @@ impl Fixture {
     pub fn new(name: &str) -> Self {
         git_identity();
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
-        nightshift_application::connect(nightshift_infra::adapters());
         let project =
             std::env::temp_dir().join(format!("ns-contract-{}-{n}-{name}", std::process::id()));
         clean(&project);
@@ -1323,9 +1324,14 @@ pub fn native(fixture: &Fixture, verb: &str, args: &[&str]) -> (String, String, 
     run(command, fixture, None)
 }
 
+/// Give what a test computes in its own process the plugin folder of the repository.
+pub fn name_plugin() {
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+}
+
 /// The plugin folder of the repository, resolved.
 pub fn plugin_root() -> PathBuf {
-    nightshift_application::connect(nightshift_infra::adapters());
+    git_identity();
     nightshift_application::system::fs::resolved(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
     )

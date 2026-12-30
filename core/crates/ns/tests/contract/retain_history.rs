@@ -1098,12 +1098,20 @@ fn raw_data_is_offered_the_biggest_first_and_no_written_record_with_it() {
             format!("{FILED}/receipts/01-done-aa11"),
         ]
     );
+    // The written records take the room of many small files, more on some file systems than on others.
     let room: Vec<u64> = p["room"]
         .as_array()
         .unwrap()
         .iter()
+        .filter(|r| {
+            !r["what"]
+                .as_str()
+                .unwrap()
+                .starts_with("the written records")
+        })
         .map(|r| r["bytes"].as_u64().unwrap())
         .collect();
+    assert_eq!(room.len(), 3, "{}", p["room"]);
     for (taken, held) in room.iter().zip([50_000, 30_000, 20_000]) {
         assert!(
             (held..held + 10_000).contains(taken),

@@ -123,13 +123,15 @@ describe("plans and decisions", () => {
     project = await seedProject(root);
     direct = join(root, "direct");
     await cp(project, direct, { recursive: true });
-    const config = await registerProjects(root, [harbor, project]);
+    const sample = join(root, "harbor");
+    await cp(harbor, sample, { recursive: true });
+    const config = await registerProjects(root, [sample, project]);
     person = { HOME: root, XDG_CONFIG_HOME: config };
     const env = { ...person, NIGHTSHIFT_PLUGIN_ROOT: plugin };
     // What a plan may name depends on the agents installed, so the test brings its own.
     const agents = await fakeAgentPath(join(root, "bin"), "claude", join(root, "agent-args.json"));
     app = await startServer({ ...env, ...agents });
-    harborId = projectIdOf(harbor);
+    harborId = projectIdOf(sample);
     projectId = projectIdOf(project);
   });
 

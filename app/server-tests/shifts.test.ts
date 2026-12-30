@@ -178,8 +178,10 @@ describe("runs over HTTP", () => {
 
   it("returns the fixture run, its receipt and a finding", async () => {
     root = await temporaryFolder("nightshift-runs-");
-    app = await startListed(root, harbor);
-    const projectId = projectIdOf(harbor);
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const projectId = projectIdOf(project);
     const list = await fetch(`${app.url}/api/projects/${projectId}/shifts`, { headers: headers(app) });
     expect(list.status).toBe(200);
     const listed = (await list.json()) as ShiftsResponse;
@@ -315,8 +317,10 @@ describe("runs over HTTP", () => {
 
   it("returns the fixture shift's timeline in the order the records give", async () => {
     root = await temporaryFolder("nightshift-timeline-");
-    app = await startListed(root, harbor);
-    const projectId = projectIdOf(harbor);
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const projectId = projectIdOf(project);
     const filed = encodeURIComponent("export-notes~export-notes");
     const response = await fetch(`${app.url}/api/projects/${projectId}/shifts/${filed}/timeline`, { headers: headers(app) });
     expect(response.status).toBe(200);

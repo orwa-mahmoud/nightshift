@@ -98,14 +98,14 @@ describe("sharing and the room from the app", () => {
 
   it("lists a receipt that seems to hold a secret, and cleans it only on the person's click", async () => {
     const key = ["sk", "abcdefghijklmnopqrstuv"].join("-");
-    const password = "not-a-real-password";
+    const madeUp = "not-a-real-password";
     const receipts = join(project, ".nightshift", "shifts", "night", "receipts");
     const receipt = join(receipts, "01-pier.md");
-    const text = `# Pier\n\npassword=${password}\nkey ${key}\nThe rest stays.\n`;
+    const text = `# Pier\n\npassword=${madeUp}\nkey ${key}\nThe rest stays.\n`;
     await mkdir(receipts);
     await writeFile(receipt, text);
     const body = await (await send(SHARING_PATHS.sharing, "GET")).text();
-    expect(body, app.log()).not.toContain(password);
+    expect(body, app.log()).not.toContain(madeUp);
     expect(body).not.toContain(key);
     const listed = (JSON.parse(body) as SharingState).secrets.find((one) => one.path === "shifts/night/receipts/01-pier.md");
     expect(listed, app.log()).toMatchObject({
@@ -124,7 +124,7 @@ describe("sharing and the room from the app", () => {
     expect(cleaned.status, app.log()).toBe(HTTP_STATUS.ok);
     expect(((await cleaned.json()) as CleaningAnswer).secrets).toHaveLength(1);
     const next = await readFile(receipt, "utf8");
-    expect(next).not.toContain(password);
+    expect(next).not.toContain(madeUp);
     expect(next).not.toContain(key);
     expect(next).toContain("# Pier");
     expect(next).toContain("The rest stays.");

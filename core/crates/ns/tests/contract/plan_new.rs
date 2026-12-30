@@ -4,13 +4,11 @@
 
 use std::path::Path;
 
-use crate::support::{compare, compare_writes, native, profile_of_missing_entries, Fixture};
+use crate::support::{
+    compare, compare_writes, name_plugin, native, profile_of_missing_entries, Fixture,
+};
 
 const LIST: &str = "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](x.md)\n- [-] **3. Stopped.** <!-- id: cc33 -->\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n";
-
-fn plugin() {
-    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
-}
 
 fn runs(f: &Fixture) {
     f.file("state-version", "5\n");
@@ -24,7 +22,7 @@ fn runs(f: &Fixture) {
 
 #[test]
 fn plans_are_started_as_the_shell_starts_them() {
-    plugin();
+    name_plugin();
     let project = |p: &Path| p.display().to_string();
     compare_writes("plan-new", "plan-name", runs, |p| {
         vec![
@@ -97,7 +95,7 @@ fn plans_are_started_as_the_shell_starts_them() {
 
 #[test]
 fn bad_calls_are_refused_as_the_shell_refuses_them() {
-    plugin();
+    name_plugin();
     let f = Fixture::new("plan-refused");
     runs(&f);
     let p = f.project.display().to_string();
@@ -177,7 +175,7 @@ fn a_new_plan_gives_its_coordinator_the_skills_it_is_asked_for() {
 /// A profile's skills land with no `--skills`, and `--skills` adds on top of them.
 #[test]
 fn a_new_plan_takes_the_skills_of_its_profile_and_then_the_ones_it_is_asked_for() {
-    plugin();
+    name_plugin();
     let f = Fixture::new("plan-profile-skills");
     f.file("state-version", "5\n");
     f.file(

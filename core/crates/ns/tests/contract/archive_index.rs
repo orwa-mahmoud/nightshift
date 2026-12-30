@@ -52,6 +52,7 @@ fn pages(dir: &Path) -> Vec<(String, String)> {
 
 #[test]
 fn archive_indexes_match_the_shell() {
+    crate::support::git_identity();
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let temp = std::env::temp_dir().join(format!("ns-archive-index-{}", std::process::id()));
     let site = Site::open(&temp, None).expect("the layout table reads");

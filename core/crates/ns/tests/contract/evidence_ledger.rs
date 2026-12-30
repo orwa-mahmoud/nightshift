@@ -4,17 +4,9 @@
 
 use std::path::Path;
 
-use crate::support::{compare_writes_env, Fixture};
+use crate::support::{compare_writes_env, name_plugin, Fixture};
 
 const NOW: &str = "2026-12-12T08:00:00Z";
-
-fn plugin() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
-    std::env::set_var(
-        "NIGHTSHIFT_PLUGIN_ROOT",
-        nightshift_application::system::fs::resolved(root).expect("the plugin resolves"),
-    );
-}
 
 const FINDING: &str = r#"{"id":"f1","domain":"tests","scope":"repo","severity":"low","confidence":"high","impact":"developer","status":"open","ladder":"observed","locator":"src/a.rs:1","host":"claude","workTarget":"/w","sourceCommand":"cargo test","message":"café | two\nlines"}"#;
 
@@ -64,7 +56,7 @@ fn compare(name: &str, build: fn(&Fixture), rest: &[&str]) {
 
 #[test]
 fn a_new_ledger_takes_findings_as_the_shell_does() {
-    plugin();
+    name_plugin();
     let not_object = "[1]".to_owned();
     let missing = r#"{"id":"x"}"#.to_owned();
     let cases: Vec<(&str, Vec<&str>)> = vec![
@@ -89,7 +81,7 @@ fn a_new_ledger_takes_findings_as_the_shell_does() {
 
 #[test]
 fn an_existing_ledger_reads_and_changes_as_the_shell_does() {
-    plugin();
+    name_plugin();
     let promoted = FINDING.replace(
         r#""ladder":"observed""#,
         r#""ladder":"measured","promoteBy":"prose""#,
@@ -117,7 +109,7 @@ fn an_existing_ledger_reads_and_changes_as_the_shell_does() {
 
 #[test]
 fn a_ledger_the_plugin_cannot_read_is_refused() {
-    plugin();
+    name_plugin();
     compare(
         "future-version",
         |f| {

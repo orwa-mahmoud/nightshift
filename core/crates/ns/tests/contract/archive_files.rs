@@ -163,7 +163,7 @@ fn twin(name: &str, list: &str) {
 
 #[test]
 fn filing_matches_the_shell() {
-    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    crate::support::name_plugin();
     twin("file-open", LIST);
     twin("file-done", &LIST.replace("- [ ] **2.", "- [x] **2."));
     twin("file-none", &LIST.replace("- [x]", "- [ ]"));

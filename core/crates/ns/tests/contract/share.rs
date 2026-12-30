@@ -1613,8 +1613,8 @@ fn records_that_seem_to_hold_a_secret_are_listed_and_only_the_chosen_ones_are_cl
     let s = Scratch::new("secrets-list");
     let [a, _b] = team(&s, Kept::WithTheCode);
     let key = made_up_key();
-    let password = "not-a-real-password";
-    let text = format!("# Older\n\npassword={password}\nkey {key}\nThe rest stays.\n");
+    let made_up = "not-a-real-password";
+    let text = format!("# Older\n\npassword={made_up}\nkey {key}\nThe rest stays.\n");
     let [first, second] =
         ["monday", "tuesday"].map(|shift| format!("shifts/{shift}/receipts/01-pier-aa11.md"));
     a.write(&first, &text);
@@ -1629,14 +1629,14 @@ fn records_that_seem_to_hold_a_secret_are_listed_and_only_the_chosen_ones_are_cl
     );
     assert_eq!(listed["fixed"], Value::Null, "{listed}");
     let dumped = state.to_string();
-    assert!(!dumped.contains(password), "{dumped}");
+    assert!(!dumped.contains(made_up), "{dumped}");
     assert!(!dumped.contains(&key), "{dumped}");
     let (said, code) = a.says(&["share"]);
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("secrets"), "{said}");
     assert!(said.contains("password"), "{said}");
     assert!(said.contains("line 3"), "{said}");
-    assert!(!said.contains(password), "{said}");
+    assert!(!said.contains(made_up), "{said}");
     assert!(!said.contains(&key), "{said}");
     assert_eq!(a.read(&first), text, "listing changes nothing");
 
@@ -1650,7 +1650,7 @@ fn records_that_seem_to_hold_a_secret_are_listed_and_only_the_chosen_ones_are_cl
     );
     assert_eq!(applied["applied"], true, "{applied}");
     let next = a.read(&first);
-    assert!(!next.contains(password), "{next}");
+    assert!(!next.contains(made_up), "{next}");
     assert!(!next.contains(&key), "{next}");
     assert!(next.contains("# Older"), "{next}");
     assert!(next.contains("The rest stays."), "{next}");
@@ -1669,15 +1669,15 @@ fn settings_signed_lines_and_raw_data_that_seem_to_hold_a_secret_are_listed_and_
     let s = Scratch::new("secrets-fixed");
     let [a, _b] = team(&s, Kept::WithTheCode);
     let key = made_up_key();
-    let password = "not-a-real-password";
+    let made_up = "not-a-real-password";
     let mut rules: Value = serde_json::from_str(RULES).expect("the template");
-    rules["watchAgent"] = format!("password={password}").into();
+    rules["watchAgent"] = format!("password={made_up}").into();
     a.write("rules.json", &rules.to_string());
     let signed = "shifts/monday/receipts/events.jsonl";
-    let signed_text = format!("{{\"signature\":\"x\",\"note\":\"password={password}\"}}\n");
+    let signed_text = format!("{{\"signature\":\"x\",\"note\":\"password={made_up}\"}}\n");
     a.write(signed, &signed_text);
     let raw = "shifts/monday/runtime/note.txt";
-    let raw_text = format!("password={password}\n{key}\n");
+    let raw_text = format!("password={made_up}\n{key}\n");
     a.write(raw, &raw_text);
     let ignore = a.read(".gitignore");
     a.write(
@@ -1693,7 +1693,7 @@ fn settings_signed_lines_and_raw_data_that_seem_to_hold_a_secret_are_listed_and_
     let raw_listed = seemed(&state, raw).unwrap_or_else(|| panic!("raw: {state}"));
     assert_eq!(raw_listed["fixed"], "raw", "{raw_listed}");
     let dumped = state.to_string();
-    assert!(!dumped.contains(password), "{dumped}");
+    assert!(!dumped.contains(made_up), "{dumped}");
     assert!(!dumped.contains(&key), "{dumped}");
 
     for path in ["rules.json", signed, raw] {

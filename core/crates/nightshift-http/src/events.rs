@@ -637,6 +637,7 @@ mod tests {
     /// A folder missed here is never watched, so a screen would not hear of the records inside it.
     #[test]
     fn a_folder_that_comes_or_goes_moves_the_watch_and_a_written_record_does_not() {
+        nightshift_application::connect(nightshift_infra::adapters());
         let root = std::env::temp_dir().join(format!("ns-events-{}", std::process::id()));
         let of = |place: &str| root.join(place);
         let shift = of("shifts/night");

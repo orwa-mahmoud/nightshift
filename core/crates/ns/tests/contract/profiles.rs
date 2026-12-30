@@ -829,6 +829,7 @@ fn a_preview_of_a_chosen_profile_shows_the_settings_and_permissions_it_would_giv
 fn a_start_that_names_no_profile_writes_nothing_and_an_unknown_key_is_refused() {
     use nightshift_application::app::shift_actions::{keep_profile_for_start, ProfileAsk};
 
+    crate::support::name_plugin();
     let f = bare_with_own_checks("start-no-profile-writes");
     keep_profile_for_start(&f.project, "bare", &ProfileAsk::None)
         .expect("no profile writes nothing");
@@ -857,6 +858,7 @@ fn a_start_that_names_no_profile_writes_nothing_and_an_unknown_key_is_refused() 
 fn a_choice_is_copied_before_the_shift() {
     use nightshift_application::app::shift_actions::{keep_profile_for_start, ProfileAsk};
 
+    crate::support::name_plugin();
     let f = bare_with_own_checks("start-choice-copied");
     keep_profile_for_start(&f.project, "bare", &ProfileAsk::Key("shut".to_owned()))
         .expect("the profile is copied");
@@ -901,6 +903,7 @@ fn a_start_that_names_no_profile_uses_the_project() {
 fn starting_with_no_profile_takes_the_copy_off_and_keeps_the_plan_s_own_rules() {
     use nightshift_application::app::shift_actions::{keep_profile_for_start, ProfileAsk};
 
+    crate::support::name_plugin();
     let f = Fixture::new("start-no-profile-copy");
     f.file("state-version", "5\n");
     f.file(
@@ -953,6 +956,7 @@ fn starting_with_no_profile_takes_the_copy_off_and_keeps_the_plan_s_own_rules() 
 fn starting_with_a_profile_that_holds_a_skill_puts_it_on_the_coordinator() {
     use nightshift_application::app::shift_actions::{keep_profile_for_start, ProfileAsk};
 
+    crate::support::name_plugin();
     let f = Fixture::new("start-profile-skills");
     f.file("state-version", "5\n");
     f.file(
@@ -1009,6 +1013,7 @@ fn a_shift_given_a_profile_before_it_starts_takes_its_skills() {
 fn starting_with_a_profile_leaves_a_skill_switched_off_by_hand_off() {
     use nightshift_application::app::shift_actions::{keep_profile_for_start, ProfileAsk};
 
+    crate::support::name_plugin();
     let f = Fixture::new("start-profile-skill-off");
     f.file("state-version", "5\n");
     f.file(
