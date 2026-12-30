@@ -6,6 +6,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { useFormat } from "@shared/format";
 import { useSettingsTrail } from "@shared/more-pages";
 import { PageAction, PagePrimary } from "@shared/ui/PageActions";
+import { Folded } from "@shared/ui/Folded";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -32,9 +33,9 @@ const usePersonKeyChange = (projectId: string) => {
 
 type AttestationT = TFunction<typeof NAMESPACES.attestation>;
 
-/** Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody. A first key made on this device needs nobody's. */
-const authorizationOf = (t: AttestationT, { authorizedBy, here }: RosterKey, nameOf: (keyId: string) => string): string | null => {
-  if (authorizedBy === null) return here ? null : t("keys.unauthorized");
+/** Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody. One the person trusts by hand needs nobody's. */
+const authorizationOf = (t: AttestationT, { authorizedBy, trustedByMe, here }: RosterKey, nameOf: (keyId: string) => string): string | null => {
+  if (authorizedBy === null) return here || trustedByMe ? null : t("keys.unauthorized");
   if (authorizedBy === "recovery") return t("keys.recovery");
   return t("keys.authorizedBy", { name: nameOf(authorizedBy) });
 };
@@ -148,6 +149,35 @@ const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; k
   );
 };
 
+/** How many of the agents' keys show before the rest wait behind a click. */
+const AGENT_KEYS_SHOWN = 1;
+
+/**
+ * People's keys first, the ones nobody checked at the top, then the agents', newest first and folded:
+ * an agent gets a key for each conversation it signs in.
+ */
+const Roster = ({ keys, onEdit }: Readonly<{ keys: readonly RosterKey[]; onEdit: (editing: KeyEditing) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  const card = (rosterKey: RosterKey) => <KeyCard key={rosterKey.keyId} rosterKey={rosterKey} keys={keys} onEdit={onEdit} />;
+  const unchecked = (rosterKey: RosterKey) => Number(isNewUnderAName(rosterKey, keys));
+  const people = keys.filter((key) => key.kind === "device").sort((a, b) => unchecked(b) - unchecked(a));
+  const agents = keys.filter((key) => key.kind === "agent").sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+  if (keys.length === 0) return <Text size="sm" c="dimmed">{t("keys.empty")}</Text>;
+  return (
+    <>
+      {people.length > 0 && <Text size="sm" fw={600}>{t("keys.ofPeople")}</Text>}
+      {people.map(card)}
+      {agents.length > 0 && (
+        <Stack gap={2}>
+          <Text size="sm" fw={600}>{t("keys.ofAgents")}</Text>
+          <Text size="xs" c="dimmed">{t("keys.ofAgentsNote")}</Text>
+        </Stack>
+      )}
+      <Folded items={agents} rows={AGENT_KEYS_SHOWN}>{card}</Folded>
+    </>
+  );
+};
+
 const TITLE_KEYS = { register: "keys.register", grant: "keys.grantNew", rotate: "keys.rotate", revoke: "keys.revoke", trust: "keys.trust" } as const;
 
 /**
@@ -207,7 +237,7 @@ export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: 
           </Text>
         )}
         <QueryState isPending={keys.isPending} error={keys.error} hasData={list !== undefined} onRetry={() => void keys.refetch()}>
-          {list !== undefined && !first && (list.length === 0 ? <Text size="sm" c="dimmed">{t("keys.empty")}</Text> : list.map((rosterKey) => <KeyCard key={rosterKey.keyId} rosterKey={rosterKey} keys={list} onEdit={open} />))}
+          {list !== undefined && !first && <Roster keys={list} onEdit={open} />}
         </QueryState>
       </Stack>
       <Dialog opened={editing !== null} onClose={close} title={editing === null ? "" : t(TITLE_KEYS[editing.op])}>

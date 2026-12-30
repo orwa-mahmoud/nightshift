@@ -81,7 +81,16 @@
     "planStarted": "بدء خطة",
     "planContinued": "المضي في وردية",
     "planReviewed": "مراجعة خطة",
-    "dispute": "الاعتراض على إجراء"
+    "dispute": "الاعتراض على إجراء",
+    "decisionApproved": "الموافقة على قرار",
+    "decisionRejected": "رفض قرار",
+    "decisionAnswered": "الإجابة عن قرار",
+    "decisionFollowUp": "إرسال قرار إلى خطة",
+    "decisionLater": "تأجيل قرار",
+    "decisionIgnored": "إغلاق قرار من دون إجابة",
+    "decisionRecorded": "تسجيل قرار",
+    "reviewAccepted": "قبول إيصال",
+    "reviewSentBack": "إعادة إيصال"
   },
   "records": {
     "label": "إجراءات على السجلات",
@@ -139,7 +148,10 @@
     "knownSince": "معروف منذ {{at}}",
     "newKey": "مفتاح جديد لم يُتحقق منه",
     "newKeyNote": "لدى {{name}} مفتاح تعرفه، ولا يشهد أي من مفاتيحه لهذا المفتاح. قارن بصمته معه قبل أن تثق به. وحتى ذلك الحين لا يُحسب ما يوقّعه توقيعًا له.",
-    "broughtBy": "أدخله عبر Git: {{name}}"
+    "broughtBy": "أدخله عبر Git: {{name}}",
+    "ofPeople": "مفاتيح الأشخاص",
+    "ofAgents": "مفاتيح الوكلاء",
+    "ofAgentsNote": "يحصل الوكيل على مفتاح لكل محادثة يوقّع فيها، من مفتاح الشخص الذي يعمل له."
   },
   "forms": {
     "person": "اسمك",

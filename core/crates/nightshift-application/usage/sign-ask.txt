@@ -5,8 +5,8 @@ ns sign-ask — sign, as the person, what they said yes to in a chat.
               [--project DIR]
 
 A command that saves what the person decided in a chat, such as ns decide, signs that the agent
-recorded it for them and prints one question. Write it as it stands, as the last thing you write, and
-wait. After a plain yes run ns sign-ask --answered: it signs that act as the person. After any other
+recorded it for them and prints one question. Write it as it stands, as the last thing you write, ask nothing
+else in that message, and wait. After a plain yes run ns sign-ask --answered: it signs that act as the person. After any other
 answer run nothing: it stays saved, signed by the agent for the person. A record changed between the
 question and the yes is not signed as them.
 

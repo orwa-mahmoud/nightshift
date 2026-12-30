@@ -81,7 +81,16 @@
     "planStarted": "开始计划",
     "planContinued": "继续班次",
     "planReviewed": "审阅计划",
-    "dispute": "对操作提出异议"
+    "dispute": "对操作提出异议",
+    "decisionApproved": "批准决定",
+    "decisionRejected": "拒绝决定",
+    "decisionAnswered": "回答决定",
+    "decisionFollowUp": "把决定放入计划",
+    "decisionLater": "推迟决定",
+    "decisionIgnored": "不作回答关闭决定",
+    "decisionRecorded": "记录决定",
+    "reviewAccepted": "接受回执",
+    "reviewSentBack": "退回回执"
   },
   "records": {
     "label": "记录上的操作",
@@ -139,7 +148,10 @@
     "knownSince": "自 {{at}} 起已知",
     "newKey": "新密钥，尚未核对",
     "newKeyNote": "{{name}} 已有一把你认识的密钥，而对方的密钥都没有为这一把担保。请先与对方核对指纹，再信任它。在此之前，它的签名不算作对方的签名。",
-    "broughtBy": "由 {{name}} 通过 Git 带入"
+    "broughtBy": "由 {{name}} 通过 Git 带入",
+    "ofPeople": "人员的密钥",
+    "ofAgents": "智能体的密钥",
+    "ofAgentsNote": "智能体在每个需要签名的对话中各得到一个密钥，由其所服务的人的密钥授予。"
   },
   "forms": {
     "person": "你的名字",

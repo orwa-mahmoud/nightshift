@@ -81,7 +81,16 @@
     "planStarted": "計画を開始する",
     "planContinued": "シフトを続行する",
     "planReviewed": "計画をレビューする",
-    "dispute": "操作に異議を出す"
+    "dispute": "操作に異議を出す",
+    "decisionApproved": "判断を承認する",
+    "decisionRejected": "判断を却下する",
+    "decisionAnswered": "判断に回答する",
+    "decisionFollowUp": "判断を計画に送る",
+    "decisionLater": "判断を後回しにする",
+    "decisionIgnored": "判断を回答せずに閉じる",
+    "decisionRecorded": "判断を記録する",
+    "reviewAccepted": "レシートを承認する",
+    "reviewSentBack": "レシートを差し戻す"
   },
   "records": {
     "label": "記録に対する操作",
@@ -139,7 +148,10 @@
     "knownSince": "{{at}} から既知",
     "newKey": "新しいキー（未確認）",
     "newKeyNote": "{{name}} にはすでに既知のキーがあり、どのキーもこのキーを保証していません。信頼する前に本人とフィンガープリントを照合してください。それまで、このキーの署名は本人のものとして扱われません。",
-    "broughtBy": "Git で追加した人: {{name}}"
+    "broughtBy": "Git で追加した人: {{name}}",
+    "ofPeople": "人の鍵",
+    "ofAgents": "エージェントの鍵",
+    "ofAgentsNote": "エージェントは署名する会話ごとに鍵を一つ、担当する人の鍵から受け取ります。"
   },
   "forms": {
     "person": "あなたの名前",

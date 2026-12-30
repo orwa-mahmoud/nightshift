@@ -420,7 +420,7 @@ pub fn ask_after(site: &Site, did: &Did, req: &ActionRequest, act: &str) -> Opti
         String::new()
     };
     Some(format!(
-        "sign it is saved, and you signed that you recorded it for them. Write them this question exactly as it stands, as the last thing you write: {question} After a plain yes run ns sign-ask --answered{named}. After anything else leave it as it is. Never write the yes yourself."
+        "sign it is saved, and you signed that you recorded it for them. Write them this question exactly as it stands, as the last thing you write, and ask nothing else in that message: {question} After a plain yes run ns sign-ask --answered{named}. After anything else leave it as it is. Never write the yes yourself."
     ))
 }
 

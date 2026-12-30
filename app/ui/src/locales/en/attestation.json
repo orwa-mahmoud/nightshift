@@ -81,7 +81,16 @@
     "planStarted": "Start a plan",
     "planContinued": "Go on with a shift",
     "planReviewed": "Review a plan",
-    "dispute": "Dispute an action"
+    "dispute": "Dispute an action",
+    "decisionApproved": "Approve a decision",
+    "decisionRejected": "Reject a decision",
+    "decisionAnswered": "Answer a decision",
+    "decisionFollowUp": "Send a decision to a plan",
+    "decisionLater": "Put a decision off",
+    "decisionIgnored": "Close a decision without an answer",
+    "decisionRecorded": "Record a decision",
+    "reviewAccepted": "Accept a receipt",
+    "reviewSentBack": "Send a receipt back"
   },
   "records": {
     "label": "Actions on records",
@@ -139,7 +148,10 @@
     "knownSince": "Known since {{at}}",
     "newKey": "New key, not checked",
     "newKeyNote": "{{name}} already has a key you know, and none of theirs vouches for this one. Compare its fingerprint with them before you trust it. Until then, what it signs does not count as theirs.",
-    "broughtBy": "Brought in through Git by {{name}}"
+    "broughtBy": "Brought in through Git by {{name}}",
+    "ofPeople": "Keys of people",
+    "ofAgents": "Keys of agents",
+    "ofAgentsNote": "An agent gets one for each conversation it signs in, from the key of the person it works for."
   },
   "forms": {
     "person": "Your name",
