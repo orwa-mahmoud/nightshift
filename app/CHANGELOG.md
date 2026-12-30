@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.12.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.11.0...app-v0.12.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* count each model's own time and tokens on a shift ([385ef87](https://github.com/orwa-mahmoud/nightshift/commit/385ef87b93edd26139cfb6c3b62a03bb7b09430a))
+* show every model of a shift with its time and tokens ([336da8f](https://github.com/orwa-mahmoud/nightshift/commit/336da8f341a3299da19bf0ce86641ed9781f591a))
+
+
+### Performance Improvements
+
+* ask again only for what a change touches ([13503dd](https://github.com/orwa-mahmoud/nightshift/commit/13503dd528fcedc7d2c40f748aa326679f9f9e48))
+* read only what each request of the app shows ([c8b028e](https://github.com/orwa-mahmoud/nightshift/commit/c8b028e15cb3445f4f2b73bb52d0b84745f01a64))
+
+
+### Documentation
+
+* say how an open page stays current ([9a8c745](https://github.com/orwa-mahmoud/nightshift/commit/9a8c745522f99c2e2748fb6ca993f514a0252643))
+
 ## [0.11.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.10.0...app-v0.11.0) (2026-12-30)
 
 
