@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.11.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.10.0...core-v0.11.0) (2026-12-30)
+
+
+### Features
+
+* **app:** council participants know each other by name only ([5e0665c](https://github.com/orwa-mahmoud/nightshift/commit/5e0665cc7dbe7640a9c5b5d19fd960ddc8a0210c))
+* **app:** open several chats at once, each with its own place and size ([dbbe175](https://github.com/orwa-mahmoud/nightshift/commit/dbbe175fcb11a0f21a19439f90e32f86536362e7))
+* ask another agent one short question with ns ask-agent ([83c13e1](https://github.com/orwa-mahmoud/nightshift/commit/83c13e12c086241d1566f0d9f322de8108cdc8f1))
+* ask once in a chat before a decision is signed as the person ([4f3904d](https://github.com/orwa-mahmoud/nightshift/commit/4f3904d9135c913383d76fd873b50307c1fa1aba))
+* change a started shift, copy its settings and sign what a person does ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* choose whether a shift fixes every bug it finds ([3a4f019](https://github.com/orwa-mahmoud/nightshift/commit/3a4f019037c97f7ee0bbe40b5bc1522895344fcd))
+* decide what becomes of a shift's worktree when it is archived ([5bc4960](https://github.com/orwa-mahmoud/nightshift/commit/5bc496000a78093f258e8cf4cc881758f9ac9fd9))
+* describe an agent noticed at work on a shift ([e76d530](https://github.com/orwa-mahmoud/nightshift/commit/e76d530c3dcf96b6ecdebf56d12ebf1046f50654))
+* give a new plan its skills as it is made ([be774c1](https://github.com/orwa-mahmoud/nightshift/commit/be774c10d84f3c835cd5abbcc2dce7b7a29ca427))
+* give a shift its profile's skills before it starts ([4d7684f](https://github.com/orwa-mahmoud/nightshift/commit/4d7684fb8549d46faca883c88cc11717b61cfff3))
+* have a second model look for overlap in what agents are told ([28516d1](https://github.com/orwa-mahmoud/nightshift/commit/28516d14d893ec2f39b4c3bb272bda7288ed8ed3))
+* keep a record of every agent that works on a shift ([239bbab](https://github.com/orwa-mahmoud/nightshift/commit/239bbab5646bb764348ffc4427773fc4a5ad23a5))
+* keep every snag in a file of its own ([f1c1be4](https://github.com/orwa-mahmoud/nightshift/commit/f1c1be4bdd37217d823eec28249be4f489dee441))
+* keep one set of catalogs for every project ([a5eecc3](https://github.com/orwa-mahmoud/nightshift/commit/a5eecc314f3528f08413c43c4d3f6203a8863b3c))
+* let a stop finish the running command first ([449777c](https://github.com/orwa-mahmoud/nightshift/commit/449777c839a93ce10cf6bba8b97c6b3e1d442f36))
+* let several Reviewers read one item, and say how they agree ([130d97b](https://github.com/orwa-mahmoud/nightshift/commit/130d97b7aeb7ebf7c711f2a503da323f78773415))
+* limit how many rounds of review an item gets ([2524e62](https://github.com/orwa-mahmoud/nightshift/commit/2524e628cf29c0de957a7216c92be89ae52f2f07))
+* record a decision made in a conversation outside a shift ([df57c39](https://github.com/orwa-mahmoud/nightshift/commit/df57c395f316a7ffbb1e3c93e0e636e13e871174))
+* record what is decided in a shift's chat with the shift ([4f9b39e](https://github.com/orwa-mahmoud/nightshift/commit/4f9b39e1e54995bff03f387565a2075d5bd6034c))
+* rework the council page and starting a plan ([cb78bb0](https://github.com/orwa-mahmoud/nightshift/commit/cb78bb0a5044b8405faaf66bb6a62a29427db4f7))
+* run several accounts of one agent, each with its own name ([b9690f6](https://github.com/orwa-mahmoud/nightshift/commit/b9690f6fc1af8fac2cf1cf970fac8f6ce9cf4e29))
+* say in the shift's log when a lifted ban stays on the shift ([4aba77d](https://github.com/orwa-mahmoud/nightshift/commit/4aba77d2b79eccd1ce9d1453c42041d9c4401043))
+* say what a shift's memory and disk figures leave out ([4a4eef2](https://github.com/orwa-mahmoud/nightshift/commit/4a4eef222751bbec615d4379dc6d5502f8c529af))
+* set an item's files, its budget and what the Coordinator does on the plan's page ([8dffe07](https://github.com/orwa-mahmoud/nightshift/commit/8dffe073f5a14d339831dc8cd05dca623f827ad0))
+* show and change everything an agent is told ([d082b2e](https://github.com/orwa-mahmoud/nightshift/commit/d082b2e20319a19e95ba7eef961147eef4412100))
+* show people's keys before the agents' on the Signatures page ([0d31813](https://github.com/orwa-mahmoud/nightshift/commit/0d31813b05bd5fff37768f177cac5a0cf02dab85))
+* sign from the app's chat with every agent program ([6d8eca0](https://github.com/orwa-mahmoud/nightshift/commit/6d8eca03d3f83e1ced53ba6fa8818a3d77710e82))
+* sign with a yes typed in the app's chat ([500f337](https://github.com/orwa-mahmoud/nightshift/commit/500f3376d4114f451276237b4de19c4982651569))
+* stop a shift from the migrate window, which updates itself ([2a8aa0a](https://github.com/orwa-mahmoud/nightshift/commit/2a8aa0aae8c1c65ab3f0a2b0a041033f499cbeb6))
+* tell a shift's timeline of the agents noticed at work ([df0f233](https://github.com/orwa-mahmoud/nightshift/commit/df0f2330b8d9f57cea38e2174e52f93df7597ff7))
+* write an applied profile in the shift's log ([5c3eb62](https://github.com/orwa-mahmoud/nightshift/commit/5c3eb6269b2b18eb92dddb590727b0be254d90eb))
+
+
+### Bug Fixes
+
+* answer Stop at once, however large the conversation is ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* **app:** follow the access the person gives Codex ([c3842d1](https://github.com/orwa-mahmoud/nightshift/commit/c3842d19bf6677fdfa716e5ca4ec58c71490e02c))
+* archive a shift whole while its last figures are still being written ([740840a](https://github.com/orwa-mahmoud/nightshift/commit/740840a4c0211300c2130fc2c72ae48bc3f1f483))
+* archive a worked shift that was reset ([66657cd](https://github.com/orwa-mahmoud/nightshift/commit/66657cdd307e2ca0718b3f8d233c783df337d0bb))
+* **core:** keep the command a migration prints for a planning note valid ([d5c8d19](https://github.com/orwa-mahmoud/nightshift/commit/d5c8d19db95de94697f8c583225fdc9fe9ef040a))
+* **core:** write the history entry of a shift another entry only mentions ([545ddc9](https://github.com/orwa-mahmoud/nightshift/commit/545ddc9ddd35c4eb110a422b81510bbf6b701ab7))
+* count a worktree that a session made with Git itself ([de9d3c9](https://github.com/orwa-mahmoud/nightshift/commit/de9d3c93bfa12681283e8e197333b32aaba9302e))
+* count a yes in the app's chat when the message links a record ([a098e1a](https://github.com/orwa-mahmoud/nightshift/commit/a098e1a2f57e8b1557f37fc644a9dca4f6a356f8))
+* count what a shift used from each session's own turns ([acacfe8](https://github.com/orwa-mahmoud/nightshift/commit/acacfe8964fc86e7028d3ecc62ecd327bcb1f321))
+* delete a project's records also while the app writes into them ([bc4ac92](https://github.com/orwa-mahmoud/nightshift/commit/bc4ac921d98e883c9c1f8fa8c2ef245f527e1a7a))
+* draw the receipts index of an ending shift after its last figures ([ee275a7](https://github.com/orwa-mahmoud/nightshift/commit/ee275a7cab73e2a24a19dc6874e6eb3868d3bd73))
+* end Git's file watcher of a merged worktree, also when Git no longer finds it ([534c6ab](https://github.com/orwa-mahmoud/nightshift/commit/534c6ab61c3b0b8352b018c9534434a6190ccd5f))
+* keep a line that is added to a record while it is rewritten on a busy computer ([33e34bf](https://github.com/orwa-mahmoud/nightshift/commit/33e34bf62b0711f522d04c91553f0b8d9cbeb62f))
+* keep the time and tokens of an item finished as its shift is stopped ([c6fb668](https://github.com/orwa-mahmoud/nightshift/commit/c6fb668007df09813dd7d7e977fc99c7b4a25e56))
+* mark a signed decision stale once its answer is changed ([222ebf1](https://github.com/orwa-mahmoud/nightshift/commit/222ebf1e158bdcc7ca7da4a9762fbc13dd2b9c00))
+* name the agent that built an item when no hook recorded it ([958e97d](https://github.com/orwa-mahmoud/nightshift/commit/958e97d0f6e42883958db2c959e6410e9288fef8))
+* open the app while the system is slow to watch its folders ([caa6654](https://github.com/orwa-mahmoud/nightshift/commit/caa6654082beefaac4ee3e55d667e2471234117b))
+* run each hook once in Cursor when the Claude Code copy is loaded too ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* say how much room a removal really gives back ([a0e3ef8](https://github.com/orwa-mahmoud/nightshift/commit/a0e3ef8bbb7d9c3761ad9bdf906180ae0c774440))
+* say quickly what archiving does, and read a shift stopped with nothing left to do as finished ([35be05e](https://github.com/orwa-mahmoud/nightshift/commit/35be05e92134d8051b25743298339b82cbf61b5f))
+* say sooner what tidying up a project would free ([e0d599d](https://github.com/orwa-mahmoud/nightshift/commit/e0d599d84bb0ebe5a5986a971a0ee8deadd84880))
+* say what to do when an agent cannot start a turn ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* say which items are still open when an item comes after them ([eb73854](https://github.com/orwa-mahmoud/nightshift/commit/eb73854f4b114a30a0cd10a7894aa030a49b85d2))
+* say why a plan or a start is refused in plain words ([bfb239f](https://github.com/orwa-mahmoud/nightshift/commit/bfb239ff9df63b6ae7fa5d9fe7716fbdd565655b))
+* start an agent from a shift that works in the checkout ([5b70212](https://github.com/orwa-mahmoud/nightshift/commit/5b70212fee581f3564f8fe56e02052ee538252f4))
+* start an agent without the marks of the conversation that starts it ([0c03df9](https://github.com/orwa-mahmoud/nightshift/commit/0c03df96efd5e6f5627221c355e507250e082de3))
+* wait for a command that is just writing the records before refusing to move or delete them ([3b57770](https://github.com/orwa-mahmoud/nightshift/commit/3b5777057735beed1c6010469184fb37710b3683))
+* wait for every item an order line names ([21a71ef](https://github.com/orwa-mahmoud/nightshift/commit/21a71ef89fc7fa53f3c3fe2fa641cd9aa33b10f4))
+
+
+### Performance Improvements
+
+* read the rules schema once in a process ([c4fc626](https://github.com/orwa-mahmoud/nightshift/commit/c4fc626bc328b9f07704f06ca7c0293f69da6499))
+* read the shipped layout table and an opened shift once ([1c1929b](https://github.com/orwa-mahmoud/nightshift/commit/1c1929bf02a3685d0c8fe71597a60e56cba12961))
+
 ## [0.10.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.9.0...core-v0.10.0) (2026-12-28)
 
 
