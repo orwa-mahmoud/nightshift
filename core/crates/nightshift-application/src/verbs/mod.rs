@@ -52,6 +52,7 @@ mod projects;
 mod provision;
 mod punch_list;
 mod recall;
+mod record_agents;
 mod records_folder;
 mod release_worktrees;
 pub(crate) mod repair;
@@ -210,6 +211,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("conversation", conversation::run),
     verb!("ask-agent", ask_agent::run),
     verb!("ask-owner", ask_owner::run),
+    verb!("record-agents", record_agents::run),
     verb!("decide", decide::run),
     verb!("delete-shift", delete_shift::run),
     verb!("doctor", doctor::run),
@@ -338,6 +340,19 @@ pub fn find(name: &str) -> Option<Verb> {
 /// working folder.
 pub fn default_project() -> std::path::PathBuf {
     host_project()
+}
+
+/// The shift a command for `project` is about: the one `NIGHTSHIFT_SHIFT` names or the only one there
+/// is, else the one this conversation works on.
+fn shift_here(project: &Path) -> Option<Site> {
+    let workspace = crate::project::workspace::workspace_root(project).ok()?;
+    let named = crate::system::env::var("NIGHTSHIFT_SHIFT").ok();
+    let site = Site::open(&workspace, named.filter(|name| !name.is_empty())).ok()?;
+    if site.selected_shift().is_some() {
+        return Some(site);
+    }
+    let (_, session) = crate::host::host_adapter::conversation_here()?;
+    site.of_conversation(&session)
 }
 
 /// The record a person or an agent calls `name`, relative to the records folder: a name may open

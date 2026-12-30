@@ -77,6 +77,11 @@ take long.
 **Never start another agent with a script or a command of your own.** Nightshift notices one all the same and
 keeps a record of it, but it gets no worktree, no limits, no review and no revival, and often no item.
 
+**When the work itself is a script that calls models,** such as one that reads a thousand pages, put its agents
+on record once it is over: `ns record-agents` for each host and model, with how many they were, from when to
+when, and the tokens their programs told. Have the script keep those figures as it goes. Otherwise the shift's
+page leaves them out.
+
 ### Wait without holding the turn
 
 Wait only when nothing is left for you: every open item is with an agent or comes after one that is, or
