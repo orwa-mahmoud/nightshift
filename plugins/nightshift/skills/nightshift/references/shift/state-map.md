@@ -89,7 +89,7 @@ order, the deadline, the policy and the other markers below.
 | File | Written by | What to know |
 |---|---|---|
 | `rules.json` | Setup from the template, then the owner | While a shift is armed, only `ns set-rule` at the owner's word. A shift's own values are in `shifts/<shift>/rules.json` |
-| `sync-to-repo.md` | The owner; Sync to repo copies the shipped default here at the first sync | What is copied to the team's repository, what is worth it, where it goes and what a page looks like |
+| `.nightshift/sync-to-repo.md` | The owner; Sync to repo copies the shipped default here at the first sync | What is copied to the team's repository, what is worth it, where it goes and what a page looks like |
 | `catalogs/<catalog>/` | The owner | The project's own entries. Purge removes them; Reset and Archive leave them |
 | `state-version` | The scaffold, then `ns migrate-state` | Never edited by hand |
 | `runtime/work-target`, `runtime/work-mode` | Setup, with `ns work-target` | The repository, the folder, or the chosen repositories |
