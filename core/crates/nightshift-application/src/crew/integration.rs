@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use nightshift_domain::agent_line;
 use nightshift_domain::builder_commits::Graph;
-use nightshift_domain::morning_read::gate_commands;
+use nightshift_domain::gates::asked_for;
 use nightshift_domain::observed::Outcome;
 use nightshift_domain::reading::Revision;
 use nightshift_domain::shift_choices::gate_runs;
@@ -220,7 +220,7 @@ fn part(ours: &[Checkout], own: Checkout) -> Result<Part, String> {
 /// The check of the punch list that failed the last time it ran for the item `label`, in the shift
 /// or by its Builder `agent`, and did not pass in the shift since.
 fn failed_check(site: &Site, agent: &str, label: &str, list: &str) -> Option<String> {
-    let gates = gate_commands(list);
+    let gates = asked_for(list, label);
     if gates.is_empty() {
         return None;
     }
