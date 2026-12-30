@@ -392,6 +392,37 @@ fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     p.end_workers();
 }
 
+/// What sees a stopped shift off clocks out only a shift nobody starts meanwhile.
+#[test]
+fn a_shift_started_again_as_its_agent_leaves_is_not_clocked_out() {
+    let p = Project::new("again-seen-off");
+    let (said, code) = p.ns(
+        &[
+            "start-shift",
+            "--plan",
+            "night-work",
+            "--host",
+            "claude",
+            "--background",
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    p.busy();
+    p.stop();
+    let site = p.site();
+    let start = nightshift_application::planning::starting::hold(&site);
+    assert!(start.is_ok(), "the test prepares a Start of the shift");
+    p.end_workers();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert!(site.is_live(), "it waits for the Start");
+    std::fs::remove_file(site.path("stop").expect("the order's place"))
+        .expect("the Start lifts it");
+    drop(start);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    assert!(site.is_live(), "the shift that was started goes on");
+}
+
 /// A caller that reads a Start to its end would otherwise wait for the whole shift.
 #[cfg(unix)]
 #[test]

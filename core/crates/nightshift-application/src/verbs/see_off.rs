@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use crate::crew::{agents, resources};
 use crate::host::turn;
+use crate::planning::starting;
 use crate::project::site::Site;
 use crate::shift::control;
 use crate::shift::fence::{self, Occupant};
@@ -108,13 +109,21 @@ fn coordinator_leaves(site: &Site, idle: &mut Idle) -> bool {
             false
         }
         Some(_) => true,
-        None => {
-            if site.is_live() && turn::unattended(site) {
-                super::stop_shift::end_unattended(site);
-            }
-            true
-        }
+        None => clocked_out(site),
     }
+}
+
+/// Clock the stopped shift out, once no Start of it is under way: one that began meanwhile has the
+/// shift, and nothing of it is ended. `false` while a Start still prepares it.
+fn clocked_out(site: &Site) -> bool {
+    let Ok(_start) = starting::hold(site) else {
+        return false;
+    };
+    let is_left = stopped(site) && site.is_live() && fence::occupant(site).is_none();
+    if is_left && turn::unattended(site) {
+        super::stop_shift::end_unattended(site);
+    }
+    true
 }
 
 /// `ns see-off <workspace> <shift>`.
