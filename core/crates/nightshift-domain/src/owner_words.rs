@@ -476,7 +476,22 @@ pub fn puts(written: &str, question: &str) -> bool {
     let (written, question) = (bare(written), bare(question));
     !question.is_empty()
         && written.ends_with(&question)
-        && !written.replace(&question, "").contains(['?', '？', '؟'])
+        && !written.replace(&question, "").split_whitespace().any(asks)
+}
+
+/// Whether the word asks something: a question mark inside a link's address asks nothing.
+fn asks(word: &str) -> bool {
+    let mut rest = word;
+    while let Some(at) = rest.find(['?', '？', '؟']) {
+        let before = &word[..word.len() - rest.len() + at];
+        let mark = rest[at..].chars().next().map_or(1, char::len_utf8);
+        rest = &rest[at + mark..];
+        let in_address = before.contains('/') && rest.starts_with(|c: char| c.is_alphanumeric());
+        if !in_address {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -965,6 +980,7 @@ mod tests {
     fn a_question_is_put_when_it_is_the_last_and_the_only_one() {
         let question = "Allow sudo until the shift night ends? Answer \"yes\" or \"no\".";
         for put in [
+            format!("Recorded: [Prices](/projects/p1?tab=decisions&at=x). {question}"),
             question.to_owned(),
             format!("Item 3 is done.\n\n**{question}**\n"),
             format!("{question}\n{question}"),
@@ -972,6 +988,7 @@ mod tests {
             assert!(puts(&put, question), "{put}");
         }
         for other in [
+            format!("Is it in [the list](/projects/p1?tab=x)? {question}"),
             String::new(),
             "Allow sudo? Answer \"yes\" or \"no\".".to_owned(),
             format!("{question} Shall I run the tests too?"),
