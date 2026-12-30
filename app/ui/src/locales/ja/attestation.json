@@ -47,6 +47,7 @@
     "signedBy": "署名者",
     "namedAs": "記録上の名義",
     "actor": "{{actor}} · {{role}}",
+    "forPerson": "{{person}} の代理",
     "key": "鍵 {{keyId}}",
     "noKey": "鍵なし",
     "character": "{{name}} として（管理者: {{controlledBy}}）",

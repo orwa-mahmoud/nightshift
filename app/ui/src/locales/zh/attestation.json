@@ -47,6 +47,7 @@
     "signedBy": "签名者",
     "namedAs": "署名",
     "actor": "{{actor}} · {{role}}",
+    "forPerson": "代表 {{person}}",
     "key": "密钥 {{keyId}}",
     "noKey": "没有密钥",
     "character": "角色 {{name}}，由 {{controlledBy}} 控制",

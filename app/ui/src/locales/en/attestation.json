@@ -47,6 +47,7 @@
     "signedBy": "Signed by",
     "namedAs": "Named as",
     "actor": "{{actor}} · {{role}}",
+    "forPerson": "For {{person}}",
     "key": "Key {{keyId}}",
     "noKey": "No key",
     "character": "As {{name}}, controlled by {{controlledBy}}",

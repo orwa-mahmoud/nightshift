@@ -47,6 +47,7 @@
     "signedBy": "الموقّع",
     "namedAs": "الاسم المذكور",
     "actor": "{{actor}} · {{role}}",
+    "forPerson": "نيابةً عن {{person}}",
     "key": "المفتاح {{keyId}}",
     "noKey": "بلا مفتاح",
     "character": "بشخصية {{name}}، بإشراف {{controlledBy}}",

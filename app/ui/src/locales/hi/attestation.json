@@ -47,6 +47,7 @@
     "signedBy": "हस्ताक्षरकर्ता",
     "namedAs": "दर्ज नाम",
     "actor": "{{actor}} · {{role}}",
+    "forPerson": "{{person}} की ओर से",
     "key": "कुंजी {{keyId}}",
     "noKey": "कोई कुंजी नहीं",
     "character": "किरदार {{name}}, नियंत्रण {{controlledBy}} का",

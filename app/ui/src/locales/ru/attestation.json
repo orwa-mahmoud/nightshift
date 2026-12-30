@@ -47,6 +47,7 @@
     "signedBy": "Подписал",
     "namedAs": "Указанное имя",
     "actor": "{{actor}} · {{role}}",
+    "forPerson": "Для {{person}}",
     "key": "Ключ {{keyId}}",
     "noKey": "Нет ключа",
     "character": "Персонаж {{name}}, управляет {{controlledBy}}",
