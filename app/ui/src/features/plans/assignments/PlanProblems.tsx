@@ -3,11 +3,9 @@ import { ASSIGNMENT_ORIGINS, ITEM_STATES, NO_CHARACTER, PLAN_PLACES } from "@con
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { flagOf } from "@shared/agents/model-choices";
+import { useSeatFlags } from "@shared/agents/use-seat-flags";
 import { ModelFlag } from "@shared/agents/ModelFlag";
-import { useAgents } from "@shared/agents/use-agents";
 import { useCharacterLookup } from "@shared/characters/characters";
-import { useModelPreferences } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { IconAlertCircle } from "@tabler/icons-react";
 import type { ReactNode } from "react";
@@ -50,13 +48,12 @@ const subjectOf = (found: Found): string => {
 /** Everything that stands in the way of who a plan names, each once for the line that says it. */
 const useAgentProblems = (): readonly Found[] => {
   const { plan, agents = [] } = usePlanInHand();
-  const { agents: hosts } = useAgents();
-  const preferences = useModelPreferences();
-  const found = agents.flatMap((agent): readonly Found[] => {
+  const flags = useSeatFlags(agents.map(seatOfAgent));
+  const found = agents.flatMap((agent, place): readonly Found[] => {
     const seat = seatOfAgent(agent);
     const from = agent.model?.from === ASSIGNMENT_ORIGINS.character ? agent.character?.from : agent.host?.from;
     const isPlans = from !== undefined && from !== ASSIGNMENT_ORIGINS.project;
-    const gone: readonly Found[] = seat !== null && flagOf(hosts, preferences, seat) !== null ? [{ kind: "seat", line: lineFrom(plan, agent, isPlans ? from : ASSIGNMENT_ORIGINS.assignment), seat }] : [];
+    const gone: readonly Found[] = seat !== null && flags[place] != null ? [{ kind: "seat", line: lineFrom(plan, agent, isPlans ? from : ASSIGNMENT_ORIGINS.assignment), seat }] : [];
     return [...agent.problems.map((problem): Found => ({ kind: "part", line: lineOf(plan, agent, problem), problem, agent })), ...gone];
   });
   return found.filter((each, at) => found.findIndex((other) => other.kind === each.kind && sameLine(other.line, each.line) && subjectOf(other) === subjectOf(each)) === at);

@@ -2,10 +2,8 @@ import type { PlanAgent, ReviewAssignment, UnreadWords } from "@contracts/plans"
 import { ASSIGNMENT_ORIGINS, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Button, Code, Group, Stack, Text, Tooltip } from "@mantine/core";
-import { flagOf } from "@shared/agents/model-choices";
-import { useAgents } from "@shared/agents/use-agents";
+import { useSeatFlags } from "@shared/agents/use-seat-flags";
 import { CharacterAvatar, useCharacterLookup, usePlainView } from "@shared/characters/characters";
-import { useModelPreferences } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { IconAlertCircle, IconX } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
@@ -29,10 +27,8 @@ const useUnnamedCandidate = (line: LineRef) => {
 
 /** Whether something stands in the way of who works at a line: its agent, its model, its character or a skill. */
 const useTroubled = (agent: PlanAgent | undefined, said: ReviewAssignment | null): boolean => {
-  const { agents: hosts } = useAgents();
-  const preferences = useModelPreferences();
-  const seat = agent === undefined ? seatSaid(reviewerSaid(said)) : seatOfAgent(agent);
-  return (agent?.problems.length ?? 0) > 0 || flagOf(hosts, preferences, seat) !== null;
+  const [flag] = useSeatFlags([agent === undefined ? seatSaid(reviewerSaid(said)) : seatOfAgent(agent)]);
+  return (agent?.problems.length ?? 0) > 0 || flag != null;
 };
 
 /** A line nobody can read, as it is written, with what is wrong with it. */

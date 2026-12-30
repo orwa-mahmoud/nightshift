@@ -7,11 +7,11 @@ import { useReceiptProblem } from "./receipt-problem";
 
 type Arguments = Readonly<Record<string, unknown>>;
 
-/** One click: the thing it was made on, the action, and what it is given. */
+/** One click: the thing it was made on, the action, and what runs it. */
 interface Click {
   readonly id: string;
   readonly key: string;
-  readonly args: Arguments;
+  readonly run: () => Promise<Receipt>;
 }
 
 /** How the last click on one thing stands. */
@@ -49,7 +49,7 @@ export const useClicksOn = (place: string, line?: string) => {
   const { mutateAsync } = useMutation({
     mutationKey,
     ...(line === undefined ? {} : { scope: { id: `${CLICKS}:${line}` } }),
-    mutationFn: ({ key, args }: Click): Promise<Receipt> => catalog.execute(clickCall(key, args)),
+    mutationFn: ({ run }: Click): Promise<Receipt> => run(),
     onError: (cause, { key }) => { reportUnexplained(cause, key); },
   });
   const clicks = useMutationState({
@@ -71,8 +71,8 @@ export const useClicksOn = (place: string, line?: string) => {
   const of = useCallback((id: string): ClickState => states.get(id) ?? QUIET, [states]);
   /** Runs `key` on the thing `id`, answering whether it ran. */
   const click = useCallback(
-    (id: string, key: string, args: Arguments): Promise<boolean> => mutateAsync({ id, key, args }).then((receipt) => receipt.status === RECEIPT_STATUSES.executed, () => false),
-    [mutateAsync],
+    (id: string, key: string, args: Arguments): Promise<boolean> => mutateAsync({ id, key, run: catalog.clicked(clickCall(key, args)) }).then((receipt) => receipt.status === RECEIPT_STATUSES.executed, () => false),
+    [catalog, mutateAsync],
   );
   return { click, of, states };
 };

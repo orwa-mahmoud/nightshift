@@ -197,17 +197,21 @@ fn index_missing(o: &Opts) -> Result<(), u8> {
     Ok(())
 }
 
+/// What opens the notice that a filing goes on without figures it could not read back. It is never
+/// why a filing stopped.
+pub(crate) const NOT_REBUILT: &str = "usage not rebuilt";
+
 /// Items worked while no hook ran are read back first, so the filed pages carry their figures.
 fn rebuild(site: &Site) {
     let Some(held) = site
         .path("lock")
-        .and_then(|l| lock::PidLock::acquire(&l, 10))
+        .and_then(|l| lock::PidLock::acquire(&l, lock::FILING_WAIT))
     else {
-        eprintln!("{VERB}: usage not rebuilt: the accounting lock is busy");
+        eprintln!("{VERB}: {NOT_REBUILT}: the accounting lock is busy");
         return;
     };
     if gate_usage::rebuild_unhooked(site).is_err() {
-        eprintln!("{VERB}: usage not rebuilt from the session transcript");
+        eprintln!("{VERB}: {NOT_REBUILT} from the session transcript");
     }
     drop(held);
 }

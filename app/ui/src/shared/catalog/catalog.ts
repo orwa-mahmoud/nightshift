@@ -200,12 +200,23 @@ export class ActionCatalog {
 
   /** Runs a call, or answers how it stands; `origin` names the agent's session behind it, and `forwarded` says the server passed it on. */
   async execute(call: ActionCall, origin?: CallOrigin, forwarded = false): Promise<Receipt> {
+    return this.#once(call, () => this.#execute(call, this.#actions.get(call.key), origin, forwarded));
+  }
+
+  /** The person's click `call`, to run when its turn comes. What they clicked still runs once they left the page that offers it. */
+  clicked(call: ActionCall): () => Promise<Receipt> {
+    const offered = this.#actions.get(call.key);
+    return () => this.#once(call, () => this.#execute(call, this.#actions.get(call.key) ?? offered, undefined, false));
+  }
+
+  /** Answers a call seen before with its receipt, and any other with what `run` answers. */
+  async #once(call: ActionCall, run: () => Promise<Receipt>): Promise<Receipt> {
     const seen = this.#receipts.get(call.idempotencyKey);
     if (seen !== undefined && !isCorrectable(seen)) return seen;
     // The same call again while it is still being decided or run is answered with that one's receipt.
     const flying = this.#inflight.get(call.idempotencyKey);
     if (flying !== undefined) return flying;
-    const answer = this.#execute(call, origin, forwarded);
+    const answer = run();
     this.#inflight.set(call.idempotencyKey, answer);
     try {
       return await answer;
@@ -227,8 +238,7 @@ export class ActionCatalog {
     return this.#answer(call, RECEIPT_STATUSES.failed, this.#failure(error));
   }
 
-  async #execute(call: ActionCall, origin: CallOrigin | undefined, forwarded: boolean): Promise<Receipt> {
-    const action = this.#actions.get(call.key);
+  async #execute(call: ActionCall, action: ActionDefinition | undefined, origin: CallOrigin | undefined, forwarded: boolean): Promise<Receipt> {
     if (action === undefined || !(action.isAvailable?.() ?? true)) {
       return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: action === undefined ? RECEIPT_REASONS.unknownAction : RECEIPT_REASONS.notAvailable });
     }

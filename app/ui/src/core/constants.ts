@@ -14,6 +14,8 @@ export const QUERY_KEYS = {
   updates: ["updates"],
   startCommand: ["start-command"],
   agent: (host: string) => ["agents", host] as const,
+  /** That an agent was asked again for a model it did not list. */
+  modelAskedAgain: (host: string, connection: string, model: string) => ["agents", host, "asked-again", connection, model] as const,
   shifts: (projectId: string) => ["shifts", projectId] as const,
   shift: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId] as const,
   receipt: (projectId: string, shiftId: string, receiptId: string) => ["shifts", projectId, shiftId, "receipt", receiptId] as const,

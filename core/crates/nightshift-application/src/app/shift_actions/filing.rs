@@ -368,7 +368,7 @@ pub fn file(project: &Path, shift: &Shift, choices: &Choices) -> Result<Filed, V
                 .map_or(l, |l| l.trim_start_matches(": "))
         })
         .map(|l| l.strip_prefix("incomplete: ").unwrap_or(l).trim())
-        .filter(|l| !l.is_empty())
+        .filter(|l| !l.is_empty() && !l.starts_with(crate::verbs::archive_receipts::NOT_REBUILT))
         .collect();
     let said = said.join("\n");
     match ran.code {

@@ -121,6 +121,11 @@ pub fn run(hook: &Hook) -> u8 {
 /// Shows the owner the fresh-session offer when `start-shift` just stopped for it, and tells the
 /// model they have it. Runs even when no shift is armed: the plan has not moved yet.
 fn show_fresh_offer(hook: &Hook) {
+    let (command, output, exit) = crate::verbs::fresh_offer::call_said(hook.host, &hook.input.raw);
+    // Every tool call of every conversation passes here, so nothing is looked up for the others.
+    if !crate::verbs::fresh_offer::may_have_stopped(hook.host, &command) {
+        return;
+    }
     let Some(workspace) = hook.workspace() else {
         return;
     };
@@ -128,10 +133,9 @@ fn show_fresh_offer(hook: &Hook) {
         return;
     };
     let session = crate::verbs::fresh_offer::hook_conversation(hook.host, &hook.input.session_id);
-    let (command, output, exit) = crate::verbs::fresh_offer::call_said(hook.host, &hook.input.raw);
-    let Some((owner, model)) = crate::verbs::fresh_offer::after_stop(
-        hook.host, &site, &session, &command, &output, &exit,
-    ) else {
+    let Some((owner, model)) =
+        crate::verbs::fresh_offer::after_stop(hook.host, &site, &session, &command, &output, &exit)
+    else {
         return;
     };
     Hook::say(&hook_io::owner_and_model(

@@ -1007,8 +1007,7 @@ fn set_claude_mode(computer: &Computer, mode: &str) {
 
 fn claude_list_calls(computer: &Computer) -> usize {
     std::fs::read_to_string(computer.root.join("claude-lists"))
-        .map(|text| text.lines().count())
-        .unwrap_or(0)
+        .map_or(0, |text| text.lines().count())
 }
 
 fn opus_full_name(agent: &Value) -> String {

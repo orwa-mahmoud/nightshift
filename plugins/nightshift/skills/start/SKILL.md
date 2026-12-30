@@ -87,12 +87,6 @@ goes in as `--background` or `--no-offer`, for a staged plan the owner picks and
 `--shift <name> --hours <N>` alike. For the fresh session in the background, start it as "In the background"
 under "Start a plan" says; to stay, go on here.
 
-On Codex, when Nightshift's hooks are trusted, they show the owner that same offer themselves, in
-the core's words: a typed `$nightshift:start` is turned back before this Start runs, and after
-`start-shift` stops for the offer the owner is shown the same text. Wait for their answer. Stay is
-sending Start again in this chat. Until then run no `start-shift` for that work, and do not pass
-`--no-offer`. Without trusted hooks, make the offer as this section says.
-
 **A paused shift goes on in place:** the same folder, worktree, branch, receipts and history. One the owner
 wants on another host starts in the background, as "Who works" says. A deadline that passed while it was
 paused is named and dropped. Only when the owner gives a new length, run

@@ -32,6 +32,8 @@ pub struct Build {
 pub struct Cleared {
     /// The room it gave back.
     pub freed: Freed,
+    /// How many files, folders and links it removed.
+    pub removed: usize,
     /// What stayed in the folders, by its path in the worktree.
     pub kept: Vec<String>,
     /// What could not be removed, with why.
@@ -149,6 +151,7 @@ impl Build {
             fs::remove_file(at)?;
         }
         done.freed += freed;
+        done.removed += 1;
         Ok(true)
     }
 }

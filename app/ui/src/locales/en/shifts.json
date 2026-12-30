@@ -879,6 +879,8 @@
   },
   "archiving": {
     "label": "Archive",
+    "now": "Being archived.",
+    "waits": "Waits until another shift is archived.",
     "title": "Archive {{title}}?",
     "titleMany": "Archive the chosen shifts ({{number}})?",
     "aboutPaused": "Instead of resuming it, you can archive this shift. Nothing in it is lost.",

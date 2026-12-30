@@ -1,7 +1,7 @@
 # The files outside core/ that the core compiles in, each with its SHA-256. A change to one is a
 # change to the core. Rewrite with:
 #   NIGHTSHIFT_UPDATE_SHARED_INPUTS=1 cargo test -p ns --test contract shared_inputs
-8a88d62e22c35a949ff2a50b06551f0d3b0e3fab074bfb3e8f49cacd67bb988f  app/contracts/agents.ts
+9c8377f9113d2d95aaef147f650ee0eb7309c1669592b5626f976f298ba9e64a  app/contracts/agents.ts
 115d4ca60c332b97369c4708bc64cded41bb560d68065f7b645b6b3112c969fb  app/contracts/api.ts
 ad6692bfb4e6374dee641065ffd9a339f1da2aee54afaf5fe800e84eeb667f67  app/contracts/argument-problem.ts
 2c5c7a5ca257070fd168354ac4bdb9e464c134d289670877b23401ef94c47de5  app/contracts/attestation.ts
@@ -44,7 +44,7 @@ a2d01c5500edec46c79123139ea9b506407cbf03251a83c1eeac6fefcbe7ba9d  app/fixtures/c
 10ea1e1220dcaecf202c812ea273183dd1ffec5e0d58058c59963ace3a354993  plugins/nightshift/config/nightshift-rules.schema.json
 af8c71358dde32819b9907ac0dd30fd8673993713029c9f6b428d51841a1ffca  plugins/nightshift/hosts/antigravity.conf
 cc3f2aaea4913400dcd14254bd0b61ae7eda9cfc47bb4298b1924f4b9d0241c1  plugins/nightshift/hosts/claude.conf
-209eb45e63e0630d576d6ab817f7f93d2b7d028ae3b2fa19a80b1145aeccae2f  plugins/nightshift/hosts/codex.conf
+7fda288de942b21fc6a693e8231bbd76c3b05f58aac01fc8211119e97d7f6655  plugins/nightshift/hosts/codex.conf
 a104765abefe8f9da0e61f4ddc445538ad053bd3421fd38ec3d3a51a33af214c  plugins/nightshift/hosts/cursor.conf
 e9de846c2732fc30d31225bf791103e03e874fecc055fef75b200d0e73f26355  plugins/nightshift/lib/catalogs.tsv
 0a6c81dba9b0ac35188c458154cfac208ea54ee3aaa3f7108e8661cbe10f30c9  plugins/nightshift/lib/file-lifecycle.tsv

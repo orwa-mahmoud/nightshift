@@ -135,6 +135,8 @@ enum Idle {
     Releases,
     /// It has something to do there too.
     Works,
+    /// It works there on a host whose hooks show the fresh-session offer, and leaves on any other.
+    Offers,
 }
 
 /// Every hook, by the name the manifests use.
@@ -143,7 +145,7 @@ const HOOKS: &[(&str, Body, Idle)] = &[
     ("hardhat", hardhat::run, Idle::Leaves),
     ("prompt-expansion", prompt_expansion::run, Idle::Leaves),
     ("prompt-submit", prompt_submit::run, Idle::Works),
-    ("pulse", pulse::run, Idle::Works),
+    ("pulse", pulse::run, Idle::Offers),
     ("session-end", session_end::run, Idle::Leaves),
     ("session-start", session_start::run, Idle::Works),
     ("subagent-stop", subagent_stop::run, Idle::Leaves),
@@ -238,7 +240,12 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("nightshift: that {host} runs these hooks was not recorded: {e}");
         }
     }
-    if *idle != Idle::Works && cold(host, *idle == Idle::Releases) {
+    let works = match idle {
+        Idle::Works => true,
+        Idle::Offers => host_adapter::for_host(host).is_some_and(HostAdapter::shows_offer_itself),
+        Idle::Leaves | Idle::Releases => false,
+    };
+    if !works && cold(host, *idle == Idle::Releases) {
         return pass();
     }
     let handed = pulse::detached_payload();

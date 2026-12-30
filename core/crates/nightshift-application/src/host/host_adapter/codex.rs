@@ -145,7 +145,7 @@ impl HostAdapter for Codex {
         }
     }
 
-    /// The ChatGPT account Codex's auth file names for the settings folder `env` uses.
+    /// The `ChatGPT` account Codex's auth file names for the settings folder `env` uses.
     fn listed_account(&self, env: &[(String, String)]) -> Option<String> {
         if env
             .iter()

@@ -6,7 +6,7 @@ import { isoOfEpoch, MINUTE_S } from "@core/time";
 import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { useClick } from "@shared/catalog/use-click";
+import { useClicksOn } from "@shared/catalog/use-clicks-on";
 import { useFormat } from "@shared/format";
 import { ShownValue } from "@shared/settings/fields/ShownValue";
 import { useRuleWords } from "@shared/settings/rule-words";
@@ -76,18 +76,21 @@ const SettingLine = ({ change, projectId }: Readonly<{ change: NewValue; project
   return <ShownValue projectId={projectId} setting={setting} value={askedValue(value)}>{line}</ShownValue>;
 };
 
+/** Why the answer to a change did not go through, under that change. */
+const Refusal = ({ message }: Readonly<{ message: string | null }>) => (message === null ? null : <StateView state={{ kind: "failed", message }} />);
+
 /** The changes of a running shift that agents asked for: the person accepts or declines each. */
 export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDetail; projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
-  const { call, busy, error } = useClick();
-  /** The change last answered, whose own button shows that it is on its way. */
-  const [answered, setAnswered] = useState<{ readonly id: string; readonly accept: boolean } | null>(null);
+  const { click, of } = useClicksOn(`waiting-changes:${shift.id}`);
+  /** What was answered to each change, whose own button shows that it is on its way. */
+  const [answered, setAnswered] = useState<Readonly<Record<string, boolean>>>({});
   const answer = (id: string, accept: boolean) => {
-    setAnswered({ id, accept });
-    call(ACTIONS.answer, { changeId: id, accept });
+    setAnswered((now) => ({ ...now, [id]: accept }));
+    void click(id, ACTIONS.answer, { changeId: id, accept });
   };
-  const isOnItsWay = (id: string, accept: boolean): boolean => busy === ACTIONS.answer && answered?.id === id && answered.accept === accept;
+  const isOnItsWay = (id: string, accept: boolean): boolean => of(id).busy !== null && answered[id] === accept;
   const live = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
 
@@ -172,7 +175,7 @@ export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDeta
     [projectId, shift.id, shift.waitingChanges.length],
   );
 
-  if (shift.waitingChanges.length === 0 && error === null) return null;
+  if (shift.waitingChanges.length === 0) return null;
   return (
     <Section title={t("waitingChanges.title")}>
       <Stack gap="md" data-testid="waiting-changes">
@@ -182,17 +185,17 @@ export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDeta
               {change.kind === WAITING_CHANGES.extend ? <DeadlineLine change={change} /> : <SettingLine change={change} projectId={projectId} />}
             </Text>
             <Group gap="xs">
-              <Button size="xs" loading={isOnItsWay(change.id, true)} disabled={busy !== null} onClick={() => { answer(change.id, true); }}>
+              <Button size="xs" loading={isOnItsWay(change.id, true)} disabled={of(change.id).busy !== null} onClick={() => { answer(change.id, true); }}>
                 {t("waitingChanges.accept")}
               </Button>
-              <Button size="xs" variant="default" loading={isOnItsWay(change.id, false)} disabled={busy !== null} onClick={() => { answer(change.id, false); }}>
+              <Button size="xs" variant="default" loading={isOnItsWay(change.id, false)} disabled={of(change.id).busy !== null} onClick={() => { answer(change.id, false); }}>
                 {t("waitingChanges.decline")}
               </Button>
             </Group>
+            <Refusal message={of(change.id).error} />
           </Stack>
         ))}
-        {shift.waitingChanges.length > 0 && <Text size="xs" c="dimmed">{t("waitingChanges.note")}</Text>}
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        <Text size="xs" c="dimmed">{t("waitingChanges.note")}</Text>
       </Stack>
     </Section>
   );

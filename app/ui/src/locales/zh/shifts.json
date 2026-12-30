@@ -862,6 +862,8 @@
   },
   "archiving": {
     "label": "归档",
+    "now": "正在归档。",
+    "waits": "正在等待另一个班次归档完成。",
     "title": "归档“{{title}}”？",
     "titleMany": "归档所选班次（{{number}}）？",
     "aboutPaused": "你也可以不再继续，直接把这个班次归档。其中的内容不会丢失。",

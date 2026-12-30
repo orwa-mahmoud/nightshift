@@ -2,8 +2,10 @@
 //! the Start line they paste, and whether this conversation may start a shift yet.
 
 use crate::system::fs;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use nightshift_domain::hardhat_text::split_tokens;
 use nightshift_domain::layout;
 use nightshift_domain::owner_request::after_start;
 use nightshift_domain::punch::{count_boxes, shift_name};
@@ -133,7 +135,8 @@ pub(crate) fn typed_start(host: &str, site: &Site, session: &str, prompt: &str) 
         }
         Shown::None => {
             let work = work_for(site, prompt)?;
-            let measured = Measured::read_of(host, &work.site, session).filter(Measured::is_above)?;
+            let measured =
+                Measured::read_of(host, &work.site, session).filter(Measured::is_above)?;
             let agent = agent_of(&work.site, &work.text, host);
             let works_in = work_target::work_target(&work.site)
                 .unwrap_or_else(|_| work.site.workspace().to_path_buf());
@@ -158,10 +161,7 @@ pub(crate) fn after_stop(
     output: &str,
     exit: &str,
 ) -> Option<(String, String)> {
-    if !host_adapter::for_host(host).is_some_and(host_adapter::HostAdapter::shows_offer_itself) {
-        return None;
-    }
-    if session.is_empty() || !is_start_shift(command) || !stopped_for_offer(output, exit) {
+    if session.is_empty() || !stopped_for_offer(output, exit) {
         return None;
     }
     let paste = kept_paste(site, session).unwrap_or_else(|| paste_of_command(host, command));
@@ -181,12 +181,19 @@ pub(crate) fn after_stop(
 /// The owner-facing offer for `work`.
 fn owner_from_start(host: &str, work: &Work, measured: &Measured, paste: &str) -> Option<String> {
     let agent = agent_of(&work.site, &work.text, host);
-    let works_in =
-        work_target::work_target(&work.site).unwrap_or_else(|_| work.site.workspace().to_path_buf());
+    let works_in = work_target::work_target(&work.site)
+        .unwrap_or_else(|_| work.site.workspace().to_path_buf());
     let offer = measured
         .offer(&[work.site.for_start("")], agent.as_ref(), &works_in)
         .ok()?;
     Some(offer.for_owner(paste))
+}
+
+/// Whether `command`, which ended on `host`, may have stopped for an offer its hooks show.
+#[must_use]
+pub(crate) fn may_have_stopped(host: &str, command: &str) -> bool {
+    is_start_shift(command)
+        && host_adapter::for_host(host).is_some_and(host_adapter::HostAdapter::shows_offer_itself)
 }
 
 /// Whether `command` runs `start-shift`.
@@ -273,19 +280,23 @@ fn open_shift(site: &Site, name: &str) -> Option<Work> {
     (count_boxes(&text, ' ') > 0).then_some(Work { site: shift, text })
 }
 
+/// What a Start that names nothing begins: the one shift with open work, else the one plan that waits.
 fn unique_open_work(site: &Site) -> Option<Work> {
-    let mut found = Vec::new();
-    for plan in plans::waiting(site) {
-        if let Some(work) = waiting_work(site, &plan) {
-            found.push(work);
-        }
+    let only = |mut found: Vec<Work>| (found.len() == 1).then(|| found.pop()).flatten();
+    let shifts: Vec<Work> = layout::shifts(site.state())
+        .iter()
+        .filter_map(|name| open_shift(site, name))
+        .collect();
+    if !shifts.is_empty() {
+        return only(shifts);
     }
-    for name in layout::shifts(site.state()) {
-        if let Some(work) = open_shift(site, &name) {
-            found.push(work);
-        }
-    }
-    (found.len() == 1).then(|| found.pop()).flatten()
+    let plans = plans::waiting(site);
+    only(
+        plans
+            .iter()
+            .filter_map(|plan| waiting_work(site, plan))
+            .collect(),
+    )
 }
 
 fn work_of_command(site: &Site, command: &str) -> Option<Work> {
@@ -296,44 +307,16 @@ fn work_of_command(site: &Site, command: &str) -> Option<Work> {
     named_work(site, &name)
 }
 
+/// What `command` gives the option `flag`.
 fn flag_value(command: &str, flag: &str) -> Option<String> {
-    let mut words = command.split_whitespace().peekable();
-    while let Some(word) = words.next() {
+    let words = split_tokens(command)?;
+    let with_value = format!("{flag}=");
+    words.iter().enumerate().find_map(|(at, word)| {
         if word == flag {
-            return take_value(&mut words);
+            return words.get(at + 1).cloned();
         }
-        if let Some(value) = word.strip_prefix(&format!("{flag}=")) {
-            return Some(unquote(value));
-        }
-    }
-    None
-}
-
-fn take_value<'a, I>(words: &mut std::iter::Peekable<I>) -> Option<String>
-where
-    I: Iterator<Item = &'a str>,
-{
-    let first = words.next()?;
-    if let Some(rest) = first.strip_prefix('"') {
-        if let Some(done) = rest.strip_suffix('"') {
-            return Some(done.to_owned());
-        }
-        let mut value = rest.to_owned();
-        for word in words.by_ref() {
-            value.push(' ');
-            if let Some(done) = word.strip_suffix('"') {
-                value.push_str(done);
-                return Some(value);
-            }
-            value.push_str(word);
-        }
-        return Some(value);
-    }
-    Some(unquote(first))
-}
-
-fn unquote(value: &str) -> String {
-    value.trim_matches('"').to_owned()
+        word.strip_prefix(&with_value).map(str::to_owned)
+    })
 }
 
 fn agent_of(site: &Site, text: &str, host: &str) -> Option<ChosenAgent> {
@@ -378,7 +361,7 @@ fn paste_of_command(host: &str, command: &str) -> String {
     if let Some(plan) = flag_value(command, "--plan") {
         let mut line = format!("{start} {plan}");
         if let Some(branch) = flag_value(command, "--branch") {
-            line.push_str(&format!(" --branch {branch}"));
+            nightshift_domain::put!(line, " --branch {branch}");
         }
         return line;
     }

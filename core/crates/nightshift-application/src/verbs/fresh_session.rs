@@ -3,7 +3,7 @@
 //! for the agent that would work the shift. The Start preflight says it, and `ns start-shift` stops
 //! for the answer.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -243,10 +243,11 @@ impl Offer<'_> {
         );
         match (self.elsewhere, self.no_background.as_ref()) {
             (true, Some(why)) => {
-                text.push_str(&format!(
+                nightshift_domain::put!(
+                    text,
                     "\nOpen a new chat on that host in this project and paste:\n  {paste}\n"
-                ));
-                text.push_str(&format!("\n{}\n", owner_reason(why)));
+                );
+                nightshift_domain::put!(text, "\n{}\n", owner_reason(why));
             }
             (true, None) => {
                 text.push_str(
@@ -255,23 +256,22 @@ impl Offer<'_> {
                 );
             }
             (false, Some(why)) => {
-                text.push_str(&format!(
+                nightshift_domain::put!(
+                    text,
                     "\nOpen a new chat in this project and paste:\n  {paste}\n"
-                ));
+                );
                 text.push_str(
                     "\nTo stay here, paste it in this chat instead. Nothing starts here until \
                      you do.\n",
                 );
-                text.push_str(&format!("\n{}\n", owner_reason(why)));
+                nightshift_domain::put!(text, "\n{}\n", owner_reason(why));
             }
             (false, None) => {
                 text.push_str(
-                    "\nStart the shift in a fresh session in the background, or stay in this \
-                     conversation.\n",
+                    "\nTo work it in a fresh session in the background, answer: start it in the \
+                     background.\n",
                 );
-                text.push_str(&format!(
-                    "\nTo stay here, paste this in this chat instead:\n  {paste}\n"
-                ));
+                nightshift_domain::put!(text, "\nTo stay here, paste this in this chat. Nothing starts here until you do:\n  {paste}\n");
             }
         }
         text

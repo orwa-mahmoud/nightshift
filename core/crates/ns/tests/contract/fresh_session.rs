@@ -4164,7 +4164,7 @@ fn hook(f: &Fixture, host: &str, name: &str, payload: &str) -> (String, i32) {
     (format!("{out}{err}"), code)
 }
 
-/// A UserPromptSubmit payload of `prompt` in conversation `session`.
+/// A `UserPromptSubmit` payload of `prompt` in conversation `session`.
 fn typed(f: &Fixture, session: &str, prompt: &str) -> String {
     serde_json::json!({
         "session_id": session,
@@ -4246,7 +4246,8 @@ fn a_start_in_plain_words_shows_the_owner_the_same_codex_offer() {
     .to_string();
     let (reply, code) = hook(&f, "codex", "pulse", &payload);
     assert_eq!(code, 0, "{reply}");
-    let parsed: serde_json::Value = serde_json::from_str(reply.trim()).expect("the pulse JSON");
+    let parsed: serde_json::Value =
+        serde_json::from_str(reply.trim()).unwrap_or_else(|e| panic!("{e}: {reply}"));
     assert_eq!(parsed["systemMessage"], CODEX_OWNER_OFFER, "{reply}");
     assert!(
         parsed["hookSpecificOutput"]["additionalContext"]

@@ -398,7 +398,10 @@ pub fn owner_and_model(host: &str, event: &str, owner: &str, model: &str) -> Str
     if parts.is_empty() {
         return context;
     }
-    let inner = context.trim().trim_start_matches('{').trim_end_matches('}');
+    let inner = context.trim();
+    // Its own braces alone: what it holds may end in one too.
+    let inner = inner.strip_prefix('{').unwrap_or(inner);
+    let inner = inner.strip_suffix('}').unwrap_or(inner);
     format!("{{{},{inner}}}\n", parts.join(","))
 }
 

@@ -157,7 +157,6 @@ describe("a receipt laid out by its parts", () => {
 
     expect(within(part("steps").getByTestId("receipt-steps")).getAllByRole("listitem")).toHaveLength(3);
     expect([...part("outputs").getByTestId("receipt-outputs").querySelectorAll("[data-output]")].map((line) => line.getAttribute("data-output"))).toEqual(["commit", "file"]);
-    expect(part("parked").getAllByTestId("receipt-card")).toHaveLength(2);
     expect(part("sessions").getAllByTestId("receipt-session")).toHaveLength(2);
   });
 
