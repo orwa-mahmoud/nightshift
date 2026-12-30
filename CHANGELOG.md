@@ -3,6 +3,41 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.70.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.69.0...v0.70.0) (2026-12-30)
+
+
+### Features
+
+* ask another agent one short question with ns ask-agent ([83c13e1](https://github.com/orwa-mahmoud/nightshift/commit/83c13e12c086241d1566f0d9f322de8108cdc8f1))
+* ask once in a chat before a decision is signed as the person ([4f3904d](https://github.com/orwa-mahmoud/nightshift/commit/4f3904d9135c913383d76fd873b50307c1fa1aba))
+* change a started shift, copy its settings and sign what a person does ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* choose whether a shift fixes every bug it finds ([3a4f019](https://github.com/orwa-mahmoud/nightshift/commit/3a4f019037c97f7ee0bbe40b5bc1522895344fcd))
+* decide what becomes of a shift's worktree when it is archived ([5bc4960](https://github.com/orwa-mahmoud/nightshift/commit/5bc496000a78093f258e8cf4cc881758f9ac9fd9))
+* give a new plan its skills as it is made ([be774c1](https://github.com/orwa-mahmoud/nightshift/commit/be774c10d84f3c835cd5abbcc2dce7b7a29ca427))
+* have a second model look for overlap in what agents are told ([28516d1](https://github.com/orwa-mahmoud/nightshift/commit/28516d14d893ec2f39b4c3bb272bda7288ed8ed3))
+* keep a record of every agent that works on a shift ([239bbab](https://github.com/orwa-mahmoud/nightshift/commit/239bbab5646bb764348ffc4427773fc4a5ad23a5))
+* keep every snag in a file of its own ([f1c1be4](https://github.com/orwa-mahmoud/nightshift/commit/f1c1be4bdd37217d823eec28249be4f489dee441))
+* keep one set of catalogs for every project ([a5eecc3](https://github.com/orwa-mahmoud/nightshift/commit/a5eecc314f3528f08413c43c4d3f6203a8863b3c))
+* let a stop finish the running command first ([449777c](https://github.com/orwa-mahmoud/nightshift/commit/449777c839a93ce10cf6bba8b97c6b3e1d442f36))
+* let several Reviewers read one item, and say how they agree ([130d97b](https://github.com/orwa-mahmoud/nightshift/commit/130d97b7aeb7ebf7c711f2a503da323f78773415))
+* limit how many rounds of review an item gets ([2524e62](https://github.com/orwa-mahmoud/nightshift/commit/2524e628cf29c0de957a7216c92be89ae52f2f07))
+* record a decision made in a conversation outside a shift ([df57c39](https://github.com/orwa-mahmoud/nightshift/commit/df57c395f316a7ffbb1e3c93e0e636e13e871174))
+* record what is decided in a shift's chat with the shift ([4f9b39e](https://github.com/orwa-mahmoud/nightshift/commit/4f9b39e1e54995bff03f387565a2075d5bd6034c))
+* run core 0.11.0 ([#512](https://github.com/orwa-mahmoud/nightshift/issues/512)) ([84103b3](https://github.com/orwa-mahmoud/nightshift/commit/84103b37260ea4f47fca69abdd9c2d14c3f0a0c2))
+* run several accounts of one agent, each with its own name ([b9690f6](https://github.com/orwa-mahmoud/nightshift/commit/b9690f6fc1af8fac2cf1cf970fac8f6ce9cf4e29))
+* say what each clean-up in Health removes, keeps and frees ([2869903](https://github.com/orwa-mahmoud/nightshift/commit/28699038f8e6962320d81a21aca4291acb12c2ee))
+* show and change everything an agent is told ([d082b2e](https://github.com/orwa-mahmoud/nightshift/commit/d082b2e20319a19e95ba7eef961147eef4412100))
+
+
+### Bug Fixes
+
+* answer Stop at once, however large the conversation is ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* count a worktree that a session made with Git itself ([de9d3c9](https://github.com/orwa-mahmoud/nightshift/commit/de9d3c93bfa12681283e8e197333b32aaba9302e))
+* count what a shift used from each session's own turns ([acacfe8](https://github.com/orwa-mahmoud/nightshift/commit/acacfe8964fc86e7028d3ecc62ecd327bcb1f321))
+* run each hook once in Cursor when the Claude Code copy is loaded too ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* say what to do when an agent cannot start a turn ([fb96406](https://github.com/orwa-mahmoud/nightshift/commit/fb964064abe1ee8cd1fa79c9196237ac37f17f45))
+* start an agent without the marks of the conversation that starts it ([0c03df9](https://github.com/orwa-mahmoud/nightshift/commit/0c03df96efd5e6f5627221c355e507250e082de3))
+
 ## [0.69.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.68.0...v0.69.0) (2026-12-28)
 
 
