@@ -67,6 +67,8 @@ struct Opts {
     background: bool,
     /// Go on here, however big the conversation is, without offering a fresh session.
     no_offer: bool,
+    /// Prepare the shift for a later start, with no offer: Schedule's own flag.
+    for_later: bool,
     host: String,
     /// The provider connection of that host; empty for its default one.
     connection: String,
@@ -147,6 +149,10 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                 o.no_offer = true;
                 i += 1;
             }
+            "--for-later" => {
+                o.for_later = true;
+                i += 1;
+            }
             "--" => {
                 o.extra = args[i + 1..].to_vec();
                 break;
@@ -168,6 +174,9 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         }
         (false, false) => return Err(usage_error("pass --plan or --shift, not both")),
         _ => {}
+    }
+    if o.for_later && o.no_offer {
+        return Err(usage_error("give --for-later or --no-offer, not both"));
     }
     if !o.host.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&no_coordinator(&o)));
@@ -551,7 +560,7 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     background(&r)
 }
 
-/// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--no-offer] [--settings NAME]
+/// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--no-offer] [--for-later] [--settings NAME]
 /// [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
     let (o, agent) = match parse(args).and_then(chosen) {

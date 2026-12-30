@@ -143,7 +143,7 @@ const HOOKS: &[(&str, Body, Idle)] = &[
     ("hardhat", hardhat::run, Idle::Leaves),
     ("prompt-expansion", prompt_expansion::run, Idle::Leaves),
     ("prompt-submit", prompt_submit::run, Idle::Works),
-    ("pulse", pulse::run, Idle::Leaves),
+    ("pulse", pulse::run, Idle::Works),
     ("session-end", session_end::run, Idle::Leaves),
     ("session-start", session_start::run, Idle::Works),
     ("subagent-stop", subagent_stop::run, Idle::Leaves),

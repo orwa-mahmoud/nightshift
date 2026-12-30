@@ -174,6 +174,12 @@ pub trait HostAdapter {
         None
     }
 
+    /// Whether this host's hooks show the owner the fresh-session offer themselves, in the core's
+    /// words, instead of leaving that to the model.
+    fn shows_offer_itself(&self) -> bool {
+        false
+    }
+
     /// Where this host keeps the Nightshift copies it installed with the settings `at`, best first, and whether those places could be looked at. A host that says nothing
     /// cannot be inspected.
     fn install_places(&self, _at: &Settings) -> Places {
@@ -264,6 +270,14 @@ pub trait HostAdapter {
     /// its record gives no reading.
     fn conversation_size(&self) -> Option<ConversationSize> {
         None
+    }
+
+    /// How big the conversation `id` has grown, by this host's own record of it. `None` when the
+    /// host keeps no such record, or it gives no reading.
+    fn conversation_size_of(&self, id: &str) -> Option<ConversationSize> {
+        (self.conversation().as_deref() == Some(id))
+            .then(|| self.conversation_size())
+            .flatten()
     }
 
     /// The host's own record of the conversation `id`, kept by the settings `at`. `None` when there is

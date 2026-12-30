@@ -264,7 +264,7 @@ documented_pages() {
   local starts
   starts="$(grep -o '`ns start-shift [^`]*`' "$SKILLS/schedule/SKILL.md")"
   [ -n "$starts" ]
-  if printf '%s\n' "$starts" | grep -v -- ' --no-offer'; then
+  if printf '%s\n' "$starts" | grep -v -- ' --for-later'; then
     echo "the Schedule skill's start-shift may stop with an offer"
     return 1
   fi

@@ -53,6 +53,10 @@ impl HostAdapter for Codex {
         Some("Nightshift starts Codex's worker with no approval flag, so Codex's own settings decide whether it asks, and at the shipped launch scope no sandbox flag, so they also decide what it may write")
     }
 
+    fn shows_offer_itself(&self) -> bool {
+        true
+    }
+
     /// A command an agent of Codex runs carries the conversation's thread id, which names its
     /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
     /// also make it the session a command is bound to (`hosts::bound_session`).
@@ -65,8 +69,12 @@ impl HostAdapter for Codex {
     }
 
     fn conversation_size(&self) -> Option<ConversationSize> {
+        self.conversation_size_of(&self.conversation()?)
+    }
+
+    fn conversation_size_of(&self, id: &str) -> Option<ConversationSize> {
         let home = accounts::settings_folder(self.name());
-        crate::host::conversation_size::codex(&home, &self.conversation()?)
+        crate::host::conversation_size::codex(&home, id)
     }
 
     fn record_of(&self, at: &Settings, id: &str) -> Option<PathBuf> {

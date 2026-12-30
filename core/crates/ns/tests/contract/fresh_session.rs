@@ -34,7 +34,8 @@ const ABOVE_150000: &str =
 /// The line the same conversation gets when nothing is open to start.
 const NOTHING_OPEN: &str =
     "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000; nothing is \
-    open to start here, so no fresh session is offered yet";
+    open to start here, so no fresh session is offered yet: once the owner chooses the work, ns \
+    start-shift offers it";
 
 /// The owner's policy for tonight, composed before Start: it froze the `shift` block, with a
 /// threshold of 300000 in it, as a composition that copied the key would.
@@ -4121,4 +4122,214 @@ fn a_morning_page_without_tokens_leaves_the_conversations_size_out() {
     assert_eq!(code, 0, "{said}");
     worked_in(&f, "night", "claude", SESSION);
     assert_eq!(started_with(&f, "night"), Vec::<String>::new());
+}
+
+/// A command of the Codex conversation `THREAD`.
+const IN_CODEX: &[(&str, &str)] = &[("NIGHTSHIFT_HOST", "codex"), ("CODEX_THREAD_ID", THREAD)];
+
+/// The turn that names the Codex conversation's model and effort.
+const CODEX_TURN: &str = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","model":"gpt-5.5","effort":"high","summary":"auto"}}"#;
+
+/// The offer the owner reads in the Codex conversation of 200000 tokens, for Start of Bank file.
+const CODEX_OWNER_OFFER: &str = "This chat holds 200,000 tokens, above your limit of 150,000, and \
+every step of a shift here would read them all again.\nNothing has started.\n\nOpen a new chat in \
+this project and paste:\n  $nightshift:start bank-file\n\nTo stay here, paste it in this chat \
+instead. Nothing starts here until you do.\n\nThe background isn't offered: a Codex worker may \
+stop at its first prompt, with nobody there to answer.\n";
+
+/// The plan Bank file waiting, in a Codex conversation of 200000 tokens.
+fn waiting_in_codex(name: &str) -> Fixture {
+    let f = waiting(name, "");
+    codex_conversation(&f, Some(CODEX_TURN));
+    f
+}
+
+/// `ns hook` of `host` and `name` in `f`, with `payload` on stdin.
+fn hook(f: &Fixture, host: &str, name: &str, payload: &str) -> (String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["hook", host, name])
+        .current_dir(&f.project)
+        .env("HOME", home(f))
+        .env("XDG_CONFIG_HOME", home(f).join(".config"))
+        .env("PATH", system_path(&home(f).join("bin")))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("NIGHTSHIFT_REVIVAL")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME");
+    let (out, err, code) = execute(command, Some(payload.as_bytes()));
+    (format!("{out}{err}"), code)
+}
+
+/// A UserPromptSubmit payload of `prompt` in conversation `session`.
+fn typed(f: &Fixture, session: &str, prompt: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": prompt,
+        "cwd": f.project.to_string_lossy(),
+    })
+    .to_string()
+}
+
+/// In a big Codex conversation whose hooks have run, a typed Start is turned back with the offer,
+/// and the plan stays where it waits.
+#[test]
+fn a_typed_start_in_a_big_codex_conversation_shows_the_owner_the_offer() {
+    let f = waiting_in_codex("fresh-codex-typed-start");
+    let (said, code) = hook(
+        &f,
+        "codex",
+        "prompt-submit",
+        &typed(&f, THREAD, "$nightshift:start bank-file"),
+    );
+    assert_eq!(code, 0, "{said}");
+    let reply: serde_json::Value = serde_json::from_str(said.trim()).expect("the hook's JSON");
+    assert_eq!(reply["decision"], "block", "{said}");
+    assert_eq!(reply["reason"], CODEX_OWNER_OFFER, "{said}");
+    assert!(
+        f.project.join(".nightshift/plans/bank-file").exists(),
+        "the plan stays where it waits"
+    );
+}
+
+/// Sending Start again in that conversation stays: the prompt goes through, and `--no-offer` starts
+/// the shift here.
+#[test]
+fn sending_start_again_in_that_codex_conversation_stays_here() {
+    let f = waiting_in_codex("fresh-codex-typed-stay");
+    let first = typed(&f, THREAD, "$nightshift:start bank-file");
+    let (said, code) = hook(&f, "codex", "prompt-submit", &first);
+    assert_eq!(code, 0, "{said}");
+    let args = [&BANK_FILE[..], &["--host", "codex"]].concat();
+    let (said, code) = start_shift(&f, &args, IN_CODEX);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("fresh-session offer"), "{said}");
+    let (said, code) = hook(&f, "codex", "prompt-submit", &first);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        !said.contains("\"decision\":\"block\""),
+        "the second Start is not turned back: {said}"
+    );
+    let stay = [&BANK_FILE[..], &["--host", "codex", "--no-offer"]].concat();
+    let (said, code) = start_shift(&f, &stay, IN_CODEX);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.lines().any(|l| l == "ok shift bank-file"), "{said}");
+}
+
+/// After `start-shift` stops for the offer, the pulse shows the owner the same text a typed Start
+/// shows, and tells the model they have it.
+#[test]
+fn a_start_in_plain_words_shows_the_owner_the_same_codex_offer() {
+    let f = waiting_in_codex("fresh-codex-plain-start");
+    let hello = typed(&f, THREAD, "start the bank file plan");
+    let (said, code) = hook(&f, "codex", "prompt-submit", &hello);
+    assert_eq!(code, 0, "{said}");
+    let args = [&BANK_FILE[..], &["--host", "codex"]].concat();
+    let (said, code) = start_shift(&f, &args, IN_CODEX);
+    assert_eq!(code, 3, "{said}");
+    assert!(
+        f.project.join(".nightshift/plans/bank-file").exists(),
+        "{said}"
+    );
+    let payload = serde_json::json!({
+        "session_id": THREAD,
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": { "command": "ns start-shift --plan bank-file --host codex" },
+        "tool_response": { "output": said, "exit_code": 3 },
+        "cwd": f.project.to_string_lossy(),
+    })
+    .to_string();
+    let (reply, code) = hook(&f, "codex", "pulse", &payload);
+    assert_eq!(code, 0, "{reply}");
+    let parsed: serde_json::Value = serde_json::from_str(reply.trim()).expect("the pulse JSON");
+    assert_eq!(parsed["systemMessage"], CODEX_OWNER_OFFER, "{reply}");
+    assert!(
+        parsed["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .is_some_and(|t| t.contains("Wait for")),
+        "{reply}"
+    );
+    let (again, code) = start_shift(&f, &args, IN_CODEX);
+    assert_eq!(code, 1, "{again}");
+}
+
+/// `--no-offer` with no offer before it, once Codex's hooks have run, stops for the offer instead of
+/// starting.
+#[test]
+fn no_offer_before_the_owner_saw_it_stops_for_the_offer_on_codex() {
+    let f = waiting_in_codex("fresh-codex-no-offer-early");
+    let hello = typed(&f, THREAD, "hello");
+    let (said, code) = hook(&f, "codex", "prompt-submit", &hello);
+    assert_eq!(code, 0, "{said}");
+    let stay = [&BANK_FILE[..], &["--host", "codex", "--no-offer"]].concat();
+    let (said, code) = start_shift(&f, &stay, IN_CODEX);
+    assert_eq!(code, 3, "{said}");
+    assert!(
+        f.project.join(".nightshift/plans/bank-file").exists(),
+        "{said}"
+    );
+}
+
+/// Without a hook having run, Codex keeps today's path: `--no-offer` starts the shift here.
+#[test]
+fn without_trusted_codex_hooks_no_offer_still_starts_here() {
+    let f = waiting_in_codex("fresh-codex-untrusted-no-offer");
+    let stay = [&BANK_FILE[..], &["--host", "codex", "--no-offer"]].concat();
+    let (said, code) = start_shift(&f, &stay, IN_CODEX);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.lines().any(|l| l == "ok shift bank-file"), "{said}");
+}
+
+/// Schedule prepares a waiting plan with `--for-later`, and that start makes no offer.
+#[test]
+fn for_later_prepares_the_plan_with_no_offer() {
+    let f = waiting_in_codex("fresh-codex-for-later");
+    let hello = typed(&f, THREAD, "hello");
+    let (said, code) = hook(&f, "codex", "prompt-submit", &hello);
+    assert_eq!(code, 0, "{said}");
+    let later = [&BANK_FILE[..], &["--host", "codex", "--for-later"]].concat();
+    let (said, code) = start_shift(&f, &later, IN_CODEX);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.lines().any(|l| l == "ok shift bank-file"), "{said}");
+    assert_eq!(size_lines(&said), Vec::<&str>::new(), "{said}");
+}
+
+/// A typed Start on Claude Code is not turned back: that host still leaves the offer to the model.
+#[test]
+fn a_typed_start_on_claude_is_not_turned_back() {
+    let f = waiting("fresh-claude-typed-start", "");
+    let (said, code) = hook(
+        &f,
+        "claude",
+        "prompt-submit",
+        &typed(&f, SESSION, "/nightshift:start bank-file"),
+    );
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        !said.contains("\"decision\":\"block\""),
+        "Claude Code leaves the offer to the model: {said}"
+    );
+}
+
+/// A revived start in a big Codex conversation goes through, as today.
+#[test]
+fn a_revived_start_in_a_big_codex_conversation_makes_no_offer() {
+    let f = waiting_in_codex("fresh-codex-revival");
+    let hello = typed(&f, THREAD, "hello");
+    let (said, code) = hook(&f, "codex", "prompt-submit", &hello);
+    assert_eq!(code, 0, "{said}");
+    let named = [
+        ("NIGHTSHIFT_HOST", "codex"),
+        ("CODEX_THREAD_ID", THREAD),
+        ("NIGHTSHIFT_REVIVAL", "1"),
+    ];
+    let args = [&BANK_FILE[..], &["--host", "codex"]].concat();
+    let (said, code) = start_shift(&f, &args, &named);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.lines().any(|l| l == "ok shift bank-file"), "{said}");
 }

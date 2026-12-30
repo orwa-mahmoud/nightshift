@@ -97,6 +97,7 @@ pub fn run(hook: &Hook) -> u8 {
     if hand_off(hook) {
         return 0;
     }
+    show_fresh_offer(hook);
     let session = hook.input.session_id.as_str();
     let Some(site) = hook.at_work() else {
         return 0;
@@ -115,6 +116,30 @@ pub fn run(hook: &Hook) -> u8 {
         Caller::Ended => {}
     }
     0
+}
+
+/// Shows the owner the fresh-session offer when `start-shift` just stopped for it, and tells the
+/// model they have it. Runs even when no shift is armed: the plan has not moved yet.
+fn show_fresh_offer(hook: &Hook) {
+    let Some(workspace) = hook.workspace() else {
+        return;
+    };
+    let Some(site) = hook.site(&workspace) else {
+        return;
+    };
+    let session = crate::verbs::fresh_offer::hook_conversation(hook.host, &hook.input.session_id);
+    let (command, output, exit) = crate::verbs::fresh_offer::call_said(hook.host, &hook.input.raw);
+    let Some((owner, model)) = crate::verbs::fresh_offer::after_stop(
+        hook.host, &site, &session, &command, &output, &exit,
+    ) else {
+        return;
+    };
+    Hook::say(&hook_io::owner_and_model(
+        hook.host,
+        "PostToolUse",
+        &owner,
+        &model,
+    ));
 }
 
 /// Takes the tool call that ended off the record; whether it was on it. An event of no tool call,
