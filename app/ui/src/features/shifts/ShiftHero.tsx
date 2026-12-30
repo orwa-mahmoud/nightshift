@@ -22,6 +22,7 @@ import { ShiftFacts, ShiftWhen } from "./ShiftFacts";
 import { helperGroups, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
 import { isDoneUnrecorded, standingOf } from "@shared/shifts/standing";
 import { countMoved } from "./moved-work";
+import surfaces from "@shared/ui/surfaces.module.css";
 import classes from "./shift.module.css";
 
 const PERCENT = 100;
@@ -50,9 +51,9 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
       <AgentsAtWork work={work} />
       <Stack component="ul" gap={2} m={0} p={0} ps={22} style={{ listStyle: "none" }}>
         {work.agents.map((worker) => (
-          <Text component="li" key={worker.id} size="xs" data-testid="agent-at-work">
+          <Text component="li" key={worker.id} size="xs" miw={0} data-testid="agent-at-work">
             {[placeOf(worker), worker.helper === undefined ? agentName(worker, Number.MAX_SAFE_INTEGER) : helperName(worker.helper), ...(worker.helper?.itemId === null ? [t("helper.itemUnknown")] : [])].filter((part) => part !== null).join(" · ")}
-            {worker.helper?.task != null && <Text span size="xs" c="dimmed" display="block" lineClamp={2} dir="auto" title={plainWords(worker.helper.task)}><InlineText text={worker.helper.task} /></Text>}
+            {worker.helper?.task != null && <Text component="div" size="xs" c="dimmed" truncate dir="auto" title={plainWords(worker.helper.task)} className={surfaces.ownWords}><InlineText text={worker.helper.task} /></Text>}
           </Text>
         ))}
         {work.subagents > 0 && (

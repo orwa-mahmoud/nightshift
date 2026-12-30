@@ -9,7 +9,7 @@ import type { AtWork } from "./at-work";
 import { figureAt, useAgentName } from "./floor/agent-name";
 import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
-import { HELPER } from "./floor/replay";
+import { COORDINATOR, HELPER } from "./floor/replay";
 import { useHelperName } from "./HelperLine";
 import { tokensOf } from "./receipt-tokens";
 import { coordinatorModels, type ShiftPace } from "./shift-insights";
@@ -60,6 +60,18 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     return alikeAsOne(planning).map((chipOf) => ({ ...chipOf, key: `candidate-${chipOf.label}` }));
   };
   const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
+  /** Who an item no agent of its own worked is meant for, or was worked by. */
+  const meantFor = (item: ShiftItem, isHelped: boolean) => {
+    const isOpen = item.state === ITEM_STATES.open;
+    const candidates = isOpen ? candidatesOf(item) : [];
+    if (candidates.length > 0) return candidates;
+    if (isOpen && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder)];
+    // One left to the Coordinator names it where others work too; alone, it would be on every card.
+    if (alone && (isOpen || !isHelped)) return [];
+    const [own] = coordinatorModels(shift);
+    // Beside a helper it is told apart by its role.
+    return own === undefined ? [] : [chip("planned", own.model, own, isHelped ? workerName({ role: COORDINATOR, number: null }) : undefined)];
+  };
   return (item: ShiftItem, work: AtWork) => {
     const now = work.agents.map((worker) => ({
       key: worker.id,
@@ -71,15 +83,12 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
       const role = workerName(agent);
       return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model, role));
     });
-    const helped = cast.helpers.filter(({ itemId }) => itemId === item.id).map((helper) => ({ key: `helper-${helper.id}`, label: [workerName({ role: HELPER, number: null }), helperName(helper)].join(" · "), colour: modelColourOf(helper.model ?? helper.host) }));
-    if (worked.length + helped.length > 0) return [...worked, ...alikeAsOne(helped)];
-    const candidates = item.state === ITEM_STATES.open ? candidatesOf(item) : [];
-    if (candidates.length > 0) return candidates;
-    if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder)];
-    // One left to the Coordinator names it where others work too; alone, it would be on every card.
-    if (alone) return [];
-    const [own] = coordinatorModels(shift);
-    return own === undefined ? [] : [chip("planned", own.model, own)];
+    const helped = cast.helpers.filter(({ itemId }) => itemId === item.id).map((helper) => ({
+      key: `helper-${helper.id}`,
+      label: [workerName({ role: HELPER, number: null }), helperName(helper)].join(" · "),
+      colour: modelColourOf(helper.model ?? helper.host),
+    }));
+    return [...(worked.length > 0 ? worked : meantFor(item, helped.length > 0)), ...alikeAsOne(helped)];
   };
 };
 

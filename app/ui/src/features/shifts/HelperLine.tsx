@@ -1,5 +1,4 @@
 import type { TimelineHelper } from "@contracts/timeline";
-import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { isoOfEpoch } from "@core/time";
 import { Badge, Group, Stack, Text } from "@mantine/core";
@@ -23,17 +22,17 @@ export const useHelperName = (): ((helper: Pick<TimelineHelper, "host" | "model"
 const useHelperFigures = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  return ({ from, to, ended, tokens }: TimelineHelper): string => {
+  return ({ from, to, ended, tokens }: TimelineHelper, dated: boolean): string => {
     const used = tokens === null ? null : t("receiptCard.usage", { tokens: format.compact(tokens) });
     const parts = to === null || ended === null
       ? [t("helper.since", { time: format.time(isoOfEpoch(from)) }), used]
-      : [format.dateTime(isoOfEpoch(from)), format.duration(to - from), t(`helper.ends.${ended}`), used ?? t("helper.tokensUnknown")];
+      : [dated ? format.dateTime(isoOfEpoch(from)) : null, format.duration(to - from), t(`helper.ends.${ended}`), used ?? t("helper.tokensUnknown")];
     return parts.filter((part) => part !== null).join(" · ");
   };
 };
 
 /** One agent noticed at work: who it is, its item where that is known, what it was asked, and its figures. */
-export const HelperLine = ({ helper, itemNumber, onItem = false }: Readonly<{ helper: TimelineHelper; itemNumber: number | undefined; /** It stands on its item's own page, which needs no word of the item. */ onItem?: boolean }>) => {
+export const HelperLine = ({ helper, itemNumber, onItem = false }: Readonly<{ helper: TimelineHelper; itemNumber: number | undefined; /** It stands on its item's own page, which names no item and says when it began; a timeline says that beside the row. */ onItem?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const nameOf = useHelperName();
   const figuresOf = useHelperFigures();
@@ -45,11 +44,11 @@ export const HelperLine = ({ helper, itemNumber, onItem = false }: Readonly<{ he
         {!onItem && <Badge size="xs" variant="light" color="gray" tt="none" style={{ flex: "none" }}>{itemNumber === undefined ? t("helper.itemUnknown") : t("floor.item", { number: itemNumber })}</Badge>}
       </Group>
       {helper.task !== null && (
-        <Text size="sm" lineClamp={2} dir="auto" title={plainWords(helper.task)} className={classNames(surfaces.ownWords)}>
+        <Text size="sm" lineClamp={2} dir="auto" title={plainWords(helper.task)} className={surfaces.ownWords}>
           <InlineText text={helper.task} />
         </Text>
       )}
-      <Text size="xs" c="dimmed">{figuresOf(helper)}</Text>
+      <Text size="xs" c="dimmed">{figuresOf(helper, onItem)}</Text>
     </Stack>
   );
 };

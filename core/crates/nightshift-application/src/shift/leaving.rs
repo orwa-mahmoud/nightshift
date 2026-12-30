@@ -86,7 +86,7 @@ pub fn running(site: &Site) -> Option<Running> {
     if let Some((what, since)) = open_calls::oldest(site) {
         // The hooks of a plugin up to 0.69.0 tell of a call without its words.
         let what = if what.is_empty() {
-            seen_below(site).map(|seen| seen.what).unwrap_or_default()
+            seen_below(site).map_or_else(String::new, |seen| seen.what)
         } else {
             what
         };

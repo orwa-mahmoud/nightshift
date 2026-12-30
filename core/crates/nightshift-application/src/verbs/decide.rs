@@ -220,7 +220,14 @@ fn give(c: &Call) -> Result<(), u8> {
         .flatten();
     if let Some(draft) = waiting {
         let pending = ready_sign(&site, c, &c.id, ask::PUT_OFF)?;
-        return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock, pending);
+        return put_off_again(
+            (site, &ns, &file),
+            &text,
+            c,
+            (draft, &note),
+            lock,
+            pending.as_ref(),
+        );
     }
     let card = Card::of(&text);
     let title = title_of(&text, &c.id);
@@ -394,7 +401,7 @@ fn put_off_again(
     c: &Call,
     (draft, note): (drafts::Kept, &str),
     lock: PidLock,
-    pending: Option<(Did, attestation::ActionRequest)>,
+    pending: Option<&(Did, attestation::ActionRequest)>,
 ) -> Result<(), u8> {
     if add_note_to_draft(&site, draft, note).is_err() {
         return Err(refuse(
@@ -404,12 +411,12 @@ fn put_off_again(
     }
     drop(lock);
     list_again(&pages_site(site.clone(), ns, file), file, true)?;
-    finish_sign(&site, pending.as_ref())?;
+    finish_sign(&site, pending)?;
     let by = decision::answerer(text);
     println!("ok answer {} {} by {by}", ask::PUT_OFF, c.id);
     ask_yes(
         &site,
-        pending.as_ref(),
+        pending,
         &format!("“{}”: {}", title_of(text, &c.id), ask::PUT_OFF),
     );
     Ok(())

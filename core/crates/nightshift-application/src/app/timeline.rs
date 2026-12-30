@@ -234,12 +234,12 @@ pub struct AllowanceTold {
 /// The agents noticed at work on a shift. One whose record says no end worked until now when its
 /// shift is at work and its process is gone, and until the shift's last moment when that is over.
 fn helpers_of(
-    live: &Option<Site>,
+    live: Option<&Site>,
     folder: &Path,
     records: &Records,
 ) -> Result<Vec<Helper>, RecordError> {
     let mut found = helpers::kept_in(folder)?;
-    let at_work = live.as_ref().filter(|site| site.is_live());
+    let at_work = live.filter(|site| site.is_live());
     let last = || {
         let ended = shift_timeline::build(records, kind_word);
         ended.last().and_then(|m| clock::recorded_at(&m.at))
@@ -302,9 +302,10 @@ pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> 
         reviews: crate::crew::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
         allowances: allowances(&table, &dir)?,
         helpers: helpers_of(
-            &Site::open(project, Some(name.clone()))
+            Site::open(project, Some(name.clone()))
                 .ok()
-                .filter(|_| archive.is_none()),
+                .filter(|_| archive.is_none())
+                .as_ref(),
             &in_folder(&table, &dir, helpers::RECORDS)?,
             &records,
         )?,

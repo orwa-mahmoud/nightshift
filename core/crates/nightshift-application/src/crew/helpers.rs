@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::asked_agent::tokens_told;
 use nightshift_domain::helpers::{self, task_line, Ended, Helper, Noticed};
-use nightshift_domain::punch;
+use nightshift_domain::punch::{self, Item};
 use nightshift_domain::shift_records::Tokens;
 use nightshift_domain::subagent;
 use nightshift_domain::usage_read;
@@ -145,12 +145,9 @@ fn is_gone(site: &Site, helper: &Helper) -> bool {
         .is_some_and(|(pid, start)| site.processes().recorded(&pid.to_string(), start) == Alive::No)
 }
 
-/// The ids of the shift's items.
-fn items(site: &Site) -> Vec<String> {
+/// The shift's items.
+fn items(site: &Site) -> Vec<Item> {
     punch::items(&punch_file::text(&of_shift(site)))
-        .into_iter()
-        .map(|item| item.id)
-        .collect()
 }
 
 /// The item the agent whose run is `site` was given; `None` for the shift's own conversation.
@@ -161,7 +158,7 @@ fn given(site: &Site) -> Option<String> {
 }
 
 /// The item `text` names, when it names one alone.
-fn named(text: &str, items: &[String]) -> Option<String> {
+fn named(text: &str, items: &[Item]) -> Option<String> {
     helpers::item_named(text, items).map(str::to_owned)
 }
 
@@ -630,7 +627,7 @@ fn read_subagent(
     host: &str,
     file: &Path,
     key: String,
-    items: &[String],
+    items: &[Item],
 ) -> Option<Helper> {
     let meta: serde_json::Value = record_files::text(&file.with_extension("meta.json"))
         .ok()

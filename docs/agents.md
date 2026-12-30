@@ -126,8 +126,8 @@ starts, and the ones nobody told Nightshift about. Those show as helpers.
 
 Each has a record in the shift's `runtime/helpers/`: the agent and its model, what it was asked, when it began
 and ended, how it ended, and its tokens where its program tells them. It stands at an item only when the
-command, the question or the task names one, or when the agent that started it works on one. Otherwise its item
-reads as not known.
+command, the question or the task names one by its id or its whole title, or when the agent that started it
+works on one. Otherwise its item reads as not known.
 
 What stays unseen: an agent on another computer, one that a script starts and that is gone before the next
 look, and one started from a script outside the shift's own conversations. On Windows an agent whose script

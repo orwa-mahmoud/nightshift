@@ -5,6 +5,9 @@
 
 use std::fmt::Write as _;
 
+use crate::naming;
+use crate::punch::Item;
+
 /// How an agent was noticed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Noticed {
@@ -181,24 +184,55 @@ impl Helper {
     }
 }
 
-/// The item `text` names among those with these ids: the only one it names as a whole word, as the
-/// name of its file does too. Text that names none, or several, says nothing.
+/// The words of `text`, in lower case.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Whether `all` holds the words `some` one after another.
+fn holds(all: &[String], some: &[String]) -> bool {
+    !some.is_empty() && all.windows(some.len()).any(|part| part == some)
+}
+
+/// The id of the item `text` names: the only one it names by its id, as the name of its file does
+/// too, or else the only one it names by its whole title. A title of one word is no name, since any
+/// text may hold that word. Text that names none, or several, says nothing.
 #[must_use]
-pub fn item_named<'a>(text: &str, ids: &'a [String]) -> Option<&'a str> {
-    let named = |id: &&String| {
-        !id.is_empty()
+pub fn item_named<'a>(text: &str, items: &'a [Item]) -> Option<&'a str> {
+    let id_there = |item: &&Item| {
+        !item.id.is_empty()
             && text
                 .split(|c: char| !c.is_alphanumeric())
-                .any(|word| word == *id)
+                .any(|word| word == item.id)
     };
-    let mut found = ids.iter().filter(named);
-    let first = found.next()?;
-    found.next().is_none().then_some(first.as_str())
+    let by_id: Vec<&Item> = items.iter().filter(id_there).collect();
+    if let [first, rest @ ..] = by_id.as_slice() {
+        return rest.is_empty().then_some(first.id.as_str());
+    }
+    let said = words(text);
+    let titles: Vec<(&Item, Vec<String>)> = items
+        .iter()
+        .filter(|item| !item.id.is_empty())
+        .map(|item| (item, words(&naming::title(&item.label))))
+        .filter(|(_, title)| title.len() > 1 && holds(&said, title))
+        .collect();
+    // "Fix the login on phones" names that item, and not "Fix the login" as well.
+    let mut whole = titles.iter().filter(|(_, title)| {
+        !titles
+            .iter()
+            .any(|(_, other)| other.len() > title.len() && holds(other, title))
+    });
+    let (first, _) = whole.next()?;
+    whole.next().is_none().then_some(first.id.as_str())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::punch::ItemState;
 
     fn helper() -> Helper {
         Helper {
@@ -236,7 +270,12 @@ mod tests {
 
     #[test]
     fn an_item_is_named_only_by_a_whole_word_and_only_when_it_is_the_one() {
-        let items = ["k7q2".to_owned(), "tax1".to_owned()];
+        let item = |id: &str, label: &str| Item {
+            state: ItemState::Open,
+            label: label.to_owned(),
+            id: id.to_owned(),
+        };
+        let items = [item("k7q2", "Build the desk."), item("tax1", "Taxes")];
         assert_eq!(item_named("Build item k7q2.", &items), Some("k7q2"));
         assert_eq!(
             item_named("read items/04-the-tax-tax1.md", &items),
@@ -244,6 +283,26 @@ mod tests {
         );
         assert_eq!(item_named("compare k7q2 with tax1", &items), None);
         assert_eq!(item_named("the taxi1 and ak7q2", &items), None);
+    }
+
+    #[test]
+    fn an_item_is_named_by_its_whole_title_too() {
+        let item = |id: &str, label: &str| Item {
+            state: ItemState::Open,
+            label: label.to_owned(),
+            id: id.to_owned(),
+        };
+        let items = [
+            item("aa11", "Fix the login."),
+            item("bb22", "2. Fix the login on phones."),
+            item("cc33", "Taxes"),
+        ];
+        let named = |text| item_named(text, &items);
+        assert_eq!(named("Item 1, fix the login: read it"), Some("aa11"));
+        assert_eq!(named("Fix the login on phones, then stop"), Some("bb22"));
+        assert_eq!(named("look at the login"), None);
+        assert_eq!(named("explain the taxes"), None);
+        assert_eq!(named("Fix the login on phones, not cc33"), Some("cc33"));
     }
 
     #[test]

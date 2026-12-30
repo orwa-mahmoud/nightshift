@@ -573,22 +573,7 @@ pub fn change(
             .map_err(|e| format!("{} could not be written: {e}", file.display()))?;
     }
     if !same && rule.name() == profile::RULE && scope == Scope::Shift {
-        if let Some(folder) = file.parent() {
-            let chosen = new
-                .as_ref()
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|k| !k.is_empty());
-            profile::keep_choice(site, folder, chosen)?;
-            // A shift not started yet takes the profile's skills as a waiting plan does.
-            if chosen.is_some() && !site.is_live() {
-                if let (Some(list), Some((_, held))) =
-                    (site.path("punch-list"), profile::in_force(site, None)?)
-                {
-                    plan_choice::put_profile_skills(&list, &held)?;
-                }
-            }
-        }
+        profile_chosen(site, &file, new.as_ref())?;
     }
     if let Err(why) = follow(&reached, &rule, scope, new.as_ref()) {
         return Err(undo(
@@ -643,6 +628,27 @@ pub fn change(
         new,
         same,
     })
+}
+
+/// Keeps the copy of the profile chosen for the shift beside its rules `file`.
+fn profile_chosen(site: &Site, file: &Path, new: Option<&Value>) -> Result<(), String> {
+    let Some(folder) = file.parent() else {
+        return Ok(());
+    };
+    let chosen = new
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
+    profile::keep_choice(site, folder, chosen)?;
+    // A shift not started yet takes the profile's skills as a waiting plan does.
+    if chosen.is_some() && !site.is_live() {
+        if let (Some(list), Some((_, held))) =
+            (site.path("punch-list"), profile::in_force(site, None)?)
+        {
+            plan_choice::put_profile_skills(&list, &held)?;
+        }
+    }
+    Ok(())
 }
 
 /// Bring the policy of every shift in `reached` in step with the rules, once they read strictly.

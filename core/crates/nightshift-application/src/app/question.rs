@@ -30,7 +30,7 @@ pub struct Asked {
 /// The request as the CLI of its host takes it, with the variables it runs with.
 fn request<'a>(asked: &'a Asked, dir: &'a Path) -> Result<process::Command, String> {
     let host = asked.host.as_str();
-    if !hosts::names().iter().any(|name| *name == host) {
+    if !hosts::known(host) {
         return Err(hosts::no_host(host));
     }
     let connection = Some(asked.connection.as_str()).filter(|c| !c.is_empty());
