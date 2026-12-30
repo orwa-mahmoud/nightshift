@@ -8,7 +8,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tiny_http::Request;
@@ -24,6 +24,10 @@ const CHANGE_BATCH: Duration = Duration::from_millis(150);
 /// How long a quiet stream waits before it sends a comment, so a proxy or a sleeping laptop finds a
 /// dead connection.
 const KEEPALIVE: Duration = Duration::from_secs(15);
+
+/// How long the app's start waits for the folders to be watched. The system's notifications answer in
+/// a few milliseconds, or in many seconds while their service is stuck.
+const WATCH_START: Duration = Duration::from_secs(1);
 
 /// Every open stream.
 #[derive(Default)]
@@ -379,6 +383,11 @@ fn records_changed(shared: &Shared, project_id: &str, paths: &[String]) {
     shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": project_id, "paths": paths, "at": nightshift_application::system::clock::utc_millis() }));
 }
 
+/// Tell the screens to read all the records of the project `p` again.
+fn all_records_changed(shared: &Shared, p: &projects::Summary) {
+    records_changed(shared, &p.id, std::slice::from_ref(&p.records.name));
+}
+
 /// The changes a batch brings to one project: its `records-changed` event, its timeline's new
 /// moments, and its schedules when they changed.
 fn project_changes(
@@ -418,10 +427,22 @@ fn project_changes(
 /// Follow the project list and each ready project's records through the system's file
 /// notifications, and send a `projects-changed`, `records-changed`, `timeline`,
 /// `schedules-changed` or `characters-changed` event for each change. The folders are watched when this returns, so a
-/// screen that connects afterwards hears of every change made from then on.
+/// screen that connects afterwards hears of every change made from then on. Where the system takes
+/// longer than [`WATCH_START`], the app opens without waiting, and its screens read everything again
+/// once the folders are watched.
 pub fn watch_projects(shared: Arc<Shared>) {
-    if let Some(following) = Following::start() {
-        std::thread::spawn(move || following.follow(&shared));
+    let (watched, waiting) = mpsc::channel::<()>();
+    let began = Instant::now();
+    std::thread::spawn(move || {
+        let Some(following) = Following::start() else {
+            return;
+        };
+        drop(watched);
+        following.follow(&shared, began.elapsed() >= WATCH_START);
+    });
+    // Nothing is sent: the wait ends when the folders are watched, or cannot be.
+    if waiting.recv_timeout(WATCH_START) == Err(RecvTimeoutError::Timeout) {
+        eprintln!("ns ui: the system is slow to watch the project folders; the screens hear of changes once it does");
     }
 }
 
@@ -525,8 +546,9 @@ impl Following {
         }
     }
 
-    /// Sends what each change brings until the notifications end.
-    fn follow(self, shared: &Shared) {
+    /// Sends what each change brings until the notifications end. With `missed`, a screen may have
+    /// read the records before their folders were watched, and reads everything again first.
+    fn follow(self, shared: &Shared, missed: bool) {
         let Self {
             mut watcher,
             changes,
@@ -538,6 +560,12 @@ impl Following {
         let mut sent = Sent::default();
         for (p, state) in &list.ready {
             remember_project(p, state, &mut sent);
+        }
+        if missed {
+            projects_changed(shared, &list, &mut sent);
+            for (p, _) in &list.ready {
+                all_records_changed(shared, p);
+            }
         }
         while let Some(paths) = batch(&changes) {
             let changed = real_paths(&paths);
@@ -594,7 +622,7 @@ fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
     reload_schedules(shared);
     for (p, state) in &w.ready {
         if remember_project(p, state, sent) {
-            records_changed(shared, &p.id, std::slice::from_ref(&p.records.name));
+            all_records_changed(shared, p);
         }
     }
 }
