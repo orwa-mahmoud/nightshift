@@ -24,7 +24,7 @@ export const RecordChoice = ({ title, intro, color, records, canChoose, choose, 
   color: string;
   records: readonly FoundRecord[];
   canChoose: (record: FoundRecord) => boolean;
-  /** What the box of a record says, given its path. */
+  /** What the box of a record is called to a screen reader, given its path. */
   choose: (path: string) => string;
   where: Where;
   testId: string;
@@ -45,7 +45,8 @@ export const RecordChoice = ({ title, intro, color, records, canChoose, choose, 
           <ListRow key={record.path} testId={testId}>
             {canChoose(record) ? (
               <Checkbox
-                label={choose(leftToRight(where(record.path)))}
+                label={<WrappedPath path={where(record.path)} />}
+                aria-label={choose(leftToRight(where(record.path)))}
                 checked={paths.includes(record.path)}
                 onChange={(event) => { setChosen(event.currentTarget.checked ? [...paths, record.path] : paths.filter((path) => path !== record.path)); }}
               />
