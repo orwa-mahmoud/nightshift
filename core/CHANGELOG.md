@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.1](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.11.0...core-v0.11.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* name the file an evidence kind wants when the item starts ([1400d19](https://github.com/orwa-mahmoud/nightshift/commit/1400d19e416293d48826c40e6f3f7c63ab3802ac))
+* name the file an evidence kind wants when the item starts ([#516](https://github.com/orwa-mahmoud/nightshift/issues/516)) ([d0e4f1b](https://github.com/orwa-mahmoud/nightshift/commit/d0e4f1b9985081c7cf39da4f9268e937b348b51d))
+* show how long an agent worked when its program reported no session ([15b5434](https://github.com/orwa-mahmoud/nightshift/commit/15b54347fd5600cf46255f2630f70662f68f3f7c))
+
 ## [0.11.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.10.0...core-v0.11.0) (2026-12-30)
 
 
