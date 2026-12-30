@@ -52,13 +52,17 @@ pub struct AfterAct {
     pub warning: Option<String>,
 }
 
-/// The conversation this command runs in, and its host.
+/// The conversation this command runs in, and its host. A host that names none to its commands has
+/// the app's own chat, when the app started its agent.
 #[must_use]
 pub fn session_here() -> (String, String) {
     if let Some((host, id)) = host_adapter::conversation_here() {
         return (id, host.to_owned());
     }
-    let session = hosts::bound_session();
+    let session = Some(hosts::bound_session())
+        .filter(|session| !session.is_empty())
+        .or_else(crate::rules::owner_request::app_conversation)
+        .unwrap_or_default();
     let host = hosts::here().unwrap_or_default().to_owned();
     (session, host)
 }

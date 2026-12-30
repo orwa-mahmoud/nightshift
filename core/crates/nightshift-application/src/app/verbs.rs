@@ -93,6 +93,7 @@ fn launch(
     for name in crate::host::hosts::conversation_bindings() {
         cmd.env_remove(name);
     }
+    cmd.env_remove(crate::rules::owner_request::CHAT_ENV);
     cmd.env("NIGHTSHIFT_PLUGIN_ROOT", &installed.root);
     // The app's own environment names the host it was opened from, or none.
     if let Some(host) = host {

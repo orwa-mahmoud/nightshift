@@ -805,6 +805,34 @@ fn a_decision_said_in_a_chat_is_signed_as_the_person_after_their_yes_and_only_as
     );
 }
 
+/// Cursor names no conversation to the commands it runs; the app that started it does.
+#[test]
+fn an_agent_whose_host_names_no_conversation_asks_in_the_apps_own_chat() {
+    let recorded = |chat: Option<&str>| {
+        let f = Fixture::new("sign-app-chat");
+        f.file("state-version", "5\n");
+        crate::decide::ready_to_sign(&f);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(["decide", "record", "--title", "Dates"])
+            .args(["--decision", "All dates are in UTC."])
+            .env("CURSOR_PROJECT_DIR", &f.project)
+            .env("CURSOR_AGENT", "1")
+            .env("NIGHTSHIFT_KEYCHAIN", "memory");
+        if let Some(chat) = chat {
+            command.env("NIGHTSHIFT_CHAT", chat);
+        }
+        let (out, err, code) = run(command, &f, None);
+        assert_eq!(code, 0, "{out}{err}");
+        (out, err)
+    };
+    let (out, err) = recorded(Some("chat-1"));
+    assert!(out.contains("Sign this as you:"), "{out}{err}");
+    let (out, err) = recorded(None);
+    assert!(!out.contains("Sign this as you:"), "{out}");
+    assert!(err.contains("--conversation"), "{err}");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_chat_answer_other_than_yes_does_not_bind() {
