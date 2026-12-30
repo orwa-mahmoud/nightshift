@@ -400,6 +400,9 @@ mod tests {
 
     #[test]
     fn background_shares_the_scheduled_access() {
+        // Joined the same way the code joins it, so the separator is the
+        // platform's own (a backslash on Windows).
+        let git = Path::new("/p").join(".git").display().to_string();
         assert_eq!(
             access_args(SCHEDULED, Path::new("/p"), None, false),
             [
@@ -408,7 +411,7 @@ mod tests {
                 "-c",
                 "approval_policy=never",
                 "--add-dir",
-                "/p/.git"
+                git.as_str()
             ]
         );
         assert_eq!(
@@ -419,7 +422,7 @@ mod tests {
                 "-c",
                 "approval_policy=never",
                 "--add-dir",
-                "/p/.git"
+                git.as_str()
             ]
         );
     }
