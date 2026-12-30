@@ -205,8 +205,8 @@ left here is to relay its lines and stop, without looking at the watchman log ag
 
 An `ok may-do` line, from this command or the preflight, says which profile is in use, what the shift may
 do of sudo, containers, global packages, daemons and external services, and who says so. Tell the owner in
-one or two plain lines and go on: it asks nothing. This Start never asks for a profile. A plan that names
-none goes on with the project's settings, and Nightshift's own where the project says nothing.
+one or two plain lines and go on: it asks nothing. Never ask for a profile: a plan that names
+none uses the project's settings, then Nightshift's own.
 
 An `ok pulled` line names the rules and plans others changed since the owner's last start: relay it and go
 on, with nothing to accept. A project on an earlier layout is refused with the migration command; relay it
@@ -318,12 +318,11 @@ On native Windows, the immediate PowerShell probe is:
 $null = 'nightshift-binding-probe'
 ```
 
-This harmless probe makes the guard record this conversation as the shift's session and claim its lease,
-before item work or the watchman begins. It also makes a concurrent second Start fail when another session
-won the claim. Do not read files, search, call MCP, or yield between the marker and the
-probe: until it runs no conversation is on shift. Never create or edit the lease directly.
+This harmless probe makes the guard record this conversation as the shift's session and claim its lease.
+A concurrent second Start fails when another session won the claim. Do not read files, search, call MCP, or yield between the marker and the
+probe: until it runs no conversation is on shift. Never edit the lease directly.
 
-The probe must run cleanly with no hook denial or hook error. If it fails,
+The probe must run with no hook denial or error. If it fails,
 remove the marker you created, run Stop, and follow the stale-lease reset the preflight prints as a
 repair; do not begin item work or arm a watchman on an assumed claim.
 
@@ -351,11 +350,11 @@ refused bind takes this start back itself and prints `ok disarmed`: stop there. 
 
 ## 5. Heads-up
 
-Print, and never wait on, the open decisions in `$SHIFT/inbox/decisions/` and in `$NS/inbox/decisions/`,
-where filed shifts left theirs.
+Print, and never wait on, the open decisions in `$SHIFT/inbox/decisions/` and `$NS/inbox/decisions/`,
+those filed shifts left.
 
 When the preflight printed an `ask-owner` verdict, tell the owner what it means in one line.
-`ok ask-owner on`: significant owner decisions are sent to their phone, and the default is applied
+`ok ask-owner on`: significant decisions go to their phone, and the default applies
 after the stated minutes without a reply. `warn ask-owner`: this host cannot carry a reply back, so
 decisions are parked as usual. `warn ask-owner-phone`: say in one line what is not in place, that
 `/remote-control` connects this session now, and that Customize sets up the rest. Start writes
