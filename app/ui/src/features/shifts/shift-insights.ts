@@ -1,7 +1,9 @@
 import { placeOf } from "@shared/agents/use-host-name";
 import type { ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
-import type { TimelineEvent } from "@contracts/timeline";
+import type { TimelineHelper } from "@contracts/timeline";
+import { agentOfMoment } from "./floor/replay";
+import type { NightEvent } from "./night";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
@@ -19,20 +21,21 @@ export interface ShiftPace {
   readonly oneAfterAnotherSeconds: number | null;
   /** The most items being worked at the same moment. */
   readonly peak: number;
-  /** Items started and not yet done or stopped, each with the moment it started. */
+  /** The items somebody is at, each with the moment that work on it began. */
   readonly workingSince: ReadonlyMap<string, string>;
+  /** Every item begun and not yet done or stopped, whether or not somebody is at it. */
+  readonly begun: ReadonlySet<string>;
 }
 
-const STARTS = new Set<string>([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.agentJoined]);
 /** An item's own time ends when it is done, or when it is stopped without being done. */
 const ENDS = new Set<string>([TIMELINE_KINDS.itemFinished, TIMELINE_KINDS.itemStopped]);
 
 interface Moment {
-  readonly event: TimelineEvent;
+  readonly event: NightEvent;
   readonly ms: number;
 }
 
-const momentsOf = (events: readonly TimelineEvent[]): readonly Moment[] =>
+const momentsOf = (events: readonly NightEvent[]): readonly Moment[] =>
   events
     .map((event) => ({ event, ms: parseRecordTime(event.at).getTime() }))
     .filter((moment) => !Number.isNaN(moment.ms))
@@ -92,45 +95,85 @@ export const countedTo = (shift: Pick<ShiftSummary, "state" | "gone" | "idleSinc
   return { shift: shift.gone === undefined ? now : items, items };
 };
 
-/** How a shift went. `until` says to when one nobody ended is counted. */
-export const paceOf = (events: readonly TimelineEvent[], until: CountedTo | null = null): ShiftPace => {
-  const moments = momentsOf(events);
-  const opened = new Map<string, number>();
-  const startedAt = new Map<string, string>();
-  const intervals: (readonly [number, number])[] = [];
-  const itemSeconds = new Map<string, number>();
-  for (const { event, ms } of moments) {
-    if (event.itemId === null) continue;
-    if (STARTS.has(event.kind) && !opened.has(event.itemId)) {
-      opened.set(event.itemId, ms);
-      startedAt.set(event.itemId, event.at);
-    }
-    const from = opened.get(event.itemId);
-    if (ENDS.has(event.kind) && from !== undefined) {
-      intervals.push([from, ms]);
-      itemSeconds.set(event.itemId, (itemSeconds.get(event.itemId) ?? 0) + (ms - from) / SECOND_MS);
-      opened.delete(event.itemId);
+/** A stretch in which an item was worked, in milliseconds. */
+type Worked = readonly [from: number, to: number];
+
+/**
+ * When each item was worked, from its moments in order. One that agents worked is worked while any of them
+ * is at it, and while it is the one the Coordinator took up last; once neither holds its time stops, done
+ * or not. One whose records name no agent is worked from its start until it closes.
+ */
+class ItemClock {
+  readonly done: { readonly itemId: string; readonly worked: Worked }[] = [];
+  readonly open = new Map<string, Moment>();
+  readonly begun = new Set<string>();
+  readonly #agents = new Map<string, Set<string>>();
+  #lead: string | null = null;
+
+  see(moment: Moment): void {
+    const { event, ms } = moment;
+    const { itemId, kind } = event;
+    if (itemId === null) return;
+    const agent = agentOfMoment(event)?.id ?? "";
+    if (kind === TIMELINE_KINDS.itemStarted) {
+      const before = this.#lead;
+      this.#lead = itemId;
+      this.#begin(itemId, moment);
+      if (before !== null && this.#agents.has(before)) this.#settle(before, ms);
+    } else if (kind === TIMELINE_KINDS.agentJoined) {
+      this.#agents.set(itemId, (this.#agents.get(itemId) ?? new Set()).add(agent));
+      this.#begin(itemId, moment);
+    } else if (kind === TIMELINE_KINDS.agentEnded) {
+      this.#agents.get(itemId)?.delete(agent);
+      this.#settle(itemId, ms);
+    } else if (ENDS.has(kind)) {
+      this.#agents.delete(itemId);
+      this.begun.delete(itemId);
+      if (this.#lead === itemId) this.#lead = null;
+      this.#settle(itemId, ms);
     }
   }
+
+  #begin(itemId: string, moment: Moment): void {
+    this.begun.add(itemId);
+    if (!this.open.has(itemId)) this.open.set(itemId, moment);
+  }
+
+  /** Stops the item's time when nobody is at it any more. */
+  #settle(itemId: string | null, ms: number): void {
+    if (itemId === null || itemId === this.#lead || (this.#agents.get(itemId)?.size ?? 0) > 0) return;
+    const from = this.open.get(itemId);
+    if (from === undefined) return;
+    this.done.push({ itemId, worked: [from.ms, ms] });
+    this.open.delete(itemId);
+  }
+}
+
+/** How a shift went. `until` says to when one nobody ended is counted. */
+export const paceOf = (events: readonly NightEvent[], until: CountedTo | null = null): ShiftPace => {
+  const moments = momentsOf(events);
+  const clock = new ItemClock();
+  for (const moment of moments) clock.see(moment);
   const work = workOf(moments);
   const first = work.at(0) ?? moments.at(0);
   const last = work.at(-1) ?? moments.at(-1);
   const on = last?.event.kind === TIMELINE_KINDS.clockOut ? null : until;
-  const inHand = on === null ? [] : [...opened.values()].filter((from) => from < on.items).map((from) => [from, on.items] as const);
-  const oneAfterAnother = [...itemSeconds.values(), ...inHand.map(([from, to]) => (to - from) / SECOND_MS)].reduce((sum, seconds) => sum + seconds, 0);
-  const worked = [...intervals, ...inHand];
+  const inHand = on === null ? [] : [...clock.open.values()].filter(({ ms }) => ms < on.items).map(({ ms }): Worked => [ms, on.items]);
+  const worked = [...clock.done.map((stretch) => stretch.worked), ...inHand];
+  const oneAfterAnother = worked.reduce((sum, [from, to]) => sum + (to - from) / SECOND_MS, 0);
   return {
     startAt: first?.event.at ?? null,
     endAt: last?.event.at ?? null,
     tookSeconds: first === undefined || last === undefined ? null : stretchesMs(work, Math.max(last.ms, on?.shift ?? last.ms)) / SECOND_MS,
     oneAfterAnotherSeconds: worked.length === 0 ? null : oneAfterAnother,
     peak: peakOf(worked),
-    workingSince: new Map([...opened.keys()].flatMap((itemId) => { const at = startedAt.get(itemId); return at === undefined ? [] : [[itemId, at] as const]; })),
+    workingSince: new Map([...clock.open].map(([itemId, { event }]) => [itemId, event.at])),
+    begun: clock.begun,
   };
 };
 
 /** The moments of one agent: its own, and the answers to what it parked. */
-export const momentsOfAgent = (events: readonly TimelineEvent[], agent: Pick<ShiftSummary, "role" | "number" | "itemId">): readonly TimelineEvent[] => {
+export const momentsOfAgent = (events: readonly NightEvent[], agent: Pick<ShiftSummary, "role" | "number" | "itemId">): readonly NightEvent[] => {
   const own = events.filter((event) => event.role === agent.role && event.number === agent.number && event.itemId === agent.itemId);
   const parked = new Set(own.flatMap((event) => (event.kind === TIMELINE_KINDS.decisionParked && event.decisionId !== null ? [event.decisionId] : [])));
   return events.filter((event) => own.includes(event) || (event.kind === TIMELINE_KINDS.decisionAnswered && event.decisionId !== null && parked.has(event.decisionId)));
@@ -140,7 +183,7 @@ export const momentsOfAgent = (events: readonly TimelineEvent[], agent: Pick<Shi
  * How one agent's own work went, from its own moments: each time it joined until it ended, or until `now`
  * while it works. Records that tell no moment of it leave its sessions' time.
  */
-export const paceOfAgent = (own: readonly TimelineEvent[], agent: Pick<ShiftSummary, "state" | "gone" | "time">, now: number): ShiftPace => {
+export const paceOfAgent = (own: readonly NightEvent[], agent: Pick<ShiftSummary, "state" | "gone" | "time">, now: number): ShiftPace => {
   const moments = momentsOf(own).filter(({ event }) => event.kind !== TIMELINE_KINDS.decisionAnswered);
   let total = 0;
   let from: number | undefined;
@@ -161,6 +204,7 @@ export const paceOfAgent = (own: readonly TimelineEvent[], agent: Pick<ShiftSumm
     oneAfterAnotherSeconds: null,
     peak: 0,
     workingSince: new Map(),
+    begun: new Set(),
   };
 };
 
@@ -180,8 +224,35 @@ interface CrewGroup {
   /** How many agents it was; zero for the coordinator. */
   readonly agents: number;
   readonly seconds: number;
+  /** What it wrote. */
   readonly output: number;
 }
+
+/** The agents of one program and model that were noticed at work. */
+interface HelperGroup {
+  readonly key: string;
+  readonly host: string;
+  /** Null when no command named a model. */
+  readonly name: string | null;
+  readonly colour: string;
+  readonly helpers: number;
+  readonly seconds: number;
+  /** Everything they read and wrote; null when any of them does not tell. */
+  readonly tokens: number | null;
+}
+
+/** The noticed agents of a shift by program and model, each at work counted to `now`. */
+export const helperGroups = (helpers: readonly TimelineHelper[], now: number): readonly HelperGroup[] => {
+  const groups = new Map<string, HelperGroup>();
+  for (const { host, model, from, to, tokens } of helpers) {
+    const name = model === null ? null : modelNameOf(model);
+    const key = `helpers-${host}/${name ?? ""}`;
+    const seen = groups.get(key) ?? { key, host, name, colour: modelColourOf(model ?? host), helpers: 0, seconds: 0, tokens: 0 };
+    const seconds = Math.max(0, (to ?? now / SECOND_MS) - from);
+    groups.set(key, { ...seen, helpers: seen.helpers + 1, seconds: seen.seconds + seconds, tokens: seen.tokens === null || tokens === null ? null : seen.tokens + tokens });
+  }
+  return [...groups.values()];
+};
 
 const modelKey = (model: ShiftModel): string => `${placeOf(model)}/${model.model}`;
 const NO_MODEL_COLOUR = modelColourOf("");

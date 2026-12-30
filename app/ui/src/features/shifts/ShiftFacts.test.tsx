@@ -6,7 +6,7 @@ import { emptyShift } from "../../../test/shift";
 import type { ShiftPace } from "./shift-insights";
 import { ShiftFacts, ShiftWhen } from "./ShiftFacts";
 
-const PACE: ShiftPace = { startAt: "2026-12-27T10:04:00Z", endAt: "2026-12-27T11:19:00Z", tookSeconds: 4500, oneAfterAnotherSeconds: null, peak: 1, workingSince: new Map() };
+const PACE: ShiftPace = { startAt: "2026-12-27T10:04:00Z", endAt: "2026-12-27T11:19:00Z", tookSeconds: 4500, oneAfterAnotherSeconds: null, peak: 1, workingSince: new Map(), begun: new Set() };
 const worked = (over: Partial<ShiftDetail>): ShiftDetail => emptyShift("night", { time: { workingSeconds: 60, pausedSeconds: 0 }, ...over });
 
 /** Each fact on show, by its name. */

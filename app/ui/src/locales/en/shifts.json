@@ -202,7 +202,8 @@
       "builder": "Builder",
       "reviewer": "Reviewer",
       "candidate": "Builder {{lane}}",
-      "judge": "Judge {{lane}}"
+      "judge": "Judge {{lane}}",
+      "helper": "Helper"
     },
     "glance": {
       "workers": "Who works on what",
@@ -766,7 +767,9 @@
       "reviewer_one": "{{count}} Reviewer",
       "reviewer_other": "{{count}} Reviewers",
       "judge_one": "{{count}} Judge",
-      "judge_other": "{{count}} Judges"
+      "judge_other": "{{count}} Judges",
+      "helper_one": "{{count}} helper",
+      "helper_other": "{{count}} helpers"
     },
     "nobody": "Nobody is working at this moment.",
     "subagents_one": "{{count}} other subagent",
@@ -1022,5 +1025,17 @@
       "draft": "Now a draft: {{name}}",
       "plan": "Now in the plan {{name}}"
     }
+  },
+  "helper": {
+    "title": "Helpers",
+    "noticed": "Agent noticed",
+    "itemUnknown": "item not known",
+    "since": "at work since {{time}}",
+    "ends": {
+      "finished": "finished",
+      "failed": "failed",
+      "unknown": "ended, how is not known"
+    },
+    "tokensUnknown": "tokens not known"
   }
 }

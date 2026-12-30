@@ -128,7 +128,7 @@ export const ShiftPage = () => {
   /** The shift whose archiving is being asked about. */
   const [archiving, setArchiving] = useState<string | null>(null);
   const night = useShiftNight(data, timeline.data);
-  const { pace, cast, work } = night;
+  const { now, pace, cast, work } = night;
   const decisions = useShiftDecisions(projectId, data, night.own);
   /** Opens a decision over the page, or where it waits for its answer when it moved to the project. */
   const openOr = (open: OpensDecision): OpensDecision => (decision, answer) => {
@@ -196,7 +196,7 @@ export const ShiftPage = () => {
           <PausedActions shift={data} onArchive={() => { setArchiving(shiftId); }} onDelete={() => { deleting.ask(data); }} />
           <NamedRecordGone letGo={letGo} />
           <FloorButton onClick={() => void navigate(floorPath)} />
-          <ShiftHero projectId={projectId} shift={data} pace={pace} work={work} cast={cast} />
+          <ShiftHero projectId={projectId} shift={data} pace={pace} work={work} cast={cast} now={now} />
           <div className={layout.split}>
             {/* What holds the shift until the person acts. */}
             <div className={layout.needs}>

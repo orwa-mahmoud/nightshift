@@ -53,7 +53,7 @@ const GPT = { id: "codex/GPT#1", host: "codex", connection: null, name: "GPT", c
 const ITEM = "b2";
 const desk = (id: string, place: number, near = 1, far = 0): StandingDesk => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map() });
 const [LEAD, SHARED] = [desk(LEAD_DESK, 0), desk(ITEM, 1)];
-const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0, contested: false }, { near: 3, far: 2, contested: true }] } };
+const CAST: Cast = { figures: [OPUS, GROK], turns: [], helpers: [], seating: { moments: [], places: [{ near: 1, far: 0, contested: false }, { near: 3, far: 2, contested: true }] } };
 const chair = (deskId: string) => ({ deskId, side: "near", index: 0, since: 0 }) as const;
 const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", role: "coordinator", number: null, character: null, coordinates: true, seat: chair(papers[0] ?? LEAD_DESK), papers, asleep: papers.length === 0, waits: false, bandaged: false });
 const onBench = (figureId: string): Actor => ({ reads: false, figureId, workerId: null, role: null, number: null, character: null, coordinates: false, seat: null, papers: [], asleep: true, waits: false, bandaged: false });
@@ -392,7 +392,7 @@ describe("the floor scene", () => {
   });
 
   describe("in a room built again for more people", () => {
-    const LARGER: Cast = { figures: [...CAST.figures, GPT, { ...GPT, id: "codex/GPT#2" }], turns: [], seating: { moments: [], places: [...CAST.seating.places, { near: 2, far: 1, contested: true }, { near: 1, far: 0, contested: false }] } };
+    const LARGER: Cast = { figures: [...CAST.figures, GPT, { ...GPT, id: "codex/GPT#2" }], turns: [], helpers: [], seating: { moments: [], places: [...CAST.seating.places, { near: 2, far: 1, contested: true }, { near: 1, far: 0, contested: false }] } };
     const builder = `builder-${ITEM}`;
     /** Where something is from the plan on the wall, which stays where it hangs. */
     const fromPlan = (place: Vector3): Vector3 => place.sub(paperOf("a1")?.getWorldPosition(new Vector3()) ?? new Vector3(Number.NaN));

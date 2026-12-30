@@ -1,6 +1,6 @@
 import { placeOf, useHostName } from "@shared/agents/use-host-name";
 import type { ShiftDetail } from "@contracts/shifts";
-import type { TimelineResponse } from "@contracts/timeline";
+import type { Night } from "../night";
 import { NAMESPACES } from "@core/constants";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,7 +34,7 @@ export const useDepartureWords = (): ((departure: Departure, cast: Cast, number:
 };
 
 /** Everyone who left an item of a shift before it was done, as its records stand now. */
-export const departuresOf = (shift: Pick<ShiftDetail, "items" | "models">, timeline: TimelineResponse): { readonly cast: Cast; readonly departures: readonly Departure[] } => {
+export const departuresOf = (shift: Pick<ShiftDetail, "items" | "models">, timeline: Night): { readonly cast: Cast; readonly departures: readonly Departure[] } => {
   // Who left is told by agent, so no character is needed.
   const cast = castOf(timeline.events, timeline.seats.map((seat) => ({ ...seat, character: null })), shift.models[0]);
   const at = Number.MAX_SAFE_INTEGER;

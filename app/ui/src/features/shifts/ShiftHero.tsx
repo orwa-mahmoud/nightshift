@@ -15,8 +15,11 @@ import { useAgentName } from "./floor/agent-name";
 import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
 import type { FloorWorker } from "./floor/replay";
+import { useHelperName } from "./HelperLine";
+import { InlineText } from "@shared/markdown/InlineText";
+import { plainWords } from "@shared/markdown/parse";
 import { ShiftFacts, ShiftWhen } from "./ShiftFacts";
-import { neverWorked, type ShiftPace, workersOf } from "./shift-insights";
+import { helperGroups, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
 import { isDoneUnrecorded, standingOf } from "@shared/shifts/standing";
 import { countMoved } from "./moved-work";
 import classes from "./shift.module.css";
@@ -28,13 +31,14 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
+  const helperName = useHelperName();
   const placeOf = (worker: FloorWorker): string => {
     const number = shift.items.find((item) => item.id === worker.itemId)?.number;
     return number === undefined ? workerName(worker) : t("floor.onItem", { who: workerName(worker), number });
   };
   const [only, ...others] = work.agents;
   // One agent is counted by its own line, and its model by the line under it.
-  if (only !== undefined && others.length === 0 && work.subagents === 0) {
+  if (only !== undefined && only.helper === undefined && others.length === 0 && work.subagents === 0) {
     return (
       <Text size="sm" data-testid="agent-at-work">
         {placeOf(only)}
@@ -47,7 +51,8 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
       <Stack component="ul" gap={2} m={0} p={0} ps={22} style={{ listStyle: "none" }}>
         {work.agents.map((worker) => (
           <Text component="li" key={worker.id} size="xs" data-testid="agent-at-work">
-            {[placeOf(worker), agentName(worker, Number.MAX_SAFE_INTEGER)].filter((part) => part !== null).join(" · ")}
+            {[placeOf(worker), worker.helper === undefined ? agentName(worker, Number.MAX_SAFE_INTEGER) : helperName(worker.helper), ...(worker.helper?.itemId === null ? [t("helper.itemUnknown")] : [])].filter((part) => part !== null).join(" · ")}
+            {worker.helper?.task != null && <Text span size="xs" c="dimmed" display="block" lineClamp={2} dir="auto" title={plainWords(worker.helper.task)}><InlineText text={worker.helper.task} /></Text>}
           </Text>
         ))}
         {work.subagents > 0 && (
@@ -61,7 +66,7 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
 };
 
 /** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
-export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
+export const ShiftHero = ({ projectId, shift, pace, work, cast, now }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast; /** To when an agent still at work is counted. */ now: number }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const hostName = useHostName();
   const workerName = useWorkerName();
@@ -69,7 +74,9 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
   const total = shift.items.length;
   const done = shift.ticked;
   const crew = workersOf(shift);
-  const longest = Math.max(1, ...crew.map((group) => group.seconds));
+  // The page of one agent tells of that agent alone.
+  const helped = shift.parentId === null ? helperGroups(cast.helpers, now) : [];
+  const longest = Math.max(1, ...crew.map((group) => group.seconds), ...helped.map((group) => group.seconds));
   const took = neverWorked(shift) ? null : pace.tookSeconds;
   const unrecorded = isDoneUnrecorded(shift);
   /** What stands where the time would, for a shift nobody worked. */
@@ -163,7 +170,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
       <Section title={t("hero.agents")}>
         <Stack gap="sm">
           {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} />}
-          {crew.length === 0 && shift.state !== SHIFT_STATES.armed && (
+          {crew.length + helped.length === 0 && shift.state !== SHIFT_STATES.armed && (
             <Text size="sm" c="dimmed">
               {t(unrecorded ? "hero.noAgentRecorded" : "hero.noAgent")}
             </Text>
@@ -187,6 +194,25 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
                 <b>{format.duration(group.seconds)}</b>
                 {/* No output counted after real work means none was recorded, not that nothing was written. */}
                 {!(group.output === 0 && group.seconds > 0) && <> · {t("hero.out", { amount: format.compact(group.output) })}</>}
+              </Text>
+            </div>
+          ))}
+          {helped.map((group) => (
+            <div key={group.key} className={classes.agent} data-testid="helper-group">
+              <Group gap={8} wrap="nowrap">
+                <span className={classes.swatch} style={{ background: group.colour }} />
+                <Text fw={600} truncate dir="auto">
+                  {group.name ?? hostName(group.host)}
+                </Text>
+                <Text size="xs" c="dimmed" truncate>
+                  {[...(group.name === null ? [] : [hostName(group.host)]), t("atWork.roles.helper", { count: group.helpers })].join(" · ")}
+                </Text>
+              </Group>
+              <div className={classes.track}>
+                <div className={classes.fill} style={{ width: `${String((group.seconds / longest) * PERCENT)}%`, background: group.colour }} />
+              </div>
+              <Text size="sm" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                <b>{format.duration(group.seconds)}</b> · {group.tokens === null ? t("helper.tokensUnknown") : t("receiptCard.usage", { tokens: format.compact(group.tokens) })}
               </Text>
             </div>
           ))}

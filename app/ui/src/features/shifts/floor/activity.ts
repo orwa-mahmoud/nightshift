@@ -1,8 +1,9 @@
 import { placeOf } from "@shared/agents/use-host-name";
 import { AGENT_ROLES } from "@contracts/shifts";
-import { type AllowanceReading, AVAILABILITY, RECORD_KINDS, type RecordStamp, REVIEW_STEPS, type TimelineEvent, TIMELINE_KINDS, type TimelineRecord, type TimelineResponse, type TimelineSeat } from "@contracts/timeline";
+import { type AllowanceReading, AVAILABILITY, RECORD_KINDS, REVIEW_STEPS, type TimelineEvent, TIMELINE_KINDS, type TimelineRecord, type TimelineResponse, type TimelineSeat } from "@contracts/timeline";
 import { lettersOf } from "@shared/agents/host-look";
-import { COORDINATOR, workerId } from "./replay";
+import { helpersIn, type NightEvent } from "../night";
+import { agentOfMoment, COORDINATOR, workerId } from "./replay";
 import type { CompetitionRecord, CompetitionStep } from "./scene/competition-state";
 import type { EnergyDispenser, EnergyWindow } from "./scene/energy-state";
 import type { ReviewStep } from "./scene/review-state";
@@ -42,7 +43,7 @@ export interface FloorActivity {
 
 export const NO_ACTIVITY: FloorActivity = { reviews: new Map(), competitions: new Map(), readings: [], limits: [], wakes: [], subagents: new Set() };
 
-const agentOf = ({ role, number, itemId }: RecordStamp): string => (role === null || itemId === null ? COORDINATOR : workerId(role, number, itemId));
+const agentOf = (told: Pick<NightEvent, "role" | "number" | "itemId" | "helper">): string => (told.role === null && told.helper === undefined ? COORDINATOR : (agentOfMoment(told)?.id ?? COORDINATOR));
 
 /** One item's review as its moments and records are read in order. */
 class ReviewLog {
@@ -128,7 +129,7 @@ const WAKES: ReadonlySet<string> = new Set([TIMELINE_KINDS.start, TIMELINE_KINDS
  * not say what a review found, who voted for what, or what is left of an allowance: without records of
  * those, no finding, approval, vote or level is ever shown.
  */
-export const activityOf = (events: readonly TimelineEvent[], records: readonly TimelineRecord[], seats: readonly Pick<TimelineSeat, "subagent" | "role" | "number" | "itemId">[] = []): FloorActivity => {
+export const activityOf = (events: readonly NightEvent[], records: readonly TimelineRecord[], seats: readonly Pick<TimelineSeat, "subagent" | "role" | "number" | "itemId">[] = []): FloorActivity => {
   const reviews = new Map<string, ReviewLog>();
   const competitions = new Map<string, OpenCompetition>();
   const readings: TimedReading[] = [];
@@ -140,7 +141,7 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
     reviews.set(itemId, log);
     return log;
   };
-  const see = (event: TimelineEvent, at: number): void => {
+  const see = (event: NightEvent, at: number): void => {
     const agentId = agentOf(event);
     if (event.kind === TIMELINE_KINDS.usageLimit) mark(limits, agentId, at);
     if (WAKES.has(event.kind)) mark(wakes, agentId, at);
@@ -177,7 +178,7 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
     readings,
     limits,
     wakes,
-    subagents: new Set(seats.flatMap(({ subagent, role, number, itemId }) => (subagent && role !== null ? [workerId(role, number, itemId)] : []))),
+    subagents: new Set(seats.flatMap(({ subagent, role, number, itemId }) => (subagent && role !== null ? [workerId(role, number, itemId)] : [])).concat(helpersIn(events).flatMap((helper) => (helper.subagent ? [agentOf({ role: null, number: null, itemId: helper.itemId, helper })] : [])))),
   };
 };
 

@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import { byDay, type Mark, markOfMoment } from "../moments";
 import classes from "./floor.module.css";
 import { useWorkerName } from "./FloorGlance";
+import { useHelperName } from "../HelperLine";
+import { HELPER } from "./replay";
 import { countBy } from "./scene/timing";
 import type { StepWord, StoryLine } from "./story";
 
@@ -44,13 +46,15 @@ export const itemOf = (line: StoryLine): string | null => {
 export const useLineWords = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
+  const helperName = useHelperName();
   return (line: StoryLine, itemNumber: number | null): string => {
     const item = itemNumber === null ? [] : [t("floor.item", { number: itemNumber })];
     if (line.kind === "paused") return [t("floor.steps.paused"), t(`pause.why.${line.pause.why}`)].join(" · ");
     if (line.kind === "resumed") return t("floor.steps.resumed");
     if (line.kind === "step") return [t(`floor.steps.${line.word}`), ...(line.who?.role == null ? [] : [workerName({ role: line.who.role, number: line.who.number })]), ...item].join(" · ");
-    const { kind, role, number, failed, left } = line.event;
-    return [left === null ? t(`floor.kinds.${kind}`) : t(`floor.left.${left}`), ...(role === null ? [] : [workerName({ role, number })]), ...item, ...(failed && left === null ? [t("floor.failedExit")] : [])].join(" · ");
+    const { kind, role, number, failed, left, helper } = line.event;
+    const who = helper === undefined ? [] : [workerName({ role: HELPER, number: null }), helperName(helper)];
+    return [left === null ? t(`floor.kinds.${kind}`) : t(`floor.left.${left}`), ...(role === null ? who : [workerName({ role, number })]), ...item, ...(failed && left === null ? [t("floor.failedExit")] : [])].join(" · ");
   };
 };
 

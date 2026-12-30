@@ -1,6 +1,7 @@
+import type { NightEvent } from "../night";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
+import type { TimelineKind } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { useCallback, useMemo, useState } from "react";
@@ -13,7 +14,7 @@ const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarte
 /** A shift's timeline and every moment of it, those still arriving from a running shift included. */
 export const useFloorMoments = (projectId: string, shiftId: string) => {
   const timeline = useTimeline(projectId, shiftId);
-  const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
+  const [extra, setExtra] = useState<readonly NightEvent[]>([]);
   const events = useMemo(() => withLive(timeline.data?.events ?? [], extra), [timeline.data, extra]);
 
   // New moments of a running shift arrive on the live stream.

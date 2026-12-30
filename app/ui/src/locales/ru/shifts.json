@@ -202,7 +202,8 @@
       "builder": "Исполнитель",
       "reviewer": "Рецензент",
       "candidate": "Исполнитель {{lane}}",
-      "judge": "Судья {{lane}}"
+      "judge": "Судья {{lane}}",
+      "helper": "Помощник"
     },
     "glance": {
       "workers": "Кто над чем работает",
@@ -790,7 +791,11 @@
       "judge_one": "{{count}} судья",
       "judge_few": "{{count}} судьи",
       "judge_many": "{{count}} судей",
-      "judge_other": "{{count}} судьи"
+      "judge_other": "{{count}} судьи",
+      "helper_one": "{{count}} помощник",
+      "helper_few": "{{count}} помощника",
+      "helper_many": "{{count}} помощников",
+      "helper_other": "{{count}} помощника"
     },
     "nobody": "Сейчас никто не работает.",
     "subagents_one": "ещё {{count}} субагент",
@@ -1050,5 +1055,17 @@
       "draft": "Теперь черновик: {{name}}",
       "plan": "Теперь в плане «{{name}}»"
     }
+  },
+  "helper": {
+    "title": "Помощники",
+    "noticed": "Замечен агент",
+    "itemUnknown": "пункт неизвестен",
+    "since": "работает с {{time}}",
+    "ends": {
+      "finished": "завершил работу",
+      "failed": "сбой",
+      "unknown": "закончил, как — неизвестно"
+    },
+    "tokensUnknown": "число токенов неизвестно"
   }
 }

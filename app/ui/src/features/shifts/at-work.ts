@@ -1,8 +1,8 @@
-import type { AgentRole, ShiftItem, ShiftSummary } from "@contracts/shifts";
+import type { ShiftItem, ShiftSummary } from "@contracts/shifts";
 import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
-import type { TimelineResponse } from "@contracts/timeline";
+import type { Night } from "./night";
 import { glanceOf } from "./floor/glance";
-import { COORDINATOR, floorAt, type FloorWorker, WORKER_STATES } from "./floor/replay";
+import { COORDINATOR, floorAt, type FloorWorker, HELPER, WORKER_STATES, type WorkerRole } from "./floor/replay";
 
 /** Who works on a shift at this moment, each agent once, and whether the shift waits out a usage limit. */
 export interface AtWork {
@@ -24,7 +24,7 @@ const DIRECTING: FloorWorker = { id: COORDINATOR, role: COORDINATOR, number: nul
  * Coordinator at one only while nobody else does. Nobody works on a shift that is not running, and a
  * Coordinator whose session is gone or stopped works on none.
  */
-export const atWork = (shift: Pick<ShiftSummary, "state" | "gone" | "idleSince" | "subagents">, items: readonly ShiftItem[], timeline: Pick<TimelineResponse, "events" | "after"> | undefined): AtWork => {
+export const atWork = (shift: Pick<ShiftSummary, "state" | "gone" | "idleSince" | "subagents">, items: readonly ShiftItem[], timeline: Pick<Night, "events" | "after"> | undefined): AtWork => {
   if (shift.state !== SHIFT_STATES.armed || timeline === undefined) return NOBODY;
   const floor = floorAt(items, timeline.events, Number.MAX_SAFE_INTEGER, timeline.after);
   const { workers } = glanceOf(floor);
@@ -41,9 +41,12 @@ export const hasContext = (shift: Pick<ShiftSummary, "state" | "gone">): boolean
 /** How many work in all. */
 export const headcount = ({ agents, subagents }: Pick<AtWork, "agents" | "subagents">): number => agents.length + subagents;
 
+/** Every role somebody at work can have, in the order they are counted. */
+const WORKER_ROLES: readonly WorkerRole[] = [...Object.values(AGENT_ROLES), HELPER];
+
 /** How many of `agents` work in each role, the Coordinator first; a role nobody has is left out. */
-export const byRole = (agents: readonly Pick<FloorWorker, "role">[]): readonly { readonly role: AgentRole; readonly count: number }[] =>
-  Object.values(AGENT_ROLES).flatMap((role) => {
+export const byRole = (agents: readonly Pick<FloorWorker, "role">[]): readonly { readonly role: WorkerRole; readonly count: number }[] =>
+  WORKER_ROLES.flatMap((role) => {
     const count = agents.filter((agent) => agent.role === role).length;
     return count === 0 ? [] : [{ role, count }];
   });

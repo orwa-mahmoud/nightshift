@@ -1,5 +1,6 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
+import type { Night, NightEvent } from "../night";
+import { HelperLine } from "../HelperLine";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Text } from "@mantine/core";
 import { decisionKey } from "@shared/decisions/answer";
@@ -18,9 +19,9 @@ import { useShiftDecisions } from "../shift-decisions";
 import { OPEN_KINDS, openedByReceipt, type OpenRecord, ShiftReader } from "../ShiftReader";
 import { useWorkerName } from "./FloorGlance";
 import type { FloorPick } from "./floor-scene";
-import { COORDINATOR, type FloorWorker } from "./replay";
+import { COORDINATOR, type FloorWorker, HELPER } from "./replay";
 
-const NO_EVENTS: readonly TimelineEvent[] = [];
+const NO_EVENTS: readonly NightEvent[] = [];
 
 /** Opens an agent's own page; says so plainly when the records hold none for it. */
 const AgentLink = ({ projectId, agentPageId }: Readonly<{ projectId: string; agentPageId: string | undefined }>) => {
@@ -41,7 +42,7 @@ const AgentLink = ({ projectId, agentPageId }: Readonly<{ projectId: string; age
 
 /** The agent a figure on the floor stands for: the same role, item and number. */
 const agentPageOf = (agents: ShiftDetail["agents"], worker: FloorWorker | undefined) =>
-  worker === undefined || worker.role === COORDINATOR ? undefined : agents.find((agent) => agent.role === worker.role && agent.itemId === worker.itemId && agent.number === worker.number);
+  worker === undefined || worker.role === COORDINATOR || worker.role === HELPER ? undefined : agents.find((agent) => agent.role === worker.role && agent.itemId === worker.itemId && agent.number === worker.number);
 
 /** What the reader shows: what it stepped to from the picked station's own item, else that item. */
 const shownRecordOf = (pickedId: string | null, stepped: { readonly from: string; readonly to: OpenRecord } | null): OpenRecord | null => {
@@ -62,7 +63,7 @@ const usePickedWorker = (picked: FloorPick | null, workers: readonly FloorWorker
 interface FloorPickedProps {
   readonly projectId: string;
   readonly shift: ShiftDetail;
-  readonly timeline: TimelineResponse | undefined;
+  readonly timeline: Night | undefined;
   readonly workers: readonly FloorWorker[];
   readonly decisions: ReturnType<typeof useProjectQuestions>;
   readonly picked: FloorPick | null;
@@ -103,6 +104,15 @@ export const FloorPicked = ({ projectId, shift, timeline, workers, decisions, pi
   const openReceipt = useCallback((id: string) => { openRecord(openedByReceipt(shift, id)); }, [shift, openRecord]);
   const pickedWorker = usePickedWorker(picked, workers);
   const agentPage = agentPageOf(shift.agents, pickedWorker);
+  const pickedTitle = (): string => {
+    if (pickedWorker === undefined || pickedWorker.role === COORDINATOR) return workerName({ role: COORDINATOR, number: null });
+    return pickedWorker.itemId === null ? workerName(pickedWorker) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) });
+  };
+  const ofWorker = (worker: FloorWorker) => {
+    if (worker.helper !== undefined) return <HelperLine helper={worker.helper} itemNumber={shift.items.find(({ id }) => id === worker.itemId)?.number} />;
+    if (worker.id !== COORDINATOR) return <AgentLink projectId={projectId} agentPageId={agentPage?.id} />;
+    return <ShiftActions shift={shift} projectId={projectId} work={atWork(shift, shift.items, timeline)} otherwise={<Text size="sm" c="dimmed">{t("floor.noMessages")}</Text>} />;
+  };
   const close = () => { onPick(null); };
   return (
     <>
@@ -112,9 +122,9 @@ export const FloorPicked = ({ projectId, shift, timeline, workers, decisions, pi
         opened={pickedWorker !== undefined}
         onClose={close}
         size="lg"
-        title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, number: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
+        title={pickedTitle()}
       >
-        {pickedWorker?.id === COORDINATOR ? <ShiftActions shift={shift} projectId={projectId} work={atWork(shift, shift.items, timeline)} otherwise={<Text size="sm" c="dimmed">{t("floor.noMessages")}</Text>} /> : <AgentLink projectId={projectId} agentPageId={agentPage?.id} />}
+        {pickedWorker !== undefined && ofWorker(pickedWorker)}
       </Dialog>
     </>
   );

@@ -4,6 +4,7 @@ import { Stack, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useCallback, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useHelperName } from "../HelperLine";
 import type { FloorPick } from "./floor-scene";
 import { type FloorGlance as Glance, glanceOf } from "./glance";
 import type { FloorState, FloorStation, FloorWorker } from "./replay";
@@ -54,10 +55,12 @@ export const FloorGlance = ({
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const workerName = useWorkerName();
+  const helperName = useHelperName();
   const glance = glanceOf(state, seatedAt);
-  const helpersWork = glance.workers.some((worker) => worker.role !== COORDINATOR && worker.itemId !== null);
+  const helpersWork = glance.workers.some((worker) => worker.role !== COORDINATOR);
   /** Where a worker is: its item, or, for the coordinator with none, between items or waiting on its agents. */
   const placeOf = (worker: FloorWorker) => {
+    if (worker.helper !== undefined && worker.itemId === null) return t("helper.itemUnknown");
     if (worker.itemId !== null || worker.role !== COORDINATOR) return itemName(worker.itemId);
     return helpersWork ? t("floor.waitingOnAgents") : t("floor.betweenItems");
   };
@@ -96,7 +99,7 @@ export const FloorGlance = ({
             <Row
               key={worker.id}
               label={`${workerName(worker)} · ${placeOf(worker)}`}
-              detail={[agentOf(worker), worker.itemId === null ? null : lastRecord(worker.itemId)].filter((part) => part !== null).join(" · ")}
+              detail={[worker.helper === undefined ? agentOf(worker) : helperName(worker.helper), worker.helper?.task ?? (worker.itemId === null ? null : lastRecord(worker.itemId))].filter((part) => part !== null).join(" · ")}
               onClick={() => { onPick({ kind: "worker", workerId: worker.id }); }}
             />
           ))}

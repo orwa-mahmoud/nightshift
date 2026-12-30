@@ -1,5 +1,5 @@
 import type { FloorState, FloorStation, FloorWorker } from "./replay";
-import { COORDINATOR, STATION_STATES, WORKER_STATES } from "./replay";
+import { COORDINATOR, HELPER, STATION_STATES, WORKER_STATES } from "./replay";
 
 /** A decision waiting for the owner, and the station it was parked at; null for one that names no item. */
 interface WaitingDecision {
@@ -29,8 +29,8 @@ const ACTIVE: ReadonlySet<string> = new Set([STATION_STATES.working, STATION_STA
 /** The floor's state as lists; it adds nothing the state does not hold. The coordinator is at the item whose desk it sits at, which `seatedAt` gives once the floor is laid out. */
 export const glanceOf = (state: FloorState, seatedAt?: string | null): FloorGlance => {
   const where = (match: (station: FloorStation) => boolean) => state.stations.filter(match);
-  const helped = new Set(state.workers.filter((worker) => worker.role !== COORDINATOR).map((worker) => worker.itemId));
-  const inHand = new Set(state.stations.filter((station) => ACTIVE.has(station.state) && station.left === null).map((station) => station.itemId));
+  const helped = new Set(state.workers.filter((worker) => worker.role !== COORDINATOR && worker.role !== HELPER).map((worker) => worker.itemId));
+  const inHand = new Set(state.stations.filter((station) => ACTIVE.has(station.state) && station.left === null && station.tries > 0).map((station) => station.itemId));
   /** The coordinator looks in on an item an agent holds, one an agent left and nobody took up, or one already closed: none is its own work. */
   const ownItem = (itemId: string | null) => (itemId !== null && inHand.has(itemId) && !helped.has(itemId) ? itemId : null);
   return {

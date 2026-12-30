@@ -1,10 +1,10 @@
 import { placeOf } from "@shared/agents/use-host-name";
-import type { TimelineEvent, TimelineSeat } from "@contracts/timeline";
+import type { TimelineHelper, TimelineSeat } from "@contracts/timeline";
+import { helpersIn, type NightEvent } from "../night";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { AGENT_ROLES } from "@contracts/shifts";
 import { SECOND_MS, byTime } from "@core/time";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
-import { COORDINATOR, workerId } from "./replay";
+import { agentOfMoment, COORDINATOR, workerId } from "./replay";
 import type { Expression } from "./scene/figure";
 import { type SeatingHistory, seatingOf } from "./seating";
 
@@ -50,6 +50,8 @@ export interface Cast {
   readonly turns: readonly Turn[];
   /** Where each of them sat, at every moment. */
   readonly seating: SeatingHistory;
+  /** The agents noticed at work, the first to begin first. */
+  readonly helpers: readonly TimelineHelper[];
 }
 
 type Agent = Pick<TimelineSeat, "host" | "connection" | "model"> & { readonly subagent?: boolean; readonly character?: CharacterTag | null };
@@ -95,19 +97,21 @@ const seatsByWorker = (seats: readonly CastSeat[]): ReadonlyMap<string, readonly
 };
 
 /** The agent an agent was: of its `own` seats, the one that began nearest to when it joined. */
-const helperAgent = (own: readonly CastSeat[] | undefined, at: number): Agent =>
+const agentIn = (own: readonly CastSeat[] | undefined, at: number): Agent =>
   (own ?? []).reduce<CastSeat | null>((best, seat) => (best === null || Math.abs(seat.from * SECOND_MS - at) < Math.abs(best.from * SECOND_MS - at) ? seat : best), null) ?? UNKNOWN;
 
-const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastSeat[]): readonly Stretch[] => {
+const noticedAgent = ({ host, model, subagent }: TimelineHelper): Agent => ({ host, connection: null, model: model ?? "", subagent });
+
+const helperStretches = (events: readonly NightEvent[], seats: readonly CastSeat[]): readonly Stretch[] => {
   const open = new Map<string, Omit<Stretch, "to">>();
   const closed: Stretch[] = [];
   const byWorker = seatsByWorker(seats);
   for (const event of events) {
-    if (event.itemId === null) continue;
-    const id = workerId(event.role ?? AGENT_ROLES.builder, event.number, event.itemId);
+    const id = agentOfMoment(event)?.id;
+    if (id === undefined) continue;
     const at = Date.parse(event.at);
     const begun = open.get(id);
-    if (event.kind === TIMELINE_KINDS.agentJoined && begun === undefined) open.set(id, { workerId: id, agent: helperAgent(byWorker.get(id), at), from: at });
+    if (event.kind === TIMELINE_KINDS.agentJoined && begun === undefined) open.set(id, { workerId: id, agent: event.helper === undefined ? agentIn(byWorker.get(id), at) : noticedAgent(event.helper), from: at });
     if (event.kind === TIMELINE_KINDS.agentEnded && begun !== undefined) {
       closed.push({ ...begun, to: at });
       open.delete(id);
@@ -120,7 +124,7 @@ const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastS
  * Who worked the shift. Each stretch of work goes to a figure of its model that is free, so a model
  * that comes back is the same figure, and an agent is never two.
  */
-export const castOf = (events: readonly TimelineEvent[], seats: readonly CastSeat[], coordinator: Agent = UNKNOWN): Cast => {
+export const castOf = (events: readonly NightEvent[], seats: readonly CastSeat[], coordinator: Agent = UNKNOWN): Cast => {
   const ordered = [...events].sort(byTime);
   const stretches = [...coordinatorStretches(seats, coordinator), ...helperStretches(ordered, seats)].sort((left, right) => (left.from === right.from ? left.workerId.localeCompare(right.workerId) : left.from - right.from));
   const figures: Figure[] = [];
@@ -140,5 +144,5 @@ export const castOf = (events: readonly TimelineEvent[], seats: readonly CastSea
     const alike = figures.filter((other) => other.host === figure.host && other.name === figure.name && other.subagent === figure.subagent);
     return alike.length < 2 ? figure : { ...figure, twin: alike.indexOf(figure) + 1 };
   });
-  return { figures: twins, turns, seating: seatingOf(ordered) };
+  return { figures: twins, turns, seating: seatingOf(ordered), helpers: helpersIn(ordered) };
 };

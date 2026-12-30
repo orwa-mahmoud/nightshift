@@ -202,7 +202,8 @@
       "builder": "ビルダー",
       "reviewer": "レビュアー",
       "candidate": "ビルダー {{lane}}",
-      "judge": "ジャッジ {{lane}}"
+      "judge": "ジャッジ {{lane}}",
+      "helper": "ヘルパー"
     },
     "glance": {
       "workers": "担当",
@@ -754,7 +755,8 @@
       "coordinator_other": "コーディネーター {{count}}",
       "builder_other": "ビルダー {{count}}",
       "reviewer_other": "レビュアー {{count}}",
-      "judge_other": "ジャッジ {{count}}"
+      "judge_other": "ジャッジ {{count}}",
+      "helper_other": "ヘルパー {{count}} 件"
     },
     "nobody": "現在、作業中のエージェントはありません。",
     "subagents_other": "その他のサブエージェント {{count}}",
@@ -1008,5 +1010,17 @@
       "draft": "現在は下書き：{{name}}",
       "plan": "現在は計画「{{name}}」内"
     }
+  },
+  "helper": {
+    "title": "ヘルパー",
+    "noticed": "エージェントを検知",
+    "itemUnknown": "項目は不明",
+    "since": "{{time}} から作業中",
+    "ends": {
+      "finished": "完了",
+      "failed": "失敗",
+      "unknown": "終了（結果は不明）"
+    },
+    "tokensUnknown": "トークン数は不明"
   }
 }

@@ -1,8 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import type { ShiftDetail } from "@contracts/shifts";
-import { type TimelineEvent, type TimelineResponse, TIMELINE_PATH } from "@contracts/timeline";
-import { getJson } from "@shared/api/client";
-import { fillPath } from "@shared/api/paths";
+import { readNight } from "@features/shifts/api";
+import type { NightEvent } from "@features/shifts/night";
 import { requiredTextArgument, objectSchema } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { REPRESENTATIVE_KEYS, shiftPagePath } from "@shared/delegation/guidance";
@@ -15,11 +14,11 @@ import { PROJECT, SHIFT } from "./place";
 /** What a representative says of a shift, read from its records and its moments when asked. */
 export const useTellShift = () => {
   const queryClient = useQueryClient();
-  return useCallback(async <T,>(args: Readonly<Record<string, unknown>>, told: (shift: ShiftDetail, events: readonly TimelineEvent[]) => T): Promise<T> => {
+  return useCallback(async <T,>(args: Readonly<Record<string, unknown>>, told: (shift: ShiftDetail, events: readonly NightEvent[]) => T): Promise<T> => {
     const [projectId, shiftId] = [requiredTextArgument(args, "projectId"), requiredTextArgument(args, "shiftId")];
     const [shift, { events }] = await Promise.all([
       queryClient.query({ ...shiftQuery(projectId, shiftId), staleTime: 0 }),
-      getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, shiftId })),
+      readNight(projectId, shiftId),
     ]);
     return told(shift, events);
   }, [queryClient]);

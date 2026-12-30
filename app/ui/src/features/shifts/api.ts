@@ -3,6 +3,7 @@ import { COMPUTER_USE_PATH } from "@contracts/computer-use";
 import type { ArchiveRequest, DeleteShiftRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDeletePreview, ShiftDetail, ShiftDiffResponse, ShiftEdit, ShiftItemToPlan, StopRequest, WaitingChangeAnswer } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
+import { type Night, nightOf } from "./night";
 import { TIMELINE_PATH } from "@contracts/timeline";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, getJsonIfKnown, sendJson } from "@shared/api/client";
@@ -84,15 +85,19 @@ export const askToChangeRule = (projectId: string, shiftId: string, request: Rul
 export const answerChange = (projectId: string, shiftId: string, changeId: string, answer: WaitingChangeAnswer) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.waitingChange, { projectId, shiftId, changeId }), "POST", answer, undefined, PERSON_CLICK);
 
+/** A shift's timeline as every page, scene and answer reads it. */
+export const readNight = async (projectId: string, shiftId: string, signal?: AbortSignal): Promise<Night> =>
+  nightOf(await getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, shiftId }), signal));
+
 const timelineQuery = (projectId: string, shiftId: string) =>
-  queryOptions({ queryKey: QUERY_KEYS.timeline(projectId, shiftId), queryFn: ({ signal }) => getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, shiftId }), signal) });
+  queryOptions({ queryKey: QUERY_KEYS.timeline(projectId, shiftId), queryFn: ({ signal }) => readNight(projectId, shiftId, signal) });
 
 export const useTimeline = (projectId: string, shiftId: string) => useQuery(timelineQuery(projectId, shiftId));
 
-const readTimelines = (results: readonly UseQueryResult<TimelineResponse>[]): readonly TimelineResponse[] => results.flatMap(({ data }) => (data === undefined ? [] : [data]));
+const readTimelines = (results: readonly UseQueryResult<Night>[]): readonly Night[] => results.flatMap(({ data }) => (data === undefined ? [] : [data]));
 
 /** The timelines of several shifts, as far as they are read. */
-export const useTimelines = (projectId: string, shiftIds: readonly string[]): readonly TimelineResponse[] =>
+export const useTimelines = (projectId: string, shiftIds: readonly string[]): readonly Night[] =>
   useQueries({
     queries: shiftIds.map((shiftId) => timelineQuery(projectId, shiftId)),
     combine: readTimelines,

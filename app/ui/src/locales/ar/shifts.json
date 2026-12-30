@@ -202,7 +202,8 @@
       "builder": "المنفّذ",
       "reviewer": "المدقّق",
       "candidate": "المنفّذ {{lane}}",
-      "judge": "القاضي {{lane}}"
+      "judge": "القاضي {{lane}}",
+      "helper": "مساعد"
     },
     "glance": {
       "workers": "من يعمل على ماذا",
@@ -814,7 +815,13 @@
       "judge_two": "قاضيان",
       "judge_few": "{{count}} قضاة",
       "judge_many": "{{count}} قاضيًا",
-      "judge_other": "{{count}} قاضٍ"
+      "judge_other": "{{count}} قاضٍ",
+      "helper_zero": "لا مساعدين",
+      "helper_one": "مساعد واحد",
+      "helper_two": "مساعدان",
+      "helper_few": "{{count}} مساعدين",
+      "helper_many": "{{count}} مساعدًا",
+      "helper_other": "{{count}} مساعد"
     },
     "nobody": "لا أحد يعمل في هذه اللحظة.",
     "subagents_zero": "لا وكلاء فرعيين آخرين",
@@ -1078,5 +1085,17 @@
       "draft": "أصبح مسودة: {{name}}",
       "plan": "أصبح في الخطة {{name}}"
     }
+  },
+  "helper": {
+    "title": "المساعدون",
+    "noticed": "رُصد وكيل",
+    "itemUnknown": "البند غير معروف",
+    "since": "يعمل منذ {{time}}",
+    "ends": {
+      "finished": "انتهى",
+      "failed": "فشل",
+      "unknown": "انتهى، ولا يُعرف كيف"
+    },
+    "tokensUnknown": "عدد الرموز غير معروف"
   }
 }

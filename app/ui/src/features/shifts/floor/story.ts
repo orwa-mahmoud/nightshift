@@ -1,3 +1,4 @@
+import type { NightEvent } from "../night";
 import { RECORD_KINDS, REVIEW_STEPS, type CompetitionHappening, type ReviewRecord, STRATEGIES, type Strategy, type TimelineEvent, type TimelineRecord } from "@contracts/timeline";
 import type { ShiftBreak } from "./replay";
 import { GIVEN } from "./scene/competition-state";
@@ -31,7 +32,7 @@ interface Told {
 /** One line of the story of a shift: a moment, a step of a review or a competition, or the beginning or the end of a pause. */
 export type StoryLine = Told &
   (
-    | { readonly kind: "moment"; readonly event: TimelineEvent }
+    | { readonly kind: "moment"; readonly event: NightEvent }
     | { readonly kind: "step"; readonly word: StepWord; readonly itemId: string | null; readonly who: Pick<TimelineEvent, "role" | "number"> | null }
     | { readonly kind: "paused"; readonly pause: ShiftBreak }
     | { readonly kind: "resumed" }
@@ -71,7 +72,7 @@ const breakOf = (pause: ShiftBreak): readonly StoryLine[] => {
 };
 
 /** Everything the floor acts out, in words and in order, each thing told once. */
-export const storyOf = (events: readonly TimelineEvent[], records: readonly TimelineRecord[], pauses: readonly ShiftBreak[]): readonly StoryLine[] => {
+export const storyOf = (events: readonly NightEvent[], records: readonly TimelineRecord[], pauses: readonly ShiftBreak[]): readonly StoryLine[] => {
   const strategies = new Map(records.flatMap((record) => (record.kind === RECORD_KINDS.competition ? [[record.itemId, record.strategy] as const] : [])));
   const lines: readonly StoryLine[] = [...events.map((event) => ({ kind: "moment", id: event.id, at: event.at, event }) as const), ...records.flatMap((record) => stepOf(record, strategies)), ...pauses.flatMap(breakOf)];
   const once = new Map(lines.filter(({ at }) => !Number.isNaN(Date.parse(at))).map((line) => [line.id, line]));

@@ -2,7 +2,7 @@ import { LEAVE_REASONS } from "@contracts/timeline";
 import { plainWords } from "@shared/markdown/parse";
 import type { Cast, CharacterTag } from "./cast";
 import type { Exit, FloorState, FloorStation, ParkedDecision, StationState, WorkerRole } from "./replay";
-import { COORDINATOR, IN_HAND, READING_ROLES, STATION_STATES, WORKER_STATES } from "./replay";
+import { COORDINATOR, HELPER, IN_HAND, READING_ROLES, STATION_STATES, WORKER_STATES } from "./replay";
 import { type Chair, type DeskSeat, seatingAt, SIDES, type StandingDesk } from "./seating";
 
 /** One figure at a moment: on the bench, or at a desk with the papers it has in hand. */
@@ -119,9 +119,12 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
   };
   const holdersOf = (station: FloorStation): readonly string[] => {
     if (!IN_HAND.has(station.state) || station.left !== null) return [];
-    const helping = helpers.filter(({ worker }) => worker.itemId === station.itemId).map(({ turn }) => turn.figureId);
-    if (helping.length > 0) return helping;
-    return coordinating === undefined ? [] : [coordinating.figureId];
+    const here = helpers.filter(({ worker }) => worker.itemId === station.itemId);
+    const figuresOf = (areHelpers: boolean) => here.filter(({ worker }) => (worker.role === HELPER) === areHelpers).map(({ turn }) => turn.figureId);
+    const [own, guests] = [figuresOf(false), figuresOf(true)];
+    // The coordinator keeps an item it lets somebody help with; one only a helper is at was never its own.
+    const leads = own.length === 0 && coordinating !== undefined && (station.tries > 0 || guests.length === 0);
+    return [...own, ...(leads ? [coordinating.figureId] : []), ...guests];
   };
   const numberOf = new Map(state.stations.map((station) => [station.itemId, station.number]));
   const papers = state.stations.map((station): Paper => ({
@@ -144,7 +147,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
   const rests = state.pause !== null;
   const paused = state.paused || rests;
   const preparing = !paused && !state.ended && papers.every((paper) => paper.holders.length === 0) && papers.some((paper) => paper.state === STATION_STATES.waiting);
-  const helpersHold = papers.some((paper) => paper.holders.some((holder) => holder !== coordinating?.figureId));
+  const helpersHold = helpers.some(({ worker }) => worker.role === HELPER) || papers.some((paper) => paper.holders.some((holder) => holder !== coordinating?.figureId));
   const actors = cast.figures.map((figure): Actor => {
     const coordinates = coordinating?.figureId === figure.id;
     const helping = helpers.find(({ turn }) => turn.figureId === figure.id);
@@ -162,7 +165,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
       character: (coordinates ? coordinating : helping?.turn)?.character ?? null,
       seat,
       papers: held,
-      asleep: rests || state.ended || seat === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
+      asleep: rests || state.ended || seat === null || (held.length === 0 && !(coordinates && preparing) && !waits && worker?.role !== HELPER) || (coordinates && state.paused),
       reads: coordinates ? preparing : helping !== undefined && READING_ROLES.has(helping.worker.role),
       waits,
       bandaged: departures.some(({ figureId, reason }) => figureId === figure.id && reason === LEAVE_REASONS.crashed),

@@ -202,7 +202,8 @@
       "builder": "बिल्डर",
       "reviewer": "समीक्षक",
       "candidate": "बिल्डर {{lane}}",
-      "judge": "निर्णायक {{lane}}"
+      "judge": "निर्णायक {{lane}}",
+      "helper": "सहायक"
     },
     "glance": {
       "workers": "कौन किस पर काम करे",
@@ -766,7 +767,9 @@
       "reviewer_one": "{{count}} समीक्षक",
       "reviewer_other": "{{count}} समीक्षक",
       "judge_one": "{{count}} निर्णायक",
-      "judge_other": "{{count}} निर्णायक"
+      "judge_other": "{{count}} निर्णायक",
+      "helper_one": "{{count}} सहायक",
+      "helper_other": "{{count}} सहायक"
     },
     "nobody": "इस पल कोई काम पर नहीं है।",
     "subagents_one": "{{count}} और सब-एजेंट",
@@ -1022,5 +1025,17 @@
       "draft": "अब ड्राफ़्ट है: {{name}}",
       "plan": "अब योजना {{name}} में है"
     }
+  },
+  "helper": {
+    "title": "सहायक",
+    "noticed": "एजेंट दिखा",
+    "itemUnknown": "आइटम ज्ञात नहीं",
+    "since": "{{time}} से काम पर",
+    "ends": {
+      "finished": "पूरा हुआ",
+      "failed": "विफल",
+      "unknown": "समाप्त, कैसे यह ज्ञात नहीं"
+    },
+    "tokensUnknown": "टोकन ज्ञात नहीं"
   }
 }

@@ -27,6 +27,18 @@ describe("a shift's pace", () => {
     // The counts are the records' own: an answer with no recorded time has no event to count.
   });
 
+  it("stops an item's time when its last agent ended and the Coordinator is at another, and goes on when somebody is at it again", () => {
+    const events = [event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.agentJoined, 1, "a"), event(TIMELINE_KINDS.itemStarted, 5, "b"), event(TIMELINE_KINDS.agentEnded, 10, "a")];
+    const until = { shift: Date.parse(at(50)), items: Date.parse(at(50)) };
+    const left = paceOf(events, until);
+    expect([...left.workingSince.keys()]).toEqual(["b"]);
+    expect([...left.begun]).toEqual(["a", "b"]);
+    expect(left.oneAfterAnotherSeconds).toBe((10 + 45) * 60);
+    const again = paceOf([...events, event(TIMELINE_KINDS.agentJoined, 30, "a")], until);
+    expect(again.workingSince.get("a")).toBe(at(30));
+    expect(again.oneAfterAnotherSeconds).toBe((10 + 20 + 45) * 60);
+  });
+
   it("counts a resumed shift's stretches, not the gap between them, and ends at its last work, not an answer given later", () => {
     const pace = paceOf([
       event(TIMELINE_KINDS.start, 0),

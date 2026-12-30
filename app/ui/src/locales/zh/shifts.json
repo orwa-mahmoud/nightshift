@@ -202,7 +202,8 @@
       "builder": "构建者",
       "reviewer": "审阅者",
       "candidate": "构建者 {{lane}}",
-      "judge": "评委 {{lane}}"
+      "judge": "评委 {{lane}}",
+      "helper": "助手"
     },
     "glance": {
       "workers": "谁在做什么",
@@ -754,7 +755,8 @@
       "coordinator_other": "{{count}} 个协调者",
       "builder_other": "{{count}} 个构建者",
       "reviewer_other": "{{count}} 个审阅者",
-      "judge_other": "{{count}} 个评委"
+      "judge_other": "{{count}} 个评委",
+      "helper_other": "{{count}} 个助手"
     },
     "nobody": "此刻没有人在工作。",
     "subagents_other": "另有 {{count}} 个子智能体",
@@ -1008,5 +1010,17 @@
       "draft": "现为草稿：{{name}}",
       "plan": "现在计划“{{name}}”中"
     }
+  },
+  "helper": {
+    "title": "助手",
+    "noticed": "发现智能体",
+    "itemUnknown": "条目未知",
+    "since": "自 {{time}} 起工作中",
+    "ends": {
+      "finished": "已完成",
+      "failed": "失败",
+      "unknown": "已结束，方式未知"
+    },
+    "tokensUnknown": "词元数未知"
   }
 }

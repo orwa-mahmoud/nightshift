@@ -1,5 +1,5 @@
 import { CRITERION_ANSWERS, ITEM_SECTIONS, type ItemSection, type ItemSectionPart, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
-import type { TimelineResponse } from "@contracts/timeline";
+import type { Night } from "./night";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Paper, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -13,11 +13,13 @@ import { answeredCriteria, criteriaSection, receiptParts } from "@shared/records
 import { CriteriaList } from "@shared/records/ReceiptSections";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import { partIcon, type RecordSectionEntry, RecordSections } from "@shared/records/RecordSections";
-import { IconAdjustments, IconAlignLeft, IconChecks, IconGitCommit, IconListDetails, IconPaperclip, IconTarget, IconUsers, type TablerIcon } from "@tabler/icons-react";
+import { IconAdjustments, IconAlignLeft, IconChecks, IconGitCommit, IconListDetails, IconPaperclip, IconTarget, IconUsers, IconUsersGroup, type TablerIcon } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useItemFacts } from "./item-facts";
 import { canChangeList, isToDo, shiftList } from "./item-changes";
+import { HelperLine } from "./HelperLine";
+import { helpersIn } from "./night";
 import { ItemMark } from "./ItemMark";
 import { ItemMenu } from "./ItemMenu";
 import { ItemStanding } from "./ItemStanding";
@@ -31,7 +33,7 @@ interface Props {
   readonly projectId: string;
   readonly shift: ShiftDetail;
   readonly item: ShiftItem;
-  readonly timeline: TimelineResponse | undefined;
+  readonly timeline: Night | undefined;
 }
 
 /** The icon each section has in the list. */
@@ -107,6 +109,7 @@ export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const links = useMemo(() => recordLinks(projectId, shift.punchList ?? null), [projectId, shift.punchList]);
   const roles = usePlannedRoles(projectId, shift, item);
+  const helpers = useMemo(() => helpersIn(timeline?.events ?? []).filter(({ itemId }) => itemId === item.id), [timeline, item.id]);
   const [editing, setEditing] = useState(false);
   const editable = editableOf(item);
   const titleOf = ({ part, name }: ItemSection): string => {
@@ -133,6 +136,7 @@ export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
     ...written.filter(({ part }) => part === ITEM_SECTIONS.what),
     ...(item.criteria.length === 0 ? [] : [{ key: "done", title: t("itemView.done"), icon: partIcon(IconTarget), content: <DoneWhen projectId={projectId} shift={shift} item={item} /> }]),
     ...(roles.length === 0 ? [] : [{ key: "who", title: t("itemView.who"), icon: partIcon(IconUsers), content: <RecordPart title={t("itemView.who")} part="who"><PlannedRoles roles={roles} /></RecordPart> }]),
+    ...(helpers.length === 0 ? [] : [{ key: "helpers", title: t("helper.title"), icon: partIcon(IconUsersGroup), content: <RecordPart title={t("helper.title")} part="helpers"><Stack gap="md">{helpers.map((helper) => <HelperLine key={helper.id} helper={helper} itemNumber={item.number} onItem />)}</Stack></RecordPart> }]),
     ...written.filter(({ part }) => part !== ITEM_SECTIONS.what),
   ];
   const standing = <Standing projectId={projectId} shift={shift} item={item} timeline={timeline} onEdit={() => { setEditing(true); }} />;

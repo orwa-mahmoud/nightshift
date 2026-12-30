@@ -9,6 +9,8 @@ import type { AtWork } from "./at-work";
 import { figureAt, useAgentName } from "./floor/agent-name";
 import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
+import { HELPER } from "./floor/replay";
+import { useHelperName } from "./HelperLine";
 import { tokensOf } from "./receipt-tokens";
 import { coordinatorModels, type ShiftPace } from "./shift-insights";
 
@@ -33,11 +35,18 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
   const hostName = useHostName();
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
+  const helperName = useHelperName();
   const chip = (key: string, model: string | null, ran: Parameters<typeof placeOf>[0], role?: string) => ({
     key,
     label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), hostName(placeOf(ran))].join(" · "),
     colour: modelColourOf(model ?? ran.host),
   });
+  /** Chips that read the same as one, with their number. */
+  const alikeAsOne = <T extends { readonly label: string }>(chips: readonly T[]): readonly T[] =>
+    chips.filter(({ label }, at) => chips.findIndex((other) => other.label === label) === at).map((first) => {
+      const count = chips.filter((other) => other.label === first.label).length;
+      return count === 1 ? first : { ...first, label: t("itemView.times", { count, agent: first.label }) };
+    });
   /** The candidates an item's own line plans, those alike as one chip with their number. */
   const candidatesOf = (item: ShiftItem) => {
     const { planned } = shift;
@@ -48,11 +57,7 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
       const seat = line ?? item.builder ?? own;
       return seat?.host === undefined ? [] : [chip("", seat.model ?? null, { ...seat, host: seat.host })];
     });
-    const first = planning.filter(({ label }, at) => planning.findIndex((other) => other.label === label) === at);
-    return first.map(({ label, colour }) => {
-      const count = planning.filter((other) => other.label === label).length;
-      return { key: `candidate-${label}`, label: count === 1 ? label : t("itemView.times", { count, agent: label }), colour };
-    });
+    return alikeAsOne(planning).map((chipOf) => ({ ...chipOf, key: `candidate-${chipOf.label}` }));
   };
   const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
   return (item: ShiftItem, work: AtWork) => {
@@ -66,7 +71,8 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
       const role = workerName(agent);
       return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model, role));
     });
-    if (worked.length > 0) return worked;
+    const helped = cast.helpers.filter(({ itemId }) => itemId === item.id).map((helper) => ({ key: `helper-${helper.id}`, label: [workerName({ role: HELPER, number: null }), helperName(helper)].join(" · "), colour: modelColourOf(helper.model ?? helper.host) }));
+    if (worked.length + helped.length > 0) return [...worked, ...alikeAsOne(helped)];
     const candidates = item.state === ITEM_STATES.open ? candidatesOf(item) : [];
     if (candidates.length > 0) return candidates;
     if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder)];
@@ -127,7 +133,7 @@ export const useItemFacts = ({ shift, work, pace, cast }: Readonly<{ shift: Shif
       chips,
       who: chips.length === 0 ? receiptAgent(receipt?.agent ?? "") : chips.map((chip) => chip.label).join(", "),
       working,
-      started: receipt !== undefined || pace.workingSince.has(item.id),
+      started: receipt !== undefined || pace.begun.has(item.id),
       startedAt: receipt?.startedAt ?? since,
       endedAt: ahead ? undefined : receipt?.endedAt,
       time: timeOf(),

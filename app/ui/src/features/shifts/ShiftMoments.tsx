@@ -1,5 +1,7 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import type { TimelineEvent } from "@contracts/timeline";
+import { TIMELINE_KINDS } from "@contracts/timeline";
+import type { NightEvent } from "./night";
+import { HelperLine } from "./HelperLine";
 import { plainWords } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
@@ -26,7 +28,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 const FIRST_DRAWN = 100;
 
 interface MomentProps {
-  readonly event: TimelineEvent;
+  readonly event: NightEvent;
   readonly projectId: string;
   /** The number of the item it is about; undefined for one about the whole shift. */
   readonly itemNumber: number | undefined;
@@ -49,6 +51,7 @@ const Moment = memo(function Moment({ projectId, event, itemNumber, decision, on
   const listChange = isListChange(event.kind);
   const about = [event.left === null ? null : t(`floor.left.${event.left}`), listChange ? null : event.said, event.title].filter((part) => part !== null).join(" · ");
   const words = about === "" ? (decision?.title ?? "") : about;
+  const { helper } = event;
   return (
     <Box component="li" className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-words": `var(--mantine-color-${mark.colour}-text)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
       <Text size="xs" c="dimmed" className={moments.time}>
@@ -60,20 +63,21 @@ const Moment = memo(function Moment({ projectId, event, itemNumber, decision, on
       <div className={moments.body}>
         <Group gap={8} wrap="nowrap">
           <Text size="sm" fw={600} className={moments.kind}>
-            {t(`floor.kinds.${event.kind}`)}
+            {helper === undefined ? t(`floor.kinds.${event.kind}`) : t("helper.noticed")}
           </Text>
           {event.role !== null && (
             <Text size="sm" style={{ flex: "none" }} data-testid="moment-agent">
               {workerName({ role: event.role, number: event.number })}
             </Text>
           )}
-          {itemNumber !== undefined && (
+          {itemNumber !== undefined && helper === undefined && (
             <Badge size="xs" variant="light" color="gray" style={{ flex: "none" }}>
               {t("floor.item", { number: itemNumber })}
             </Badge>
           )}
         </Group>
-        {words !== "" && decision === undefined && (
+        {helper !== undefined && <HelperLine helper={helper} itemNumber={itemNumber} />}
+        {words !== "" && decision === undefined && helper === undefined && (
           <Text size="sm" c="dimmed" lineClamp={2} dir="auto" title={plainWords(words)} className={classNames(surfaces.ownWords, moments.about)}>
             <InlineText text={words} />
           </Text>
@@ -101,10 +105,12 @@ const Moment = memo(function Moment({ projectId, event, itemNumber, decision, on
 });
 
 /** The shift's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. A decision's moment opens the decision. */
-export const ShiftMoments = ({ projectId, shift, events, decisions, empty, onOpenDecision }: Readonly<{ projectId: string; shift: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
+export const ShiftMoments = ({ projectId, shift, events, decisions, empty, onOpenDecision }: Readonly<{ projectId: string; shift: ShiftDetail; events: readonly NightEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
   const format = useFormat();
   const whole = useDeferredValue(true, false);
-  const days = useMemo(() => byDay(whole ? events : events.slice(0, FIRST_DRAWN)), [whole, events]);
+  // A noticed agent is one row, which says when it ended as well.
+  const told = useMemo(() => events.filter(({ kind, helper }) => helper === undefined || kind === TIMELINE_KINDS.agentJoined), [events]);
+  const days = useMemo(() => byDay(whole ? told : told.slice(0, FIRST_DRAWN)), [whole, told]);
   const numbers = new Map(shift.items.map((item) => [item.id, item.number]));
   const byId = new Map(decisions.decisions.map((decision) => [decision.id, decision]));
   const missing = new Set(decisions.missing.map(({ id }) => id));

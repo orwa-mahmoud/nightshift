@@ -1,6 +1,6 @@
 import { AGENT_ROLES, SHIFT_PATHS, type ShiftDetail } from "@contracts/shifts";
-import { TIMELINE_PATH, type TimelineResponse } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
+import { readNight } from "@features/shifts/api";
 import { type AtWork, atWork, headcount } from "@features/shifts/at-work";
 import { useWorkerName } from "@features/shifts/floor/FloorGlance";
 import { Text } from "@mantine/core";
@@ -27,7 +27,7 @@ const readTarget = async (projectId: string, shiftId: string): Promise<Target> =
   const read = (id: string) => getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId: id }));
   const named = await read(shiftId);
   const shift = named.parentId === null ? named : await read(named.parentId);
-  const timeline = await getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, shiftId: shift.id }));
+  const timeline = await readNight(projectId, shift.id);
   return { shift, agent: named.role === AGENT_ROLES.coordinator ? null : named, working: atWork(shift, shift.items, timeline) };
 };
 
