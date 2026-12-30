@@ -43,7 +43,7 @@ const SHELLS: &[&str] = &[
     "powershell",
 ];
 /// Interpreters whose inline script names paths.
-const INTERPRETERS: &[&str] = &["python", "python3", "node", "ruby", "perl", "php"];
+pub(crate) const INTERPRETERS: &[&str] = &["python", "python3", "node", "ruby", "perl", "php"];
 
 /// The paths one command acts on.
 #[derive(Debug, Default, PartialEq, Eq)]
