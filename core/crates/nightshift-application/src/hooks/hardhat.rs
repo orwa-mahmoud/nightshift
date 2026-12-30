@@ -7,6 +7,7 @@
 use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::crew::helpers;
 use crate::crew::subagent_work;
 use crate::host::hardhat::Guard;
 use crate::host::hardhat_command::{self, Knobs};
@@ -395,6 +396,17 @@ fn begun(hook: &Hook) {
     };
     if let Err(e) = beaten.and(open_calls::begin(&site, id, who, &shown_call(hook))) {
         eprintln!("nightshift: this call was not recorded: {e}");
+    }
+    if shell_tool(hook.host, &hook.input.tool) {
+        let run = subagent_work::agent_of(&site, who.agent).filter(|_| !who.agent.is_empty());
+        let run = run.map_or_else(|| site.clone(), |agent| site.for_shift(&agent));
+        let call = helpers::Call {
+            id,
+            command: &hook.input.command,
+        };
+        if let Err(e) = helpers::begun(&run, call) {
+            eprintln!("nightshift: the agent this command asks was not recorded: {e}");
+        }
     }
 }
 

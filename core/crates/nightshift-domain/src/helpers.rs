@@ -165,17 +165,19 @@ impl Helper {
     }
 }
 
-/// The item `text` names among `items`, each by its id and the name of its file: the only one it
-/// names as a whole word. Text that names none, or several, says nothing.
+/// The item `text` names among those with these ids: the only one it names as a whole word, as the
+/// name of its file does too. Text that names none, or several, says nothing.
 #[must_use]
-pub fn item_named<'a>(text: &str, items: &'a [(String, String)]) -> Option<&'a str> {
-    let part = |c: char| c.is_alphanumeric();
-    let mut named = items.iter().filter(|(id, file)| {
-        !id.is_empty() && text.split(|c| !part(c)).any(|word| word == id)
-            || !file.is_empty() && text.contains(file.as_str())
-    });
-    let first = named.next()?;
-    named.next().is_none().then_some(first.0.as_str())
+pub fn item_named<'a>(text: &str, ids: &'a [String]) -> Option<&'a str> {
+    let named = |id: &&String| {
+        !id.is_empty()
+            && text
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|word| word == *id)
+    };
+    let mut found = ids.iter().filter(named);
+    let first = found.next()?;
+    found.next().is_none().then_some(first.as_str())
 }
 
 #[cfg(test)]
@@ -218,10 +220,7 @@ mod tests {
 
     #[test]
     fn an_item_is_named_only_by_a_whole_word_and_only_when_it_is_the_one() {
-        let items = [
-            ("k7q2".to_owned(), "03-the-list-k7q2.md".to_owned()),
-            ("tax1".to_owned(), "04-the-tax-tax1.md".to_owned()),
-        ];
+        let items = ["k7q2".to_owned(), "tax1".to_owned()];
         assert_eq!(item_named("Build item k7q2.", &items), Some("k7q2"));
         assert_eq!(
             item_named("read items/04-the-tax-tax1.md", &items),

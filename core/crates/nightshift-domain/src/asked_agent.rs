@@ -65,6 +65,42 @@ pub struct Asked {
     pub asked: Option<String>,
 }
 
+/// The line Codex prints at its end, above how many tokens the session used.
+pub const TOKENS_USED: &str = "tokens used";
+
+/// The figures of a JSON answer that make up what an agent used, as the hosts' CLIs name them.
+const USED: [&str; 8] = [
+    "input_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "output_tokens",
+    "inputTokens",
+    "cacheWriteTokens",
+    "cacheReadTokens",
+    "outputTokens",
+];
+
+/// How many tokens an agent's CLI said it used, in what it printed: the last such figure.
+#[must_use]
+pub fn tokens_told(output: &str) -> Option<u64> {
+    let mut told = None;
+    let mut lines = output.lines().map(str::trim).peekable();
+    while let Some(line) = lines.next() {
+        if line == TOKENS_USED {
+            let count = lines.peek().map(|next| next.replace(',', ""));
+            told = count.and_then(|n| n.parse().ok()).or(told);
+        } else if line.starts_with('{') && line.contains("\"usage\"") {
+            let answer: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+            let sum: u64 = USED
+                .iter()
+                .filter_map(|name| answer["usage"][*name].as_u64())
+                .sum();
+            told = Some(sum).filter(|sum| *sum > 0).or(told);
+        }
+    }
+    told
+}
+
 /// Whether `name` is one of `known`, whatever version it ends in, as `python3.12` does.
 #[must_use]
 pub fn one_of(name: &str, known: &[&str]) -> bool {
@@ -272,6 +308,17 @@ mod tests {
         ] {
             assert_eq!(in_command(command, &known()), [], "{command}");
         }
+    }
+
+    #[test]
+    fn an_answer_tells_its_tokens_only_when_its_program_does() {
+        assert_eq!(tokens_told("Yes.\ntokens used\n37,705\n"), Some(37_705));
+        assert_eq!(
+            tokens_told("{\"result\":\"ok\",\"usage\":{\"input_tokens\":5,\"cache_read_input_tokens\":90,\"output_tokens\":7}}"),
+            Some(102)
+        );
+        assert_eq!(tokens_told("tokens used\nmany"), None);
+        assert_eq!(tokens_told("it used 40 tokens"), None);
     }
 
     #[test]

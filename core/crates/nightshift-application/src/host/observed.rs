@@ -12,13 +12,15 @@ use nightshift_domain::gates::runs;
 use nightshift_domain::hardhat_heredoc::reduce_data_heredocs;
 use nightshift_domain::hardhat_powershell::without_here_strings;
 use nightshift_domain::hardhat_text::only_reads;
+use nightshift_domain::helpers::Ended;
 use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::morning_read::gate_commands;
-use nightshift_domain::observed::{self, Observation, Reported};
+use nightshift_domain::observed::{self, Observation, Outcome, Reported};
 use nightshift_domain::shared_text::labels;
 use nightshift_domain::shift_choices::RAN_GATES;
 use serde_json::Value;
 
+use crate::crew::helpers;
 use crate::host::hook_io::field;
 use crate::host::hosts;
 use crate::project::site::Site;
@@ -124,6 +126,22 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
     let id = (!call.is_empty()).then(|| format!("command-{call}"));
     if let Err(e) = crate::shift::events::append_as(site, &writer, note, id) {
         eprintln!("nightshift: the command was not recorded for {writer}: {e}");
+    }
+    let left = helpers::Left {
+        ended: match outcome {
+            Outcome::Passed => Ended::Finished,
+            Outcome::Failed => Ended::Failed,
+            Outcome::Stopped | Outcome::Unknown => Ended::Unknown,
+        },
+        output: &output,
+        took: of("IN_DURATION").parse().ok().map(|ms: i64| ms / 1000),
+    };
+    let ran = helpers::Call {
+        id: &call,
+        command: &command,
+    };
+    if let Err(e) = helpers::over(site, ran, left) {
+        eprintln!("nightshift: the end of the agent this command asked was not recorded: {e}");
     }
 }
 

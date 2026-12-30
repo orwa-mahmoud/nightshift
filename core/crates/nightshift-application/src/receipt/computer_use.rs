@@ -19,6 +19,7 @@ use crate::checkout::checkouts;
 use crate::checkout::session_worktrees;
 use crate::checkout::worktree_aside;
 use crate::crew::agents;
+use crate::crew::helpers;
 use crate::host::hosts;
 use crate::host::ownership::session_present;
 use crate::project::site::Site;
@@ -214,6 +215,9 @@ pub fn keep_sampling(site: &Site, pidfile: &Path) {
     thread::spawn(move || {
         let mut said = String::new();
         while watch::holds(&pidfile) {
+            if let Err(why) = helpers::look(&site) {
+                eprintln!("watchman: the agents at work beside the shift's own: {why}");
+            }
             if let Err(why) = take(&site) {
                 if why != said {
                     eprintln!("watchman: what the shift uses of the computer: {why}");

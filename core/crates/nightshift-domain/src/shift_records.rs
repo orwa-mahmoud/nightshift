@@ -319,6 +319,12 @@ impl Tokens {
         }
     }
 
+    /// Everything the model read and wrote. What it thought is part of what it wrote.
+    #[must_use]
+    pub fn whole(self) -> u64 {
+        self.input + self.cache_write + self.cache_read + self.output
+    }
+
     /// Both added up.
     #[must_use]
     pub fn plus(self, other: Self) -> Self {

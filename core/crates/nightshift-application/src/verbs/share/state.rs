@@ -615,6 +615,7 @@ fn holds(key: &str, rest: &str) -> bool {
         "schedule-starts" => schedule_start(rest),
         "usage" | "usage-shift" => !nested && usage_file(name),
         "computer-use" => !nested && computer_use_file(name),
+        "helpers" => !nested && helper_file(name),
         "project-disk" => project_disk_hold(rest),
         "item-sessions" => !nested && item_session(name),
         "open-calls" => !nested && call_file(name),
@@ -768,6 +769,11 @@ fn usage_file(name: &str) -> bool {
             | CONVERSATION_AT_START
             | CHECKS_DUE
     )
+}
+
+/// The record of one agent that was noticed: its key, letters, digits and dashes.
+fn helper_file(name: &str) -> bool {
+    name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 /// A file of the computer-use record.

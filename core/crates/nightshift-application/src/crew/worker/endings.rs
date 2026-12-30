@@ -117,9 +117,6 @@ pub(super) fn parent_log(site: &Site, parent: &str, line: &str) {
     }
 }
 
-/// The line Codex prints at its end, above how many tokens the session used.
-const CODEX_USED: &str = "tokens used";
-
 /// The last non-blank line of `text` that says something: Codex's count of its tokens is no word on
 /// how it ended.
 fn last_said(text: &str) -> &str {
@@ -130,7 +127,11 @@ fn last_said(text: &str) -> &str {
         .rev();
     let last = lines.next().unwrap_or_default();
     let is_count = last.trim().bytes().all(|b| b.is_ascii_digit() || b == b',');
-    if is_count && lines.next().is_some_and(|l| l.trim() == CODEX_USED) {
+    if is_count
+        && lines
+            .next()
+            .is_some_and(|l| l.trim() == nightshift_domain::asked_agent::TOKENS_USED)
+    {
         return lines.next().unwrap_or_default();
     }
     last

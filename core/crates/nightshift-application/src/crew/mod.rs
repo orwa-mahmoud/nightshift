@@ -8,6 +8,7 @@ pub mod agents_config;
 pub mod cast;
 pub mod competition;
 pub mod coordinator;
+pub mod helpers;
 pub mod integration;
 pub mod judging;
 pub mod offered_models;

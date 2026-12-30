@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use crate::checkout::project_disk;
+use crate::crew::helpers;
 use crate::project::site::Site;
 use crate::project::workspace::workspace_root;
 use crate::receipt::computer_use::{self as record, LAST, PROJECT_DISK, VERB};
@@ -241,7 +242,7 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 /// `ns computer-use-sample --project DIR --shift NAME [--last | --project-disk]`: takes one sample
-/// of the shift, closes the record of one that ended, or measures the disk of the project.
+/// of the shift and looks for the agents at work beside its own, closes the record of one that ended, or measures the disk of the project.
 pub fn run_sample(args: &[String]) -> u8 {
     let asked = match parse(VERB, args, &[LAST, PROJECT_DISK]) {
         Ok(asked) => asked,
@@ -256,7 +257,10 @@ pub fn run_sample(args: &[String]) -> u8 {
             } else if asked.has(LAST) {
                 record::close(&site)
             } else {
-                record::take(&site)
+                let looked = helpers::look(&site).map_err(|e| {
+                    format!("the agents beside the shift's own were not recorded: {e}")
+                });
+                record::take(&site).and(looked)
             }
         });
     match done {

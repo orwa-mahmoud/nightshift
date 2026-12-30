@@ -59,6 +59,7 @@ follow-ups	historical	core	filed with the shift by Archive	-	kept
 gates-stacks	personal	owner	the owner's own folder	-	kept
 gitattributes	personal	owner	the owner's own file	-	kept
 gitignore	personal	owner	the owner's own file	-	kept
+helpers	historical	core	filed with the shift by Archive	-	kept
 hook-copies	temporary	core	the next session starts	-	shift-ended
 idle-watch	temporary	core	the worker is busy again or the shift ends	-	shift-ended
 item-sessions	historical	core	filed with the shift by Archive	-	kept

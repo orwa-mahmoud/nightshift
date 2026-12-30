@@ -61,6 +61,7 @@ mod gate_usage;
 mod gentle_stop;
 mod hardhat;
 mod hardhat_control;
+mod helpers;
 mod hooks;
 mod hosts;
 mod inbox;
