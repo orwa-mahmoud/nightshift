@@ -1110,6 +1110,8 @@ fn a_started_shift_keeps_its_stall_when_the_project_changes_it() {
 #[test]
 fn a_new_project_ban_reaches_a_started_shift_and_stays_when_the_project_allows_it_again() {
     use nightshift_application::app::plans::permissions;
+    use nightshift_application::project::site::Site;
+    use nightshift_application::rules::rule_change::{change, Scope};
     use nightshift_application::rules::settings_view::{Choosing, Place};
 
     let f = project("freeze-ban");
@@ -1158,6 +1160,37 @@ fn a_new_project_ban_reaches_a_started_shift_and_stays_when_the_project_allows_i
     assert!(
         !guard(&f, "git push origin main").is_empty(),
         "allowing it again does not lift it"
+    );
+    let site = Site::open(&f.project, None).expect("the site opens");
+    let set = |value: Option<&str>| {
+        change(
+            &site,
+            "forbiddenCommands",
+            value,
+            Scope::Project,
+            "changed in the app",
+        )
+        .expect("the owner's change")
+    };
+    set(Some("git gc"));
+    let log = crate::support::read_record(
+        f.project
+            .join(format!(".nightshift/shifts/{shift}/runtime/shift-log.md")),
+    )
+    .expect("the shift's log");
+    assert!(
+        !log.contains("this shift keeps the settings it started with"),
+        "a new ban reaches the shift, so nothing says otherwise: {log}"
+    );
+    set(None);
+    let log = crate::support::read_record(
+        f.project
+            .join(format!(".nightshift/shifts/{shift}/runtime/shift-log.md")),
+    )
+    .expect("the shift's log");
+    assert!(
+        log.contains("this shift keeps the settings it started with"),
+        "a lifted ban is said to stay on the shift: {log}"
     );
     let still = permissions(&f.project, &Place::Shift(shift), Choosing::default())
         .expect("permissions after the loosen");

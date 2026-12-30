@@ -622,7 +622,17 @@ pub fn change(
             shown(new.as_ref())
         );
         for shift in &reached {
-            shift_log::note(shift, &line);
+            let keeps = scope == Scope::Project
+                && crate::rules::freeze::keeps_copy_note(shift, &rule.name(), set.as_ref())
+                    .is_some();
+            if keeps {
+                shift_log::note(
+                    shift,
+                    &format!("{line}; this shift keeps the settings it started with and every ban added since"),
+                );
+            } else {
+                shift_log::note(shift, &line);
+            }
         }
     }
     let (old, new) = if copied { (was, set) } else { (old, now) };
