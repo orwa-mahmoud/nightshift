@@ -139,7 +139,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/snags/open-one-uscs.md",
       "bytes": {
-        "text": "---\nkind: snag\nshift: night\nitem: Item 2 — Two.\nstatus: open\ncreated: 2026-12-12 20:24 (UTC+04:00)\n---\n# open one\n\n<!-- nightshift:nav -->\n[Index](../snag-log.md) · [Item](../../items/02-two-bb22.md)\n<!-- /nightshift:nav -->\n\nevidence\n"
+        "text": "---\nkind: snag\nshift: night\nitem: Item 2 — Two.\nstatus: open\nbullet: 34716218\ncreated: 2026-12-12 20:24 (UTC+04:00)\n---\n# open one\n\n<!-- nightshift:nav -->\n[Index](../snag-log.md) · [Item](../../items/02-two-bb22.md)\n<!-- /nightshift:nav -->\n\nevidence\n"
       }
     },
     {
