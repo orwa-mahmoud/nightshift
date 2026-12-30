@@ -189,7 +189,7 @@ pub fn run(args: &[String]) -> u8 {
     }
     let site = if a.plan.is_some() {
         Site::open(&workspace, None)
-            .map(|s| s.for_shift(""))
+            .map(|s| s.of_project())
             .map_err(|e| e.to_string())
     } else {
         Site::choose(&workspace, a.shift.clone())

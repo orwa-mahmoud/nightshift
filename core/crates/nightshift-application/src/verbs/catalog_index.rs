@@ -83,7 +83,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&catalog::no_catalog(&name), 1);
     };
     let site = (!project.is_empty())
-        .then(|| Site::open(Path::new(&project), super::named_shift()).ok())
+        .then(|| super::named_or_project(Path::new(&project)))
         .flatten();
     match mode {
         Mode::Template => {

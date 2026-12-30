@@ -191,7 +191,7 @@ pub(super) fn begin(
         ));
     }
     worktree_ready(site, o, &snapshot)?;
-    let unmoved = site.for_shift("");
+    let unmoved = site.of_project();
     agents_ready(&unmoved, o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };

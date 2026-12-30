@@ -735,7 +735,9 @@ fn asked(
 /// rules beside it, or the lines a plan written earlier says it in), the project's rules or the
 /// default every shift starts with.
 fn shift_json(project: &Path, key: &str, text: &str) -> Value {
-    let site = crate::project::site::Site::open(project, None).ok();
+    let site = crate::project::site::Site::open(project, None)
+        .ok()
+        .map(|site| site.of_project());
     let kept = site.as_ref().and_then(|site| {
         let folder = crate::planning::plans::find(site, key)?;
         plan_choice::settings(site, &folder.key)

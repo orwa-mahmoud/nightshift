@@ -26,7 +26,7 @@ use crate::verbs::start_agent::CHOICE_REPAIR;
 fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
     let read = |file: PathBuf| crate::shift::punch_file::read(&file).ok();
     if let Some(text) = plans::list_of(site, &o.plan).and_then(read) {
-        return Some((site.for_shift(""), text));
+        return Some((site.of_project(), text));
     }
     let shift = if o.shift.is_empty() {
         plans::started(site, &o.plan).or_else(|| {

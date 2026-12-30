@@ -30,7 +30,8 @@ pub fn agent_defaults(project: &Path) -> Result<AgentDefaults, PlansError> {
     let builder = cast::rules_role(Place::Builder);
     Ok(AgentDefaults {
         seats: records::role_defaults(text(&rules)?.as_deref()),
-        added: Site::open(project, None).map_or_default(|site| cast::added_for(&site, builder)),
+        added: Site::open(project, None)
+            .map_or_default(|site| cast::added_for(&site.of_project(), builder)),
     })
 }
 

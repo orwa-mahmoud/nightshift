@@ -270,6 +270,7 @@ fn part_value(key: &str, value: &str) -> Result<Value, Die> {
 fn write_item(a: &WriteArgs) -> Result<String, Die> {
     let workspace = workspace_root(Path::new(&a.project)).map_err(|e| die(1, e.to_string()))?;
     let site = Site::open(&workspace, None)
+        .map(|site| site.of_project())
         .map_err(|e| die(1, format!("the layout table cannot be read: {e}")))?;
     let mut body = a.parts.clone();
     if a.add {
@@ -414,6 +415,7 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
     }
     // A started shift is found among every shift, whichever one the caller names.
     let site = Site::open(&workspace, None)
+        .map(|site| site.of_project())
         .map_err(|e| die(1, format!("the layout table cannot be read: {e}")))?;
     let dir = crate::planning::plans::root(&site).ok_or_else(|| {
         die(2, "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply")

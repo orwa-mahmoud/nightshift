@@ -125,7 +125,7 @@ struct Ground {
 /// The project the call names, when it names one that has records.
 fn site_of(a: &Args) -> Option<Site> {
     (!a.project.is_empty())
-        .then(|| Site::open(Path::new(&a.project), super::named_shift()).ok())
+        .then(|| super::named_or_project(Path::new(&a.project)))
         .flatten()
 }
 

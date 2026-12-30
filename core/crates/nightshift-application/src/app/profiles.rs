@@ -23,7 +23,9 @@ use super::{plugin, projects};
 
 fn site(project: &Path) -> Result<Site, CatalogsError> {
     let workspace = workspace_root(project).map_err(|_| CatalogsError::NotFound)?;
-    Site::open(&workspace, None).map_err(|e| CatalogsError::Unreadable(e.to_string()))
+    Site::open(&workspace, None)
+        .map(|site| site.of_project())
+        .map_err(|e| CatalogsError::Unreadable(e.to_string()))
 }
 
 /// The profile the project's own rules file chooses; `None` when it chooses none.

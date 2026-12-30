@@ -183,8 +183,8 @@ pub fn run(args: &[String]) -> u8 {
         Ok(workspace) => workspace,
         Err(e) => return fail(&e.to_string(), 1),
     };
-    let site = match Site::open(&workspace, super::named_shift()) {
-        Ok(site) => site,
+    let site = match Site::open(&workspace, None) {
+        Ok(site) => site.of_project(),
         Err(e) => return fail(&format!("{e}"), 1),
     };
     let plan = match plans::named(&site, asked.plan.trim()) {

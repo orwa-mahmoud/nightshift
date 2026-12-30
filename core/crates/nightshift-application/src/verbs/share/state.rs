@@ -64,7 +64,9 @@ impl Project {
         let host = crate::system::fs::resolved(project)
             .map_err(|e| format!("cannot cd to {}: {e}", project.display()))?;
         let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
-        let site = Site::open(&workspace, None).map_err(|e| e.to_string())?;
+        let site = Site::open(&workspace, None)
+            .map_err(|e| e.to_string())?
+            .of_project();
         if !site.state().root().holds_folder() {
             return Err(format!(
                 "{} has no {}/ folder; run Setup first",

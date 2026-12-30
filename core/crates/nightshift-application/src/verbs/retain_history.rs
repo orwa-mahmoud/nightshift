@@ -169,6 +169,7 @@ fn open_site(project: &Path) -> Result<Site, u8> {
         _ => {}
     }
     Site::open(&workspace, None)
+        .map(|site| site.of_project())
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 

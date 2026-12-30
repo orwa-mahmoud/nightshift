@@ -89,7 +89,9 @@ fn made_and_changed(
 
 /// Whether the project's settings file is there and cannot be used, as Start would find it.
 fn settings_damaged(folder: &Path) -> Result<bool, String> {
-    let site = Site::open(folder, None).map_err(|e| format!("{e:?}"))?;
+    let site = Site::open(folder, None)
+        .map_err(|e| format!("{e:?}"))?
+        .of_project();
     Ok(site.path("rules").is_some_and(|file| file.holds_file())
         && load_read_only(&site, Strictness::Strict, &NoNotice).is_err())
 }

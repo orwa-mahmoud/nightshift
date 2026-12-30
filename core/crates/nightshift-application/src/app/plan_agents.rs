@@ -167,7 +167,7 @@ pub fn coordinator(project: &Path, key: &str) -> Result<Option<Seat>, String> {
     let text = NsPlans.read(project, key)?.text;
     let site = Site::open(project, None)
         .map_err(|e| format!("the layout table: {e:?}"))?
-        .for_shift("");
+        .of_project();
     let (seen, _) = casting::all(&site, Some(key), &text, None)?;
     Ok(seen
         .iter()
@@ -188,7 +188,7 @@ pub fn of(project: &Path, key: &str, asked: Option<&Seat>) -> Result<Value, Plan
         .text;
     let site = Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?
-        .for_shift("");
+        .of_project();
     let (seen, misread) =
         casting::all(&site, Some(key), &text, asked).map_err(PlansError::Unreadable)?;
     let of_shift = shift_choices::unread(&text)

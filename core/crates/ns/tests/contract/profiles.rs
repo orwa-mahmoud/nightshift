@@ -1753,3 +1753,55 @@ fn a_project_rule_is_told_as_the_project_has_it_while_a_shift_keeps_its_copy() {
     assert_eq!(loosened.old, Some(json!(".kube")));
     assert_eq!(loosened.new, None);
 }
+
+/// A shift keeps the settings it started with, and everything about the project itself follows the
+/// project's, also while that shift is the only one there.
+#[test]
+fn a_projects_only_shift_keeps_its_settings_and_the_project_answers_for_itself() {
+    let f = kept_catalog("project-beside-its-only-shift");
+    f.file(
+        "catalogs/profiles/early.md",
+        "# Early\n\nPlan contract: before\nSudo: deny\n",
+    );
+    f.file(
+        "catalogs/profiles/late.md",
+        "# Late\n\nPlan contract: after\nContainers: deny\n",
+    );
+    for key in ["before", "after"] {
+        f.file(
+            &format!("catalogs/plan-contracts/{key}.md"),
+            &format!("# {key}\n\n## The rule {key}\n\n- One line.\n\n## Items\n"),
+        );
+    }
+    let set = |name: &str, value: &str| {
+        ran(&f, "set-rule", &[name, value, "--scope", "project"]);
+    };
+    set("plan.profile", "early");
+    let list = new_plan(&f, "Night", &[]);
+    f.file(
+        "plans/night/punch-list.md",
+        &list.replace("## Items\n", "## Items\n\n- [ ] **1. Work.**\n"),
+    );
+    started(&f, "Night");
+    let shift = only_folder(&f.project.join(".nightshift/shifts"));
+    set("plan.profile", "late");
+    set("catalogs.plan-contracts.paths", r#"["ours"]"#);
+    f.file("../ours/house.md", "# House contract\n\nThe house rules.\n");
+
+    let next = new_plan(&f, "Next", &[]);
+    assert!(
+        next.contains("The rule after") && !next.contains("The rule before"),
+        "a new plan takes the contract of the profile the project chooses now: {next}"
+    );
+    let entries = ran(&f, "catalog-index", &["--catalog", "plan-contracts"]);
+    assert!(
+        entries.contains("house"),
+        "the catalog reads the folder the project names now: {entries}"
+    );
+    let kept = ran(&f, "shift-policy", &["resolve", "--table"]);
+    assert!(
+        kept.lines()
+            .any(|line| line.starts_with("elevation.sudo=deny ")),
+        "the shift {shift} keeps the profile it started with: {kept}"
+    );
+}

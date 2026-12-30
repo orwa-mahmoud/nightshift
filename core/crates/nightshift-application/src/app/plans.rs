@@ -80,6 +80,7 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
 
 pub(super) fn site(project: &Path) -> Result<crate::project::site::Site, PlansError> {
     crate::project::site::Site::open(project, None)
+        .map(|site| site.of_project())
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
 }
 

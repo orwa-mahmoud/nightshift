@@ -114,9 +114,11 @@ pub fn storage(id: &str) -> Result<Value, HealthError> {
     if matches!(p.state, State::NotSetUp) {
         return Ok(empty_storage("notSetUp", DEFAULT_WARN_AT, DEFAULT_ALERT_AT));
     }
-    let site = Site::open(Path::new(&p.path), None).map_err(|e| {
-        HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
-    })?;
+    let site = Site::open(Path::new(&p.path), None)
+        .map_err(|e| {
+            HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
+        })?
+        .of_project();
     let (warn_at, alert_at) = limits(&site);
     let known = project_disk::ask(&site);
     let shifts = shifts::all(Path::new(&p.path)).map_err(|e| {
@@ -336,9 +338,11 @@ fn outcome(code: Option<i32>) -> &'static str {
 pub fn worktrees(id: &str) -> Result<Value, HealthError> {
     let p = project(id)?;
     let all = crate::left_worktrees::all(Path::new(&p.path)).map_err(HealthError::Unreadable)?;
-    let site = Site::open(Path::new(&p.path), None).map_err(|e| {
-        HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
-    })?;
+    let site = Site::open(Path::new(&p.path), None)
+        .map_err(|e| {
+            HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
+        })?
+        .of_project();
     let (measured, mut gives) = match project_disk::ask(&site) {
         Known::Measured { trees, gives, .. } => (trees, gives),
         _ => (Vec::new(), Vec::new()),

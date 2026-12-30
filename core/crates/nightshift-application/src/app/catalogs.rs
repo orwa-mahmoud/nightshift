@@ -142,7 +142,9 @@ fn ground(project: Option<&Path>) -> Result<(PathBuf, Option<Site>), CatalogsErr
     let installed = plugin::found().map_err(CatalogsError::NoCopy)?;
     Ok((
         installed.root,
-        project.and_then(|p| Site::open(p, None).ok()),
+        project
+            .and_then(|p| Site::open(p, None).ok())
+            .map(|site| site.of_project()),
     ))
 }
 

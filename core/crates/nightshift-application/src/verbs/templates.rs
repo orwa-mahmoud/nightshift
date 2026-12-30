@@ -53,7 +53,9 @@ pub(super) fn ground(project: Option<PathBuf>) -> Result<(PathBuf, Site), String
         .ok_or("the plugin's folder is not known; run this through the plugin's own ns")?;
     let project = project.unwrap_or_else(super::host_project);
     let workspace = workspace_root(&project).map_err(|e| e.to_string())?;
-    let site = Site::open(&workspace, None).map_err(|e| e.to_string())?;
+    let site = Site::open(&workspace, None)
+        .map_err(|e| e.to_string())?
+        .of_project();
     Ok((plugin, site))
 }
 

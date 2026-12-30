@@ -269,6 +269,13 @@ impl Site {
         }
     }
 
+    /// The project itself, with none of its shifts selected, also when it has only one: its rules,
+    /// catalogs and profile are then the project's own, not those a shift keeps from its start.
+    #[must_use]
+    pub fn of_project(&self) -> Self {
+        self.for_shift(nightshift_domain::layout::UNNAMED_SHIFT)
+    }
+
     /// The same workspace, resolving per-shift keys in `run`.
     #[must_use]
     pub fn for_shift(&self, run: &str) -> Self {

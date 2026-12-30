@@ -89,6 +89,7 @@ fn act(a: &Args) -> Result<String, Refusal> {
     let project = a.project.clone().unwrap_or_else(super::default_project);
     let workspace = workspace_root(&project).map_err(|e| (1, e.to_string()))?;
     let site = Site::open(&workspace, None)
+        .map(|site| site.of_project())
         .ok()
         .filter(|s| s.state().root().holds_folder())
         .ok_or_else(|| (1, format!("no workspace at {}", project.display())))?;

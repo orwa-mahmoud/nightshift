@@ -2014,6 +2014,7 @@ fn receipt_at_work(a: &Member, text: &str) -> (String, PathBuf) {
         &own("runtime/.shift-session"),
         &format!("{CONVERSATION}\n\n\n\nclaude\n"),
     );
+    let _ = crate::support::plugin_root();
     let site = Site::open(&a.project, Some(shift.clone())).expect("the site opens");
     let receipt = nightshift_application::receipt::receipts::path(&site, "1. Pier.", None);
     write(&receipt, text);
@@ -2166,4 +2167,21 @@ fn the_first_share_offers_signing_once_and_a_no_is_kept() {
         &["share", "--set", "evidence=shared", "--apply"],
     );
     assert_eq!(later["offerSigning"], false, "{later}");
+}
+
+/// What is listed as a secret follows the project's settings, also beside the one shift of the
+/// project, which keeps the settings it started with.
+#[test]
+fn the_list_of_secrets_follows_the_projects_settings_beside_its_only_shift() {
+    let _ = crate::support::plugin_root();
+    let s = Scratch::new("secrets-beside-a-shift");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let (shift, _receipt) = receipt_at_work(&a, "# 1. Pier\n\nNothing here.\n");
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["neverTakeOutSecrets"] = "example-only-value".into();
+    a.write("rules.json", &rules.to_string());
+    let older = &format!("shifts/{shift}/receipts/older.md");
+    a.write(older, "# Older\n\npassword=example-only-value\n");
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert!(seemed(&state, older).is_none(), "{state}");
 }

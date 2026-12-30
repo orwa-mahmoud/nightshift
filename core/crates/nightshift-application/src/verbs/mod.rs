@@ -95,7 +95,11 @@ mod worker_done;
 
 pub use ask_owner::KEYS as ASK_OWNER_KEYS;
 
+use std::path::Path;
+
 use nightshift_domain::layout::records_in;
+
+use crate::project::site::Site;
 
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
@@ -389,6 +393,18 @@ pub fn ask_owner_changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
 /// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
     crate::system::env::var("NIGHTSHIFT_SHIFT").ok()
+}
+
+/// The project at `project` read as the shift the caller names, or as the project itself when it
+/// names none; `None` when it has no records that can be read.
+fn named_or_project(project: &Path) -> Option<Site> {
+    let named = named_shift().filter(|name| !name.is_empty());
+    let site = Site::open(project, named.clone()).ok()?;
+    Some(if named.is_some() {
+        site
+    } else {
+        site.of_project()
+    })
 }
 
 /// Prints what a verb did, and its exit status.

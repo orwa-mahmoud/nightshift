@@ -144,5 +144,7 @@ fn site(project: &str) -> Result<Site, u8> {
     if !ns.holds_folder() || ns.is_link() {
         return Err(no_state());
     }
-    Site::open(&workspace, super::named_shift()).map_err(|_| no_state())
+    Site::open(&workspace, None)
+        .map(|site| site.of_project())
+        .map_err(|_| no_state())
 }
