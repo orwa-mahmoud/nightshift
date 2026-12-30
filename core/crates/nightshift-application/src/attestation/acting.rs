@@ -402,6 +402,7 @@ pub fn ask_after(site: &Site, did: &Did, req: &ActionRequest, act: &str) -> Opti
         return None;
     }
     let act = nightshift_domain::line_ends::one_line(act).replace(['?', '？', '؟'], "");
+    let act = act.trim_end_matches(['.', '。', '।']);
     let question = format!("Sign this as you: {act}. Reply yes to sign it?");
     let kept = shown::shown_of(site, &req.action, &req.targets, &req.outcome, &question)
         .and_then(|shown| shown::ask(site, session, &shown));

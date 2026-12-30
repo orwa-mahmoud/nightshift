@@ -1,7 +1,7 @@
 import { CHAT_PATHS, type MessageQueue, QUEUE_MODES, type QueueChange, type QueueResponse, type SessionDetail } from "@contracts/chat";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
-import { sendMessage } from "@shared/chat/api";
+import { sendTyped } from "@shared/chat/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 /** How a line sends its messages: all together when that is asked for, else one a turn. */
@@ -30,7 +30,7 @@ export const useSendNext = (sessionId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ words, onTaken }: Readonly<{ words: string; onTaken: () => void }>) => {
-      const { queued } = await sendMessage(sessionId, words);
+      const { queued } = await sendTyped(sessionId, words);
       onTaken();
       if (queued) await moveToFront(sessionId, words);
     },
