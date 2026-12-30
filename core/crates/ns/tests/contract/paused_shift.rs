@@ -830,7 +830,7 @@ fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
     assert_eq!(paused["pauses"][0]["to"], Value::Null);
     assert_eq!(app.call("GET", &shift, &Value::Null).1["state"], "stopped");
 
-    crate::recovery::end_worker(&person, SHIFT);
+    crate::recovery::end_worker_left(&person, SHIFT);
     until("the watchman outlived the stop", || {
         person.watchman().is_none()
     });

@@ -420,13 +420,17 @@ fn the_owners_next_turn_brings_back_one_watchman_that_revives_the_same_shift() {
 }
 
 /// End the worker the shift's lease names.
-pub(crate) fn end_worker(person: &Person, shift: &str) {
+fn end_worker(person: &Person, shift: &str) {
+    assert!(end_worker_left(person, shift), "a worker holds the lease");
+}
+
+/// End the worker the shift's lease names, when it still names one: a stopped shift lets its worker
+/// go by itself. Says whether there was one.
+pub(crate) fn end_worker_left(person: &Person, shift: &str) -> bool {
     let lease = person.text(&format!("{shift}/runtime/.shift-lease"));
-    let pid: u32 = lease
-        .lines()
-        .nth(4)
-        .and_then(|p| p.parse().ok())
-        .expect("a worker holds the lease");
+    let Some(pid) = lease.lines().nth(4).and_then(|p| p.parse::<u32>().ok()) else {
+        return false;
+    };
     let _ = nightshift_application::system::process::end_group(
         pid,
         nightshift_application::system::process::Signal::Kill,
@@ -435,6 +439,7 @@ pub(crate) fn end_worker(person: &Person, shift: &str) {
         pid,
         nightshift_application::system::process::Signal::Kill,
     );
+    true
 }
 
 #[test]
