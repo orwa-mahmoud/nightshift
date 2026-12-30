@@ -651,6 +651,8 @@ fn a_plan_made_before_keeps_only_the_profile_name() {
     use nightshift_application::app::plans::held_profile;
 
     let f = kept_catalog("profile-copy-older");
+    // The catalog is read in this process, which finds the plugin by this name.
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
     f.file(
         "catalogs/profiles/kept.md",
         "# Fresh\n\nContainers: allow\nSudo: allow\n",
