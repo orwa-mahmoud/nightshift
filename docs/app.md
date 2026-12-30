@@ -108,11 +108,10 @@ has worked says so.
 project, and say what is said twice, contradicts or is out of date. It only reads. Each edit it proposes is
 made when you accept it, and not at all once those lines have changed.
 
-**What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. At full
-access (`approval_policy = "never"` with `sandbox_mode = "danger-full-access"` in Codex's `config.toml`) it runs
-its commands without a request. Below that it asks about each command, and the request names the setting and the
-file to change it in. Giving full access counts from the next command, also in a conversation that is open;
-lowering it counts from your next message.
+**What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. With full
+access it runs its commands without a request. Below that it asks about each command, and the request names each
+setting to change, its value and the file it is in. Giving full access counts from the next command, also in a
+conversation that is open; lowering it counts from your next message.
 
 The filter button beside the search narrows the list, and carries a dot while it does. Every active filter is
 named above the list, the ones a page opens with included, each with a button that removes it; **Clear all** removes
