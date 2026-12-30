@@ -91,6 +91,10 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
         ));
     }
     if lacks.is_empty() {
+        // A finding typed into the log while the item was open gets its file, and the item, now.
+        if let Err(why) = crate::record::snags::draw(site) {
+            eprintln!("tick: the snag log was not drawn again: {why}");
+        }
         return write_tick(&file, &text, nth, &item);
     }
     for missing in &lacks {

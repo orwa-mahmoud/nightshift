@@ -14,7 +14,6 @@ Every item of every shift, unless the item, its profile or its project names ano
 - **Not verified** — what no check covered, said plainly.
 - **Check it yourself** — how the owner sees the change with their own eyes.
 - **Outputs** — the commits, files or artifacts the item produced.
-- **Parked decisions and snags** — what waits on the owner, and what was found along the way.
 
 ## Example
 
@@ -47,7 +46,3 @@ Open Settings, pick Dark, reload the page.
 ### Outputs
 
 Commit `a1b2c3d` — `fix: keep the chosen theme across reloads`.
-
-### Parked decisions and snags
-
-None.

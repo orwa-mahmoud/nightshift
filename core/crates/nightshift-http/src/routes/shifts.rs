@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use nightshift_application::app::contract::{
     number as contract_number, path_match, status, text, value,
 };
-use nightshift_application::app::shifts::{RecordError, Shift};
+use nightshift_application::app::shifts::{RecordError, Shift, Snags};
 use nightshift_application::app::verbs::VerbError;
 use nightshift_application::app::{
     commands, health, projects, shift_actions, shift_edits, shifts, verbs,
@@ -158,6 +158,24 @@ fn receipt_json(receipt: &nightshift_application::app::shifts::ReceiptLink) -> V
     told
 }
 
+/// The findings of a shift as its page reads them.
+fn snags_json(snags: &Snags) -> Value {
+    json!({
+        "path": snags.path,
+        "entries": snags.entries.iter().map(|e| json!({
+            "id": e.id,
+            "itemId": e.item,
+            "text": e.text,
+            "title": e.title,
+            "evidence": e.evidence,
+            "disposition": e.disposition,
+            "day": e.day,
+            "path": e.path,
+        })).collect::<Vec<_>>(),
+        "filed": snags.filed.as_ref().map(|(label, path)| json!({ "label": label, "path": path })),
+    })
+}
+
 fn detail(
     project: &Path,
     shift: &Shift,
@@ -231,18 +249,7 @@ fn detail(
         "evidence": shift.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
         })).collect::<Vec<_>>(),
-        "snags": shift.snags.as_ref().map(|s| json!({
-            "path": s.path,
-            "entries": s.entries.iter().map(|e| json!({
-                "text": e.text,
-                "title": e.title,
-                "evidence": e.evidence,
-                "disposition": e.disposition,
-                "day": e.day,
-                "path": e.path,
-            })).collect::<Vec<_>>(),
-            "filed": s.filed.as_ref().map(|(label, path)| json!({ "label": label, "path": path })),
-        })),
+        "snags": shift.snags.as_ref().map(snags_json),
         "messages": shift.messages.as_ref().map(|t| json!({
             "path": t.path,
             "messages": t.messages.iter().map(|(who, time, text)| json!({ "from": sender(*who), "time": time, "text": text })).collect::<Vec<_>>(),

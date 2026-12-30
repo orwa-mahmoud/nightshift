@@ -21,6 +21,9 @@ const ID_LENGTH: usize = 8;
 
 static ITEM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\bitem\s+([0-9]+)\b").expect("compiles"));
+static ONLY_AN_ITEM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^item\s+(?:id\s+)?[a-z0-9]{1,4}\s*[:.]?$").expect("compiles")
+});
 static DAY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("compiles"));
 
@@ -71,6 +74,12 @@ pub fn is_day(text: &str) -> bool {
 #[must_use]
 pub fn item_named(text: &str) -> Option<usize> {
     ITEM.captures(text).and_then(|found| found[1].parse().ok())
+}
+
+/// Whether `text` says which item something is about and no more, as "Item 3" and "Item k7q2" do.
+#[must_use]
+pub fn is_item_name(text: &str) -> bool {
+    ONLY_AN_ITEM.is_match(text.trim())
 }
 
 /// `text` as one line, with one space between its words.

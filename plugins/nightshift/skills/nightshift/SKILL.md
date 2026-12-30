@@ -193,7 +193,8 @@ From the table you already read, the `receipts.*` rows decide the receipts. `rec
 means write no receipt files; every other record stays exactly as honest.
 
 The shape of every item file is What was delivered · Why · Tried and rejected · Verification ·
-Not verified · Check it yourself · Outputs · Parked decisions and snags. Tried and rejected gives the
+Not verified · Check it yourself · Outputs. Findings and decisions stay in
+their own files. Tried and rejected gives the
 measured result of each option and how it was measured, or says that nothing was measured. When the
 `receipts.templatePath` row names the owner's template, follow that template instead. An item
 with a `- Receipt: <key>` bullet takes that entry of the receipts catalog instead; the
@@ -298,7 +299,8 @@ it links to the existing entry and carries that entry's disposition forward. A c
 (`fixed`, `ignored`, `answered`, `rejected-because` or `accepted-tradeoff`) stays closed unless new
 evidence shows the behaviour changed, and then that evidence is linked to the entry; a matching open
 entry stays linked and open. A duplicate is not a new owner decision and needs no fresh disposition.
-Add one with `ns snag add` (`--as` records it settled; see `ns snag --help`) and close it in its file
+Add one with `ns snag add` (`--as` records it settled, `--item` names one other than
+that in hand) and close it in its file
 or with `ns snag close`. One that went on as a draft or into a plan is closed too, with a link to it.
 An open snag waits for the owner. A closed decision is filed with the shift, never deleted.
 A `Filed:` pointer (label: id; target: relative path) is navigation, not an entry: follow that pointer and search the

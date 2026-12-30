@@ -66,8 +66,4 @@ Run `npm test -- resolver`, then import `../../lib` from a file under `src/deep/
 ## Outputs
 
 `fix(resolver): check containment before normalising`
-
-## Parked decisions and snags
-
-None.
 ```

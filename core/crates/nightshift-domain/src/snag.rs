@@ -130,6 +130,12 @@ impl Snag {
             parts.retain(|part| !part.eq_ignore_ascii_case(OPEN));
             OPEN
         };
+        // A line may open with the item it is about, which is no title.
+        let item = if parts.len() > 1 && finding::is_item_name(parts[0]) {
+            finding::on_one_line(parts.remove(0))
+        } else {
+            String::new()
+        };
         let (title, evidence) = titled(parts.split_first().map_or("", |(first, _)| first), {
             &parts.get(1..).unwrap_or_default().join(SEPARATOR)
         });
@@ -140,7 +146,7 @@ impl Snag {
             done,
             created,
             closed,
-            item: String::new(),
+            item,
             bullet: String::new(),
         }
     }
@@ -167,6 +173,17 @@ impl Snag {
             return None;
         }
         let get = |key: &str| record::get(&text, key).trim().to_owned();
+        let evidence = evidence.trim();
+        let mut item = get("item");
+        // One titled with only the item it is about has its title in the words below.
+        let (title, evidence) = if finding::is_item_name(&title) && !evidence.is_empty() {
+            if item.is_empty() {
+                item = title;
+            }
+            titled(evidence, "")
+        } else {
+            (title, evidence.to_owned())
+        };
         let status = get("status");
         let status = match (is_open(&status), done.is_empty()) {
             (true, true) => OPEN.to_owned(),
@@ -175,12 +192,12 @@ impl Snag {
         };
         Some(Self {
             title,
-            evidence: evidence.trim().to_owned(),
+            evidence,
             status,
             done,
             created: get("created"),
             closed: get("closed"),
-            item: get("item"),
+            item,
             bullet: get("bullet"),
         })
     }
@@ -288,7 +305,7 @@ impl Snag {
             finding: Finding {
                 id: id.to_owned(),
                 title: self.title.clone(),
-                evidence: finding::on_one_line(&self.evidence),
+                evidence: self.evidence.clone(),
                 day: self.created.chars().take(10).collect(),
                 item: finding::item_named(&self.item),
             },
@@ -410,6 +427,31 @@ mod tests {
 
         let moved = round("- A slow page · 4 s · moved to draft nqcw · 2026-12-01");
         assert_eq!(moved.status, "answered");
+    }
+
+    #[test]
+    fn a_line_that_opens_with_its_item_is_titled_by_what_was_found() {
+        let named = round("- Item f3v7 · The door sticks · only at night · 2026-12-01");
+        assert_eq!(
+            (
+                named.title.as_str(),
+                named.evidence.as_str(),
+                named.item.as_str()
+            ),
+            ("The door sticks", "only at night", "Item f3v7")
+        );
+        // A file written with the item as its title reads the same way.
+        let old =
+            "---\nkind: snag\nstatus: open\n---\n# Item f3v7\n\nThe door sticks\n\nonly at night\n";
+        let read = Snag::read(old).expect("a snag");
+        assert_eq!(
+            (
+                read.title.as_str(),
+                read.evidence.as_str(),
+                read.item.as_str()
+            ),
+            ("The door sticks", "only at night", "Item f3v7")
+        );
     }
 
     #[test]
