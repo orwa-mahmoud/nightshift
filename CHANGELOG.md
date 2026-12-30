@@ -3,6 +3,14 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.72.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.71.0...v0.72.0) (2026-12-30)
+
+
+### Features
+
+* put agents a script ran on the shift's record ([dfa3e40](https://github.com/orwa-mahmoud/nightshift/commit/dfa3e40aedff1a76f21f4eacf0526366c6dbeb7c))
+* run core 0.12.0 ([#526](https://github.com/orwa-mahmoud/nightshift/issues/526)) ([9143393](https://github.com/orwa-mahmoud/nightshift/commit/91433931a4c665d366d641b2b524e3c90ba2622b))
+
 ## [0.71.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.70.0...v0.71.0) (2026-12-30)
 
 
