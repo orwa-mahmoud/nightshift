@@ -567,6 +567,26 @@ pub fn building(map: &str) -> Option<(String, String, String)> {
     title.map(|t| (t, phase.unwrap_or_default(), next.unwrap_or_default()))
 }
 
+/// The commands `text` names: those a commands-only bullet holds, else each backtick span that is
+/// a command. Never one with a `<placeholder>`.
+pub(crate) fn named_commands(text: &str) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let bullet = if trimmed.starts_with(['-', '*', '+']) {
+        trimmed.to_owned()
+    } else {
+        format!("- {trimmed}")
+    };
+    if let Some(found) = only_commands(&bullet) {
+        return found;
+    }
+    let mut out = Vec::new();
+    push_commands(trimmed, &mut out);
+    out
+}
+
 /// The commands under the punch list's `## Gates`, byte-ordered and once each: what a bullet holds in
 /// backticks and nothing else beside, each line of a fenced block, and in running text a span with
 /// words after the program. Never one with a `<placeholder>`.

@@ -98,16 +98,239 @@ const RUNNERS: [&str; 9] = [
 /// `timeout -k 5 60 pytest`.
 const WRAPPERS: [&str; 6] = ["timeout", "gtimeout", "nice", "nohup", "sudo", "caffeinate"];
 
+/// Shells whose `-c` script is a command of its own.
+const SHELLS: [&str; 8] = [
+    "bash", "sh", "dash", "zsh", "ksh", "ash", "pwsh", "powershell",
+];
+
+/// How deep a shell inside a shell is read.
+const NEST: usize = 4;
+
+/// The commands an item's own Verify line asks for.
+#[must_use]
+pub fn of_item(body: &[String]) -> Vec<String> {
+    crate::plan_edit::parts(body)
+        .verify
+        .map(|verify| crate::morning_read::named_commands(&verify))
+        .unwrap_or_default()
+}
+
+/// Every check the punch list asks for: the plan's gates, and each item's own.
+#[must_use]
+pub fn asked(punch: &str) -> Vec<String> {
+    let mut all = gate_commands(punch);
+    for item in crate::shift_records::items(Some(punch)) {
+        for command in of_item(&item.body) {
+            if !all.contains(&command) {
+                all.push(command);
+            }
+        }
+    }
+    all.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+    all.dedup();
+    all
+}
+
+/// The checks asked of the item `label`: the plan's gates, and the commands its own Verify line
+/// names.
+#[must_use]
+pub fn asked_for(punch: &str, label: &str) -> Vec<String> {
+    let mut asked = gate_commands(punch);
+    let Some(id) = crate::punch::items(punch)
+        .into_iter()
+        .find(|item| item.label == label)
+        .map(|item| item.id)
+    else {
+        return asked;
+    };
+    if let Some(item) = crate::shift_records::items(Some(punch))
+        .into_iter()
+        .find(|item| item.id == id)
+    {
+        for command in of_item(&item.body) {
+            if !asked.contains(&command) {
+                asked.push(command);
+            }
+        }
+    }
+    asked
+}
+
 /// Whether the command line `command` runs `gate`. A gate of one word has to be the program that is
-/// started: `pip install pytest` runs no `pytest`.
+/// started: `pip install pytest` runs no `pytest`. A gate of several words has to be the command
+/// that is started, not a name written inside another command's text.
 #[must_use]
 pub fn runs(command: &str, gate: &str) -> bool {
-    if gate.contains(char::is_whitespace) {
-        return command.contains(gate);
+    runs_at(command, gate, 0)
+}
+
+/// Whether a recorded command ran `gate`. `shown` is what the event kept; `recorded` is whether
+/// the event named the gate among those it ran. A later reader has only the first line, so the
+/// gates an earlier writer recorded still count when that line was cut short, unless the line is
+/// a write of data, whose body can name a check it never started.
+#[must_use]
+pub fn ran(shown: &str, recorded: bool, gate: &str) -> bool {
+    if runs(shown, gate) {
+        return true;
     }
-    command
-        .split(['\n', ';', '&', '|', '(', ')'])
-        .any(|part| starts(part, gate))
+    recorded && incomplete(shown) && !writes_data(shown)
+}
+
+fn runs_at(command: &str, gate: &str, depth: usize) -> bool {
+    let typed = crate::hardhat_powershell::without_here_strings(
+        &crate::hardhat_heredoc::reduce_heredocs_read_as_data(command),
+    );
+    segments(&typed)
+        .iter()
+        .any(|part| invokes(part, gate, depth))
+}
+
+/// Whether what is kept of a command to show is cut short: more lines, or a line clipped.
+fn incomplete(shown: &str) -> bool {
+    shown.ends_with('…') || shown.ends_with(" lines)")
+}
+
+/// Whether `shown` writes data rather than starting a check: an interpreter taking a script, or
+/// `cat` or `tee` writing a file. The body can name a check the command never ran.
+fn writes_data(shown: &str) -> bool {
+    let line = shown
+        .split(" (+")
+        .next()
+        .unwrap_or(shown)
+        .trim_end_matches('…')
+        .trim();
+    segments(line).iter().any(|part| writes_part(part))
+}
+
+fn writes_part(part: &str) -> bool {
+    let Some(words) = crate::hardhat_text::split_tokens(part) else {
+        return part.contains("<<")
+            && crate::hardhat_lex::INTERPRETERS
+                .iter()
+                .any(|name| part.contains(name));
+    };
+    words.iter().enumerate().any(|(at, word)| {
+        let program = word
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(word)
+            .to_ascii_lowercase();
+        if matches!(program.as_str(), "cat" | "tee") {
+            return part.contains("<<") || part.contains('>');
+        }
+        crate::hardhat_lex::INTERPRETERS.contains(&program.as_str())
+            && words[at + 1..]
+                .iter()
+                .any(|flag| flag == "-c" || flag == "-e" || flag.contains("<<"))
+    })
+}
+
+/// The command segments of `command`, split outside quotes.
+fn segments(command: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for c in command.chars() {
+        if let Some(q) = quote {
+            cur.push(c);
+            if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '\'' | '"' => {
+                quote = Some(c);
+                cur.push(c);
+            }
+            '\n' | ';' | '&' | '|' | '(' | ')' => {
+                if !cur.trim().is_empty() {
+                    out.push(cur.trim().to_owned());
+                }
+                cur.clear();
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.trim().is_empty() {
+        out.push(cur.trim().to_owned());
+    }
+    out
+}
+
+/// Whether the one command `part` starts `gate`.
+fn invokes(part: &str, gate: &str, depth: usize) -> bool {
+    if gate.contains(char::is_whitespace) {
+        if starts_phrase(part, gate) {
+            return true;
+        }
+    } else if starts(part, gate) {
+        return true;
+    }
+    depth < NEST
+        && nested_script(part).is_some_and(|script| runs_at(&script, gate, depth + 1))
+}
+
+/// Whether the remainder of `part`, once past a prefix that still names the command, is `gate`.
+fn starts_phrase(part: &str, gate: &str) -> bool {
+    let mut rest = part.trim();
+    let (mut next, mut wrapped) = (true, false);
+    while let Some(word) = rest.split_whitespace().next() {
+        if next && rest_starts_with(rest, gate) {
+            return true;
+        }
+        let program = word.rsplit(['/', '\\']).next().unwrap_or(word);
+        let after = rest[word.len()..].trim_start();
+        let own = word.starts_with('-') || word.starts_with(|c: char| c.is_ascii_digit());
+        if wrapped && own {
+            rest = after;
+            continue;
+        }
+        wrapped = next && WRAPPERS.contains(&program);
+        next = wrapped || word.contains('=') || RUNNERS.contains(&word) || RUNNERS.contains(&program);
+        rest = after;
+        if rest.is_empty() {
+            return false;
+        }
+    }
+    false
+}
+
+fn rest_starts_with(part: &str, gate: &str) -> bool {
+    part == gate
+        || part
+            .strip_prefix(gate)
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_whitespace()))
+}
+
+/// The script a shell `-c` or `eval` runs, when `part` is one.
+fn nested_script(part: &str) -> Option<String> {
+    let words = crate::hardhat_text::split_tokens(part)?;
+    for (at, word) in words.iter().enumerate() {
+        let program = word
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(word)
+            .to_ascii_lowercase();
+        if program == "eval" {
+            return words.get(at + 1).cloned();
+        }
+        if !SHELLS.contains(&program.as_str()) {
+            continue;
+        }
+        let flag = words.iter().enumerate().skip(at + 1).find(|(_, flag)| {
+            *flag == "-c"
+                || flag.eq_ignore_ascii_case("-command")
+                || (flag.starts_with('-')
+                    && !flag.starts_with("--")
+                    && flag.contains('c')
+                    && flag.len() <= 4)
+        });
+        if let Some((flag, _)) = flag {
+            return words.get(flag + 1).cloned();
+        }
+    }
+    None
 }
 
 /// Whether the one command `part` starts the program `gate`.
@@ -258,6 +481,29 @@ mod tests {
             assert!(!runs(other, "pytest"), "{other}");
         }
         assert!(runs("cd api && cargo test -p ns", "cargo test"));
+        assert!(runs("uv run cargo test", "cargo test"));
+        assert!(runs("bash -c 'npm run lint'", "npm run lint"));
+        for other in [
+            "echo npm run lint",
+            "python3 -c \"open('r.md','w').write('npm run lint')\"",
+            "python3 - <<'E'\nprint('npm run lint')\nE",
+            "cat > receipt.md <<'E'\nnpm run lint\nE",
+        ] {
+            assert!(!runs(other, "npm run lint"), "{other}");
+        }
+        assert!(ran("cd app (+2 lines)", true, "npm test"));
+        assert!(!ran("python3 - <<'EOF' (+14 lines)", true, "nvm use"));
+        assert!(!ran("echo npm test", true, "npm test"));
+    }
+
+    #[test]
+    fn an_item_asks_for_the_commands_its_verify_line_names() {
+        let punch = "## Gates\n\n- `npm test`\n\n## Items\n\n- [ ] **1. Lint it.** <!-- id: l1nt -->\n  - Verify: from `app/` run `npm run lint`.\n";
+        assert_eq!(of_item(&[
+            "  - Verify: from `app/` run `npm run lint`.".to_owned()
+        ]), ["npm run lint"]);
+        assert_eq!(asked(punch), ["npm run lint", "npm test"]);
+        assert_eq!(asked_for(punch, "1. Lint it."), ["npm run lint", "npm test"]);
     }
 
     #[test]

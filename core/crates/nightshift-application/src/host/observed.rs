@@ -8,13 +8,12 @@ use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
-use nightshift_domain::gates::runs;
-use nightshift_domain::hardhat_heredoc::reduce_data_heredocs;
+use nightshift_domain::gates::{asked, runs};
+use nightshift_domain::hardhat_heredoc::reduce_heredocs_read_as_data;
 use nightshift_domain::hardhat_powershell::without_here_strings;
 use nightshift_domain::hardhat_text::only_reads;
 use nightshift_domain::helpers::Ended;
 use nightshift_domain::layout::WORKTREES_FOLDER;
-use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::{self, Observation, Outcome, Reported};
 use nightshift_domain::shared_text::labels;
 use nightshift_domain::shift_choices::RAN_GATES;
@@ -81,9 +80,9 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         exit: of("IN_EXIT").parse().ok().or(exit_inside),
     });
     // The whole command is known only here: what is kept to show is its first line.
-    let listed = gate_commands(&crate::shift::punch_file::text(site));
+    let listed = asked(&crate::shift::punch_file::text(site));
     // The receipt a command writes names gates and runs none.
-    let typed = without_here_strings(&reduce_data_heredocs(&command));
+    let typed = without_here_strings(&reduce_heredocs_read_as_data(&command));
     // A shared list names a gate's paths as shared records do.
     let placed = if listed.is_empty() {
         String::new()

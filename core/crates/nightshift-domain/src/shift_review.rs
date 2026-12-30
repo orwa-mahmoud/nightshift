@@ -129,6 +129,33 @@ fn item_of(label: &str, punch_items: &[punch::Item], items: &[ShiftItem]) -> Opt
         })
 }
 
+/// The checks asked of one item: the plan's gates, then the commands its own Verify line names.
+fn asked_of(item: &ShiftItem, gates: &[String]) -> Vec<String> {
+    let mut asked = gates.to_vec();
+    for command in crate::gates::of_item(&item.body) {
+        if !asked.contains(&command) {
+            asked.push(command);
+        }
+    }
+    asked
+}
+
+/// Every check the punch list asks for, plan gates and item Verify lines together.
+fn asked_all(punch: &str, items: &[ShiftItem], gates: &[String]) -> Vec<String> {
+    let mut asked = crate::gates::asked(punch);
+    if asked.is_empty() {
+        asked = gates.to_vec();
+        for item in items {
+            for command in crate::gates::of_item(&item.body) {
+                if !asked.contains(&command) {
+                    asked.push(command);
+                }
+            }
+        }
+    }
+    asked
+}
+
 /// Every check of the shift: the shift's own first, then each item's in list order, the gate
 /// commands the punch list names before any other the log recorded for that item.
 #[must_use]
@@ -136,12 +163,13 @@ pub fn checks(punch_list: Option<&str>, items: &[ShiftItem], events: &[Event]) -
     let punch_text = punch_list.unwrap_or("");
     let punch_items = punch::items(punch_text);
     let gates = gate_commands(punch_text);
-    let mut recorded = recorded_checks(events, &gates, &punch_items, items);
+    let asked = asked_all(punch_text, items, &gates);
+    let mut recorded = recorded_checks(events, &asked, &punch_items, items);
     cover_earlier_items(&gates, events, &punch_items, items, &mut recorded);
     let mut out = Vec::new();
     item_checks(None, &gates, &recorded, &mut out);
     for item in items {
-        item_checks(Some(item), &gates, &recorded, &mut out);
+        item_checks(Some(item), &asked_of(item, &gates), &recorded, &mut out);
     }
     out
 }
@@ -434,14 +462,10 @@ fn of_item(item: &ShiftItem, kind: FindingKind, note: Option<String>) -> Finding
     }
 }
 
-/// What the summary says about one item: failed, finished, and unverified with what its receipt
-/// or its checks leave unverified.
-fn item_findings(
-    item: &ShiftItem,
-    receipts: &[(String, String)],
-    checks: &[Check],
-    findings: &mut Vec<Finding>,
-) {
+/// What the summary says about one item: failed, finished, and unverified when an asked check
+/// never ran, or when the item has no receipt. What the receipt writes under Not verified stays
+/// on the receipt.
+fn item_findings(item: &ShiftItem, checks: &[Check], findings: &mut Vec<Finding>) {
     let own: Vec<&Check> = checks
         .iter()
         .filter(|c| c.item_id.as_deref() == Some(item.id.as_str()))
@@ -464,13 +488,8 @@ fn item_findings(
     if item.state == ItemState::Open {
         return;
     }
-    let written = item
-        .receipt_id
-        .as_ref()
-        .and_then(|id| receipts.iter().find(|(r, _)| r == id))
-        .and_then(|(_, text)| not_verified(text));
     let unrun = commands(CheckResult::NotVerified);
-    if let Some(note) = written.or(unrun) {
+    if let Some(note) = unrun {
         findings.push(of_item(item, FindingKind::Unverified, Some(note)));
     } else if item.receipt_id.is_none() {
         findings.push(of_item(item, FindingKind::Unverified, None));
@@ -489,7 +508,7 @@ pub fn review(
 ) -> Review {
     let mut findings = Vec::new();
     for item in items {
-        item_findings(item, receipts, checks, &mut findings);
+        item_findings(item, checks, &mut findings);
     }
     for decision in decisions {
         let item = items.iter().find(|i| i.id == decision.item);
@@ -723,10 +742,7 @@ mod tests {
                 .map(|f| f.kind)
                 .collect()
         };
-        assert_eq!(
-            kinds("w1ex"),
-            [FindingKind::Finished, FindingKind::Unverified]
-        );
+        assert_eq!(kinds("w1ex"), [FindingKind::Finished]);
         assert_eq!(
             kinds("n2co"),
             [
@@ -755,6 +771,86 @@ mod tests {
             r.first,
             ["02-keep-the-heading-n2co", "01-write-the-export-w1ex"]
         );
+        let unverified = r
+            .findings
+            .iter()
+            .find(|f| f.item_id.as_deref() == Some("s4ro") && f.kind == FindingKind::Unverified)
+            .expect("the asked checks that never ran");
+        assert_eq!(
+            unverified.note.as_deref(),
+            Some("npm run lint · npm test")
+        );
+        assert!(r
+            .findings
+            .iter()
+            .all(|f| f.note.as_deref() != Some("The empty folder case.")));
+    }
+
+    #[test]
+    fn a_receipt_write_that_fails_is_not_the_check_failing() {
+        let mut list = items(Some(PUNCH));
+        list[0].receipt_id = Some("01-write-the-export-w1ex".into());
+        list[1].receipt_id = Some("02-keep-the-heading-n2co".into());
+        let receipts = [
+            (
+                "01-write-the-export-w1ex".to_owned(),
+                "## Not verified\n\n- The empty folder case.\n".to_owned(),
+            ),
+            (
+                "02-keep-the-heading-n2co".to_owned(),
+                "## Not verified\n\nNothing, every change is covered by the checks above.\n"
+                    .to_owned(),
+            ),
+        ];
+        let wrote = Event::parse(
+            r#"{"id":"w","at":30,"kind":"command","item":"1. Write the export.","data":{"shown":"python3 - <<'EOF' (+14 lines)","outcome":"failed","exit":1,"gates":["npm run lint"]}}"#,
+        )
+        .expect("an event");
+        let ran = [
+            check("a", 20, "w1ex", "npm run lint", 0),
+            check("b", 21, "w1ex", "npm test", 0),
+            check("c", 22, "n2co", "npm run lint", 0),
+            check("d", 23, "n2co", "npm test", 0),
+        ];
+        let mut events = vec![wrote];
+        events.extend(ran);
+        let all = checks(Some(PUNCH), &list, &events);
+        let lint = all
+            .iter()
+            .find(|c| c.item_id.as_deref() == Some("w1ex") && c.command == "npm run lint")
+            .expect("the check");
+        assert_eq!(lint.result, CheckResult::Passed);
+        let r = review(&list, &receipts, &all, &[], &[]);
+        assert!(r.findings.iter().all(|f| f.kind != FindingKind::Failed));
+        assert!(r
+            .findings
+            .iter()
+            .all(|f| f.kind != FindingKind::Unverified || f.item_id.as_deref() == Some("s4ro")));
+    }
+
+    #[test]
+    fn an_asked_check_that_never_ran_is_named_on_its_item() {
+        const ASKED: &str = "# Punch List — Export\n\n## Gates\n\n_None configured._\n\n## Items\n\n- [x] **1. Write the export.** <!-- id: w1ex -->\n  - Verify: `npm test`\n";
+        let mut list = items(Some(ASKED));
+        list[0].receipt_id = Some("01-write-the-export-w1ex".into());
+        let receipts = [(
+            "01-write-the-export-w1ex".to_owned(),
+            "## Not verified\n\nNothing, every change is covered by the checks above.\n".to_owned(),
+        )];
+        let all = checks(Some(ASKED), &list, &[]);
+        let named = all
+            .iter()
+            .find(|c| c.item_id.as_deref() == Some("w1ex") && c.command == "npm test")
+            .expect("the asked check");
+        assert_eq!(named.result, CheckResult::NotVerified);
+        let r = review(&list, &receipts, &all, &[], &[]);
+        let finding = r
+            .findings
+            .iter()
+            .find(|f| f.kind == FindingKind::Unverified)
+            .expect("the check that never ran");
+        assert_eq!(finding.item_id.as_deref(), Some("w1ex"));
+        assert_eq!(finding.note.as_deref(), Some("npm test"));
     }
 
     #[test]

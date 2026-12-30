@@ -677,11 +677,12 @@ pub fn gate_runs(events: &[Event], gates: &[String]) -> Vec<Ran> {
             gates
                 .iter()
                 .filter(|gate| {
-                    crate::gates::runs(&seen.shown, gate)
-                        || e.data
-                            .get(RAN_GATES)
-                            .and_then(Value::as_array)
-                            .is_some_and(|ran| ran.iter().any(|r| r == gate.as_str()))
+                    let recorded = e
+                        .data
+                        .get(RAN_GATES)
+                        .and_then(Value::as_array)
+                        .is_some_and(|ran| ran.iter().any(|r| r == gate.as_str()));
+                    crate::gates::ran(&seen.shown, recorded, gate)
                 })
                 .map(|gate| Ran {
                     at: e.at,
