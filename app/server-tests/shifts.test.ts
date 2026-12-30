@@ -10,7 +10,7 @@ import type { RuleSettingsResponse } from "../contracts/plans.js";
 import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES, SHIFT_PATHS } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
-import { followed, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, heardOnceWritten, type RunningServer } from "./support/server.js";
+import { followed, isLock, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, heardOnceWritten, type RunningServer } from "./support/server.js";
 import { CONTRACT, ITEMS, readList, writeList } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -53,7 +53,7 @@ const listing = async (root: string): Promise<[string, string][]> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       // `.shift-log-own` is a digest of log lines with their times, which differ between two calls.
       // `.list-seen` and `.list-start` are the app's own view of a list it was asked to show.
-      if ([".DS_Store", ".shift-log-own", ".list-seen", ".list-start"].includes(entry.name)) continue;
+      if ([".DS_Store", ".shift-log-own", ".list-seen", ".list-start"].includes(entry.name) || isLock(entry.name)) continue;
       const abs = join(dir, entry.name);
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
@@ -241,14 +241,15 @@ describe("runs over HTTP", () => {
     root = await temporaryFolder("nightshift-runs-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    app = await startListed(root, project);
+    const active = await startListed(root, project);
+    app = active;
     const filed = encodeURIComponent("export-notes~export-notes");
-    const response = await fetch(`${app.url}/api/projects/${projectIdOf(project)}/shifts/${filed}/diff`, { headers: headers(app) });
+    const response = await fetch(`${active.url}/api/projects/${projectIdOf(project)}/shifts/${filed}/diff`, { headers: headers(active) });
     expect(response.status).toBe(200);
     const body = (await response.json()) as ShiftDiffResponse;
     expect(body.diff).toBeNull();
     expect(body.problem).toMatchObject({ kind: DIFF_PROBLEMS.unreadable, folder: project });
-    expect(app.log()).toMatch(/fatal:/);
+    await expect.poll(() => active.log()).toMatch(/fatal:/);
   });
 
   it("shows progress and receipts for an armed run with unnumbered items", async () => {

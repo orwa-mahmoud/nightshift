@@ -399,15 +399,14 @@ fn shift_receipt_template(site: &Site, unheld: &mut Vec<String>) -> (String, &'s
 }
 
 /// The approach clause on an item-start notice: the sections to write, or the template to follow
-/// (the item's own `- Receipt: <key>` entry of the receipts catalog, else the owner's), and where
-/// large evidence goes when the item or the shift asks for evidence.
+/// (the item's own `- Receipt: <key>` entry of the receipts catalog, else the owner's), where large
+/// evidence goes when the item or the shift asks for evidence, and the file each of the item's
+/// evidence kinds asks for.
 fn receipt_sections(site: &Site, label: &str) -> String {
     let base = receipt_paths::base(site, label, None);
     let block = punch::item_text(&crate::shift::punch_file::text(site), Some(label));
-    let asked = block
-        .as_deref()
-        .and_then(|b| bullet(b, "Evidence"))
-        .is_some();
+    let evidence = block.as_deref().and_then(|b| bullet(b, "Evidence"));
+    let asked = evidence.is_some();
     let shift_default = if asked {
         String::new()
     } else {
@@ -470,6 +469,13 @@ fn receipt_sections(site: &Site, label: &str) -> String {
         out,
         "; short evidence inline, large files in {folder} linked relatively, and evidence that could not be produced written as `unavailable — <reason>`."
     );
+    let wants = evidence.map_or_else(Vec::new, |line| {
+        crate::receipt::evidence::kind_wants(site, line)
+    });
+    if !wants.is_empty() {
+        strip_dot(&mut out);
+        nightshift_domain::put!(out, "; {}.", wants.join("; "));
+    }
     out
 }
 

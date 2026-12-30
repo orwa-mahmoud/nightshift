@@ -208,6 +208,10 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   clone, disputed or required. Sign what I do, off by default, signs a person's click at once and a chat yes
   to the question the command prints (`ns sign-ask --answered`). The first key a computer sees for a person is trusted unless the project
   trusts only keys compared by hand; when one of that person's keys vouches for another, that first key is the one no other of theirs vouches for. → `ns sign --help`, `ns sign-ask --help`, `ns verify --help`, `ns keys --help`, setting `signing`, app: Signatures
+- **sync-to-repo** — Copies chosen records to the team's repository, for teammates who use another tool, or none: the
+  decisions people approved, each with its owner and reason, and plans or receipts when the project's own
+  instructions say so. It runs only when the owner asks, shows the list first, commits nothing, and refuses when the
+  records are in the repository already. → skill sync-to-repo, ref sync/instructions.md, docs commands.md
 
 ## See and review the work
 

@@ -337,6 +337,33 @@ fn an_item_is_told_when_the_profile_names_a_receipt_template_no_catalog_holds() 
 }
 
 #[test]
+fn an_item_is_told_the_file_its_evidence_kind_wants() {
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root());
+    let f = Fixture::new("pulse-evidence-kind");
+    f.file("state-version", "5\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n- [ ] **2. Export a month.** <!-- id: bb22 -->\n  - Evidence: the export run and what it printed `export-run.txt` kind: code/cli-or-tooling/command check: block\n",
+    );
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file(
+        "shifts/night/runtime/usage/marks.tsv",
+        "1700000000\t\t\tarm\t\n1700000060\t1. Done one.\t\ttick\t\n",
+    );
+    let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
+    let told = nightshift_application::host::pulse::notices_for(&site, "s1", "claude");
+    assert!(
+        told.contains("receipts: item 2. Export a month. started"),
+        "{told}"
+    );
+    assert!(
+        told.contains("code/cli-or-tooling/command needs command.txt"),
+        "{told}"
+    );
+}
+
+#[test]
 fn an_item_is_logged_as_started_only_once_it_is_taken_up() {
     let f = Fixture::new("pulse-taken-up");
     armed(&f);
