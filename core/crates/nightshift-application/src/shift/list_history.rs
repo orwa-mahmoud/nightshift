@@ -15,6 +15,7 @@ use nightshift_domain::scheduled::parse_stamp;
 
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
+use crate::shift::shift_history;
 use crate::shift::shift_log;
 use crate::system::lock::LONG_WAIT;
 use crate::system::write;
@@ -144,7 +145,8 @@ fn note_held(site: &Site, who: &str, gone: &[(String, WentTo)]) -> Result<bool, 
     let Some(seen) = site.path("list-seen") else {
         return Ok(false);
     };
-    if seen.is_link() {
+    // A finished shift's view is a leftover once it is gone, so none is written again.
+    if seen.is_link() || !seen.holds_file() && shift_history::finished(site) {
         return Ok(false);
     }
     let list = site.path("punch-list").filter(|p| is_plain_file(p));
@@ -231,28 +233,34 @@ pub fn facts(site: &Site, ids: &[String], started: Option<&str>) -> Vec<(String,
         .collect()
 }
 
+/// What the shift's `log` notes of the item `id`, each with its time as written.
+fn notes_on<'a>(id: &'a str, log: &'a str) -> impl Iterator<Item = (&'a str, list_note::Noted)> {
+    log.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            line.strip_prefix("- ").unwrap_or(line).split_once(" · ")
+        })
+        .flat_map(move |(when, message)| {
+            list_note::read(message)
+                .into_iter()
+                .filter(move |noted| noted.key == id)
+                .map(move |noted| (when, noted))
+        })
+}
+
 fn facts_of(id: &str, start: &[String], log: &str, started: Option<&str>) -> ItemFacts {
     let at_start = start.iter().any(|k| k == id);
     let mut added_at = None;
     let mut last: Option<(String, String, String)> = None;
-    for line in log.lines() {
-        let trimmed = line.trim().strip_prefix("- ").unwrap_or(line.trim());
-        let Some((when, message)) = trimmed.split_once(" · ") else {
-            continue;
-        };
-        for noted in list_note::read(message) {
-            if noted.key != id {
-                continue;
-            }
-            if noted.kind == "added" {
-                added_at = Some(page_time(when));
-            }
-            if matches!(
-                noted.kind.as_str(),
-                "added" | "reworded" | "moved" | "removed"
-            ) {
-                last = Some((page_time(when), noted.who, noted.kind));
-            }
+    for (when, noted) in notes_on(id, log) {
+        if noted.kind == "added" {
+            added_at = Some(page_time(when));
+        }
+        if matches!(
+            noted.kind.as_str(),
+            "added" | "reworded" | "moved" | "removed"
+        ) {
+            last = Some((page_time(when), noted.who, noted.kind));
         }
     }
     let added_later = !at_start && (!start.is_empty() || added_at.is_some());
