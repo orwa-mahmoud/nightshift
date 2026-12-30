@@ -25,8 +25,10 @@ const shown = (path: string) => path.split(sep).join("/");
 const exists = (path: string) => stat(path).then(() => true, () => false);
 const git = (cwd: string, ...args: string[]) => run("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { cwd });
 const lines = async (cwd: string, ...args: string[]) => (await git(cwd, ...args)).stdout.split("\n").filter((line) => line !== "");
-/** Every file and folder under `folder`, Git's own left out. */
-const everything = async (folder: string) => (await readdir(folder, { recursive: true })).map(shown).filter((path) => !path.split("/").includes(".git")).sort();
+/** Git's own files, and the lock a running command holds for a moment. */
+const PASSING = new Set([".git", ".lock.d"]);
+/** Every file and folder under `folder` that stays, those in `PASSING` left out. */
+const everything = async (folder: string) => (await readdir(folder, { recursive: true })).map(shown).filter((path) => !path.split("/").some((part) => PASSING.has(part))).sort();
 
 describe("deleting a project's Nightshift files from the app", () => {
   let root: string;
