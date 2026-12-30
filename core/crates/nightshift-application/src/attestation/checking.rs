@@ -314,7 +314,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
     signed.extend(legacy.into_iter().map(|s| (s, false)));
     let currents: Vec<Current> = signed
         .iter()
-        .map(|(s, _)| targets.current(&s.payload.targets, &s.payload.revision))
+        .map(|(s, _)| targets.of_action(&s.payload))
         .collect();
     let judge = |i: usize, disputes: &[Dispute]| {
         domain::classify(

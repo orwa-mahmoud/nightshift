@@ -229,7 +229,8 @@ fn give(c: &Call) -> Result<(), u8> {
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let placed = c.draft || !c.plan.trim().is_empty();
     check_place(c, finished, placed)?;
-    let pending = ready_sign(&site, c, &c.id, status)?;
+    let outcome = nightshift_domain::attestation::answer_outcome(status, &note);
+    let pending = ready_sign(&site, c, &c.id, &outcome)?;
     let link = taken_up(c, &site, &file, &text, &note, finished)?;
     let given = Given {
         status,

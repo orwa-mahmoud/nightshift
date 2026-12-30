@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::attestation::{Current, Signed};
+use nightshift_domain::attestation::{Current, Payload, Signed};
 use nightshift_domain::events::{merge, Event, Kind, Merged};
 use nightshift_domain::roster::{HandTrust, KeyKind, Line, Op};
 use serde_json::{json, Value};
@@ -658,6 +658,26 @@ impl<'a> Targets<'a> {
             };
         }
         Current::NotARecord
+    }
+
+    /// Where the record `payload` names stands now, a decision's answer included.
+    #[must_use]
+    pub fn of_action(&self, payload: &Payload) -> Current {
+        let at = self.current(&payload.targets, &payload.revision);
+        let stands = |target: &String| match record_of(self.site, target) {
+            Found::Decision(file) => fs::read_to_string(file).map_or(true, |text| {
+                nightshift_domain::attestation::answer_stands(
+                    &payload.action,
+                    &payload.outcome,
+                    &text,
+                )
+            }),
+            _ => true,
+        };
+        if at == Current::Same && !payload.targets.iter().all(stands) {
+            return Current::Reworded;
+        }
+        at
     }
 }
 

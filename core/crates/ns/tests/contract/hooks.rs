@@ -796,6 +796,13 @@ fn a_decision_said_in_a_chat_is_signed_as_the_person_after_their_yes_and_only_as
     });
     assert!(!said.contains("ok signed"), "{said}");
     assert!(!verified.contains(own), "{verified}");
+    // What the agent signed is no longer what the decision says.
+    assert!(
+        verified
+            .lines()
+            .any(|l| l.starts_with("stale") && l.contains("decision.record")),
+        "{verified}"
+    );
 }
 
 #[cfg(unix)]

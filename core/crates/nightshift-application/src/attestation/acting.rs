@@ -308,8 +308,8 @@ pub fn after_act(ctx: &Context<'_>, did: Did, mut req: ActionRequest) -> Done<Af
             if let Err(e) = ensure_grant(ctx, &session, &req.action) {
                 return report(Err(e), need);
             }
-            if for_person && !req.outcome.contains("recorded for the person") {
-                req.outcome = format!("{}; recorded for the person", req.outcome);
+            if for_person {
+                req.outcome = nightshift_domain::attestation::for_person(&req.outcome);
             }
             req.agent = Some(nightshift_domain::attestation::Agent {
                 session_id: session.clone(),
