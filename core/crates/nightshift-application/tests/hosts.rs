@@ -938,6 +938,264 @@ fn claude_lists_the_models_its_cli_reports_with_aliases_first() {
     assert_eq!(flag_value(args, "--effort"), None);
 }
 
+/// Claude Code's initialize answer, with `opus` resolving to `full` and `fable` listed or not.
+fn claude_models_answer(full: &str, fable: bool) -> String {
+    let fable = if fable {
+        r#",{"value":"fable[1m]","resolvedModel":"claude-fable-9"}"#
+    } else {
+        ""
+    };
+    format!(
+        r#"{{"type":"control_response","response":{{"subtype":"success","response":{{"models":[{{"value":"default","resolvedModel":"{full}"}},{{"value":"opus","resolvedModel":"{full}","displayName":"Opus"}}{fable}],"account":{{"apiProvider":"firstParty"}}}}}}}}"#
+    )
+}
+
+/// A Claude Code whose model list, and how many times it was asked, the test can change.
+fn counting_claude(computer: &Computer) {
+    let lists = computer.root.join("claude-lists");
+    let mode = computer.root.join("claude-mode");
+    let raced = computer.root.join("claude-raced");
+    computer.cli(
+        "claude",
+        &[
+            ("--version", "echo '2.1.3 (Claude Code)'"),
+            ("auth", r#"echo '{"loggedIn": true}'"#),
+            (
+                "-p",
+                &format!(
+                    r#"echo listed >> "{lists}"
+    read request
+    mode=$(cat "{mode}")
+    old='{old}'
+    new='{new}'
+    dropped='{dropped}'
+    case "$mode" in
+      old) echo "$old" ;;
+      new) echo "$new" ;;
+      dropped) echo "$dropped" ;;
+      race) if [ ! -f "{raced}" ]; then echo 1 > "{raced}"; echo "$old"; else echo "$new"; fi ;;
+      *) echo "$new" ;;
+    esac
+    cat >/dev/null"#,
+                    lists = lists.display(),
+                    mode = mode.display(),
+                    raced = raced.display(),
+                    old = claude_models_answer("claude-opus-5-5", true),
+                    new = claude_models_answer("claude-opus-5-6", true),
+                    dropped = claude_models_answer("claude-opus-5-6", false),
+                ),
+            ),
+        ],
+    );
+}
+
+fn write_claude_account(computer: &Computer, account: &str) {
+    std::fs::write(
+        computer.home().join(".claude.json"),
+        format!(r#"{{"oauthAccount":{{"accountUuid":"{account}","organizationUuid":"org"}}}}"#),
+    )
+    .expect("the account is written");
+}
+
+fn set_claude_mode(computer: &Computer, mode: &str) {
+    std::fs::write(computer.root.join("claude-mode"), mode).expect("the mode is written");
+    let raced = computer.root.join("claude-raced");
+    if raced.exists() {
+        std::fs::remove_file(raced).expect("an earlier race mark is removed");
+    }
+}
+
+fn claude_list_calls(computer: &Computer) -> usize {
+    std::fs::read_to_string(computer.root.join("claude-lists"))
+        .map(|text| text.lines().count())
+        .unwrap_or(0)
+}
+
+fn opus_full_name(agent: &Value) -> String {
+    models_of(agent, "sign-in")
+        .into_iter()
+        .find(|model| model["id"] == json!("opus"))
+        .and_then(|model| model["fullName"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn kept_claude_models(computer: &Computer) -> String {
+    std::fs::read_to_string(
+        computer
+            .home()
+            .join(".local/share/nightshift/agent-models/claude.json"),
+    )
+    .unwrap_or_default()
+}
+
+/// An ordinary first reading asks the CLI once, and a later reading uses the kept list.
+#[test]
+fn an_ordinary_first_reading_asks_the_cli_once() {
+    let computer = Computer::new("claude-first-list");
+    computer.install_all();
+    counting_claude(&computer);
+    write_claude_account(&computer, "account-a");
+    set_claude_mode(&computer, "new");
+    host_registry::forget_models();
+    let first = agents::agent("claude").expect("claude answers");
+    assert_eq!(opus_full_name(&first), "claude-opus-5-6");
+    assert_eq!(
+        claude_list_calls(&computer),
+        1,
+        "the first reading asks the CLI exactly once"
+    );
+
+    let again = agents::agent("claude").expect("claude answers from the kept list");
+    assert_eq!(opus_full_name(&again), "claude-opus-5-6");
+    assert_eq!(
+        claude_list_calls(&computer),
+        1,
+        "ordinary reading keeps the list and does not ask the CLI again"
+    );
+}
+
+/// After a sign-in to another account, the next reading asks the CLI again and keeps the new list,
+/// including the file a command compares a model with. A later reading does not ask again.
+#[test]
+fn after_an_account_switch_a_listed_model_is_read_again_without_waiting() {
+    let computer = Computer::new("claude-account-switch");
+    computer.install_all();
+    counting_claude(&computer);
+    write_claude_account(&computer, "account-a");
+    set_claude_mode(&computer, "old");
+    host_registry::forget_models();
+    let first = agents::agent("claude").expect("claude answers");
+    assert_eq!(opus_full_name(&first), "claude-opus-5-5");
+    assert_eq!(claude_list_calls(&computer), 1);
+
+    write_claude_account(&computer, "account-b");
+    set_claude_mode(&computer, "new");
+    let switched = agents::agent("claude").expect("claude answers after the switch");
+    assert_eq!(
+        opus_full_name(&switched),
+        "claude-opus-5-6",
+        "the new account's list is read with no restart and no wait"
+    );
+    assert!(
+        kept_claude_models(&computer).contains("claude-opus-5-6"),
+        "the file a command compares with holds the new list"
+    );
+    assert_eq!(
+        claude_list_calls(&computer),
+        2,
+        "the switch asks the CLI again, once"
+    );
+
+    let again = agents::agent("claude").expect("claude answers from the kept list");
+    assert_eq!(opus_full_name(&again), "claude-opus-5-6");
+    assert_eq!(
+        claude_list_calls(&computer),
+        2,
+        "ordinary reading keeps the list and does not ask the CLI again"
+    );
+}
+
+/// A kept list that does not name the chosen model is asked once more and corrected, including
+/// the file a command compares a model with.
+#[test]
+fn a_kept_list_without_the_chosen_model_is_asked_once_more_and_corrected() {
+    let computer = Computer::new("claude-confirm-stale");
+    computer.install_all();
+    counting_claude(&computer);
+    write_claude_account(&computer, "account-a");
+    set_claude_mode(&computer, "race");
+    host_registry::forget_models();
+    let first = agents::agent("claude").expect("claude answers");
+    assert_eq!(
+        opus_full_name(&first),
+        "claude-opus-5-5",
+        "the first answer can still be the old list"
+    );
+    assert_eq!(claude_list_calls(&computer), 1);
+
+    let confirmed = agents::confirm_model("claude", &json!({ "model": "claude-opus-5-6" }))
+        .expect("the missing model is confirmed");
+    assert_eq!(
+        opus_full_name(&confirmed),
+        "claude-opus-5-6",
+        "asking once more past the kept list corrects a first list that was old"
+    );
+    assert!(
+        kept_claude_models(&computer).contains("claude-opus-5-6"),
+        "the file a command compares with holds the new list"
+    );
+    assert_eq!(
+        claude_list_calls(&computer),
+        2,
+        "a kept list without the model is asked once more"
+    );
+
+    let again = agents::confirm_model("claude", &json!({ "model": "claude-opus-5-6" }))
+        .expect("the corrected list names the model");
+    assert_eq!(opus_full_name(&again), "claude-opus-5-6");
+    assert_eq!(
+        claude_list_calls(&computer),
+        2,
+        "a list that already names the model is not asked again"
+    );
+}
+
+/// A model the CLI really dropped is asked for once more, then later confirms and readings do not
+/// ask the CLI again.
+#[test]
+fn a_model_the_cli_dropped_is_asked_once_more_then_kept() {
+    let computer = Computer::new("claude-model-dropped");
+    computer.install_all();
+    counting_claude(&computer);
+    write_claude_account(&computer, "account-a");
+    set_claude_mode(&computer, "new");
+    host_registry::forget_models();
+    let first = agents::agent("claude").expect("claude answers");
+    assert!(
+        ids(&models_of(&first, "sign-in")).contains(&"fable[1m]".to_owned()),
+        "{first}"
+    );
+
+    set_claude_mode(&computer, "dropped");
+    host_registry::forget_models();
+    let dropped = agents::agent("claude").expect("claude answers after the drop");
+    assert!(
+        !ids(&models_of(&dropped, "sign-in")).contains(&"fable[1m]".to_owned()),
+        "a model the CLI no longer lists stays gone: {dropped}"
+    );
+    assert_eq!(claude_list_calls(&computer), 2);
+
+    let confirmed = agents::confirm_model("claude", &json!({ "model": "fable[1m]" }))
+        .expect("the missing model is confirmed");
+    assert!(
+        !ids(&models_of(&confirmed, "sign-in")).contains(&"fable[1m]".to_owned()),
+        "a model the CLI no longer lists stays gone after the second question: {confirmed}"
+    );
+    assert_eq!(
+        claude_list_calls(&computer),
+        3,
+        "a model missing from the kept list is asked for once more"
+    );
+
+    let again = agents::confirm_model("claude", &json!({ "model": "fable[1m]" }))
+        .expect("the gone model is not asked for again");
+    assert!(
+        !ids(&models_of(&again, "sign-in")).contains(&"fable[1m]".to_owned()),
+        "{again}"
+    );
+    let reading = agents::agent("claude").expect("claude answers from the kept list");
+    assert!(
+        !ids(&models_of(&reading, "sign-in")).contains(&"fable[1m]".to_owned()),
+        "{reading}"
+    );
+    assert_eq!(
+        claude_list_calls(&computer),
+        3,
+        "a model that is really gone does not make later calls ask the CLI again"
+    );
+}
+
 #[test]
 fn two_connections_on_one_host_keep_their_models_and_their_keys_apart() {
     let computer = Computer::new("connections");

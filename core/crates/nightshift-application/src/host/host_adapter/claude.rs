@@ -188,6 +188,11 @@ impl HostAdapter for Claude {
         }
     }
 
+    /// The account Claude Code's state file names for the settings folder `env` uses.
+    fn listed_account(&self, env: &[(String, String)]) -> Option<String> {
+        said::claude_account(&crate::host::host_checks::claude_state_for(env)?)
+    }
+
     /// The CLI has no command that lists models. Its print mode answers an `initialize` control
     /// request with the models the signed-in account may pick, aliases first, before any prompt
     /// is sent; nothing is asked of a model.

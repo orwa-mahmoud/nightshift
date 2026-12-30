@@ -91,6 +91,15 @@ impl HostAdapter for Cursor {
         Ok((argv, session))
     }
 
+    /// The account Cursor's CLI settings name.
+    fn listed_account(&self, env: &[(String, String)]) -> Option<String> {
+        let named = env.iter().find_map(|(name, value)| {
+            (name == "CURSOR_CONFIG_DIR" && !value.is_empty()).then(|| PathBuf::from(value))
+        });
+        let folder = named.or_else(cursor_config_dir)?;
+        said::cursor_account(&settings(&folder.join("cli-config.json"))?)
+    }
+
     /// Cursor's CLI runs what its allow list names, unless its mode runs everything or has its own
     /// reviewer decide. A project's `.cursor/cli.json` adds to the list.
     fn asks_first(&self, project: &Path) -> Option<PathBuf> {
