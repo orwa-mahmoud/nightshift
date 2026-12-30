@@ -2,9 +2,11 @@
 
 Approvals are per launch, and unattended execution and sandbox scope are two separate choices. A
 background or scheduled shift runs `codex exec -s workspace-write -c approval_policy=never
---add-dir .git`: it never asks, the project's git folder is writable so it can commit, and the
-projects list folder is writable so `ns projects add` works. Anything else outside the project,
-the network included, is refused, so pushing, opening a pull request and installing packages fail
+--add-dir .git`: it never asks, and the work target's git folder is writable so it can commit.
+The project is put on the owner's projects list by Nightshift before the worker starts, so the
+worker's `ns projects add` finds it already listed and writes nothing; the folder holding that
+list, with the rest of Nightshift's user data, is not opened to the worker. Anything else outside
+the project, the network included, is refused, so pushing, opening a pull request and installing packages fail
 without full access. A sandbox the owner chose in their own Codex settings is kept instead, full
 access included, and approvals are still `never`. One setting turns full access on for both:
 `schedule.codexAccess` set to `full` in rules.json (or `ns schedule --access full` for one entry),
@@ -63,8 +65,10 @@ A command inside the sandbox cannot see a process outside it. Status and Doctor 
 watchman cannot be checked, and when it last woke. Stop leaves it to the stop-work order, which it
 obeys within 15 seconds. None of that means that the watchman is gone.
 
-A revived session is launched with the same unattended access as a background or scheduled one,
-so in the `workspace-write` sandbox the project's git folder is writable and it can commit.
+A revived session is launched with the same unattended access as a background or scheduled one.
+`codex exec resume` takes no `-s` or `--add-dir`, so the sandbox and the writable git folder go
+as config words instead (`sandbox_mode` and `sandbox_workspace_write.writable_roots`): in the
+`workspace-write` sandbox the git folder stays writable and the revived session can commit.
 
 A resumable id — a UUID or a long hex token — is passed to `codex exec resume`, in the folder that
 conversation was started in. A missing id, and a recorded identity that cannot be resumed (a ChatGPT

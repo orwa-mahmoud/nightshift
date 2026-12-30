@@ -147,9 +147,26 @@ impl HostAdapter for Codex {
         if ask.scope != "host-default" && recorded.is_none() {
             return Err(Refused::NoCommand(String::new()));
         }
-        let mut argv = vec![cli(self.name()), "exec".to_owned()];
-        argv.extend(unattended_args(site, ask.project, ask.account, recorded));
+        // The project goes on the person's list here, outside the sandbox, so the worker's
+        // `ns projects add` finds it already listed and writes nothing: the list sits in
+        // Nightshift's user folder, and no part of that folder is opened to the worker.
+        if !ask.plan {
+            if let Err(why) = crate::project::projects::remember(ask.project) {
+                eprintln!("ns: {why}");
+            }
+        }
         let work = crate::checkout::work_target::work_target(site).ok();
+        // The repository may sit inside the project, at the work target: its `.git` is the
+        // one the sandbox protects, so that is the one made writable.
+        let git = work.as_deref().unwrap_or(ask.project).join(".git");
+        let mut argv = vec![cli(self.name()), "exec".to_owned()];
+        argv.extend(unattended_args(
+            site,
+            ask.project,
+            ask.account,
+            recorded,
+            &git,
+        ));
         argv.extend(work.and_then(|dir| codex_outside_git(&dir)));
         argv.extend([
             "--add-dir".to_owned(),
@@ -244,33 +261,31 @@ pub fn codex_outside_git(dir: &Path) -> Option<String> {
 
 /// The access arguments every unattended Codex launch shares, background and scheduled alike:
 /// the scheduled agent named in `codex.conf` (`SCHEDULE_AGENT`, or `SCHEDULE_AGENT_FULL` when
-/// `schedule.codexAccess` is `full`), with `.git` made the project's own. A sandbox the person
-/// chose in their Codex settings is kept (no `-s` is passed, full access included); a recorded
-/// scope names its sandbox instead. Approvals are always `never`: nobody can answer a prompt.
-/// The projects list folder is writable too, so `ns projects add` works inside the sandbox.
+/// `schedule.codexAccess` is `full`), with `git`, the work target's `.git`, made writable. A
+/// sandbox the person chose in their Codex settings is kept (no `-s` is passed, full access
+/// included); a recorded scope names its sandbox instead. Approvals are always `never`: nobody
+/// can answer a prompt. Nothing else is opened: in particular not the folder holding the
+/// projects list, which also holds `agents.json`, `schedules/` and the app's own data. The
+/// launcher puts the project on that list before the worker starts, so the worker's
+/// `ns projects add` finds it already listed and writes nothing.
 #[must_use]
 pub fn unattended_args(
     site: &Site,
     project: &Path,
     account: Option<&Path>,
     recorded: Option<&str>,
+    git: &Path,
 ) -> Vec<String> {
     let full = crate::rules::prefs::pref(site, "schedule", "codexAccess") == "full";
     let chosen = recorded.is_none() && !full && own_sandbox_chosen(project, account);
     let agent = crate::host::hosts::schedule_agent("codex", full);
-    let mut args = access_args(&agent, project, recorded, chosen);
-    if let Some(folder) =
-        crate::project::projects::list_file().and_then(|file| file.parent().map(Path::to_owned))
-    {
-        args.extend(["--add-dir".to_owned(), folder.display().to_string()]);
-    }
-    args
+    access_args(&agent, git, recorded, chosen)
 }
 
 /// [`unattended_args`] from the scheduled agent's words: everything after `codex exec`, with
-/// `.git` resolved under `project`, the recorded sandbox in place of the shipped one, and no
-/// sandbox flag at all when the person chose their own.
-fn access_args(agent: &str, project: &Path, recorded: Option<&str>, chosen: bool) -> Vec<String> {
+/// `.git` taken as `git`, the recorded sandbox in place of the shipped one, and no sandbox
+/// flag at all when the person chose their own. The only folder made writable is `git`.
+fn access_args(agent: &str, git: &Path, recorded: Option<&str>, chosen: bool) -> Vec<String> {
     let words: Vec<&str> = agent.split_whitespace().collect();
     let words = match words.as_slice() {
         [_, "exec", rest @ ..] => rest,
@@ -290,7 +305,7 @@ fn access_args(agent: &str, project: &Path, recorded: Option<&str>, chosen: bool
             }
             "--add-dir" if i + 1 < words.len() => {
                 let dir = if words[i + 1] == ".git" {
-                    project.join(".git")
+                    git.to_owned()
                 } else {
                     PathBuf::from(words[i + 1])
                 };
@@ -316,37 +331,151 @@ fn access_args(agent: &str, project: &Path, recorded: Option<&str>, chosen: bool
         .iter()
         .any(|a| Path::new(a).file_name().is_some_and(|n| n == ".git"))
     {
+        args.extend(["--add-dir".to_owned(), git.display().to_string()]);
+    }
+    args
+}
+
+/// [`unattended_args`] as `codex exec resume` can carry them: it takes no `-s` and no
+/// `--add-dir`, so the sandbox and the writable folders go as config words instead,
+/// `sandbox_mode` and `sandbox_workspace_write.writable_roots`. Without the second, `.git`
+/// stays protected after a revival and the revived session cannot commit. Codex reads the
+/// `-c` value as TOML, so the folders are a TOML array of quoted paths. Under a permission
+/// profile the person chose with `default_permissions` the legacy roots are ignored, not
+/// applied over it, so carrying them changes nothing there.
+#[must_use]
+pub fn resume_args(access: &[String]) -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
+    let mut roots: Vec<String> = Vec::new();
+    let mut words = access.iter();
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "-s" => {
+                if let Some(mode) = words.next() {
+                    args.extend(["-c".to_owned(), format!("sandbox_mode=\"{mode}\"")]);
+                }
+            }
+            "--add-dir" => {
+                if let Some(dir) = words.next() {
+                    roots.push(format!(
+                        "\"{}\"",
+                        dir.replace('\\', "\\\\").replace('"', "\\\"")
+                    ));
+                }
+            }
+            _ => args.push(word.clone()),
+        }
+    }
+    if !roots.is_empty() {
         args.extend([
-            "--add-dir".to_owned(),
-            project.join(".git").display().to_string(),
+            "-c".to_owned(),
+            format!(
+                "sandbox_workspace_write.writable_roots=[{}]",
+                roots.join(",")
+            ),
         ]);
     }
     args
 }
 
-/// Whether the person's own Codex settings choose a sandbox: `sandbox_mode`,
-/// `default_permissions` or a `profile` at the top of the account's or the project's
-/// `config.toml`.
+/// Whether the person's own Codex settings choose a sandbox, in the account's or the
+/// project's `config.toml`: `sandbox_mode` or `default_permissions` at the top level
+/// (`default_permissions` names a permission profile, Codex's newer sandbox choice:
+/// <https://learn.chatgpt.com/docs/permissions>), or a top-level `profile` whose named
+/// `[profiles.<name>]` table sets a `sandbox_mode`. A profile that sets only a model, say,
+/// chooses no sandbox: passing no `-s` for it would leave Codex's own default in charge and
+/// the worker could not write. The profile may be named in one file and defined in the
+/// other, as Codex layers the two.
 fn own_sandbox_chosen(project: &Path, account: Option<&Path>) -> bool {
     let home = account.map_or_else(|| accounts::settings_folder("codex"), Path::to_owned);
-    [home.join("config.toml"), project.join(".codex/config.toml")]
+    let read: Vec<SandboxChoice> = [home.join("config.toml"), project.join(".codex/config.toml")]
         .iter()
-        .any(|file| fs::read_to_string(file).is_ok_and(|text| config_chooses_sandbox(&text)))
+        .filter_map(|file| fs::read_to_string(file).ok())
+        .map(|text| sandbox_choice(&text))
+        .collect();
+    read.iter().any(|choice| choice.direct)
+        || read
+            .iter()
+            .filter_map(|choice| choice.profile.as_ref())
+            .any(|name| {
+                read.iter()
+                    .any(|choice| choice.profiles_with_sandbox.contains(name))
+            })
 }
 
-/// Whether a Codex `config.toml` chooses a sandbox at its top level, before any table.
+/// What one Codex `config.toml` says about the sandbox: a direct top-level choice, the
+/// profile it names, and the profiles whose tables set a sandbox.
+struct SandboxChoice {
+    direct: bool,
+    profile: Option<String>,
+    profiles_with_sandbox: Vec<String>,
+}
+
+/// Read [`SandboxChoice`] from a Codex `config.toml`, line by line: top-level keys before
+/// the first table, then each `[profiles.<name>]` table's own keys.
+fn sandbox_choice(text: &str) -> SandboxChoice {
+    let mut choice = SandboxChoice {
+        direct: false,
+        profile: None,
+        profiles_with_sandbox: Vec::new(),
+    };
+    // The table the lines now belong to: none at the top, a profile by name, or another.
+    let mut table: Option<Option<String>> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            table = Some(profile_table(line));
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim().trim_matches('"').trim_matches('\'');
+        match &table {
+            None => match key {
+                "sandbox_mode" | "default_permissions" => choice.direct = true,
+                "profile" => choice.profile = quoted(value),
+                _ => {}
+            },
+            Some(Some(name)) if key == "sandbox_mode" => {
+                choice.profiles_with_sandbox.push(name.clone());
+            }
+            _ => {}
+        }
+    }
+    choice
+}
+
+/// The profile a table header names, `[profiles.<name>]`; `None` for any other table,
+/// a profile's own subtable included.
+fn profile_table(header: &str) -> Option<String> {
+    let inner = header
+        .strip_prefix('[')?
+        .split(']')
+        .next()?
+        .trim()
+        .strip_prefix("profiles.")?
+        .trim();
+    let name = inner.trim_matches('"').trim_matches('\'');
+    (!name.is_empty() && !name.contains('.')).then(|| name.to_owned())
+}
+
+/// The first quoted string in a TOML value, as `profile = "work"` gives `work`.
+fn quoted(value: &str) -> Option<String> {
+    let value = value.trim();
+    let quote = value.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    value[1..].split(quote).next().map(str::to_owned)
+}
+
+/// Whether one Codex `config.toml` on its own chooses a sandbox, as [`own_sandbox_chosen`]
+/// reads the account's and the project's together.
+#[cfg(test)]
 fn config_chooses_sandbox(text: &str) -> bool {
-    text.lines()
-        .take_while(|line| !line.trim_start().starts_with('['))
-        .any(|line| {
-            let line = line.trim();
-            ["sandbox_mode", "default_permissions", "profile"]
-                .iter()
-                .any(|key| {
-                    line.strip_prefix(key)
-                        .is_some_and(|rest| rest.trim_start().starts_with('='))
-                })
-        })
+    let choice = sandbox_choice(text);
+    choice.direct
+        || choice
+            .profile
+            .is_some_and(|name| choice.profiles_with_sandbox.contains(&name))
 }
 
 /// The models Codex's own picker lists, from its catalog.
@@ -392,48 +521,94 @@ fn codex_models(text: &str) -> Vec<nightshift_domain::agent_identity::Model> {
 
 #[cfg(test)]
 mod tests {
-    use super::{access_args, config_chooses_sandbox};
+    use super::{access_args, config_chooses_sandbox, resume_args};
     use std::path::Path;
 
     const SCHEDULED: &str = "codex exec -s workspace-write -c approval_policy=never --add-dir .git";
     const FULL: &str = "codex exec -s danger-full-access -c approval_policy=never";
 
+    /// The folders a launch makes writable: the work target's `.git` and nothing else, in
+    /// particular not the folder holding the projects list. A repository inside the
+    /// project is the work target, so its `.git` is the one named, not the project's.
     #[test]
-    fn background_shares_the_scheduled_access() {
+    fn a_launch_makes_only_the_work_targets_git_writable() {
         // Joined the same way the code joins it, so the separator is the
         // platform's own (a backslash on Windows).
-        let git = Path::new("/p").join(".git").display().to_string();
+        let git = Path::new("/p/repo").join(".git");
+        let git_text = git.display().to_string();
+        for agent in [SCHEDULED, FULL] {
+            let args = access_args(agent, &git, None, false);
+            let writable: Vec<&String> = args
+                .windows(2)
+                .filter(|pair| pair[0] == "--add-dir")
+                .map(|pair| &pair[1])
+                .collect();
+            assert_eq!(writable, [&git_text]);
+        }
         assert_eq!(
-            access_args(SCHEDULED, Path::new("/p"), None, false),
+            access_args(SCHEDULED, &git, None, false),
             [
                 "-s",
                 "workspace-write",
                 "-c",
                 "approval_policy=never",
                 "--add-dir",
-                git.as_str()
-            ]
-        );
-        assert_eq!(
-            access_args(FULL, Path::new("/p"), None, false),
-            [
-                "-s",
-                "danger-full-access",
-                "-c",
-                "approval_policy=never",
-                "--add-dir",
-                git.as_str()
+                git_text.as_str()
             ]
         );
     }
 
+    /// The words a resume carries: no `-s` and no `--add-dir`, which `exec resume` does
+    /// not take, and the writable folders as a `writable_roots` config word, so a revived
+    /// session can still commit.
+    #[test]
+    fn a_resume_carries_the_writable_folders_as_config_words() {
+        let git = Path::new("/p/repo").join(".git");
+        let access = access_args(SCHEDULED, &git, None, false);
+        let resumed = resume_args(&access);
+        assert!(!resumed.iter().any(|a| a == "-s" || a == "--add-dir"));
+        assert!(resumed
+            .windows(2)
+            .any(|pair| pair[0] == "-c" && pair[1] == "sandbox_mode=\"workspace-write\""));
+        assert!(resumed
+            .windows(2)
+            .any(|pair| pair[0] == "-c" && pair[1] == "approval_policy=never"));
+        // The path as TOML reads it: backslashes doubled, as on Windows.
+        let root = git.display().to_string().replace('\\', "\\\\");
+        assert!(resumed.windows(2).any(|pair| {
+            pair[0] == "-c"
+                && pair[1] == format!("sandbox_workspace_write.writable_roots=[\"{root}\"]")
+        }));
+    }
+
     #[test]
     fn an_own_sandbox_is_kept_and_a_recorded_one_named() {
-        let kept = access_args(SCHEDULED, Path::new("/p"), None, true);
+        let git = Path::new("/p").join(".git");
+        let kept = access_args(SCHEDULED, &git, None, true);
         assert!(!kept.iter().any(|a| a == "-s"));
         assert!(kept.iter().any(|a| a == "approval_policy=never"));
-        let recorded = access_args(SCHEDULED, Path::new("/p"), Some("read-only"), false);
+        let recorded = access_args(SCHEDULED, &git, Some("read-only"), false);
         assert_eq!(recorded[..2], ["-s", "read-only"]);
+    }
+
+    /// A profile is a chosen sandbox only when its table sets one. A profile setting only
+    /// a model chooses none, and neither does a profile nobody selected.
+    #[test]
+    fn a_profile_chooses_a_sandbox_only_when_its_table_sets_one() {
+        assert!(config_chooses_sandbox(
+            "profile = \"work\"\n[profiles.work]\nsandbox_mode = \"read-only\"\n"
+        ));
+        assert!(!config_chooses_sandbox(
+            "profile = \"work\"\n[profiles.work]\nmodel = \"gpt-5\"\n"
+        ));
+        assert!(!config_chooses_sandbox(
+            "[profiles.work]\nsandbox_mode = \"read-only\"\n"
+        ));
+        assert!(!config_chooses_sandbox("profile = \"work\"\n"));
+        // Another profile's sandbox is not the selected one's.
+        assert!(!config_chooses_sandbox(
+            "profile = \"work\"\n[profiles.other]\nsandbox_mode = \"read-only\"\n[profiles.work]\nmodel = \"gpt-5\"\n"
+        ));
     }
 
     #[test]
@@ -445,9 +620,6 @@ mod tests {
             "default_permissions = \":workspace\"\n"
         ));
         assert!(!config_chooses_sandbox("approval_policy = \"never\"\n"));
-        assert!(!config_chooses_sandbox(
-            "[profiles.x]\nsandbox_mode = \"read-only\"\n"
-        ));
         assert!(!config_chooses_sandbox("# sandbox_mode = \"read-only\"\n"));
     }
 }

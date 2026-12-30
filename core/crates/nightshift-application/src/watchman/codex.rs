@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::crew::agent_news::{self, News};
 use crate::host::codex_chat;
-use crate::host::host_adapter::{unattended_args, CODEX_READS_INPUT};
+use crate::host::host_adapter::{resume_args, unattended_args, CODEX_READS_INPUT};
 use crate::host::hosts;
 use crate::host::limits;
 use crate::host::limits::CodexTurn;
@@ -432,7 +432,13 @@ impl Codex {
         if scope != "host-default" && sandbox.is_none() {
             return None;
         }
-        let access = unattended_args(&w.site, &w.project, None, sandbox);
+        // As at a background launch, the project goes on the person's list here, outside
+        // the sandbox, so no part of Nightshift's user folder is opened to the worker.
+        if let Err(why) = crate::project::projects::remember(&w.project) {
+            eprintln!("ns: {why}");
+        }
+        let git = w.work_target.join(".git");
+        let access = unattended_args(&w.site, &w.project, None, sandbox, &git);
         let dir = resume
             .then(|| started_in(&rollout(w)))
             .flatten()
@@ -442,21 +448,9 @@ impl Codex {
         if resume {
             argv.push("resume".into());
             argv.extend(outside);
-            // `exec resume` takes no `-s` or `--add-dir`: the same access as config words.
-            let mut words = access.iter();
-            while let Some(word) = words.next() {
-                match word.as_str() {
-                    "-s" => {
-                        if let Some(mode) = words.next() {
-                            argv.extend(["-c".into(), format!("sandbox_mode=\"{mode}\"")]);
-                        }
-                    }
-                    "--add-dir" => {
-                        words.next();
-                    }
-                    _ => argv.push(word.clone()),
-                }
-            }
+            // `exec resume` takes no `-s` or `--add-dir`: the same access as config
+            // words, the writable folders included, so the revived session can commit.
+            argv.extend(resume_args(&access));
             argv.push(sid.to_owned());
         } else {
             argv.extend(access);
