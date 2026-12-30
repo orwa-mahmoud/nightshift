@@ -40,6 +40,8 @@ pub struct Logged {
     pub file: PathBuf,
     /// The item its file says it was found on, as a person reads it; empty for a bullet.
     pub item: String,
+    /// The id it had before it got its file; empty for a bullet.
+    pub before: String,
 }
 
 /// The folder that holds the files of the log at `log`.
@@ -111,6 +113,7 @@ pub fn logged(name: &str, log: &Path) -> io::Result<Vec<Logged>> {
             finding: one.snag.finding(&one.id),
             file: one.file,
             item: one.snag.item,
+            before: one.snag.bullet,
         })
         .collect();
     let typed = record_files::text(log)?.unwrap_or_default();
@@ -119,6 +122,7 @@ pub fn logged(name: &str, log: &Path) -> io::Result<Vec<Logged>> {
         finding,
         file: log.to_path_buf(),
         item: String::new(),
+        before: String::new(),
     }));
     Ok(out)
 }
@@ -375,12 +379,14 @@ pub fn draw_held(site: &Site, log: &Path) -> Result<(), String> {
     }
     drawn(log, |text| {
         let mut gone = Vec::new();
+        let name = shift_of(site, log);
         let here = log.parent().unwrap_or(log);
         for (line, entry) in inbox::read(text).placed() {
-            let snag = Snag::of_entry(&trail::moved(site, entry, here, &folder(log)));
+            let mut snag = Snag::of_entry(&trail::moved(site, entry, here, &folder(log)));
             if snag.title.is_empty() {
                 continue;
             }
+            snag.bullet = finding::id_of(&name, entry);
             store(site, log, snag)?;
             gone.push(line);
         }

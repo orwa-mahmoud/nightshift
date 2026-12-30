@@ -153,8 +153,10 @@ describe("drafts over HTTP", () => {
     // A finding the project's log leaves open is closed there, or kept once as a draft.
     await writeFile(join(project, ".nightshift/inbox/snag-log.md"), "# Snag Log\n\n---\n\n- A door sticks · at night\n- The bell rings · twice\n- Old · fixed in abc1234\n");
     const findings = async () => ((await (await fetch(`${base}/findings`, { headers })).json()) as FindingsResponse).findings.filter((finding) => finding.shift === "");
-    const [door, bell] = await findings();
-    expect([door?.title, bell?.title]).toEqual(["A door sticks", "The bell rings"]);
+    const all = await findings();
+    const [door, bell] = ["A door sticks", "The bell rings"].map((title) => all.find((finding) => finding.title === title));
+    // The one the project had before, in a file of its own, stays beside the two.
+    expect(all).toHaveLength(3);
     expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "gone" })).status).toBe(400);
     // One named by its title is refused with the open ones, each by its id.
     const named = await post(`/findings/${encodeURIComponent("A door sticks")}/close`, { as: "ignored" });
@@ -163,7 +165,8 @@ describe("drafts over HTTP", () => {
     expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "ignored" })).status).toBe(200);
     const kept = async () => ((await (await post(`/findings/${bell?.id ?? ""}/draft`, {})).json()) as FindingDraftResponse).draftId;
     const first = await kept();
+    expect(first).toMatch(/^[a-z][a-z0-9]{3}$/);
     expect(await kept()).toBe(first);
-    expect(await findings()).toEqual([]);
+    expect((await findings()).map(({ title }) => title)).toEqual(all.map(({ title }) => title).filter((title) => title !== door?.title && title !== bell?.title));
   });
 });

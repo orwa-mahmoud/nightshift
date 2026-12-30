@@ -34,6 +34,8 @@ pub struct Found {
     /// The file that holds its words: its own, or the log it is typed into.
     pub file: PathBuf,
     pub log: PathBuf,
+    /// The id it had as a bullet of the log, before it got a file.
+    pub before: String,
     /// The id and the title of the item it names, when the shift's list has it.
     pub item: Option<(String, String)>,
 }
@@ -97,6 +99,7 @@ pub fn open(site: &Site) -> Result<Vec<Found>, String> {
                 shift: run.clone(),
                 file: one.file,
                 log: file.clone(),
+                before: one.before,
             });
         }
     }
@@ -221,7 +224,8 @@ pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), 
 /// A log could not be read, or no open finding has that id; the refusal names those there are.
 pub fn named(site: &Site, id: &str) -> Result<Found, String> {
     let open = open(site)?;
-    if let Some(found) = open.iter().find(|f| f.finding.id == id) {
+    let is_named = |f: &&Found| f.finding.id == id || (!id.is_empty() && f.before == id);
+    if let Some(found) = open.iter().find(is_named) {
         return Ok(found.clone());
     }
     let titled = |f: &Found| fits::titled(&f.finding.id, &f.finding.title);

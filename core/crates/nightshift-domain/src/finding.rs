@@ -53,7 +53,8 @@ pub struct Finding {
 }
 
 /// The id of the entry `text` in the log people call `log`.
-fn id_of(log: &str, text: &str) -> String {
+#[must_use]
+pub fn id_of(log: &str, text: &str) -> String {
     crate::digest::sha256_hex(format!("{log}\n{}", text.trim_end()).as_bytes())
         .chars()
         .take(ID_LENGTH)

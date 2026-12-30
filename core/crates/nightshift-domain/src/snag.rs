@@ -43,6 +43,8 @@ pub struct Snag {
     pub closed: String,
     /// The item it was found on, as a person reads it.
     pub item: String,
+    /// The id it had as a bullet of the log, which still names it; empty for one that never was.
+    pub bullet: String,
 }
 
 /// Whether the word `status` says that a snag waits for its owner.
@@ -139,6 +141,7 @@ impl Snag {
             created,
             closed,
             item: String::new(),
+            bullet: String::new(),
         }
     }
 
@@ -178,6 +181,7 @@ impl Snag {
             created: get("created"),
             closed: get("closed"),
             item: get("item"),
+            bullet: get("bullet"),
         })
     }
 
@@ -204,7 +208,11 @@ impl Snag {
             }
         }
         fields.push(("status", &self.status));
-        for (name, value) in [("created", &self.created), ("closed", &self.closed)] {
+        for (name, value) in [
+            ("bullet", &self.bullet),
+            ("created", &self.created),
+            ("closed", &self.closed),
+        ] {
             if !value.is_empty() {
                 fields.push((name, value));
             }

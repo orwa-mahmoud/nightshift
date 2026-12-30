@@ -219,6 +219,34 @@ fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
 }
 
 #[test]
+fn an_id_read_before_the_bullets_got_files_still_names_its_finding() {
+    let place = Place::new("ids-from-before");
+    let open = place.open();
+    let id_of = |title: &str| {
+        let row = open.iter().find(|row| row[4].contains(title));
+        row.unwrap()[0].clone()
+    };
+    let (door, lamp) = (id_of("door sticks"), id_of("flickers"));
+    let (code, out) = place.ns(&["snag", "close", &door, "--as", "ignored"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        !place.open().iter().any(|row| row[0] == lamp),
+        "it has a file"
+    );
+
+    let (code, first) = place.ns(&["snag", "draft", &lamp]);
+    assert_eq!(code, 0, "{first}");
+    let (code, again) = place.ns(&["snag", "draft", &lamp]);
+    assert_eq!(
+        (code, &again),
+        (0, &first),
+        "asked twice, there is one draft"
+    );
+    let (code, out) = place.ns(&["snag", "close", &door, "--as", "ignored"]);
+    assert_eq!(code, 1, "a closed one is open no more: {out}");
+}
+
+#[test]
 fn a_log_with_a_damaged_byte_hides_no_finding() {
     let place = Place::new("damaged");
     let log = place.at("inbox/snag-log.md");
