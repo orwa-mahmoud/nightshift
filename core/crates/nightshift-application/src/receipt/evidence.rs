@@ -135,17 +135,11 @@ fn wanted(files: &str, min: usize, kind_type: &str) -> String {
 /// Why a kind's files do not count: the kind is unknown, its entry cannot be checked, or the files it
 /// asks for are not there, each named.
 fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
-    let Some(file) = kind_file(site, kind) else {
+    if kind_file(site, kind).is_none() {
         return Some(format!("missing kind {kind}"));
-    };
-    let (files, min, kind_type) = evidence_block(&fs::read_to_string(file).unwrap_or_default())?;
-    let min = min.parse::<usize>().unwrap_or(0);
-    if files.is_empty()
-        || files.contains('/')
-        || files.contains("..")
-        || min == 0
-        || !matches!(kind_type.as_str(), "image" | "text" | "json" | "any")
-    {
+    }
+    let (files, min, kind_type) = kind_block(site, kind)?;
+    if !usable(&files, min, &kind_type) {
         return Some(format!(
             "{kind} has an evidence-check block that cannot be used: files: is one file name or pattern, min: is 1 or more, type: is image, text, json or any"
         ));
@@ -169,6 +163,38 @@ fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
         0
     };
     (count < min).then(|| format!("{kind} needs {}", wanted(&files, min, &kind_type)))
+}
+
+/// The files a kind's `evidence-check` block asks for, how many, and their type; `None` when its
+/// entry holds no such block.
+fn kind_block(site: &Site, kind: &str) -> Option<(String, usize, String)> {
+    let file = kind_file(site, kind)?;
+    let (files, min, kind_type) = evidence_block(&fs::read_to_string(file).unwrap_or_default())?;
+    Some((files, min.parse::<usize>().unwrap_or(0), kind_type))
+}
+
+/// Whether a kind's block asks for something that can be looked for.
+fn usable(files: &str, min: usize, kind_type: &str) -> bool {
+    !files.is_empty()
+        && !files.contains('/')
+        && !files.contains("..")
+        && min > 0
+        && matches!(kind_type, "image" | "text" | "json" | "any")
+}
+
+/// The file each of an item's evidence kinds asks for, as the hold says it, for the notice at the
+/// item's start: `code/cli-or-tooling/command needs command.txt`. A kind whose entry is missing, or
+/// cannot be used, is left out: the check names it.
+#[must_use]
+pub fn kind_wants(site: &Site, line: &str) -> Vec<String> {
+    ev::kinds(line)
+        .iter()
+        .filter_map(|kind| {
+            let (files, min, kind_type) = kind_block(site, kind)?;
+            usable(&files, min, &kind_type)
+                .then(|| format!("{kind} needs {}", wanted(&files, min, &kind_type)))
+        })
+        .collect()
 }
 
 /// What is missing or wrong in an item's evidence, one line each; nothing when the check is off or
