@@ -72,10 +72,12 @@
 
 .agent {
   display: grid;
-  grid-template-columns: minmax(150px, auto) 1fr auto;
+  grid-template-columns: minmax(0, 11rem) minmax(24px, 1fr) max-content;
   align-items: center;
-  gap: 12px;
+  gap: 2px 12px;
 }
+
+.agentMore { grid-column: 1 / -1; padding-inline-start: 20px; }
 
 .track {
   height: 8px;

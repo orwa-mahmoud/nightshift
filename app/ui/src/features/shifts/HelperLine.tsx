@@ -35,12 +35,13 @@ const useHelperFigures = () => {
 export const HelperLine = ({ helper, itemNumber, onItem = false }: Readonly<{ helper: TimelineHelper; itemNumber: number | undefined; /** It stands on its item's own page, which names no item and says when it began; a timeline says that beside the row. */ onItem?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const nameOf = useHelperName();
+  const format = useFormat();
   const figuresOf = useHelperFigures();
   return (
     <Stack gap={2} miw={0} data-testid="helper" data-working={helper.to === null}>
       <Group gap={8} wrap="wrap" style={{ rowGap: 2 }}>
         <span className={classes.chipDot} style={{ background: modelColourOf(helper.model ?? helper.host) }} />
-        <Text size="sm" fw={500}>{nameOf(helper)}</Text>
+        <Text size="sm" fw={500}>{nameOf(helper)}{(helper.agents ?? 1) > 1 && ` ×${format.number(helper.agents ?? 1)}`}</Text>
         {!onItem && <Badge size="xs" variant="light" color="gray" tt="none" style={{ flex: "none" }}>{itemNumber === undefined ? t("helper.itemUnknown") : t("floor.item", { number: itemNumber })}</Badge>}
       </Group>
       {helper.task !== null && (

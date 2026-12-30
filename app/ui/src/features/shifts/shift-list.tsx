@@ -23,7 +23,7 @@ type Format = ReturnType<typeof useFormat>;
 
 const PERCENT = 100;
 
-const spentBy = (shift: ShiftSummary): number => tokensOf(shift.tokens) ?? 0;
+const spentBy = (shift: ShiftSummary): number => (shift.work ?? []).reduce((sum, { unsplitTokens }) => sum + unsplitTokens, tokensOf(shift.tokens) ?? 0);
 export const itemsOf = (shift: ShiftSummary): number => shift.open + shift.ticked + shift.stopped + shift.closed;
 export const doneShare = (shift: ShiftSummary): number => (itemsOf(shift) === 0 ? 0 : shift.ticked / itemsOf(shift));
 
@@ -72,7 +72,7 @@ const ShiftWaiting = ({ shift: { waits } }: Readonly<{ shift: ShiftSummary }>) =
 /** When an agent last worked a shift nobody works now; a running one is at work, so its last moment says nothing. */
 const lastActiveOf = (shift: ShiftSummary): string | undefined => (standingOf(shift) === SHIFT_STATES.armed ? undefined : shift.lastActiveAt);
 
-/** When a shift started and was last active, how long that took by the clock, up to now while it runs, and what its agents worked in all and their tokens: each on a row of its own, the names in one column and the values in the next. */
+/** When a shift started and was last active, how long that took without its pauses, up to now while it runs, and what its agents worked in all and their tokens: each on a row of its own, the names in one column and the values in the next. */
 const ShiftTimes = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
@@ -86,7 +86,7 @@ const ShiftTimes = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   const facts: { readonly name: string; readonly value: string }[] = [];
   if (startedAt !== undefined) facts.push({ name: tCommon("columns.created"), value: format.shortDateTime(startedAt) });
   if (lastActive !== undefined) facts.push({ name: tCommon("columns.updated"), value: format.shortDateTime(lastActive) });
-  if (startedAt !== undefined && (runs || lastActive !== undefined)) facts.push({ name: t("duration"), value: format.duration(Math.max(0, until - Date.parse(startedAt)) / SECOND_MS) });
+  if (startedAt !== undefined && (runs || lastActive !== undefined)) facts.push({ name: t("duration"), value: format.duration(Math.max(0, until - Date.parse(startedAt)) / SECOND_MS - (shift.stoodStillSeconds ?? 0)) });
   if (!isDoneUnrecorded(shift)) {
     // A shift that worked and counted no tokens kept no usage record; it did not work for free.
     const unrecorded = spentBy(shift) === 0 && worked > 0;

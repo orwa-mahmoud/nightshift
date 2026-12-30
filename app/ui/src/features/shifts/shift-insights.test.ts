@@ -1,9 +1,9 @@
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
-import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_ROLES, MODEL_RUNS, SHIFT_STATES, type ModelWork } from "@contracts/shifts";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { emptyShift } from "../../../test/shift";
-import { byStanding, countedTo, momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
+import { allTokens, byStanding, countedTo, modelTotals, momentsOfAgent, paceOf, paceOfAgent, withAgents } from "./shift-insights";
 
 const at = (minute: number) => `2026-12-06T04:${String(minute).padStart(2, "0")}:00+04:00`;
 const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null });
@@ -25,6 +25,16 @@ describe("a shift's pace", () => {
     expect(pace.oneAfterAnotherSeconds).toBe((20 + 25 + 25) * 60);
     expect(pace.peak).toBe(3);
     // The counts are the records' own: an answer with no recorded time has no event to count.
+  });
+
+  it("leaves a pause out of the item that was in hand", () => {
+    const pace = paceOf([event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.clockOut, 10), event(TIMELINE_KINDS.decisionParked, 20), event(TIMELINE_KINDS.start, 50), event(TIMELINE_KINDS.itemFinished, 55, "a"), event(TIMELINE_KINDS.clockOut, 55)]);
+    expect(pace.oneAfterAnotherSeconds).toBe(15 * 60);
+  });
+
+  it("ends at the clock-out, whatever is parked in a talk after it", () => {
+    const pace = paceOf([event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.clockOut, 20), event(TIMELINE_KINDS.decisionParked, 50)]);
+    expect([pace.endAt, pace.tookSeconds]).toEqual([at(20), 20 * 60]);
   });
 
   it("stops an item's time when its last agent ended and the Coordinator is at another, and goes on when somebody is at it again", () => {
@@ -115,5 +125,37 @@ describe("the order of the shifts that stand alike", () => {
   it("has the tenth shift of a day before its second", () => {
     const names = ["2026-12-24-shift-2", "2026-12-24", "2026-12-24-shift-10"].map((id) => emptyShift(id));
     expect(byStanding(names).map(({ id }) => id)).toEqual(["2026-12-24-shift-10", "2026-12-24-shift-2", "2026-12-24"]);
+  });
+});
+
+describe("the models that worked a shift", () => {
+  const did = (model: string, over: Partial<ModelWork> = {}): ModelWork => ({ ran: MODEL_RUNS.own, host: "claude", connection: null, model, agents: 1, seconds: 60, tokens: { input: 1, cacheWrite: 0, cacheRead: 0, output: 5, reasoning: 0 }, unsplitTokens: 0, untold: 0, untimed: 0, ...over });
+  const builder = emptyShift("night-builder-a", { role: AGENT_ROLES.builder, parentId: "night", work: [did("claude-opus-5-6"), did("grok-4.7", { host: "cursor" })] });
+  const shift = emptyShift("night", {
+    agents: [builder],
+    work: [did("claude-opus-5-6"), did("claude-haiku-5-5", { ran: MODEL_RUNS.subagent, agents: 5 }), did("grok-4.7", { ran: MODEL_RUNS.helper, host: "cursor", agents: 9, untold: 2, untimed: 4, unsplitTokens: 100 })],
+  });
+
+  it("are one row for each model of a host, with everyone who ran it", () => {
+    const totals = modelTotals(shift);
+    expect(totals.map(({ name, as, seconds }) => [name, as.map(({ role, count }) => `${role} ${String(count)}`), seconds])).toEqual([
+      ["Grok 4.7", ["helper 9", "builder 1"], 120],
+      ["Opus 5.6", ["coordinator 1", "builder 1"], 120],
+      ["Haiku 5.5", ["subagent 5"], 60],
+    ]);
+    expect(totals.map(allTokens)).toEqual([112, 12, 6]);
+    expect([totals[0]?.untold, totals[0]?.untimed]).toEqual([2, 4]);
+  });
+
+  it("add up to the figures of the shift in a list", () => {
+    const whole = withAgents(shift, [shift, builder]);
+    expect(whole.time.workingSeconds).toBe(300);
+    expect(whole.tokens.output).toBe(25);
+    expect(whole.models).toHaveLength(3);
+  });
+
+  it("are read from the run's own figures when the core does not send them", () => {
+    const old = emptyShift("old", { models: [{ host: "codex", connection: null, model: "gpt-6.3" }], time: { workingSeconds: 90, pausedSeconds: 0 }, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 7, reasoning: 0 } });
+    expect(modelTotals(old).map((model) => [model.seconds, allTokens(model)])).toEqual([[90, 7]]);
   });
 });
