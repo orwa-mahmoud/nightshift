@@ -229,8 +229,8 @@ impl Phase<'_> {
         if parent_wt.is_none() || parent_branch.is_empty() || base.is_empty() {
             return Err(Self::refuse(
                 v,
-                &format!("the shift {parent} has no worktree on a branch to start an agent from"),
-                "start the agent from a shift that works in its own worktree",
+                &format!("the shift {parent} has no commit on a branch to start an agent from"),
+                "commit the shift's work on a branch, then start the agent again",
             ));
         }
         if let Some(plan) = self.recorded(v, run, &base) {
@@ -636,13 +636,15 @@ pub(super) fn absolute_git_dir(checkout: &Path, flag: &str) -> Option<PathBuf> {
 
 /// The owner's checkout a new worktree is made from; `Err` carries the exit status when the
 /// phase ends here: artifact mode, no isolation, a bad setting, no work target, or a session
-/// already in its own worktree.
+/// already in its own worktree. An agent has a worktree of its own wherever its shift works.
 fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
     if work_target::work_mode(site) == Some(WorkMode::Artifact) {
         v.ok("worktree not-applicable - artifact mode works in its folder");
         return Err(0);
     }
+    let agent = site.parent_shift().is_some();
     match prefs::pref(site, "shift", "isolation").as_str() {
+        "" | "none" | "worktree" if agent => {}
         "" | "none" => {
             let top = work_target::owner_work_target(site).ok();
             if let Some(why) = top.and_then(|top| shared_shift::lacking_in(site, &top)) {
@@ -669,7 +671,7 @@ fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
         return Err(1);
     };
     let own = absolute_git_dir(&checkout, "--git-dir");
-    if own.is_some() && own != absolute_git_dir(&checkout, "--git-common-dir") {
+    if !agent && own.is_some() && own != absolute_git_dir(&checkout, "--git-common-dir") {
         v.ok(&format!(
             "worktree host {} - this session already works in its own worktree",
             checkout.display()

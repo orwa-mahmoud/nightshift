@@ -334,7 +334,7 @@ impl Phase<'_> {
     }
 
     /// The worktrees of an agent that works `item` as `role`: each on a branch of its own from
-    /// the commit the shift's worktree there stands on now.
+    /// the commit the shift's checkout there stands on now.
     fn agent(
         &self,
         parent: &Site,
@@ -343,7 +343,7 @@ impl Phase<'_> {
         scope: &[Repository],
     ) -> Vec<Result<Part, Wrong>> {
         let wrong = |why: String| vec![Err((why, AGAIN))];
-        let (own, ours) = match (checkouts::recorded(self.site), checkouts::recorded(parent)) {
+        let (own, ours) = match (checkouts::recorded(self.site), checkouts::worked(parent)) {
             (Ok(own), Ok(ours)) => (own, ours),
             (Err(why), _) | (_, Err(why)) => return wrong(why),
         };
@@ -356,7 +356,7 @@ impl Phase<'_> {
         for r in missing {
             let Some(from) = ours.iter().find(|c| c.repository == r.name) else {
                 all.push(Err((
-                    format!("{}: the shift has no worktree there to branch from", r.name),
+                    format!("{}: the shift has no checkout there to branch from", r.name),
                     AGAIN,
                 )));
                 continue;
