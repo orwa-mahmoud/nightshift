@@ -26,8 +26,7 @@ impl HostAdapter for Antigravity {
             .join(crate::host::hosts::field(self.name(), "PLUGIN_DIR").unwrap_or_default());
         Places {
             candidates: vec![base.join("nightshift")],
-            inspected: base.holds_folder()
-                || crate::system::process::on_path(&cli(self.name())).is_none(),
+            inspected: base.holds_folder() || crate::host::hosts::found(self.name()).path.is_none(),
             verify: "Run `agy plugin list` and look for nightshift.".to_owned(),
         }
     }

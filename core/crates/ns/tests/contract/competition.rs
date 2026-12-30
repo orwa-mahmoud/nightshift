@@ -105,7 +105,8 @@ pub fn ns_with(f: &Fixture, args: &[&str], env: &[(&str, String)]) -> (String, S
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
         .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR");
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CURSOR_PROJECT_DIR");
     without_worker_marks(&mut command);
     command.env("NIGHTSHIFT_SHIFT", "night");
     command.envs(env.iter().map(|(k, v)| (k, v)));

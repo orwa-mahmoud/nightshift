@@ -345,9 +345,9 @@ impl HooksState {
     }
 }
 
-/// The CLI a host's descriptor names, as the first word of a command line.
+/// The CLI a host runs, as the first word of a command line: its full path when it was found.
 fn cli(host: &str) -> String {
-    crate::host::hosts::field(host, "BIN").unwrap_or_default()
+    crate::host::hosts::cli_of(host)
 }
 
 /// The plugin id a host's own records file Nightshift under, before the marketplace.

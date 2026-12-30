@@ -533,6 +533,8 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         "title": facts.title,
         "cli": facts.cli,
         "path": facts.path.as_ref().map(|p| p.display().to_string()),
+        "instead": facts.instead.as_ref().map(|p| p.display().to_string()),
+        "warning": facts.warning,
         "installed": facts.path.is_some(),
         "version": facts.version,
         "signedIn": facts.signed_in,

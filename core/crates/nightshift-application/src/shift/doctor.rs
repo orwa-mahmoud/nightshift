@@ -524,15 +524,9 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
 /// guards or records.
 #[must_use]
 pub fn host_hooks() -> Vec<Finding> {
-    let on_path = |bin: &str| {
-        !bin.is_empty()
-            && crate::system::env::var_os("PATH").is_some_and(|path| {
-                std::env::split_paths(&path).any(|dir| dir.join(bin).holds_file())
-            })
-    };
     hosts::names()
         .into_iter()
-        .filter(|host| on_path(&hosts::field(host, "BIN").unwrap_or_default()))
+        .filter(|host| hosts::found(host).path.is_some())
         .flat_map(|host| {
             let accounts = accounts::added(host);
             std::iter::once(hooks_finding(host, None))

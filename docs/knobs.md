@@ -839,6 +839,8 @@ line, its character's preferred agent and then the recorded host decide, and the
 The Coordinator starts the next Builder or Reviewer from that role's `fallback`. The watchman walks only the
 Coordinator's list.
 
+`agents.cli.<host>` is the full path of that host's CLI, for whoever keeps it somewhere else, or when another program has taken the usual name. Empty or missing looks the CLI up on PATH: the usual name first, then any alias, and for Cursor only a program that is Cursor's CLI. `ns hosts` prints the path it checked.
+
 `agents.custom` names agent CLIs you added. The name is the key: it starts with a letter or a
 digit, and the rest is letters, digits and hyphens. A plan, a contract or a `Builder:` line may say
 that name and nothing else. A `Builder:` line that is only the name hands the item to that CLI. The

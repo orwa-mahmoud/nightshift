@@ -312,7 +312,7 @@ pub fn schedule_host() -> Option<&'static str> {
     let with_entry: Vec<&'static str> = names().into_iter().filter(|h| has_entry(h)).collect();
     with_entry
         .iter()
-        .find(|h| field(h, "BIN").is_some_and(|bin| process::on_path(&bin).is_some()))
+        .find(|h| found(h).path.is_some())
         .or(with_entry.first())
         .copied()
 }
@@ -711,12 +711,14 @@ fn sign_in_ends(text: &str) -> Option<String> {
 /// session and spends nothing.
 #[must_use]
 pub fn sign_in_of(host: &str) -> &'static str {
-    let get = |name| field(host, name).unwrap_or_default();
-    let (bin, args) = (get("BIN"), get("AUTH_ARGS"));
-    if bin.is_empty() || args.is_empty() {
+    let args = field(host, "AUTH_ARGS").unwrap_or_default();
+    if args.is_empty() {
         return "unknown";
     }
-    signed_in(&probe(&bin, &args, true), true)
+    match found(host).path {
+        Some(path) => signed_in(&probe(&path.display().to_string(), &args, true), true),
+        None => "unknown",
+    }
 }
 
 /// What a person runs in a terminal to sign `host`'s CLI in: its sign-in command, or the CLI by
@@ -724,7 +726,7 @@ pub fn sign_in_of(host: &str) -> &'static str {
 #[must_use]
 pub fn sign_in_command(host: &str) -> Option<String> {
     let set = |name| field(host, name).filter(|v| !v.is_empty());
-    let cli = set("BIN")?;
+    let cli = found(host).path.map(|p| p.display().to_string())?;
     Some(match set("LOGIN_ARGS") {
         Some(arguments) => format!("{cli} {arguments}"),
         None => cli,
@@ -779,6 +781,201 @@ pub struct Listing {
     pub provider: Option<String>,
 }
 
+/// What looking up `host`'s CLI found: the program to run, and what was passed over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// The program to run; `None` when this host's CLI is not on the computer.
+    pub path: Option<PathBuf>,
+    /// A program of the expected name that is not this host's CLI.
+    pub instead: Option<PathBuf>,
+    /// Why the program used is not the expected one, or why none is this host's.
+    pub warning: Option<String>,
+}
+
+/// The names `host`'s CLI is installed under: the descriptor's, then each alias.
+fn cli_names(host: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Some(bin) = field(host, "BIN").filter(|b| !b.is_empty()) {
+        names.push(bin);
+    }
+    names.extend(
+        field(host, "BIN_ALIASES")
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_owned),
+    );
+    names
+}
+
+/// The file name of `path`, without a Windows extension.
+fn stem(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let lower = name.to_ascii_lowercase();
+    for ext in [".exe", ".cmd", ".bat", ".com"] {
+        if let Some(stem) = lower.strip_suffix(ext) {
+            return stem.to_owned();
+        }
+    }
+    lower
+}
+
+/// Whether `path` is `host`'s own CLI. A host that names no words in `BIN_HELP` takes any program
+/// of the expected name. Cursor's CLI says those words in `--help`, or its file is `cursor-agent`.
+fn is_cli(host: &str, path: &Path) -> bool {
+    let words = field(host, "BIN_HELP").unwrap_or_default();
+    if words.is_empty() {
+        return true;
+    }
+    let resolved = crate::system::fs::resolved_or_same(path);
+    let aliases = field(host, "BIN_ALIASES").unwrap_or_default();
+    if aliases
+        .split_whitespace()
+        .any(|alias| stem(&resolved) == alias || stem(path) == alias)
+    {
+        return true;
+    }
+    if resolved.components().any(|c| {
+        aliases
+            .split_whitespace()
+            .any(|alias| c.as_os_str().eq_ignore_ascii_case(alias))
+    }) {
+        return true;
+    }
+    let (text, _) = answer(&path.display().to_string(), &["--help"]);
+    text.contains(&words)
+}
+
+/// The full path the owner set for `host`'s CLI, when the rules name one.
+fn owner_cli(host: &str) -> Option<PathBuf> {
+    let project = bound_project().or_else(|| crate::system::env::current_dir().ok())?;
+    let workspace = crate::project::workspace::workspace_root(&project).ok()?;
+    let named = crate::system::env::var("NIGHTSHIFT_SHIFT")
+        .ok()
+        .filter(|n| !n.is_empty());
+    let site = crate::project::site::Site::open(&workspace, named).ok()?;
+    let path = crate::rules::rules_loader::in_force(&site)?
+        .get_in("agents", &format!("cli.{host}"))
+        .filter(|p| !p.is_empty())?;
+    Some(PathBuf::from(path))
+}
+
+fn missing_words(host: &str, instead: Option<&Path>) -> String {
+    let title = field(host, "TITLE")
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| host.to_owned());
+    let names = cli_names(host).join(" or ");
+    let set = format!("set agents.cli.{host} to its full path");
+    match instead {
+        Some(path) => format!(
+            "The program at {} is not {title}. Install {title}'s CLI ({names}), put it on PATH, or {set}.",
+            path.display()
+        ),
+        None => {
+            format!("{title}'s CLI ({names}) is not installed or not on PATH. Install it, or {set}.")
+        }
+    }
+}
+
+/// Where `host`'s CLI is: the owner's path when they set one, else the first program of the
+/// expected name or an alias that is this host's CLI. A host that names `BIN_HELP` skips a
+/// program of that name that is not its CLI.
+#[must_use]
+pub fn found(host: &str) -> Found {
+    let bin = field(host, "BIN").unwrap_or_default();
+    if bin.is_empty() {
+        return Found {
+            path: None,
+            instead: None,
+            warning: None,
+        };
+    }
+    if let Some(set) = owner_cli(host) {
+        if process::on_path(&set.display().to_string()).is_some() {
+            let warning = (!is_cli(host, &set)).then(|| {
+                format!(
+                    "{} is not {}'s CLI. {}",
+                    set.display(),
+                    field(host, "TITLE").unwrap_or_else(|| host.to_owned()),
+                    missing_words(host, Some(&set))
+                )
+            });
+            if warning.is_none() {
+                return Found {
+                    path: Some(set),
+                    instead: None,
+                    warning: None,
+                };
+            }
+            return Found {
+                path: None,
+                instead: Some(set.clone()),
+                warning,
+            };
+        }
+        return Found {
+            path: None,
+            instead: None,
+            warning: Some(format!(
+                "agents.cli.{host} names {}, which is not a program that can be run. {}",
+                set.display(),
+                missing_words(host, None)
+            )),
+        };
+    }
+    let mut instead = None;
+    let mut skipped = false;
+    for name in cli_names(host) {
+        for path in process::all_on_path(&name) {
+            if is_cli(host, &path) {
+                let warning = skipped.then(|| {
+                    format!(
+                        "{} is not {}'s CLI; using {}.",
+                        instead
+                            .as_ref()
+                            .map(|p: &PathBuf| p.display().to_string())
+                            .unwrap_or_else(|| bin.clone()),
+                        field(host, "TITLE").unwrap_or_else(|| host.to_owned()),
+                        path.display()
+                    )
+                });
+                return Found {
+                    path: Some(path),
+                    instead,
+                    warning,
+                };
+            }
+            if instead.is_none() {
+                instead = Some(path);
+            }
+            skipped = true;
+        }
+    }
+    Found {
+        path: None,
+        warning: Some(missing_words(host, instead.as_deref())),
+        instead,
+    }
+}
+
+/// The program to start for `host`: its full path when it was found, else empty.
+#[must_use]
+pub fn cli_of(host: &str) -> String {
+    found(host)
+        .path
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
+}
+
+/// Why `host`'s CLI cannot be run; `None` when it can.
+#[must_use]
+pub fn cli_missing(host: &str) -> Option<String> {
+    let found = found(host);
+    found.path.is_none().then_some(found.warning).flatten()
+}
+
 /// What the probes say about one host's CLI. Each fact stands on its own: a CLI that is installed
 /// stays installed whatever else is missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -789,6 +986,10 @@ pub struct Facts {
     pub cli: String,
     /// The entry point found on `PATH`; `None` when the CLI is not installed.
     pub path: Option<PathBuf>,
+    /// A program of the expected name that is not this host's CLI.
+    pub instead: Option<PathBuf>,
+    /// Why the program used is not the expected one, or why none is this host's.
+    pub warning: Option<String>,
     pub version: Option<String>,
     /// `yes`, `no` or `unknown`.
     pub signed_in: &'static str,
@@ -813,11 +1014,14 @@ pub fn facts(host: &str, env: &[(String, String)], list: ListModels<'_>) -> Opti
     let get = |name| field(host, name).unwrap_or_default();
     let (bin, version_args, auth_args) = (get("BIN"), get("VERSION_ARGS"), get("AUTH_ARGS"));
     let title = Some(get("TITLE")).filter(|t| !t.is_empty());
+    let looked = found(host);
     let mut facts = Facts {
         host: host.to_owned(),
         title: title.unwrap_or_else(|| host.to_owned()),
         cli: bin.clone(),
-        path: process::on_path(&bin),
+        path: looked.path,
+        instead: looked.instead,
+        warning: looked.warning,
         version: None,
         signed_in: "unknown",
         signed_in_until: None,
@@ -856,7 +1060,7 @@ fn sign_in_state(
 #[must_use]
 pub fn sign_in_with(host: &str, env: &[(String, String)]) -> (&'static str, Option<String>) {
     let auth_args = field(host, "AUTH_ARGS").unwrap_or_default();
-    match field(host, "BIN").and_then(|bin| process::on_path(&bin)) {
+    match found(host).path {
         Some(path) => sign_in_state(&path.display().to_string(), &auth_args, env),
         None => (signed_in("", false), None),
     }

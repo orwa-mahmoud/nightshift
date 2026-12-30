@@ -143,6 +143,10 @@ export interface AgentInfo {
   readonly cli: string;
   /** The CLI's entry point on this computer; null when it is not installed. */
   readonly path: string | null;
+  /** A program of the expected name that is not this agent's CLI; null when none was found. */
+  readonly instead?: string | null;
+  /** Why the program used is not the expected one, or why none is this agent's; null when there is nothing to say. */
+  readonly warning?: string | null;
   readonly installed: boolean;
   readonly version: string | null;
   readonly signedIn: SignInState;

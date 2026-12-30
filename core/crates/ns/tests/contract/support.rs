@@ -393,15 +393,49 @@ pub struct Answer<'a> {
     pub err: &'a [&'a str],
 }
 
+/// Words Cursor's CLI prints for `--help`. A fake named `agent` or `cursor-agent` says them, so
+/// Nightshift takes it as Cursor's.
+const CURSOR_HELP: &str = "Start the Cursor Agent";
+
+/// Whether `name` is a stand-in for Cursor's CLI.
+fn cursor_cli(name: &str) -> bool {
+    matches!(name, "agent" | "cursor-agent")
+}
+
+/// `answers`, with Cursor's `--help` when `name` is its CLI and the answers leave that out.
+fn with_cursor_help<'a>(name: &str, answers: &'a [Answer<'a>]) -> Vec<Answer<'a>> {
+    let mut all: Vec<Answer<'a>> = answers
+        .iter()
+        .map(|a| Answer {
+            arg: a.arg,
+            out: a.out,
+            err: a.err,
+        })
+        .collect();
+    if cursor_cli(name) && !all.iter().any(|a| a.arg == "--help") {
+        all.insert(
+            0,
+            Answer {
+                arg: "--help",
+                out: &[CURSOR_HELP],
+                err: &[],
+            },
+        );
+    }
+    all
+}
+
 /// Write a program `name` into `dir` that prints the answer for its first argument and exits 0:
 /// a shell script on Unix, a `.cmd` on Windows.
 pub fn fake_program(dir: &Path, name: &str, answers: &[Answer]) {
+    let answers = with_cursor_help(name, answers);
     if cfg!(windows) {
-        fs::write(dir.join(format!("{name}.cmd")), fake_cmd(answers)).expect("the fake is written");
+        fs::write(dir.join(format!("{name}.cmd")), fake_cmd(&answers))
+            .expect("the fake is written");
         return;
     }
     let path = dir.join(name);
-    fs::write(&path, fake_script(answers)).expect("the fake is written");
+    fs::write(&path, fake_script(&answers)).expect("the fake is written");
     let status = Command::new("chmod")
         .arg("+x")
         .arg(&path)
@@ -583,7 +617,8 @@ pub fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (Str
         .current_dir(&fixture.project)
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR");
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CURSOR_PROJECT_DIR");
     if let Some(run) = named {
         command.env("NIGHTSHIFT_SHIFT", run);
     }

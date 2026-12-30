@@ -361,6 +361,12 @@ pub fn on_path(bin: &str) -> Option<PathBuf> {
     programs().on_path(bin)
 }
 
+/// Every place `bin` is on `PATH`, first match first.
+#[must_use]
+pub fn all_on_path(bin: &str) -> Vec<PathBuf> {
+    programs().all_on_path(bin)
+}
+
 /// The program to start for `program`, spelled as the system starts it.
 #[must_use]
 pub fn invocable(program: &str) -> String {

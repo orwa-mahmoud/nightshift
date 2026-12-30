@@ -581,9 +581,29 @@ impl Scanner<'_> {
                 s.custom_workers()
             } else if role == "toolSelection" {
                 s.tool_selection()
+            } else if role == "cli" {
+                s.cli_paths()
             } else {
                 s.worker_role(&role)
             }
+        })
+    }
+
+    /// Each host's CLI by full path, for a program kept off the usual place on PATH.
+    fn cli_paths(&mut self) -> Read<()> {
+        self.object(no_tab_newline_or_dot, |s, host| {
+            if s.peek() != Some(b'"') {
+                return Err("unknown type");
+            }
+            let text = s.string()?;
+            s.rows.push(Row::new(
+                AGENTS_BLOCK,
+                &format!("cli.{host}"),
+                "",
+                Kind::String,
+                encode(&text),
+            ));
+            Ok(())
         })
     }
 

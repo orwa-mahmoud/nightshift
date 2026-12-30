@@ -118,7 +118,13 @@ fn the_coordinator_is_told_once_who_takes_over() {
 pub fn stand_in(fixture: &Fixture, cli: &std::path::Path, script: &str) {
     use std::os::unix::fs::PermissionsExt;
 
-    crate::support::write_record(cli, format!("#!/bin/sh\n{script}")).expect("a CLI");
+    let help = matches!(
+        cli.file_name().and_then(|n| n.to_str()),
+        Some("agent" | "cursor-agent")
+    )
+    .then_some("[ \"$1\" = --help ] && { echo 'Start the Cursor Agent'; exit 0; }\n")
+    .unwrap_or("");
+    crate::support::write_record(cli, format!("#!/bin/sh\n{help}{script}")).expect("a CLI");
     std::fs::set_permissions(cli, std::fs::Permissions::from_mode(0o755)).expect("runnable");
     let plugins = fixture.project.join(".home/.claude/plugins");
     std::fs::create_dir_all(&plugins).expect("a folder");

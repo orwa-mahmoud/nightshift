@@ -178,8 +178,18 @@ fn stand_in_program(f: &Fixture, name: &str) -> std::path::PathBuf {
     #[cfg(unix)]
     crate::agents_gone::stand_in(f, &program, "echo \"$@\"\n");
     #[cfg(windows)]
-    crate::support::write_record(bin.join(format!("{name}.cmd")), "@echo off\r\necho %*\r\n")
+    {
+        let help = matches!(name, "agent" | "cursor-agent")
+            .then_some(
+                "if \"%~1\"==\"--help\" (\r\necho Start the Cursor Agent\r\nexit /b 0\r\n)\r\n",
+            )
+            .unwrap_or("");
+        crate::support::write_record(
+            bin.join(format!("{name}.cmd")),
+            format!("@echo off\r\n{help}echo %*\r\n"),
+        )
         .expect("a CLI");
+    }
     program
 }
 
@@ -912,4 +922,82 @@ fn an_agent_resumed_after_the_team_rules_go_missing_keeps_the_tools_of_its_shift
     );
     let log = crate::support::read_record(kept(&f, agent, "shift-log")).expect("the shift log");
     assert!(!log.contains("could not be read"), "{log}");
+}
+
+/// With another program called `agent` first on PATH and Cursor installed elsewhere, a Reviewer
+/// on Cursor starts and the real CLI is the one that works.
+#[cfg(unix)]
+#[test]
+fn a_cursor_worker_starts_when_another_program_called_agent_is_first_on_path() {
+    let f = mixed_hosts("cursor-real-cli", false);
+    let home = f.project.join(".home");
+    let first = home.join("first");
+    let later = home.join("later");
+    std::fs::create_dir_all(&first).expect("a folder");
+    std::fs::create_dir_all(&later).expect("a folder");
+    crate::support::write_record(
+        first.join("agent"),
+        "#!/bin/sh\n[ \"$1\" = --help ] && { echo 'Start the other agent'; exit 0; }\necho impostor >> \"$HOME/impostor-ran\"\nexit 1\n",
+    )
+    .expect("the impostor");
+    std::fs::set_permissions(
+        first.join("agent"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("runnable");
+    crate::agents_gone::stand_in(&f, &later.join("cursor-agent"), RECORDS_ITS_LINE);
+    let env = [
+        (
+            "PATH",
+            format!(
+                "{}:{}",
+                first.display(),
+                crate::support::system_path(&later)
+            ),
+        ),
+        ("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "1".to_owned()),
+        ("NS_BIN", env!("CARGO_BIN_EXE_ns").to_owned()),
+    ];
+    let (out, err, code) =
+        crate::competition::ns_with(&f, &["start-agent", "--item", "bb22", "--review"], &env);
+    let said = format!("{out}{err}");
+    assert_eq!(code, 0, "{said}");
+    let line = recorded(&f, "cursor-agent", "night-review-bb22");
+    assert!(!line.is_empty(), "{line:?}");
+    assert!(
+        !home.join("impostor-ran").is_file(),
+        "the impostor was started"
+    );
+}
+
+/// With no real Cursor, starting a worker on Cursor names the program found instead and what to do.
+#[cfg(unix)]
+#[test]
+fn with_no_real_cursor_start_agent_names_the_program_found_instead() {
+    let f = mixed_hosts("cursor-no-real", false);
+    let home = f.project.join(".home");
+    let first = home.join("first");
+    std::fs::create_dir_all(&first).expect("a folder");
+    crate::support::write_record(
+        first.join("agent"),
+        "#!/bin/sh\necho 'Start the other agent'\nexit 0\n",
+    )
+    .expect("the impostor");
+    std::fs::set_permissions(
+        first.join("agent"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("runnable");
+    // The mixed-hosts stand-in is Cursor; take it off PATH so only the impostor is found.
+    std::fs::remove_file(home.join("bin/agent")).expect("the stand-in");
+    let path = crate::support::system_path(&first);
+    let (out, err, code) = crate::competition::ns_with(
+        &f,
+        &["start-agent", "--item", "bb22", "--review"],
+        &[("PATH", path)],
+    );
+    let said = format!("{out}{err}");
+    assert_ne!(code, 0, "{said}");
+    assert!(said.contains("is not Cursor"), "{said}");
+    assert!(said.contains("agents.cli.cursor"), "{said}");
 }

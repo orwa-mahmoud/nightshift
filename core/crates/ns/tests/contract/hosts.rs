@@ -345,3 +345,114 @@ fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
     let (_, said, code) = fallback("codex model gpt-5 effort max");
     assert_eq!(code, 2, "{said}");
 }
+
+/// A `PATH` with `dirs` first, in that order, then the system's own program folders only.
+fn path_of(dirs: &[&Path]) -> String {
+    let mut path = system_path(dirs.last().expect("a folder"));
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    for dir in dirs.iter().rev().skip(1) {
+        path = format!("{}{sep}{path}", dir.display());
+    }
+    path
+}
+
+/// A program called `agent` that is not Cursor: it answers a version and a sign-in, and its help
+/// does not say it is Cursor's CLI.
+fn impostor(dir: &Path) {
+    fake_program(
+        dir,
+        "not-cursor",
+        &[
+            Answer {
+                arg: "--version",
+                out: &["9.9.9"],
+                err: &[],
+            },
+            Answer {
+                arg: "status",
+                out: &["Logged in as impostor"],
+                err: &[],
+            },
+            Answer {
+                arg: "--help",
+                out: &["Start the other agent"],
+                err: &[],
+            },
+        ],
+    );
+    let from = dir.join(if cfg!(windows) {
+        "not-cursor.cmd"
+    } else {
+        "not-cursor"
+    });
+    let to = dir.join(if cfg!(windows) { "agent.cmd" } else { "agent" });
+    std::fs::rename(&from, &to).expect("the impostor is named agent");
+}
+
+/// Cursor's own CLI, under the alias, signed in.
+fn cursor_cli(dir: &Path) {
+    fake_program(
+        dir,
+        "cursor-agent",
+        &[
+            Answer {
+                arg: "--version",
+                out: &["2026.12.10"],
+                err: &[],
+            },
+            Answer {
+                arg: "status",
+                out: &["Logged in as x"],
+                err: &[],
+            },
+            Answer {
+                arg: "--list-models",
+                out: &["auto - Auto"],
+                err: &[],
+            },
+        ],
+    );
+}
+
+#[test]
+fn cursor_is_signed_in_when_another_program_called_agent_is_first_on_path() {
+    let root = std::env::temp_dir().join(format!("ns-hosts-cursor-real-{}", std::process::id()));
+    let first = root.join("first");
+    let later = root.join("later");
+    std::fs::create_dir_all(&first).expect("the folder is created");
+    std::fs::create_dir_all(&later).expect("the folder is created");
+    std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
+    impostor(&first);
+    cursor_cli(&later);
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native.args(["hosts", "cursor"]);
+    let (out, err, code) = run(native, &path_of(&[&first, &later]), &root.join("project"));
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.contains("installed yes"), "{out}");
+    assert!(out.contains("signed-in yes"), "{out}");
+    assert!(
+        out.contains(&later.join("cursor-agent").display().to_string())
+            || out.contains("cursor-agent"),
+        "{out}"
+    );
+    assert!(out.contains("warning"), "{out}");
+    crate::support::clean(&root);
+}
+
+#[test]
+fn with_no_real_cursor_hosts_names_the_program_found_instead() {
+    let root = std::env::temp_dir().join(format!("ns-hosts-cursor-gone-{}", std::process::id()));
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).expect("the folder is created");
+    std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
+    impostor(&bin);
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native.args(["hosts", "cursor"]);
+    let (out, err, code) = run(native, &path_of(&[&bin]), &root.join("project"));
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.contains("installed not installed"), "{out}");
+    assert!(out.contains("found"), "{out}");
+    assert!(out.contains("is not Cursor"), "{out}");
+    assert!(out.contains("agents.cli.cursor"), "{out}");
+    crate::support::clean(&root);
+}

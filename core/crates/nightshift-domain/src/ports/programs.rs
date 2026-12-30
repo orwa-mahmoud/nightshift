@@ -360,6 +360,11 @@ pub trait Programs: Send + Sync {
     fn supervised(&self, run: &[String], given: Given<'_>, then: &[String]) -> Supervised;
     /// Where the program called `name` is, as a shell finds it.
     fn on_path(&self, name: &str) -> Option<PathBuf>;
+    /// Every place the program called `name` is on `PATH`, first match first. A path is itself,
+    /// when it can be run.
+    fn all_on_path(&self, name: &str) -> Vec<PathBuf> {
+        self.on_path(name).into_iter().collect()
+    }
     /// How the program called `name` is started: its file where the system needs that.
     fn invocable(&self, name: &str) -> String;
     /// The POSIX shell called `name`.

@@ -192,12 +192,14 @@ pub(super) fn host_program(
                 ));
             }
         };
-        if crate::system::process::on_path(&program).is_none() {
+        if program.is_empty() || crate::system::process::on_path(&program).is_none() {
+            let missing = crate::host::hosts::cli_missing(&o.host)
+                .unwrap_or_else(|| format!("worker {program} is not installed or not on PATH"));
             return Err(crate::verbs::refuse(
-                &format!("worker {program} is not installed or not on PATH"),
+                &missing,
                 Some(&format!(
-                    "install and sign in to the {} CLI, or work the item in the shift itself",
-                    o.host
+                    "install and sign in to the {} CLI, or set agents.cli.{} to its full path, or work the item in the shift itself",
+                    o.host, o.host
                 )),
             ));
         }

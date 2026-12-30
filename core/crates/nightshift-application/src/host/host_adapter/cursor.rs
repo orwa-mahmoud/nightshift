@@ -66,6 +66,11 @@ impl HostAdapter for Cursor {
             return Err(Refused::NoCommand(String::new()));
         }
         let program = cli(self.name());
+        if program.is_empty() && !ask.plan {
+            return Err(Refused::NoCommand(
+                crate::host::hosts::cli_missing(self.name()).unwrap_or_default(),
+            ));
+        }
         let minted = if ask.plan {
             "chat".to_owned()
         } else {
@@ -715,7 +720,11 @@ pub fn cursor_model_missing(model: &str) -> bool {
     if model.is_empty() {
         return false;
     }
-    let (list, code) = crate::host::hosts::answer("agent", &["--list-models"]);
+    let program = crate::host::hosts::cli_of("cursor");
+    if program.is_empty() {
+        return false;
+    }
+    let (list, code) = crate::host::hosts::answer(&program, &["--list-models"]);
     // A list cut short by the time limit names too few.
     if code.is_none() || list.trim().is_empty() {
         return false;

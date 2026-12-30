@@ -548,7 +548,7 @@ pub struct OneRequest<'a> {
 /// The CLI of `host`, and what it takes to answer one request.
 fn answers_one(host: &str) -> Result<(String, String), String> {
     let args = hosts::field(host, "ASK_ARGS").unwrap_or_default();
-    let cli = hosts::field(host, "BIN").unwrap_or_default();
+    let cli = hosts::cli_of(host);
     if args.is_empty() || cli.is_empty() {
         return Err(format!(
             "{} answers no single request",
@@ -708,7 +708,7 @@ pub fn install_plugin(host: &str, body: &Value) -> Result<Value, AgentError> {
     let account = account.as_deref();
     let installed = crate::installed::installs::current_in(host, account).is_some();
     let commands = plugin_commands(host, installed);
-    let cli = hosts::field(host, "BIN").unwrap_or_default();
+    let cli = hosts::cli_of(host);
     if commands.is_empty() || cli.is_empty() {
         return Err(AgentError::Invalid(
             refusal("pluginInstall"),
@@ -1121,7 +1121,7 @@ pub fn schedule_default(fits: impl Fn(&str) -> bool, need: &str) -> Result<Seat,
         .into_iter()
         .find(|host| {
             fits(host)
-                && hosts::field(host, "BIN").is_some_and(|bin| crate::system::process::on_path(&bin).is_some())
+                && hosts::found(host).path.is_some()
         })
         .map(|host| Seat::legacy(host, None, None))
         .ok_or_else(|| {

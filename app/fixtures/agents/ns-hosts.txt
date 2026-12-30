@@ -1,5 +1,6 @@
 host antigravity
 cli agy
+path /usr/local/bin/agy
 installed yes
 version 1.5.20
 signed-in unknown
@@ -9,6 +10,7 @@ model gemini-4-hydrogen-medium
 
 host claude
 cli claude
+path /usr/local/bin/claude
 installed yes
 version 2.1.332
 signed-in yes
@@ -16,6 +18,7 @@ model default
 
 host codex
 cli codex
+path /usr/local/bin/codex
 installed yes
 version 0.172.0
 signed-in yes
@@ -23,6 +26,7 @@ model default
 
 host cursor
 cli agent
+path /usr/local/bin/agent
 installed yes
 version 2026.12.04-3564be9
 signed-in yes

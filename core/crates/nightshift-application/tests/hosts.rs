@@ -256,9 +256,19 @@ impl Computer {
         self.root.join("home")
     }
 
+    /// The full path of the CLI `name` this computer installed.
+    fn cli_path(&self, name: &str) -> String {
+        self.root.join("bin").join(name).display().to_string()
+    }
+
     /// Install a CLI that answers each first argument with the text beside it.
     fn cli(&self, name: &str, answers: &[(&str, &str)]) {
         let mut script = String::from("#!/bin/sh\ncase \"$1\" in\n");
+        if matches!(name, "agent" | "cursor-agent")
+            && !answers.iter().any(|(arg, _)| *arg == "--help")
+        {
+            script.push_str("  --help) echo 'Start the Cursor Agent' ;;\n");
+        }
         for (arg, body) in answers {
             writeln!(script, "  {arg}) {body} ;;").expect("a String takes every write");
         }
@@ -582,9 +592,10 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
         };
         if offers.worker {
             let launch = planned.unwrap_or_else(|e| panic!("{host} offers a worker: {e:?}"));
+            let bin = hosts::field(host, "BIN").unwrap_or_default();
             assert_eq!(
                 launch.argv.first().cloned(),
-                hosts::field(host, "BIN"),
+                Some(computer.cli_path(&bin)),
                 "{host}"
             );
             schedules::check(&plan).unwrap_or_else(|e| panic!("{host} can work a plan: {e}"));
@@ -665,7 +676,11 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
             launch.model.as_deref(),
             launch.effort.as_deref()
         ),
-        ("probe-cli", Some("beta"), Some("high"))
+        (
+            computer.cli_path("probe-cli").as_str(),
+            Some("beta"),
+            Some("high")
+        )
     );
 
     // What it did not register stays unavailable, in words, and says what to do.
@@ -933,7 +948,7 @@ fn claude_lists_the_models_its_cli_reports_with_aliases_first() {
     chat.send(&session.id, "hello").expect("sent");
     let started = started.lock().unwrap();
     let (command, args, _) = started.first().expect("claude was started");
-    assert_eq!(command, "claude");
+    assert_eq!(command, &computer.cli_path("claude"));
     assert_eq!(flag_value(args, "--model").as_deref(), Some("fable[1m]"));
     assert_eq!(flag_value(args, "--effort"), None);
 }

@@ -186,6 +186,7 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     if !a.role.is_empty() {
         return set_role(&site, a);
     }
+    let site = of_named(&site, a)?;
     if !a.item.is_empty() {
         return item(&site, a);
     }
@@ -193,6 +194,19 @@ fn dispatch(a: &Args) -> Result<String, Die> {
         return plan(&site, a);
     }
     print_roles(&site)
+}
+
+/// The site whose rules name the agents: a waiting plan's, a named shift's, else the project's.
+fn of_named(site: &Site, a: &Args) -> Result<Site, Die> {
+    if !a.plan.is_empty() {
+        let waiting = crate::planning::plans::named(site, &a.plan).map_err(|why| die(2, why))?;
+        return Ok(site.for_waiting(&waiting.key, &waiting.dir));
+    }
+    if !a.shift.is_empty() {
+        site.known_shift(&a.shift).map_err(|why| die(2, why))?;
+        return Ok(site.for_shift(&a.shift));
+    }
+    Ok(site.clone())
 }
 
 fn rules_file(site: &Site) -> Result<PathBuf, Die> {

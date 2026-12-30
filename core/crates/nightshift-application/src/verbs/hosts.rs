@@ -37,6 +37,10 @@ fn block(facts: &Value) -> String {
     let text = |key: &str| facts[key].as_str().unwrap_or_default();
     let installed = facts["installed"] == json!(true);
     let mut out = format!("host {}\ncli {}\n", text("host"), text("cli"));
+    match facts["path"].as_str() {
+        Some(path) => put!(out, "path {path}\n"),
+        None => out.push_str("path\n"),
+    }
     if installed {
         out.push_str("installed yes\n");
         match facts["version"].as_str() {
@@ -46,6 +50,12 @@ fn block(facts: &Value) -> String {
         put!(out, "signed-in {}\n", text("signedIn"));
     } else {
         out.push_str("installed not installed\nversion\nsigned-in\n");
+        if let Some(found) = facts["instead"].as_str() {
+            put!(out, "found {found}\n");
+        }
+    }
+    if let Some(warning) = facts["warning"].as_str().filter(|w| !w.is_empty()) {
+        put!(out, "warning {warning}\n");
     }
     let empty = Vec::new();
     let connections = facts["connections"].as_array().unwrap_or(&empty);

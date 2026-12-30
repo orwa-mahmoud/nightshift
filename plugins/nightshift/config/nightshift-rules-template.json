@@ -170,6 +170,7 @@
       "effort": "",
       "fallback": []
     },
+    "cli": {},
     "custom": {},
     "toolSelection": {
       "claude": {

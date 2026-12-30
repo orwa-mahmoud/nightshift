@@ -236,7 +236,10 @@ impl AcpAgent {
             crate::host::hosts::field(self.host.key(), "UNTRUSTED_WORDS").unwrap_or_default();
         let cwd = self.folder().to_string_lossy();
         let folder = acp::untrusted_folder(error, &words, &cwd)?;
-        let cli = crate::host::hosts::field(self.host.key(), "BIN")?;
+        let cli = crate::host::hosts::cli_of(self.host.key());
+        if cli.is_empty() {
+            return None;
+        }
         Some(Event::TrustNeeded {
             command: trust_command(&folder, &cli),
             folder,

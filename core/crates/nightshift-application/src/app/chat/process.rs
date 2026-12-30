@@ -124,7 +124,7 @@ impl Chat {
             ))
         })?;
         let launch = Launch {
-            command: hosts::field(&summary.host, "BIN").unwrap_or_default(),
+            command: hosts::cli_of(&summary.host),
             own_folder: Path::new(&cwd) == self.folder.join(ASSISTANT_FOLDER),
             cwd: PathBuf::from(&cwd),
             model,
@@ -319,7 +319,7 @@ impl Chat {
         }
         // The agent died in a turn because the folder is not trusted yet.
         if cut_short.is_some() && hosts::trust_asked(&host, detail).is_some() {
-            if let Some(cli) = hosts::field(&host, "BIN").filter(|cli| !cli.is_empty()) {
+            if let Some(cli) = Some(hosts::cli_of(&host)).filter(|cli| !cli.is_empty()) {
                 self.record(
                     id,
                     &Event::TrustNeeded {
