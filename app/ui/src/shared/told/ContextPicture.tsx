@@ -86,8 +86,11 @@ export const ContextPicture = ({ entries, onOpen, onKind }: PictureProps) => {
         {Object.values(HOLDS).map((hold) => <HoldLine key={hold} hold={hold} entries={entries.filter((entry) => holdOf(entry) === hold)} />)}
       </div>
       {total > 0 && (
-        <fieldset ref={ref} className={classes.picture} style={FIELDSET_RESET} aria-label={t("picture.label")}>
-          {blocks.map((block) => <Block key={block.key} block={block} total={total} onOpen={onOpen} onKind={onKind} />)}
+        <fieldset style={FIELDSET_RESET} aria-label={t("picture.label")}>
+          {/* The blocks are placed by percentages, which a fieldset does not measure by its own height. */}
+          <div ref={ref} className={classes.picture}>
+            {blocks.map((block) => <Block key={block.key} block={block} total={total} onOpen={onOpen} onKind={onKind} />)}
+          </div>
         </fieldset>
       )}
       <Group gap="xs" role="group" aria-label={t("picture.kinds")}>
