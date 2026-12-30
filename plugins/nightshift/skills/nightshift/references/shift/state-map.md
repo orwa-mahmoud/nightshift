@@ -94,6 +94,7 @@ order, the deadline, the policy and the other markers below.
 | `rules.json` | Setup from the template, then the owner | While a shift is armed, only `ns set-rule` at the owner's word. A shift's own values are in `shifts/<shift>/rules.json` |
 | `plans/<key>/profile.md`, then `shifts/<shift>/profile.md` | The core, when the plan is made or takes a profile | The profile copied whole. A later change to the catalog entry reaches new plans; this copy stays until the owner applies a change. A plan made before this file keeps only the profile's name and still reads the catalog |
 | `plans/<key>/profile-applied.md`, then `shifts/<shift>/profile-applied.md` | The core, with the copy | The catalog text last written into the copy, so Review can name a fact changed by hand |
+| `.nightshift/sync-to-repo.md` | The owner; Sync to repo copies the shipped default here at the first sync | What is copied to the team's repository, what is worth it, where it goes and what a page looks like |
 | `catalogs/<catalog>/` | The owner | The project's own entries. Purge removes them; Reset and Archive leave them |
 | `state-version` | The scaffold, then `ns migrate-state` | Never edited by hand |
 | `runtime/work-target`, `runtime/work-mode` | Setup, with `ns work-target` | The repository, the folder, or the chosen repositories |
@@ -123,6 +124,7 @@ order, the deadline, the policy and the other markers below.
 | `runtime/conversations` | The runtime, while the records are shared | The conversation behind each short label a shared record names. `ns conversation <label>` prints how to open it |
 | `runtime/sign-asks/` | `ns sign-ask`, the prompt hook and the app's chat | The act a chat showed for signing, and the one-use pass a person's yes leaves. It goes when the pass is used or after half an hour |
 | `runtime/project-disk/` | The runtime, when someone asks for the project's figures | The disk its records and worktrees take, as last measured, with the parts worktrees, build output, logs and records, and in `worktrees/` a record of each worktree no shift is known for. Read it with `ns computer-use --project-total` |
+| `runtime/sync-to-repo/` | The agent, through Sync to repo | Each page as last written to the team's repository, so that a teammate's edit is told from its own words. Nothing is read from it as a record |
 | `archive/` | Archive | Filed shifts, `history-index.md`, and `history/` from History cleanup. Only `ns retain-history --apply` removes from it |
 
 ### Markers the runtime keeps

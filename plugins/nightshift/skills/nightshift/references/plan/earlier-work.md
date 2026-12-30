@@ -25,6 +25,9 @@ Look in this order, and stop when the question is covered:
 
 A subject that says its records were removed, in its `Removed:` line, is all there is: use it as it stands.
 
+A page of the repository that opens by saying it is copied from Nightshift, such as `docs/decisions.md`, is no record.
+Never take a decision from it: read the record here, and when there is none, ask the person it names.
+
 ## Say what you found
 
 Before the options, tell the owner in a line or two what the records hold: what was decided or tried, in which

@@ -14,6 +14,8 @@ first. Nothing here is loaded because it might come up.
   already exists. Customize opens the first of these when the owner changes the storage location.
 - `history/` — read by Archive and History cleanup: the history index, records that moved, a
   filing that stopped part way, and what to keep or drop.
+- `sync/` — read by Sync to repo in a project without instructions of its own: what is copied to the team's
+  repository, what is worth it, where and in what form.
 - `plan/` — read by Plan and Hunt only after the owner picks a planning option: each option's
   method, and the edge-case catalog.
 - `evidence/` — the evidence catalog. `evidence/catalog.md` is the entry page Plan and Hunt read
