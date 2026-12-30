@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.12.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.11.1...core-v0.12.0) (2026-12-30)
+
+
+### Features
+
+* put agents a script ran on the shift's record ([dfa3e40](https://github.com/orwa-mahmoud/nightshift/commit/dfa3e40aedff1a76f21f4eacf0526366c6dbeb7c))
+
+
+### Bug Fixes
+
+* count each model's own time and tokens on a shift ([385ef87](https://github.com/orwa-mahmoud/nightshift/commit/385ef87b93edd26139cfb6c3b62a03bb7b09430a))
+
+
+### Performance Improvements
+
+* read only what each request of the app shows ([c8b028e](https://github.com/orwa-mahmoud/nightshift/commit/c8b028e15cb3445f4f2b73bb52d0b84745f01a64))
+
 ## [0.11.1](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.11.0...core-v0.11.1) (2026-12-30)
 
 
