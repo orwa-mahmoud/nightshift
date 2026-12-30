@@ -462,6 +462,19 @@ pub fn probe_with(bin: &str, args: &str, merge: bool, env: &[(String, String)]) 
     captured(command, bin, merge, probe_limit()).0
 }
 
+/// The options that keep one request to the CLI of `host` to reading; none for a CLI without them.
+#[must_use]
+pub fn reading_options(host: &str) -> Vec<String> {
+    options(host, "ASK_READ_ARGS")
+}
+
+/// The options the field `key` of `host` holds, split on blanks.
+#[must_use]
+pub fn options(host: &str, key: &str) -> Vec<String> {
+    let words = field(host, key).unwrap_or_default();
+    words.split_whitespace().map(str::to_owned).collect()
+}
+
 /// What `command` prints and its exit code, `None` when it did not start, was ended by a signal or
 /// was still running at `limit` and was ended then. Its input is closed.
 #[must_use]

@@ -4,6 +4,7 @@
 mod agents;
 pub(crate) mod archive_final;
 pub(crate) mod archive_receipts;
+mod ask_agent;
 mod ask_owner;
 mod asked;
 mod attest;
@@ -207,6 +208,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("computer-use", computer_use::run),
     verb!("continuity-handoff", continuity_handoff::run),
     verb!("conversation", conversation::run),
+    verb!("ask-agent", ask_agent::run),
     verb!("ask-owner", ask_owner::run),
     verb!("decide", decide::run),
     verb!("delete-shift", delete_shift::run),

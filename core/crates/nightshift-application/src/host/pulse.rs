@@ -263,6 +263,28 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
     Ok(())
 }
 
+/// How a Coordinator starts other agents, so that each is on record from its start.
+pub const STARTS_AGENTS: &str = "Start every other agent through Nightshift, never with a script of your own: `ns start-agent` for an item or a review, `ns ask-agent --host <host> \"<question>\"` for one short question.";
+
+/// Whether the contract of the shift of `site` lets its Coordinator hand work to other agents.
+#[must_use]
+pub fn hands_out(site: &Site) -> bool {
+    contract_allows_agents(&crate::shift::punch_file::text(site))
+}
+
+/// Whether this line of a contract speaks of agents to work with: a Builder, a helper, or agents that
+/// no word before them denies.
+fn lets_agents(line: &str) -> bool {
+    if line.contains("Builder") || line.to_lowercase().contains("helper") {
+        return true;
+    }
+    let words = line.split(|c: char| !c.is_alphabetic());
+    words
+        .map(str::to_lowercase)
+        .take_while(|word| !matches!(word.as_str(), "no" | "not" | "never" | "none" | "without"))
+        .any(|word| word == "agents")
+}
+
 /// Whether the contract, outside HTML comments, names agents and does not say there are none.
 fn contract_allows_agents(text: &str) -> bool {
     if let Some(builders) = nightshift_domain::team::Team::of(text).builders {
@@ -273,7 +295,7 @@ fn contract_allows_agents(text: &str) -> bool {
         if line.contains("<!--") {
             comment = true;
         }
-        if !comment && (line.contains("Builder") || line.to_lowercase().contains("helper")) {
+        if !comment && lets_agents(&line) {
             return true;
         }
         if line.contains("-->") {
@@ -521,9 +543,9 @@ fn start_line(site: &Site, label: &str) -> String {
         );
     }
     let agent_run = agents::is_agent(site);
-    if contract_allows_agents(&text) && !agent_run {
+    if !agent_run && hands_out(site) {
         strip_dot(&mut sections);
-        sections.push_str("; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says.");
+        nightshift_domain::put!(sections, "; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says. {STARTS_AGENTS}");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
@@ -842,6 +864,12 @@ mod tests {
     fn agents_named_in_a_comment_do_not_count() {
         assert!(contract_allows_agents(
             "# P\n\nUse one helper.\n\n## Items\n"
+        ));
+        assert!(contract_allows_agents(
+            "# P\n\nUse as many Cursor agents as the work needs.\n\n## Items\n"
+        ));
+        assert!(!contract_allows_agents(
+            "# P\n\nWork alone: no other agents.\n\n## Items\n"
         ));
         assert!(!contract_allows_agents(
             "# P\n\n<!-- a helper\nline -->\n\n## Items\n"

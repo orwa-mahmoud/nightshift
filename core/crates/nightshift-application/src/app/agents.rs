@@ -532,6 +532,60 @@ fn forget_try(host: &str, connection: &str) {
         .remove(&(host.to_owned(), connection.to_owned()));
 }
 
+/// One request to an agent's CLI, which answers it and exits.
+#[derive(Debug, Clone, Copy)]
+pub struct OneRequest<'a> {
+    pub host: &'a str,
+    /// Its options, the model's among them.
+    pub flags: &'a [String],
+    pub env: &'a [(String, String)],
+    pub words: &'a str,
+    pub dir: &'a Path,
+    /// Whether the agent is told to trust the folder it runs in.
+    pub trusts: bool,
+}
+
+/// The CLI of `host`, and what it takes to answer one request.
+fn answers_one(host: &str) -> Result<(String, String), String> {
+    let args = hosts::field(host, "ASK_ARGS").unwrap_or_default();
+    let cli = hosts::field(host, "BIN").unwrap_or_default();
+    if args.is_empty() || cli.is_empty() {
+        return Err(format!(
+            "{} answers no single request",
+            host_registry::title(host)
+        ));
+    }
+    Ok((cli, args))
+}
+
+/// The command that puts `asked` to its agent, started as no part of the conversation or the shift
+/// that asks.
+///
+/// # Errors
+/// An agent whose CLI answers no single request.
+pub fn one_request(asked: &OneRequest<'_>) -> Result<crate::system::process::Command, String> {
+    let (cli, args) = answers_one(asked.host)?;
+    let trust = hosts::field(asked.host, "TRUST_FLAG").unwrap_or_default();
+    let mut command = crate::system::process::Command::new(crate::system::process::invocable(&cli));
+    let mut words = args
+        .split_whitespace()
+        .filter(|word| asked.trusts || *word != trust)
+        .peekable();
+    // A subcommand comes first; the options are its own.
+    if let Some(subcommand) = words.next_if(|w| !w.starts_with(['-', '@'])) {
+        command.arg(subcommand);
+    }
+    command.args(asked.flags);
+    command.args(words.map(|w| w.replace("@PROMPT@", asked.words)));
+    command
+        .current_dir(asked.dir)
+        .envs(asked.env.iter().map(|(k, v)| (k, v)));
+    for name in super::connectors::session_marks() {
+        command.env_remove(name);
+    }
+    Ok(command)
+}
+
 /// Try `host` with one tiny request, on the connection, model and effort `body` names, and say
 /// what came back. It spends a little of the person's usage, so it runs only when they ask.
 ///
@@ -542,14 +596,7 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     let invalid = |why: String| AgentError::Invalid(refusal("fields"), why);
     let named = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
     let (connection, model, effort) = (named("connection"), named("model"), named("effort"));
-    let args = hosts::field(host, "ASK_ARGS").unwrap_or_default();
-    let cli = hosts::field(host, "BIN").unwrap_or_default();
-    if args.is_empty() || cli.is_empty() {
-        return Err(invalid(format!(
-            "{} answers no single request, so it cannot be tried",
-            host_registry::title(host)
-        )));
-    }
+    let (cli, _) = answers_one(host).map_err(invalid)?;
     let choice = launch_choice(&hosts::spelling(host), &model, &effort, &[]).map_err(invalid)?;
     let env = environment_for(host, Some(connection.as_str()).filter(|c| !c.is_empty()))
         .map_err(invalid)?;
@@ -560,20 +607,15 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     ));
     crate::system::fs::create_dir_all(&folder)
         .map_err(|e| invalid(format!("no folder to try it in, {}: {e}", folder.display())))?;
-    let mut command = crate::system::process::Command::new(crate::system::process::invocable(&cli));
-    let mut words = args.split_whitespace().peekable();
-    // A subcommand comes first; the model's flags are its own.
-    if let Some(subcommand) = words.next_if(|w| !w.starts_with(['-', '@'])) {
-        command.arg(subcommand);
-    }
-    command.args(&choice.flags);
-    command.args(words.map(|w| w.replace("@PROMPT@", trial::REQUEST)));
-    command
-        .current_dir(&folder)
-        .envs(env.iter().map(|(k, v)| (k, v)));
-    for name in super::connectors::session_marks() {
-        command.env_remove(name);
-    }
+    let command = one_request(&OneRequest {
+        host,
+        flags: &choice.flags,
+        env: &env,
+        words: trial::REQUEST,
+        dir: &folder,
+        trusts: true,
+    })
+    .map_err(invalid)?;
     let (printed, exit) = {
         let slot = slot(host);
         let _alone = slot.lock().unwrap_or_else(PoisonError::into_inner);

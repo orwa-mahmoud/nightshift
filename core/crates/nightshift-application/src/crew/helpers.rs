@@ -271,6 +271,59 @@ pub fn over(site: &Site, call: Call<'_>, left: Left<'_>) -> io::Result<()> {
     Ok(())
 }
 
+/// One short question put to another agent through Nightshift.
+#[derive(Debug, Clone, Copy)]
+pub struct Question<'a> {
+    pub host: &'a str,
+    pub model: &'a str,
+    /// The item it was said to be about.
+    pub item: &'a str,
+    pub words: &'a str,
+    /// The process that answers it.
+    pub pid: u32,
+}
+
+/// Keeps a record of the agent that answers `question`, and returns its key. `site` is the run whose
+/// conversation asks.
+///
+/// # Errors
+/// The record cannot be written.
+pub fn questioned(site: &Site, question: &Question<'_>) -> io::Result<String> {
+    let from = epoch_now();
+    let key = format!("q-{from}-{}", question.pid);
+    let said = |words: &str| Some(words.to_owned()).filter(|words| !words.is_empty());
+    let item = said(question.item)
+        .or_else(|| named(question.words, &items(site)))
+        .or_else(|| given(site));
+    let start = process::start_time(&question.pid.to_string());
+    keep(
+        site,
+        &Helper {
+            key: key.clone(),
+            noticed: Noticed::Question,
+            host: question.host.to_owned(),
+            model: said(question.model),
+            name: None,
+            task: task_line(question.words),
+            item,
+            from,
+            to: None,
+            ended: None,
+            tokens: None,
+            process: Some((question.pid, start)).filter(|(_, start)| !start.is_empty()),
+        },
+    )?;
+    Ok(key)
+}
+
+/// Ends the record `key` of a question that is over.
+///
+/// # Errors
+/// The record cannot be read or written.
+pub fn answered(site: &Site, key: &str, ended: Ended, tokens: Option<u64>) -> io::Result<()> {
+    close(site, key, epoch_now(), ended, tokens)
+}
+
 /// Looks for the helpers that work on the shift now, and ends the records of those that are gone.
 ///
 /// # Errors

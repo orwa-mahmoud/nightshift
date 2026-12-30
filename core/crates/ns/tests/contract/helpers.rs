@@ -244,3 +244,93 @@ fn a_subagent_nobody_declared_is_on_record_by_its_name_task_and_tokens() {
     assert_eq!((working.tokens, over.tokens), (None, Some(240)));
     assert_eq!(over.ended, Some(Ended::Finished));
 }
+
+/// A stand-in of an agent's CLI on the path of the commands this test runs.
+#[cfg(unix)]
+fn stand_in(f: &Fixture, name: &str, script: &str) -> String {
+    use std::os::unix::fs::PermissionsExt as _;
+    let bin = f.project.join("bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let cli = bin.join(name);
+    std::fs::write(&cli, format!("#!/bin/sh\n{script}\n")).expect("the stand-in");
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("it runs");
+    crate::support::system_path(&bin)
+}
+
+#[cfg(unix)]
+fn asks(f: &Fixture, path: &str, args: &[&str]) -> (String, String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("ask-agent")
+        .args(args)
+        .env("PATH", path)
+        .env("NIGHTSHIFT_SHIFT", "night");
+    run(command, f, None)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_question_to_another_agent_prints_its_answer_alone_and_is_on_record() {
+    let f = at_work("helpers-question", None);
+    let path = stand_in(
+        &f,
+        "codex",
+        r#"echo "$*" > "$0.args"; env > "$0.env"; echo 'Yes, it is.'; printf 'tokens used\n2,015\n' >&2"#,
+    );
+    let (out, err, code) = asks(
+        &f,
+        &path,
+        &["--host", "codex", "--model", "gpt-5.6", "Is aa11 safe?"],
+    );
+    assert_eq!((out.as_str(), code), ("Yes, it is.\n", 0), "{err}");
+    let given = std::fs::read_to_string(f.project.join("bin/codex.args")).expect("its arguments");
+    assert!(
+        given.contains("--sandbox read-only") && given.contains("Is aa11 safe?"),
+        "{given}"
+    );
+    let env = std::fs::read_to_string(f.project.join("bin/codex.env")).expect("its variables");
+    assert!(!env.contains("NIGHTSHIFT_SHIFT="), "it works no shift");
+    let asked: Vec<_> = helpers(&f)
+        .into_iter()
+        .filter(|h| h.noticed == Noticed::Question)
+        .collect();
+    let [one] = &asked[..] else {
+        panic!("one question: {asked:?}");
+    };
+    assert_eq!(
+        (
+            &*one.host,
+            one.model.as_deref(),
+            one.item.as_deref(),
+            one.ended,
+            one.tokens
+        ),
+        (
+            "codex",
+            Some("gpt-5.6"),
+            Some("aa11"),
+            Some(Ended::Finished),
+            Some(2_015)
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_question_without_an_answer_fails_with_what_the_agent_said() {
+    let f = at_work("helpers-no-answer", None);
+    let path = stand_in(
+        &f,
+        "claude",
+        r#"echo '{"type":"result","is_error":true,"result":"Not signed in"}'"#,
+    );
+    let (out, err, code) = asks(&f, &path, &["--host", "claude", "Is it safe?"]);
+    assert_eq!((out.as_str(), code), ("", 1));
+    assert!(err.contains("Not signed in"), "{err}");
+    let ended: Vec<_> = helpers(&f)
+        .into_iter()
+        .filter(|h| h.noticed == Noticed::Question)
+        .map(|h| (h.item, h.ended))
+        .collect();
+    assert_eq!(ended, [(None, Some(Ended::Failed))]);
+}

@@ -80,6 +80,16 @@ const USED: [&str; 8] = [
     "outputTokens",
 ];
 
+/// The last JSON result an agent's CLI printed.
+#[must_use]
+pub fn last_result(text: &str) -> Option<serde_json::Value> {
+    text.lines()
+        .rev()
+        .filter(|l| l.trim_start().starts_with('{'))
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find(|v| v["type"] == "result" || !v["is_error"].is_null())
+}
+
 /// How many tokens an agent's CLI said it used, in what it printed: the last such figure.
 #[must_use]
 pub fn tokens_told(output: &str) -> Option<u64> {

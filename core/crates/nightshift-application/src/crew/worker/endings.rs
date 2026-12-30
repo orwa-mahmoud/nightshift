@@ -5,6 +5,8 @@ use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 use std::path::Path;
 
+use nightshift_domain::asked_agent::last_result;
+
 use crate::project::site::Site;
 use crate::system::clock;
 use crate::system::process;
@@ -40,15 +42,6 @@ pub fn own_words(text: &str) -> String {
         }
     }
     out
-}
-
-/// The last JSON result a worker's CLI printed.
-fn last_result(text: &str) -> Option<serde_json::Value> {
-    text.lines()
-        .rev()
-        .filter(|l| l.trim_start().starts_with('{'))
-        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-        .find(|v| v["type"] == "result" || !v["is_error"].is_null())
 }
 
 /// The error a worker's CLI ended on, as its last JSON result tells it; `None` when that result is

@@ -111,6 +111,29 @@ the Coordinator goes on when an agent finishes, fails or goes quiet. That comes 
 host that reports the end of a background command, and otherwise from the watchman, so a background shift
 with `watchMinutes` at `0` waits in its own session.
 
+## Every agent is on record
+
+A shift's page shows each agent that works on it: the Builders, Reviewers and Judges that `ns start-agent`
+starts, and the ones nobody told Nightshift about. Those show as helpers.
+
+- **One short question.** `ns ask-agent --host codex "Is this migration safe to run twice?"` asks another agent
+  and prints its answer. It takes no item and no worktree. Claude Code, Codex and Cursor (Grok Build) only
+  read while they answer.
+- **A command that runs another agent,** such as `codex exec …`, is seen as it begins and as it ends.
+- **An agent a script left in the background** is found by its process, which the shift's watchman looks for
+  every half minute.
+- **A subagent of the conversation** shows by its name and its task, where the host keeps its own record of it.
+
+Each has a record in the shift's `runtime/helpers/`: the agent and its model, what it was asked, when it began
+and ended, how it ended, and its tokens where its program tells them. It stands at an item only when the
+command, the question or the task names one, or when the agent that started it works on one. Otherwise its item
+reads as not known.
+
+What stays unseen: an agent on another computer, one that a script starts and that is gone before the next
+look, and one started from a script outside the shift's own conversations. On Windows an agent whose script
+has already ended cannot be told from one of yours, so it is left out. Without a watchman a script's agents
+are looked for only while `recordComputerUse` is on.
+
 ## Worktrees leave by themselves
 
 A Builder's worktree is deleted once its work is safe in the shift's branch: its item is ticked, its review

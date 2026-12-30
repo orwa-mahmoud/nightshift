@@ -67,6 +67,16 @@ A character or a skill that is missing is never replaced by another: park the li
 fallback or the item yourself. Never delete a worktree or an agent's folder to go on; starting the item
 again goes on from what is there.
 
+### Ask another agent one thing
+
+A second opinion, a fact to look up or a page to read is no item. Ask it with
+`ns ask-agent --host <host> "<question>"`: it prints the answer and nothing else, and the agent only reads.
+It starts with none of this conversation, so the question says all it needs. In the background when it may
+take long.
+
+**Never start another agent with a script or a command of your own.** Nightshift notices one all the same and
+keeps a record of it, but it gets no worktree, no limits, no review and no revival, and often no item.
+
 ### Wait without holding the turn
 
 Wait only when nothing is left for you: every open item is with an agent or comes after one that is, or

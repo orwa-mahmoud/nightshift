@@ -83,8 +83,6 @@ pub fn untrusted_folder(error: &Value, words: &str, cwd: &str) -> Option<String>
 
 /// Cursor's ask mode: questions and answers, with no edits and no commands.
 pub const ASK_MODE: &str = "ask";
-/// Cursor's sandbox, on.
-const SANDBOX_ON: &str = "enabled";
 /// The kind of a Cursor permission that only reads.
 const READ_KIND: &str = "read";
 /// Names of tools that only read, as a permission's title starts with them.
@@ -109,7 +107,7 @@ pub fn arguments(
                 args.push("--trust".to_owned());
             }
             if reviewer {
-                args.extend(["--mode", ASK_MODE, "--sandbox", SANDBOX_ON].map(str::to_owned));
+                args.extend(crate::host::hosts::reading_options("cursor"));
                 for dir in read_dirs {
                     args.push("--add-dir".to_owned());
                     args.push(dir.display().to_string());

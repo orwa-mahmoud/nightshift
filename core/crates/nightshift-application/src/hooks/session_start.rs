@@ -8,10 +8,12 @@
 use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 
+use crate::crew::agents;
 use crate::crew::cast;
 use crate::crew::subagent_work;
 use crate::host::hook_io;
 use crate::host::open_calls::Over;
+use crate::host::pulse;
 use crate::installed::plugin;
 use crate::project::site::Site;
 use crate::receipt::receipts;
@@ -72,6 +74,9 @@ fn reloads(hook: &Hook) -> Option<String> {
             site.name("receipts"),
             receipts::base(&site, &item, None)
         );
+    }
+    if !agents::is_agent(&site) && pulse::hands_out(&site) {
+        nightshift_domain::put!(line, " {}", pulse::STARTS_AGENTS);
     }
     line.push_str(&cast::reminder(&site));
     Some(line)

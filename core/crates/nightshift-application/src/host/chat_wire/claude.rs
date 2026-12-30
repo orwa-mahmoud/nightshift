@@ -58,9 +58,6 @@ pub struct Launch<'a> {
     pub is_reviewer: bool,
 }
 
-/// The tools of a reviewer.
-const READING_TOOLS: &str = "Read,Glob,Grep";
-
 /// The permission rule that lets everything under the folder `dir` be read. A rule writes a full
 /// path after two slashes, and a Windows drive as its letter: `//c/Users`.
 fn reading(dir: &str) -> String {
@@ -90,7 +87,9 @@ pub fn arguments(l: &Launch) -> Vec<String> {
     if l.is_reviewer {
         // Safe mode loads none of the person's files, and no MCP server either, so no one is asked:
         // what is not allowed from the start is refused.
-        args.extend(["--safe-mode", "--tools", READING_TOOLS, "--allowedTools"].map(str::to_owned));
+        args.push("--safe-mode".to_owned());
+        args.extend(crate::host::hosts::reading_options("claude"));
+        args.push("--allowedTools".to_owned());
         args.extend(l.add_dirs.iter().map(|dir| reading(dir)));
     } else {
         args.extend([

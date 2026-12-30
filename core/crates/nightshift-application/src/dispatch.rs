@@ -15,7 +15,7 @@ use crate::shift::shifts;
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 45] = [
+const WRITING: [&str; 46] = [
     "extend",
     "set-rule",
     "profile-review",
@@ -25,6 +25,7 @@ const WRITING: [&str; 45] = [
     "competition",
     "catalog",
     "review",
+    "ask-agent",
     "ask-owner",
     "archive-receipts",
     "stop-shift",
@@ -85,13 +86,14 @@ const READ_ONLY: [&str; 12] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 79] = [
+const TAKE_PROJECT: [&str; 80] = [
     "character",
     "computer-use",
     "extend",
     "set-rule",
     "profile-review",
     "archive-receipts",
+    "ask-agent",
     "ask-owner",
     "competition",
     "catalog",

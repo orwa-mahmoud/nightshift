@@ -36,6 +36,7 @@ pub mod plugin;
 pub mod problem_report;
 pub mod profiles;
 pub mod projects;
+pub mod question;
 pub mod records;
 pub mod removal;
 pub mod retention;
