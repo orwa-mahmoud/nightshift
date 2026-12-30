@@ -87,6 +87,10 @@ fn reads_as_data(line: &str) -> bool {
     let Some(words) = crate::hardhat_text::split_tokens(asked) else {
         return false;
     };
+    // A shell runs its input, and an interpreter's name after it is only an argument of the script.
+    if crate::replaced::names_shell(&words) {
+        return false;
+    }
     let Some(at) = crate::replaced::started(&words) else {
         return false;
     };
@@ -462,6 +466,11 @@ mod tests {
             reduce_heredocs_read_as_data(script),
             format!("python3 - <<'EOF'\n{BODY}\nEOF\ngit add a")
         );
+        let timed = "timeout 60 python3 - <<'EOF'\nit's\nEOF";
+        assert_eq!(
+            reduce_heredocs_read_as_data(timed),
+            format!("timeout 60 python3 - <<'EOF'\n{BODY}\nEOF")
+        );
         let node = "node - <<'EOF'\nconst x = `a`; // it's\nEOF\nrm x";
         assert_eq!(
             reduce_heredocs_read_as_data(node),
@@ -479,6 +488,10 @@ mod tests {
             "su deploy <<'EOF'\ngit add a\nEOF",
             "docker exec -i box bash <<'EOF'\ngit add a\nEOF",
             "sudo bash -eu <<'EOF'\ngit add a\nEOF",
+            "bash -s node <<'EOF'\ngit add a\nEOF",
+            "su node <<'EOF'\ngit add a\nEOF",
+            "sudo bash -s python3 <<'EOF'\ngit add a\nEOF",
+            "/bin/bash -s node <<EOF\ngit add a\nEOF",
             "$S <<'EOF'\nrm x\nEOF",
             "bash - <<EOF\ngit add a\nEOF",
             "sh -c cat <<'EOF'\nrm x\nEOF",

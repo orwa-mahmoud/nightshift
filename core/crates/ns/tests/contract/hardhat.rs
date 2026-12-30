@@ -485,6 +485,18 @@ fn a_git_write_is_judged_by_all_that_its_command_stages() {
             "'vendor'",
         ),
         (
+            "bash -s node <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
+        (
+            "su node <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
+        (
+            "sudo bash -s python3 <<'EOF'\ngit add vendor/lib.txt\nEOF",
+            "'vendor'",
+        ),
+        (
             "source /dev/stdin <<'EOF'\ngit add vendor/lib.txt\nEOF",
             "'vendor'",
         ),
