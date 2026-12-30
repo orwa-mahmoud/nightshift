@@ -1,0 +1,20 @@
+ns record-agents — put agents a script ran on the shift's record.
+
+  ns record-agents --host HOST --model NAME --from TIME [--to TIME] [--agents N] [--worked SECONDS]
+                   [--usage FIGURES] [--item ID] [--project DIR] "TASK"
+
+For agents that a script or a program of your own started, which Nightshift does not see: the shift's
+page then counts them. Run it once they are over, once for each host and model. TASK says in a few
+words what they did. Agents started with ns start-agent or ns ask-agent are on record already.
+
+--from and --to say when the first began and the last ended, as an ISO time or in UNIX seconds; --to
+is now when it is left out. --agents is how many they were, 1 by default. --worked is the time they
+worked added up; leave it out for several agents when nothing measured it. --usage is what they read
+and wrote together, as their programs told it, never an estimate:
+input=N,cache_write=N,cache_read=N,output=N,reasoning=N, where input leaves out what came from the
+cache. A figure left out counts as none; leave --usage out when nothing told, and the page says so.
+
+The shift is the one this conversation works on, or the one NIGHTSHIFT_SHIFT names, a finished one too.
+
+Prints: the record's name
+Exit: 0 recorded · 1 no shift, or it could not be written · 2 usage

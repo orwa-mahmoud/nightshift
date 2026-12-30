@@ -14,6 +14,8 @@ use crate::record::snags;
 use std::path::{Path, PathBuf};
 
 use crate::at_once;
+use crate::crew::helpers;
+use crate::kept::Kept;
 use crate::planning::plan_choice;
 use crate::project::site::Site;
 use crate::project::workspace::records_folder;
@@ -21,12 +23,14 @@ use crate::record::record_files;
 use crate::rules::settings_view::Place;
 use crate::shift::gate_usage::InHand;
 use crate::shift::leaving::Staying;
+use crate::system::clock;
 use crate::system::process::Processes;
 pub use branch::{branch, diff, Branch, Diff, NoDiff};
 pub use carried::{carried, Carried};
 use nightshift_domain::fits::SHIFT;
 use nightshift_domain::layout::{LayoutTable, SEGMENTS_FILE};
 use nightshift_domain::leaving::Why;
+use nightshift_domain::model_work::{self, ModelWork};
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
@@ -162,6 +166,9 @@ pub struct Shift {
     pub shift_log: Option<Log>,
     pub tokens: Tokens,
     pub models: Vec<RanOn>,
+    /// What each model did on it: its own work, and for a shift that of the agents noticed beside it.
+    /// Its Builders, Reviewers and Judges have theirs.
+    pub work: Vec<ModelWork>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
     /// When the first session its receipts record began.
@@ -176,12 +183,14 @@ pub struct Shift {
 }
 
 impl Shift {
-    /// Adds the time of what is in hand, which its receipts say only once it is done.
-    fn count_in_hand(&mut self, held: impl IntoIterator<Item = InHand>) {
-        for spend in held
-            .into_iter()
-            .filter_map(|own| nightshift_domain::session_spend::parse(&own.line))
-        {
+    /// Adds the time of what is in hand, which its receipts say only once it is done: `own`, and what
+    /// each of its `agents` holds.
+    fn count_in_hand(&mut self, own: Option<InHand>, agents: impl IntoIterator<Item = InHand>) {
+        if let Some(spend) = own.as_ref().and_then(|own| session_spend::parse(&own.line)) {
+            model_work::add_session(&mut self.work, &spend);
+        }
+        let held = own.into_iter().chain(agents);
+        for spend in held.filter_map(|own| session_spend::parse(&own.line)) {
             self.working_seconds += spend.working_seconds.unwrap_or(0);
             self.paused_seconds += spend.paused_seconds.unwrap_or(0);
         }
@@ -211,6 +220,11 @@ impl Shift {
             ShiftState::Stopped if self.is_ticked_off() => ShiftState::Ended,
             state => state,
         }
+    }
+
+    /// Whether it is a shift at work, whose times run on while its records stand.
+    fn is_at_work(&self) -> bool {
+        self.role == Role::Shift && self.state == ShiftState::Armed
     }
 
     /// Whether every item it has is ticked or closed.
@@ -274,6 +288,9 @@ pub fn item_parts(project: &Path, shift: &Shift) -> Vec<String> {
         Vec::new()
     })
 }
+
+/// The shifts read before, each with its agents, by the project and the shift's folder.
+static READ: Kept<(PathBuf, PathBuf), Vec<Shift>> = Kept::new();
 
 /// Who a shift folder is before its records are read.
 struct Identity {
@@ -407,11 +424,10 @@ fn load(
     };
     let state = records::shift_state(markers, who.archive.is_some(), records::work_left(&items));
     let own = worked.of(&who.live_name);
+    let is_told = worked.tell_of(&who.live_name);
     let worked = match who.role {
         Role::Shift => SessionTime::by_shift(&worked.times),
-        Role::Agent(_) if worked.tell_of(&who.live_name) => {
-            SessionTime::by_agent(&worked.times, &who.live_name)
-        }
+        Role::Agent(_) if is_told => SessionTime::by_agent(&worked.times, &who.live_name),
         // An agent whose program ran no hook of Nightshift's wrote no session.
         Role::Agent(_) => SessionTime::by_worker(result.as_deref().unwrap_or_default()),
     };
@@ -424,6 +440,18 @@ fn load(
     } else {
         recorded.or(worked.last)
     };
+    let beside = match who.role {
+        Role::Agent(_) if !is_told => worked.working,
+        _ => 0,
+    };
+    let started_on = records::worker_model(result.as_deref());
+    let mut work = model_work::of_run(&kept, &own, beside, &started_on);
+    if who.role == Role::Shift {
+        // One whose end nobody saw is counted to the last moment of a shift that is over.
+        let last = (state != ShiftState::Armed).then(|| last_work.unwrap_or(0));
+        let noticed = helpers::kept_in(&at(helpers::RECORDS)?)?;
+        model_work::add_helpers(&mut work, &noticed, last.unwrap_or_else(clock::epoch_now));
+    }
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
@@ -451,6 +479,7 @@ fn load(
         shift_log,
         tokens,
         models: RanOn::of(models, &own),
+        work,
         working_seconds: worked.working,
         paused_seconds: worked.paused,
         first_session: worked.first,
@@ -536,15 +565,23 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
 /// # Errors
 /// As [`all`].
 pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, RecordError> {
-    those(project, processes, |_| true)
+    let mut out = those(project, |_| true)?;
+    tell_now(project, &mut out, processes);
+    Ok(out)
 }
 
-/// The shifts of [`all`] whose id `wanted` takes, each with its agents; no record of another is read.
-fn those(
-    project: &Path,
-    processes: &Processes,
-    wanted: impl Fn(&str) -> bool,
-) -> Result<Vec<Shift>, RecordError> {
+/// [`all`] as the records alone tell them, for an answer that needs nothing of what only this
+/// computer says of a shift now: who works it, and what is in hand.
+///
+/// # Errors
+/// As [`all`].
+pub fn recorded(project: &Path) -> Result<Vec<Shift>, RecordError> {
+    those(project, |_| true)
+}
+
+/// The shifts of [`recorded`] whose id `wanted` takes, each with its agents; no record of another is
+/// read.
+fn those(project: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<Shift>, RecordError> {
     let table = layout()?;
     let root = records_folder(project);
     let mut out = Vec::new();
@@ -556,17 +593,25 @@ fn those(
         .map_err(|e| unreadable(&live, &e))?
         .0
         .into_iter()
-        .filter(|name| wanted(&records::listed_shift_id(None, name)))
         .map(|name| (live.join(&name), name, None))
         .collect();
     folders.extend(
         filed_shifts(table, project)?
             .into_iter()
-            .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
             .map(|f| (f.dir.clone(), f.name.clone(), Some(f))),
     );
+    folders.retain(|(_, name, filed)| {
+        let archive = filed.as_ref().map(|f| f.archive.as_str());
+        wanted(&records::listed_shift_id(archive, name))
+    });
     for read in at_once::each(&folders, |(dir, name, filed)| {
-        shift_and_agents(table, project, dir, name, filed.as_ref())
+        let of = (project.to_path_buf(), dir.clone());
+        READ.or_read(
+            of,
+            dir,
+            |read| !read.iter().any(Shift::is_at_work),
+            || shift_and_agents(table, project, dir, name, filed.as_ref()),
+        )
     }) {
         out.append(&mut read?);
     }
@@ -588,7 +633,6 @@ fn those(
             shift.title = title;
         }
     }
-    tell_now(project, &mut out, processes);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
@@ -626,7 +670,8 @@ pub fn one(project: &Path, id: &str) -> Result<(Shift, Vec<Shift>), RecordError>
         id.strip_prefix(shift)
             .is_some_and(|agent| agent.is_empty() || agent.starts_with('-'))
     };
-    let mut all = those(project, &Processes::listed_once(), holds)?;
+    let mut all = those(project, holds)?;
+    tell_now(project, &mut all, &Processes::listed_once());
     let at = all
         .iter()
         .position(|r| r.id == *id)
@@ -653,20 +698,34 @@ pub(super) fn parked_for<'a>(
     })
 }
 
-/// The open decisions parked for `shift`.
-fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecision>, RecordError> {
-    let all = super::plans::all_decisions(project).map_err(|e| match e {
+/// Every decision of the project that waits for an answer, live and filed.
+///
+/// # Errors
+/// The decisions cannot be read.
+pub fn undecided(project: &Path) -> Result<Vec<Decision>, RecordError> {
+    let mut all = super::plans::recorded_decisions(project).map_err(|e| match e {
         super::plans::PlansError::Unreadable(why) => RecordError::Unreadable(why),
-        other => RecordError::Unreadable(format!("the decisions of {}: {other:?}", shift.id)),
+        other => {
+            RecordError::Unreadable(format!("the decisions of {}: {other:?}", project.display()))
+        }
     })?;
-    Ok(parked_for(project, shift, &all)
-        .filter(|d| d.state.is_open() && !d.notice)
+    all.retain(|d| d.state.is_open());
+    Ok(all)
+}
+
+/// Those of `undecided` that were parked for `shift`.
+fn open_decisions(
+    project: &Path,
+    shift: &Shift,
+    undecided: &[Decision],
+) -> Vec<review::OpenDecision> {
+    parked_for(project, shift, undecided)
         .map(|d| review::OpenDecision {
             id: d.id.clone(),
             title: d.title.clone(),
             item: d.item.clone(),
         })
-        .collect())
+        .collect()
 }
 
 /// When the shift's checks run and where they stand, for its page: the cadence, when they last ran,

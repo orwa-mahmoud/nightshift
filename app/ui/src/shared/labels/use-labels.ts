@@ -1,6 +1,6 @@
 import type { Label, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_PATHS } from "@contracts/drafts";
-import { QUERY_KEYS } from "@core/constants";
+import { QUERY_KEYS, RECORDS_FRESH_MS } from "@core/constants";
 import { useByProject } from "@shared/projects/use-by-project";
 import { queryOptions, useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -40,7 +40,7 @@ const labelsRead = (results: readonly { readonly data: LabelsResponse | undefine
 
 /** The priorities and tags each of the projects can carry, in their catalogs' order, and all of them together for a filter. */
 export const useLabelsOf = (projectIds: readonly string[]) => {
-  const read = useQueries({ queries: projectIds.map(labelsQuery), combine: labelsRead });
+  const read = useQueries({ queries: projectIds.map((projectId) => ({ ...labelsQuery(projectId), staleTime: RECORDS_FRESH_MS })), combine: labelsRead });
   const of = useByProject(projectIds, read, NONE);
   const all = useMemo(() => allLabels(projectIds.map(of)), [of]);
   return { of, all };

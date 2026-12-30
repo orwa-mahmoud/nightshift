@@ -1,5 +1,8 @@
 //! Small readings of a text that many records and commands share.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use regex::Regex;
 
 /// Whether `c` is one of the six spaces of ASCII, as a POSIX shell's `[[:space:]]` has them.
@@ -29,6 +32,23 @@ pub fn counted(many: impl std::fmt::Display, one: &str) -> String {
 #[must_use]
 pub fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("a fixed pattern compiles")
+}
+
+/// [`pattern`], compiled the first time it is asked for: for a text that is read many times over.
+///
+/// # Panics
+/// As [`pattern`].
+#[must_use]
+pub fn held_pattern(text: &str) -> Arc<Regex> {
+    static HELD: Mutex<Option<HashMap<String, Arc<Regex>>>> = Mutex::new(None);
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    let held = held.get_or_insert_default();
+    if let Some(compiled) = held.get(text) {
+        return Arc::clone(compiled);
+    }
+    let compiled = Arc::new(pattern(text));
+    held.insert(text.to_owned(), Arc::clone(&compiled));
+    compiled
 }
 
 /// `n` as the signed number a page's layout and a timeline reckon with.

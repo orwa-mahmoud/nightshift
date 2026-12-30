@@ -74,6 +74,7 @@ mod migrate_decisions;
 mod migrate_layout4;
 mod migrate_snags;
 mod migrate_state;
+mod model_work;
 mod morning_read;
 mod morning_receipt;
 mod naming;

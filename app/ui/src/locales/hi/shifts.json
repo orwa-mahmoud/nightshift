@@ -389,7 +389,12 @@
     "noAgent": "अभी तक किसी एजेंट ने इस पर काम नहीं किया।",
     "noAgentRecorded": "किसी एजेंट का काम दर्ज नहीं है।",
     "startToFinish": "शुरू से अंत तक",
-    "agent": "एजेंट"
+    "agent": "एजेंट",
+    "untold_one": "{{count}} की टोकन गिनती दर्ज नहीं",
+    "untold_other": "{{count}} की टोकन गिनती दर्ज नहीं",
+    "timeUnknown": "समय दर्ज नहीं",
+    "untimed_one": "{{count}} का समय दर्ज नहीं",
+    "untimed_other": "{{count}} का समय दर्ज नहीं"
   },
   "facts": {
     "when": "समय",
@@ -769,7 +774,9 @@
       "judge_one": "{{count}} निर्णायक",
       "judge_other": "{{count}} निर्णायक",
       "helper_one": "{{count}} सहायक",
-      "helper_other": "{{count}} सहायक"
+      "helper_other": "{{count}} सहायक",
+      "subagent_one": "{{count}} सब-एजेंट",
+      "subagent_other": "{{count}} सब-एजेंट"
     },
     "nobody": "इस पल कोई काम पर नहीं है।",
     "subagents_one": "{{count}} और सब-एजेंट",

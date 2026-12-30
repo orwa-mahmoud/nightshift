@@ -104,7 +104,7 @@ fn is_there(record: &Path) -> Option<PathBuf> {
 }
 
 fn coordinators(project: &Path) -> Result<Vec<Shift>, String> {
-    Ok(shifts::all(project)
+    Ok(shifts::recorded(project)
         .map_err(|e| format!("the shifts of {} cannot be read: {e:?}", project.display()))?
         .into_iter()
         .filter(|s| s.role == Role::Shift)

@@ -1,7 +1,7 @@
 import { placeOf } from "@shared/agents/use-host-name";
-import type { ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
-import { SHIFT_STATES } from "@contracts/shifts";
-import type { TimelineHelper } from "@contracts/timeline";
+import type { AgentRole, ModelWork, ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
+import { MODEL_RUNS, SHIFT_STATES } from "@contracts/shifts";
+import { tokensOf } from "./receipt-tokens";
 import { agentOfMoment } from "./floor/replay";
 import type { NightEvent } from "./night";
 import { TIMELINE_KINDS } from "@contracts/timeline";
@@ -53,14 +53,23 @@ const peakOf = (intervals: readonly (readonly [number, number])[]): number => {
   return peak;
 };
 
+/** What a talk leaves on the record whether the shift is on or off. */
+const QUESTIONS: ReadonlySet<NightEvent["kind"]> = new Set([TIMELINE_KINDS.decisionParked, TIMELINE_KINDS.decisionAnswered]);
+
 /**
- * The shift's own moments. A person's answer may come days later, and a question parked while the plan was
- * written came before the shift: neither is the shift at work. A shift whose only moments are questions keeps them.
+ * The shift's own moments. A person's answer may come days later, and a question may be parked while the plan
+ * is written or in a talk after the clock-out: none of them is the shift at work. A shift whose only moments are
+ * questions keeps them.
  */
 const workOf = (moments: readonly Moment[]): readonly Moment[] => {
   const own = moments.filter((moment) => moment.event.kind !== TIMELINE_KINDS.decisionAnswered);
-  const start = own.findIndex((moment) => moment.event.kind !== TIMELINE_KINDS.decisionParked);
-  return start === -1 ? own : own.slice(start);
+  let isOn = false;
+  const work = own.filter(({ event: { kind } }) => {
+    if (QUESTIONS.has(kind)) return isOn;
+    isOn = kind !== TIMELINE_KINDS.clockOut;
+    return true;
+  });
+  return work.length === 0 ? own : work;
 };
 
 /** The time a shift was on, stretch by stretch: each runs from its first moment to its clock-out, and the gap before a resumed stretch is not counted. */
@@ -99,7 +108,8 @@ type Worked = readonly [from: number, to: number];
 /**
  * When each item was worked, from its moments in order. One that agents worked is worked while any of them
  * is at it, and while it is the one the Coordinator took up last; once neither holds its time stops, done
- * or not. One whose records name no agent is worked from its start until it closes.
+ * or not. One whose records name no agent is worked from its start until it closes. No item is worked
+ * between a clock-out and the shift's next moment.
  */
 class ItemClock {
   readonly done: { readonly itemId: string; readonly worked: Worked }[] = [];
@@ -107,9 +117,12 @@ class ItemClock {
   readonly begun = new Set<string>();
   readonly #agents = new Map<string, Set<string>>();
   #lead: string | null = null;
+  #stopped: number | null = null;
 
   see(moment: Moment): void {
     const { event, ms } = moment;
+    if (event.kind === TIMELINE_KINDS.clockOut) this.#stopped ??= ms;
+    else if (!QUESTIONS.has(event.kind)) this.#goOn(moment);
     const { itemId, kind } = event;
     if (itemId === null) return;
     const agent = agentOfMoment(event)?.id ?? "";
@@ -129,6 +142,17 @@ class ItemClock {
       this.begun.delete(itemId);
       if (this.#lead === itemId) this.#lead = null;
       this.#settle(itemId, ms);
+    }
+  }
+
+  /** Takes the time the shift was off out of the items it had in hand. */
+  #goOn(moment: Moment): void {
+    const stopped = this.#stopped;
+    this.#stopped = null;
+    if (stopped === null) return;
+    for (const [itemId, { ms }] of this.open) {
+      if (ms < stopped) this.done.push({ itemId, worked: [ms, stopped] });
+      this.open.set(itemId, moment);
     }
   }
 
@@ -209,101 +233,15 @@ export const paceOfAgent = (own: readonly NightEvent[], agent: Pick<ShiftSummary
 /** A shift no agent has worked yet: never started and no working time on record. Its only events are the person's own. */
 export const neverWorked = (shift: ShiftDetail): boolean => shift.state === SHIFT_STATES.notArmed && shift.time.workingSeconds === 0;
 
-/** The groups that did some work: a coordinator with no model, no time and no output has not worked yet. */
-export const workersOf = (shift: ShiftDetail): readonly CrewGroup[] => crewOf(shift).filter((group) => group.name !== null || group.seconds > 0 || group.output > 0);
-
-/** One kind of worker in a shift: the coordinator, or the agents that ran one model. */
-interface CrewGroup {
-  readonly key: string;
-  /** Null when the records never named the model. */
-  readonly name: string | null;
-  readonly colour: string;
-  readonly hosts: readonly string[];
-  /** How many agents it was; zero for the coordinator. */
-  readonly agents: number;
-  readonly seconds: number;
-  /** What it wrote. */
-  readonly output: number;
-}
-
-/** The agents of one program and model that were noticed at work. */
-interface HelperGroup {
-  readonly key: string;
-  readonly host: string;
-  /** Null when no command named a model. */
-  readonly name: string | null;
-  readonly colour: string;
-  readonly helpers: number;
-  readonly seconds: number;
-  /** Everything they read and wrote; null when any of them does not tell. */
-  readonly tokens: number | null;
-}
-
-/** The noticed agents of a shift by program and model, each at work counted to `now`. */
-export const helperGroups = (helpers: readonly TimelineHelper[], now: number): readonly HelperGroup[] => {
-  const groups = new Map<string, HelperGroup>();
-  for (const { host, model, from, to, tokens } of helpers) {
-    const name = model === null ? null : modelNameOf(model);
-    const key = `helpers-${host}/${name ?? ""}`;
-    const seen = groups.get(key) ?? { key, host, name, colour: modelColourOf(model ?? host), helpers: 0, seconds: 0, tokens: 0 };
-    const seconds = Math.max(0, (to ?? now / SECOND_MS) - from);
-    groups.set(key, { ...seen, helpers: seen.helpers + 1, seconds: seen.seconds + seconds, tokens: seen.tokens === null || tokens === null ? null : seen.tokens + tokens });
-  }
-  return [...groups.values()];
-};
+const NO_TOKENS: TokenCount = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 };
 
 const modelKey = (model: ShiftModel): string => `${placeOf(model)}/${model.model}`;
-const NO_MODEL_COLOUR = modelColourOf("");
-
-const namesOf = (models: readonly ShiftModel[]): string | null => {
-  const names = [...new Set(models.map((model) => modelNameOf(model.model)).filter((name) => name !== null))];
-  return names.length === 0 ? null : names.join(" + ");
-};
 
 /** The models the Coordinator itself worked on: the shift's own, without those only its agents used. */
 export const coordinatorModels = (shift: ShiftDetail): readonly ShiftModel[] => {
   const agentModels = new Set(shift.agents.flatMap((agent) => agent.models.map(modelKey)));
   const ownModels = shift.models.filter((model) => !agentModels.has(modelKey(model)));
   return ownModels.length === 0 ? shift.models : ownModels;
-};
-
-/**
- * Who worked a shift, the coordinator first. A shift's own time counts its agents' sessions too, so the
- * coordinator's share is what is left once the agents' own time is taken out.
- */
-export const crewOf = (shift: ShiftDetail): readonly CrewGroup[] => {
-  const ownModels = coordinatorModels(shift);
-  const agentSeconds = shift.agents.reduce((sum, agent) => sum + agent.time.workingSeconds, 0);
-  const coordinator: CrewGroup = {
-    key: "coordinator",
-    name: namesOf(ownModels),
-    colour: ownModels[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(ownModels[0].model),
-    hosts: [...new Set(ownModels.map(placeOf))],
-    agents: 0,
-    seconds: Math.max(0, shift.time.workingSeconds - agentSeconds),
-    output: shift.tokens.output,
-  };
-  const groups = new Map<string, { name: string | null; colour: string; hosts: Set<string>; agents: number; seconds: number; output: number }>();
-  for (const agent of shift.agents) {
-    const name = namesOf(agent.models);
-    const seen = groups.get(name ?? "");
-    if (seen === undefined) {
-      groups.set(name ?? "", {
-        name,
-        colour: agent.models[0] === undefined ? NO_MODEL_COLOUR : modelColourOf(agent.models[0].model),
-        hosts: new Set(agent.models.map(placeOf)),
-        agents: 1,
-        seconds: agent.time.workingSeconds,
-        output: agent.tokens.output,
-      });
-      continue;
-    }
-    for (const model of agent.models) seen.hosts.add(placeOf(model));
-    seen.agents += 1;
-    seen.seconds += agent.time.workingSeconds;
-    seen.output += agent.tokens.output;
-  }
-  return [coordinator, ...[...groups].map(([key, group]) => ({ key: `agents-${key}`, ...group, hosts: [...group.hosts] }))];
 };
 
 const addTokens = (left: TokenCount, right: TokenCount): TokenCount => ({
@@ -314,12 +252,78 @@ const addTokens = (left: TokenCount, right: TokenCount): TokenCount => ({
   reasoning: left.reasoning + right.reasoning,
 });
 
-/** A shift as a whole: its own tokens and models with its agents'. Its time already counts theirs. */
+/** What each model of a run did. A core that does not send it told the run's own time and tokens alone, which its first model then has. */
+const workIn = (run: ShiftSummary, agents: readonly ShiftSummary[]): readonly ModelWork[] => {
+  if (run.work !== undefined) return run.work;
+  const [first] = run.models;
+  const seconds = agents.reduce((left, agent) => left - agent.time.workingSeconds, run.time.workingSeconds);
+  if (first === undefined && seconds <= 0) return [];
+  return [{ ran: MODEL_RUNS.own, host: first?.host ?? "", connection: first?.connection ?? null, model: first?.model ?? null, agents: 1, seconds: Math.max(0, seconds), tokens: run.tokens, unsplitTokens: 0, untold: 0, untimed: 0 }];
+};
+
+/** In which way a model worked on a shift: as one of its roles, as subagents, or as agents noticed beside it. */
+export type WorkedAs = AgentRole | typeof MODEL_RUNS.subagent | typeof MODEL_RUNS.helper;
+
+/** What one model of one host did on a shift, whoever ran it. */
+interface ModelTotal {
+  readonly key: string;
+  /** Null when the records never named the model. */
+  readonly name: string | null;
+  readonly colour: string;
+  /** Its host, and the connection it was on. */
+  readonly place: string;
+  /** Who ran it, and how many of each. */
+  readonly as: readonly { readonly role: WorkedAs; readonly count: number }[];
+  readonly seconds: number;
+  readonly tokens: TokenCount;
+  /** Tokens nobody told the kinds of. */
+  readonly unsplit: number;
+  /** How many of its agents told no tokens. */
+  readonly untold: number;
+  /** How many of its agents have no time on record. */
+  readonly untimed: number;
+}
+
+/** Every token a model used. */
+export const allTokens = ({ tokens, unsplit }: Pick<ModelTotal, "tokens" | "unsplit">): number => (tokensOf(tokens) ?? 0) + unsplit;
+
+/** What each model did on a shift, its agents' work and that of the agents noticed beside it included: the one that used the most tokens first. */
+export const modelTotals = (shift: ShiftDetail): readonly ModelTotal[] => {
+  const totals = new Map<string, ModelTotal>();
+  const count = (role: AgentRole, work: ModelWork): void => {
+    const name = work.model === null ? null : modelNameOf(work.model);
+    const place = placeOf(work);
+    const key = `${place}/${name ?? ""}`;
+    const as: WorkedAs = work.ran === MODEL_RUNS.own ? role : work.ran;
+    const seen = totals.get(key) ?? { key, name, colour: modelColourOf(work.model ?? work.host), place, as: [], seconds: 0, tokens: NO_TOKENS, unsplit: 0, untold: 0, untimed: 0 };
+    const known = seen.as.some((who) => who.role === as);
+    totals.set(key, {
+      ...seen,
+      as: known ? seen.as.map((who) => (who.role === as ? { ...who, count: who.count + work.agents } : who)) : [...seen.as, { role: as, count: work.agents }],
+      seconds: seen.seconds + work.seconds,
+      tokens: addTokens(seen.tokens, work.tokens),
+      unsplit: seen.unsplit + work.unsplitTokens,
+      untold: seen.untold + work.untold,
+      untimed: seen.untimed + work.untimed,
+    });
+  };
+  for (const run of [shift, ...shift.agents]) for (const work of workIn(run, run === shift ? shift.agents : [])) count(run.role, work);
+  return [...totals.values()].sort((left, right) => allTokens(right) - allTokens(left));
+};
+
+/** A shift as a whole: what its agents did beside its own work, and its time, tokens and models with theirs. */
 export const withAgents = (shift: ShiftSummary, all: readonly ShiftSummary[]): ShiftSummary => {
   const agents = all.filter((each) => each.parentId === shift.id);
-  const models = new Map(shift.models.map((model) => [modelKey(model), model]));
-  for (const agent of agents) for (const model of agent.models) models.set(modelKey(model), model);
-  return { ...shift, tokens: agents.reduce((sum, agent) => addTokens(sum, agent.tokens), shift.tokens), models: [...models.values()] };
+  const work = [...workIn(shift, agents), ...agents.flatMap((agent) => workIn(agent, []))];
+  const ran = work.flatMap(({ host, connection, model }) => (model === null ? [] : [{ host, connection, model }]));
+  const models = new Map([...ran, ...[shift, ...agents].flatMap((run) => run.models)].map((model) => [modelKey(model), model]));
+  return {
+    ...shift,
+    work,
+    time: { ...shift.time, workingSeconds: work.reduce((sum, { seconds }) => sum + seconds, 0) },
+    tokens: work.reduce((sum, { tokens }) => addTokens(sum, tokens), NO_TOKENS),
+    models: [...models.values()],
+  };
 };
 
 /** Orders shifts by name, the newest first: the tenth shift of a day comes before its second. */

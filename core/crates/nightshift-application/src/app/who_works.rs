@@ -99,7 +99,7 @@ fn built_by(lines: &[String]) -> Option<(String, String, u64)> {
 fn went(project: &Path) -> Result<BTreeMap<(String, String), Went>, RecordError> {
     let table = layout()?;
     let mut out: BTreeMap<(String, String), Went> = BTreeMap::new();
-    for shift in shifts::all(project)?
+    for shift in shifts::recorded(project)?
         .iter()
         .filter(|r| r.parent_id.is_none())
     {

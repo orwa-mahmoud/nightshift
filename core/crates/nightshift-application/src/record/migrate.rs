@@ -31,9 +31,9 @@ mod waiting;
 
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
-use std::cell::OnceCell;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use documents::is_md;
 use moves::{composed, inner_first, inside_of, planned_moves, Moves};
@@ -114,7 +114,7 @@ struct Plan<'a> {
     several: bool,
     version: String,
     /// The archive folder, once it was asked for.
-    archive: OnceCell<String>,
+    archive: OnceLock<String>,
     /// Whether Git shares the archive, so a folder in it is tagged with its shift's identity.
     shared: bool,
     /// Whether the marker names an earlier layout. A clone that pulled a migration is not behind,
@@ -150,7 +150,7 @@ impl<'a> Plan<'a> {
             run,
             several,
             version: version_text(site).unwrap_or_default(),
-            archive: OnceCell::new(),
+            archive: OnceLock::new(),
             shared: false,
             behind: kind(site.workspace()) == StateKind::Legacy,
         }

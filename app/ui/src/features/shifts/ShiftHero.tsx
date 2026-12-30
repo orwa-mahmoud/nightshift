@@ -19,7 +19,7 @@ import { useHelperName } from "./HelperLine";
 import { InlineText } from "@shared/markdown/InlineText";
 import { plainWords } from "@shared/markdown/parse";
 import { ShiftFacts, ShiftWhen } from "./ShiftFacts";
-import { helperGroups, neverWorked, type ShiftPace, workersOf } from "./shift-insights";
+import { allTokens, modelTotals, neverWorked, type ShiftPace, type WorkedAs } from "./shift-insights";
 import { isDoneUnrecorded, standingOf } from "@shared/shifts/standing";
 import { countMoved } from "./moved-work";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -66,18 +66,65 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
   );
 };
 
-/** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
-export const ShiftHero = ({ projectId, shift, pace, work, cast, now }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast; /** To when an agent still at work is counted. */ now: number }>) => {
+const TOKEN_KINDS = ["input", "cacheWrite", "cacheRead", "output"] as const;
+
+/** One model that worked the shift: who ran it, for how long, and every token it used by its kind. `own` is the run the page is of. */
+const ModelRow = ({ model, longest, own }: Readonly<{ model: ReturnType<typeof modelTotals>[number]; longest: number; own: Readonly<{ role: WorkedAs; said: string }> }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const hostName = useHostName();
+  const format = useFormat();
+  const tokens = allTokens(model);
+  const kinds = TOKEN_KINDS.filter((kind) => model.tokens[kind] > 0).map((kind) => `${t(`receipt.tokens.${kind}`)} ${format.compact(model.tokens[kind])}`);
+  // No tokens counted after real work means none were recorded, not that none were used.
+  const used = tokens === 0 ? t("helper.tokensUnknown") : t("receiptCard.usage", { tokens: format.compact(tokens) });
+  const who = model.as.map(({ role, count }) => (role === own.role ? own.said : t(`atWork.roles.${role}`, { count })));
+  const missing = [
+    ...(model.untimed > 0 && model.seconds > 0 ? [t("hero.untimed", { count: model.untimed })] : []),
+    ...(model.untold > 0 && tokens > 0 ? [t("hero.untold", { count: model.untold })] : []),
+  ];
+  return (
+    <div className={classes.agent} data-testid="model-row">
+      <Group gap={8} wrap="nowrap">
+        <span className={classes.swatch} style={{ background: model.colour }} />
+        <Text fw={600} truncate dir="auto">
+          {model.name ?? t("modelNotRecorded")}
+        </Text>
+        <Text size="xs" c="dimmed" truncate>
+          {hostName(model.place)}
+        </Text>
+      </Group>
+      {model.seconds > 0 ? (
+        <div className={classes.track}>
+          <div className={classes.fill} style={{ width: `${String((model.seconds / longest) * PERCENT)}%`, background: model.colour }} />
+        </div>
+      ) : (
+        <span />
+      )}
+      <Text size="sm" ta="end" style={{ fontVariantNumeric: "tabular-nums" }}>
+        <b>{model.seconds === 0 ? t("hero.timeUnknown") : format.duration(model.seconds)}</b> · {used}
+      </Text>
+      <div className={classes.agentMore}>
+        {[who, kinds, missing]
+          .filter((words) => words.length > 0)
+          .map((words) => (
+            <Text key={words[0]} size="xs" c="dimmed">
+              {words.join(" · ")}
+            </Text>
+          ))}
+      </div>
+    </div>
+  );
+};
+
+/** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
+export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const format = useFormat();
   const total = shift.items.length;
   const done = shift.ticked;
-  const crew = workersOf(shift);
-  // The page of one agent tells of that agent alone.
-  const helped = shift.parentId === null ? helperGroups(cast.helpers, now) : [];
-  const longest = Math.max(1, ...crew.map((group) => group.seconds), ...helped.map((group) => group.seconds));
+  const worked = modelTotals(shift);
+  const longest = Math.max(1, ...worked.map((model) => model.seconds));
   const took = neverWorked(shift) ? null : pace.tookSeconds;
   const unrecorded = isDoneUnrecorded(shift);
   /** What stands where the time would, for a shift nobody worked. */
@@ -171,51 +218,13 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast, now }: Readonly<
       <Section title={t("hero.agents")}>
         <Stack gap="sm">
           {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} />}
-          {crew.length + helped.length === 0 && shift.state !== SHIFT_STATES.armed && (
+          {worked.length === 0 && shift.state !== SHIFT_STATES.armed && (
             <Text size="sm" c="dimmed">
               {t(unrecorded ? "hero.noAgentRecorded" : "hero.noAgent")}
             </Text>
           )}
-          {crew.map((group) => (
-            <div key={group.key} className={classes.agent} data-testid="crew-group">
-              <Group gap={8} wrap="nowrap">
-                <span className={classes.swatch} style={{ background: group.colour }} />
-                <Text fw={600} truncate dir="auto">
-                  {group.name ?? t("modelNotRecorded")}
-                </Text>
-                <Text size="xs" c="dimmed" truncate>
-                  {format.names(group.hosts.map(hostName))}
-                  {group.agents > 0 ? ` ×${format.number(group.agents)}` : ` · ${roleSaid}`}
-                </Text>
-              </Group>
-              <div className={classes.track}>
-                <div className={classes.fill} style={{ width: `${String((group.seconds / longest) * PERCENT)}%`, background: group.colour }} />
-              </div>
-              <Text size="sm" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                <b>{format.duration(group.seconds)}</b>
-                {/* No output counted after real work means none was recorded, not that nothing was written. */}
-                {!(group.output === 0 && group.seconds > 0) && <> · {t("hero.out", { amount: format.compact(group.output) })}</>}
-              </Text>
-            </div>
-          ))}
-          {helped.map((group) => (
-            <div key={group.key} className={classes.agent} data-testid="helper-group">
-              <Group gap={8} wrap="nowrap">
-                <span className={classes.swatch} style={{ background: group.colour }} />
-                <Text fw={600} truncate dir="auto">
-                  {group.name ?? hostName(group.host)}
-                </Text>
-                <Text size="xs" c="dimmed" truncate>
-                  {[...(group.name === null ? [] : [hostName(group.host)]), t("atWork.roles.helper", { count: group.helpers })].join(" · ")}
-                </Text>
-              </Group>
-              <div className={classes.track}>
-                <div className={classes.fill} style={{ width: `${String((group.seconds / longest) * PERCENT)}%`, background: group.colour }} />
-              </div>
-              <Text size="sm" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                <b>{format.duration(group.seconds)}</b> · {group.tokens === null ? t("helper.tokensUnknown") : t("receiptCard.usage", { tokens: format.compact(group.tokens) })}
-              </Text>
-            </div>
+          {worked.map((model) => (
+            <ModelRow key={model.key} model={model} longest={longest} own={{ role: shift.role, said: roleSaid }} />
           ))}
         </Stack>
         {hasContext(shift) && (

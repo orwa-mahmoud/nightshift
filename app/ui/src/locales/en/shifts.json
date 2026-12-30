@@ -389,7 +389,12 @@
     "noAgent": "No agent has worked on it yet.",
     "noAgentRecorded": "No agent's work is on record.",
     "startToFinish": "From start to finish",
-    "agent": "Agent"
+    "agent": "Agent",
+    "untold_one": "{{count}} left no token count",
+    "untold_other": "{{count}} left no token count",
+    "timeUnknown": "time not recorded",
+    "untimed_one": "{{count}} left no time",
+    "untimed_other": "{{count}} left no time"
   },
   "facts": {
     "when": "When",
@@ -769,7 +774,9 @@
       "judge_one": "{{count}} Judge",
       "judge_other": "{{count}} Judges",
       "helper_one": "{{count}} helper",
-      "helper_other": "{{count}} helpers"
+      "helper_other": "{{count}} helpers",
+      "subagent_one": "{{count}} subagent",
+      "subagent_other": "{{count}} subagents"
     },
     "nobody": "Nobody is working at this moment.",
     "subagents_one": "{{count}} other subagent",

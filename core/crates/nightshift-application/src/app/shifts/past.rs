@@ -1,9 +1,12 @@
 //! What a shift went through: what it worked, its pauses, the work it left and how it stands.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use crate::kept::Kept;
 use crate::shift::shift_history;
+use crate::system::clock;
 use nightshift_domain::layout::LayoutTable;
+use nightshift_domain::plan_records::Decision;
 use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::shift_review as review;
@@ -29,8 +32,12 @@ pub(super) fn event_streams(
     Ok(streams)
 }
 
+/// Every gate check of a shift with its attempts, and its review summary.
+pub type Insight = (Vec<review::Check>, review::Review);
+
 /// What a shift's page says beyond its records: every gate check with its attempts, and the
-/// review summary. Agents' own logs count toward their shift.
+/// review summary. Agents' own logs count toward their shift. `undecided` are the project's
+/// decisions that wait for an answer.
 ///
 /// # Errors
 /// The shift's records cannot be read.
@@ -38,7 +45,24 @@ pub fn insight(
     project: &Path,
     shift: &Shift,
     agents: &[Shift],
-) -> Result<(Vec<review::Check>, review::Review), RecordError> {
+    undecided: &[Decision],
+) -> Result<Insight, RecordError> {
+    /// Those of the shifts whose own folder holds all that is said of them.
+    static READ: Kept<PathBuf, Insight> = Kept::new();
+    let decisions = open_decisions(project, shift, undecided);
+    let read = || read_insight(project, shift, agents, &decisions);
+    if decisions.is_empty() && agents.iter().all(|a| a.dir.starts_with(&shift.dir)) {
+        return READ.or_read(shift.dir.clone(), &shift.dir, |_| true, read);
+    }
+    read()
+}
+
+fn read_insight(
+    project: &Path,
+    shift: &Shift,
+    agents: &[Shift],
+    decisions: &[review::OpenDecision],
+) -> Result<Insight, RecordError> {
     let table = layout()?;
     let mut streams = event_streams(table, &shift.dir)?;
     for agent in agents {
@@ -64,8 +88,7 @@ pub fn insight(
     for name in crate::app::records::file_names(&receipts_dir, crate::app::timeline::is_morning)? {
         mornings.extend(text(&receipts_dir.join(name))?);
     }
-    let decisions = open_decisions(project, shift)?;
-    let summary = review::review(&shift.items, &receipts, &checks, &decisions, &mornings);
+    let summary = review::review(&shift.items, &receipts, &checks, decisions, &mornings);
     Ok((checks, summary))
 }
 
@@ -92,6 +115,8 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
 pub struct Worked {
     pub started: Option<i64>,
     pub last: Option<i64>,
+    /// The seconds between both in which it was paused.
+    pub paused: i64,
 }
 
 /// When `shift` started and was last worked on; neither for one that never started, and for an
@@ -108,13 +133,15 @@ pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
     if never_started {
         return Ok(Worked::default());
     }
-    let paused = history.open().map_or(i64::MAX, |pause| pause.from);
+    let stopped = history.open().map_or(i64::MAX, |pause| pause.from);
+    let paused = history.seconds(clock::epoch_now());
     Ok(Worked {
         started: history.started.into_iter().chain(shift.first_session).min(),
         last: shift
             .last_work
             .or(history.finished)
-            .map(|at| at.min(paused)),
+            .map(|at| at.min(stopped)),
+        paused: paused.map_or(0, |(_, paused)| paused),
     })
 }
 

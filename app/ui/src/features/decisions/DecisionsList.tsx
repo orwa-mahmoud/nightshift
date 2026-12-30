@@ -126,7 +126,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const readable = lastAnswered === undefined || shown.some((decision) => decisionKey(decision) === decisionKey(lastAnswered)) ? shown : [...shown, lastAnswered];
   const decisionCard = useCallback(
     (decision: ProjectDecision) => <DecisionCard decision={decision} labels={labels.of(decision.projectId)} showProject={showProject} onFull={openFull} onOpen={openCard} />,
-    [showProject, openFull, openCard, labels],
+    [showProject, openFull, openCard, labels.of],
   );
   const columns = useDecisionColumns({ shown, state: filters.state, sortValues, labelsOf: labels.of, showProject, onOpen: openCard, onFull: openFull });
   const stateName = useCallback((decision: Decision) => t(`state.${decision.state}`), [t]);

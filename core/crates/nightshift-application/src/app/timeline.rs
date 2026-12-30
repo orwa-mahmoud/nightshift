@@ -411,6 +411,12 @@ pub fn is_silent(path: &str) -> Result<bool, RecordError> {
     if path == disk || path.starts_with(&format!("{disk}/")) {
         return Ok(true);
     }
+    // What the list was last noted as shows nowhere; a change of the list itself is heard.
+    for note in ["list-seen", "list-start"] {
+        if path.ends_with(&format!("/{}", in_shift(table, note)?)) {
+            return Ok(true);
+        }
+    }
     let events = in_shift(table, "events")?;
     let runtime = events.split('/').next().unwrap_or(&events);
     let Some((folder, name)) = path.rsplit_once('/') else {
@@ -429,11 +435,65 @@ pub fn is_silent(path: &str) -> Result<bool, RecordError> {
     Ok(is_agents && !events.ends_with(&format!("/{name}")))
 }
 
+/// The records a shift at work writes as it goes, by their layout keys.
+const PROGRESS: [&str; 14] = [
+    "usage",
+    "shift-log",
+    "item-sessions",
+    "reading",
+    "resources",
+    "helpers",
+    "worker-output",
+    "pulse",
+    "messages-seen",
+    "turn-end",
+    "open-calls",
+    "watchman-tick",
+    "watchman-log",
+    "events",
+];
+
+/// Whether a change at `path`, inside the records folder, is only a shift going on with its work: no
+/// plan, decision, finding or setting reads otherwise after it.
+///
+/// # Errors
+/// The layout keeps no place for one of the records.
+pub fn is_progress(path: &str) -> Result<bool, RecordError> {
+    let table = layout()?;
+    for key in PROGRESS {
+        let place = format!("/{}", in_shift(table, key)?);
+        if path.ends_with(&place) || path.contains(&format!("{place}/")) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use nightshift_domain::shift_timeline::Kind;
 
-    use super::{is_silent, kind_word};
+    use super::{is_progress, is_silent, kind_word};
+
+    #[test]
+    fn a_shift_going_on_is_told_from_a_change_of_what_it_holds() {
+        let progress = |path: &str| is_progress(path).expect("the layout reads");
+        for goes_on in [
+            "shifts/night/runtime/shift-log.md",
+            "shifts/night/runtime/usage/marks.tsv",
+            "shifts/night/runtime/.watchman-tick",
+        ] {
+            assert!(progress(goes_on), "{goes_on}");
+        }
+        for changed in [
+            "shifts/night/runtime/.ended",
+            "shifts/night/runtime/shift-policy.json",
+            "shifts/night/inbox/decisions/a1b2.md",
+            "shifts/night/items/01-one-a1a1.md",
+        ] {
+            assert!(!progress(changed), "{changed}");
+        }
+    }
 
     #[test]
     fn only_the_streams_a_timeline_tells_are_heard_among_those_written_with_every_call() {

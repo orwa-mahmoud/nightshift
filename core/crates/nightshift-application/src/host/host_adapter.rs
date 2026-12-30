@@ -395,6 +395,12 @@ pub fn worker_usage_record(site: &Site) {
     }
 }
 
+/// What the last launch of the site's worker printed into `log`, which every launch appends to.
+fn printed_last(site: &Site, log: &Path) -> String {
+    let from = crate::crew::worker::output_from(site);
+    crate::host::limits::tail_of_lines_from(log, from, u64::MAX).unwrap_or_default()
+}
+
 /// Record one reading `line` (fields, offset, model, generation, carry, tab-separated) as `source`
 /// for `id`, with the reading's own offset and carry unless `fixed` overrides them.
 fn record_line(

@@ -804,6 +804,9 @@ pub type ListModels<'a> =
 
 /// Probe `host`'s CLI: its entry point, version, sign-in and, through `list`, its models, with
 /// `env` added to the CLI's environment. `None` for a host that is not registered.
+///
+/// # Panics
+/// The question for the version does.
 #[must_use]
 pub fn facts(host: &str, env: &[(String, String)], list: ListModels<'_>) -> Option<Facts> {
     let adapter = adapter(host)?;
@@ -824,10 +827,14 @@ pub fn facts(host: &str, env: &[(String, String)], list: ListModels<'_>) -> Opti
         return Some(facts);
     };
     let program = path.display().to_string();
-    let version = version_token(&probe_with(&program, &version_args, true, env));
+    // A version is told without the sign-in, which only one of the other questions uses at a time.
+    let version = std::thread::scope(|scope| {
+        let version = scope.spawn(|| probe_with(&program, &version_args, true, env));
+        (facts.signed_in, facts.signed_in_until) = sign_in_state(&program, &auth_args, env);
+        facts.listing = list(adapter, &path, env);
+        version_token(&version.join().expect("no question of a CLI panics"))
+    });
     facts.version = Some(version).filter(|v| !v.is_empty());
-    (facts.signed_in, facts.signed_in_until) = sign_in_state(&program, &auth_args, env);
-    facts.listing = list(adapter, &path, env);
     Some(facts)
 }
 

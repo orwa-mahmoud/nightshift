@@ -185,6 +185,46 @@ fn with_row(table: &str, id: &str, row: &str) -> String {
     out
 }
 
+/// The table with segment `id` counted from where it had spent `before`, from nothing without it.
+#[must_use]
+pub fn count_from(table: &str, id: &str, before: Option<&str>) -> String {
+    let live = live_id(table, id);
+    let Some(row) = row_of(table, &live) else {
+        return table.to_owned();
+    };
+    let start = before.map_or_else(|| sub(column(row, 7), column(row, 7)), str::to_owned);
+    with_row(table, &live, &started_at(row, &start))
+}
+
+/// The segment row `row` with `start` as what it had spent when it began to be watched.
+fn started_at(row: &str, start: &str) -> String {
+    let mut cells: Vec<&str> = row.split('\t').collect();
+    if let Some(cell) = cells.get_mut(5) {
+        *cell = start;
+    }
+    cells.join("\t")
+}
+
+/// The table with everything its segments spent since the table `before` left out of the total: each
+/// counts from as much later, and one that is new since then from where it stands.
+#[must_use]
+pub fn leave_out_since(table: &str, before: &str) -> String {
+    let mut out = String::new();
+    for row in lines(table).filter(|line| !line.is_empty()) {
+        let known = row_of(before, column(row, 1)).map_or("", |old| column(old, 7));
+        let (start, now) = (column(row, 6), column(row, 7));
+        // A segment of another model begins where the one before it stood.
+        let known = if known.is_empty() { start } else { known };
+        if moved(now, known) {
+            let row = started_at(row, &add(start, &sub(now, known)));
+            crate::put!(out, "{row}\n");
+        } else {
+            crate::put!(out, "{row}\n");
+        }
+    }
+    out
+}
+
 /// The running total across every segment: what each one spent after it began to be watched.
 #[must_use]
 pub fn total(table: &str) -> Option<String> {

@@ -4,6 +4,7 @@ import { DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Anchor, Badge, Button, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
 import { IconArrowsMaximize, IconCheck, IconClockPause, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useActionClick } from "../catalog/use-action-click";
@@ -116,9 +117,9 @@ export const DecisionStateBadge = ({ decision }: Readonly<{ decision: ProjectDec
  * default it applies, when it was parked and answered, and for an open one the answers a click gives.
  * `about` says where it came from in the words of a list that is already about one shift. `movedTo` is
  * the link to an open decision that moved to its project: it is answered there, so the card gives the
- * way to it and takes no answer.
+ * way to it and takes no answer. It is drawn again only when something it was given changed.
  */
-export const DecisionCard = ({
+export const DecisionCard = memo(function DecisionCard({
   decision,
   labels,
   showProject,
@@ -126,7 +127,7 @@ export const DecisionCard = ({
   movedTo,
   onFull,
   onOpen,
-}: Readonly<{ decision: ProjectDecision; labels: LabelsResponse; showProject: boolean; about?: string | undefined; movedTo?: string | undefined; onFull: (decision: ProjectDecision) => void; onOpen: OpensDecision }>) => {
+}: Readonly<{ decision: ProjectDecision; labels: LabelsResponse; showProject: boolean; about?: string | undefined; movedTo?: string | undefined; onFull: (decision: ProjectDecision) => void; onOpen: OpensDecision }>) {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const who = useWho();
@@ -194,4 +195,4 @@ export const DecisionCard = ({
       )}
     </Stack>
   );
-};
+});

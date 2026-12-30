@@ -176,8 +176,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   → ref shift/agents.md, docs agents.md
 - **ask-an-agent** — Asks another agent one short question and prints its answer, without giving it an item.
   → `ns ask-agent --help`, docs agents.md
-- **agents-noticed** — A shift's page shows every agent that works on it, also one a script or a command started.
-  → docs agents.md
+- **agents-noticed** — A shift's page shows every agent that works on it, also one a script or a command started,
+  with the time and tokens of each model. → `ns record-agents --help`, docs agents.md
 - **reviews** — Another agent or model reviews an item's work before it is merged, and its findings are followed
   until they are closed. → ref shift/agents.md, `ns review --help`
 - **competitions** — Several candidates build the same item, and Judges, a vote or the owner pick the best, or

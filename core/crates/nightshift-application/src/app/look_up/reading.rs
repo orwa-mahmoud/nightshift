@@ -74,7 +74,9 @@ fn read_shift(
         let (_, markdown) = shifts::receipt(folder, id, &receipt).map_err(gone)?;
         return Ok(json!({ "receipt": clipped(&markdown) }));
     }
-    let (checks, review) = shifts::insight(folder, &shift, &agents).map_err(gone)?;
+    let (checks, review) = shifts::undecided(folder)
+        .and_then(|undecided| shifts::insight(folder, &shift, &agents, &undecided))
+        .map_err(gone)?;
     let page = find::shift_path(&project.id, &shift.id);
     let mut out = shift_json(project, &shift);
     out["list"] = shift

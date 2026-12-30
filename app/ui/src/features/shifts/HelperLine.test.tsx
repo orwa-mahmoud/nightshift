@@ -9,7 +9,6 @@ import { NOBODY } from "./at-work";
 import { castOf } from "./floor/cast";
 import { useChips } from "./item-facts";
 import { nightOf } from "./night";
-import { helperGroups } from "./shift-insights";
 import { ShiftMoments } from "./ShiftMoments";
 
 const FROM = 1_797_728_400;
@@ -41,11 +40,5 @@ describe("an agent noticed at work", () => {
     expect(rows.map((row) => (row.lastElementChild?.textContent ?? "").includes("not known"))).toEqual([false, true, false]);
     expect(rows.map((row) => row.dataset.working)).toEqual(["false", "false", "true"]);
     expect(rows[0]).toHaveTextContent("4");
-  });
-
-  it("adds up with others of its program and model, and leaves the tokens out when one does not tell", () => {
-    const [cursor, codex] = helperGroups([helper("a", { tokens: 10 }), helper("b"), helper("c", { host: "codex", tokens: 5, to: null, ended: null })], (FROM + 60) * 1000);
-    expect(cursor).toMatchObject({ helpers: 2, seconds: 240, tokens: null });
-    expect(codex).toMatchObject({ helpers: 1, seconds: 60, tokens: 5 });
   });
 });

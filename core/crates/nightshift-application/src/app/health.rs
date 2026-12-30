@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use crate::at_once;
 use crate::checkout::project_disk::{self, Gives, Known};
 use crate::project::site::Site;
 use crate::rules::rules_loader;
@@ -84,9 +85,11 @@ pub fn of(p: &Summary) -> Value {
 /// The project list cannot be read.
 pub fn all() -> Result<Value, HealthError> {
     let (_, listed) = projects::list().map_err(HealthError::Unreadable)?;
-    Ok(
-        json!({ "projects": listed.iter().filter(|p| p.state != State::Missing).map(of).collect::<Vec<_>>() }),
-    )
+    let there: Vec<&Summary> = listed
+        .iter()
+        .filter(|p| p.state != State::Missing)
+        .collect();
+    Ok(json!({ "projects": at_once::each(&there, |p| of(p)) }))
 }
 
 pub(super) fn project(id: &str) -> Result<Summary, HealthError> {
@@ -121,7 +124,7 @@ pub fn storage(id: &str) -> Result<Value, HealthError> {
         .of_project();
     let (warn_at, alert_at) = limits(&site);
     let known = project_disk::ask(&site);
-    let shifts = shifts::all(Path::new(&p.path)).map_err(|e| {
+    let shifts = shifts::recorded(Path::new(&p.path)).map_err(|e| {
         HealthError::Unreadable(format!("the shifts of {} cannot be read: {e:?}", p.path))
     })?;
     Ok(storage_json(&known, warn_at, alert_at, &shifts))
@@ -358,7 +361,7 @@ pub fn worktrees(id: &str) -> Result<Value, HealthError> {
             })
         })
         .collect();
-    let shifts = shifts::all(Path::new(&p.path)).map_err(|e| {
+    let shifts = shifts::recorded(Path::new(&p.path)).map_err(|e| {
         HealthError::Unreadable(format!("the shifts of {} cannot be read: {e:?}", p.path))
     })?;
     let keys = super::contract::list("WORKTREE_STAYS");
@@ -502,7 +505,7 @@ fn clean(id: &str, shift: Option<&str>, apply: bool) -> Result<Value, HealthErro
 /// No such project, or its shifts cannot be read.
 pub fn clean_history(id: &str) -> Result<Value, HealthError> {
     let p = project(id)?;
-    let shifts = super::shifts::all(std::path::Path::new(&p.path))
+    let shifts = shifts::recorded(Path::new(&p.path))
         .map_err(|e| HealthError::Unreadable(format!("{e:?}")))?;
     let mut entries: Vec<(String, String, String)> = Vec::new();
     for shift in &shifts {

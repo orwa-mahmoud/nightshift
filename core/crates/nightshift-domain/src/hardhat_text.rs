@@ -4,7 +4,7 @@
 
 use std::sync::LazyLock;
 
-use crate::words::pattern;
+use crate::words::{held_pattern, pattern};
 use regex::Regex;
 
 use crate::hardhat_data::without_data;
@@ -217,7 +217,9 @@ pub fn lease_metadata_only(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>
     let enters = |seg: &str| {
         ["cd ", "pushd "].iter().any(|v| seg.starts_with(v)) && in_state_dir(seg, cwd, ns)
     };
-    let split = pattern(r"[&;]|\|\|").replace_all(cmd, "\n").into_owned();
+    let split = held_pattern(r"[&;]|\|\|")
+        .replace_all(cmd, "\n")
+        .into_owned();
     let mut in_ns = false;
     for seg in split.lines().map(str::trim).filter(|seg| !seg.is_empty()) {
         let probe = if in_ns {
@@ -525,12 +527,12 @@ fn reading_segments(cmd: &str) -> Option<Vec<String>> {
     if cmd.contains("$(") || cmd.contains('`') || cmd.contains("<(") || cmd.contains(">(") {
         return None;
     }
-    let cmd = pattern(r"[0-9]*>&[0-9]+").replace_all(cmd, "");
-    let cmd = pattern(r"&?[0-9]*>{1,2}[[:space:]]*/dev/null").replace_all(&cmd, "");
+    let cmd = held_pattern(r"[0-9]*>&[0-9]+").replace_all(cmd, "");
+    let cmd = held_pattern(r"&?[0-9]*>{1,2}[[:space:]]*/dev/null").replace_all(&cmd, "");
     if cmd.contains('>') {
         return None;
     }
-    let split = pattern(r"(\|\||&&|[;|&])")
+    let split = held_pattern(r"(\|\||&&|[;|&])")
         .replace_all(&cmd, "\n")
         .into_owned();
     Some(
@@ -564,7 +566,7 @@ fn as_run(cmd: &str) -> Option<String> {
 fn runs_readers(cmd: &str) -> bool {
     !cmd.contains(['(', '{', '$', '`', '#'])
         && !cmd.contains("<<")
-        && !pattern(r"(^|[;|&\n])[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=").is_match(cmd)
+        && !held_pattern(r"(^|[;|&\n])[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=").is_match(cmd)
         && command_allowed(cmd, ONLY_READS)
 }
 
@@ -628,7 +630,7 @@ fn has_option(rest: &str, short: &[char], long: &[&str]) -> bool {
 
 /// Whether one list segment, leading assignments dropped, runs a command the mode allows.
 fn segment_allowed(seg: &str, mode: &str) -> bool {
-    let assignment = pattern(r"^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+");
+    let assignment = held_pattern(r"^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+");
     let mut seg = seg.to_owned();
     while let Some(m) = assignment.find(&seg) {
         seg = seg[m.end()..].to_owned();
@@ -705,7 +707,7 @@ fn prints_lines(rest: &str) -> bool {
         .find_map(|quote| script.strip_prefix(*quote)?.strip_suffix(*quote))
         .unwrap_or(script);
     // The last line, `$`, stands as `_` where the quotes around it are gone.
-    pattern(r"^[0-9]+(,([0-9]+|[$_]))?p$").is_match(script)
+    held_pattern(r"^[0-9]+(,([0-9]+|[$_]))?p$").is_match(script)
         && words.all(|word| {
             !word.contains('$') && !word.replace(['"', '\'', '\\'], "").starts_with('-')
         })
@@ -745,20 +747,20 @@ fn git_allowed(rest: &str, padded: &str, mode: &str) -> bool {
 #[must_use]
 pub fn elevation_prepare(cmd: &str) -> String {
     let text = without_data(cmd);
-    let text = pattern(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/python[0-9.]*\s+-m\s+pip3?")
+    let text = held_pattern(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/python[0-9.]*\s+-m\s+pip3?")
         .replace_all(&text, "${1}nsvenv");
     let text =
-        pattern(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/pip3?").replace_all(&text, "${1}nsvenv");
+        held_pattern(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/pip3?").replace_all(&text, "${1}nsvenv");
     // An activated environment's own pip, called by its bare name.
     let active =
-        pattern(r"(^|[;&|(\s])(source|\.)\s+(\./)?(\.venv|venv)/bin/activate").is_match(&text);
-    let own = pattern(r"(^|[;&|(\s])(python[0-9.]*\s+-m\s+)?pip3?\s");
+        held_pattern(r"(^|[;&|(\s])(source|\.)\s+(\./)?(\.venv|venv)/bin/activate").is_match(&text);
+    let own = held_pattern(r"(^|[;&|(\s])(python[0-9.]*\s+-m\s+)?pip3?\s");
     let text = if active {
         own.replace_all(&text, "${1}nsvenv ")
     } else {
         text
     };
-    pattern(r"(^|[;&|(\s])uv\s+pip3?")
+    held_pattern(r"(^|[;&|(\s])uv\s+pip3?")
         .replace_all(&text, "${1}uv-tool")
         .into_owned()
 }
@@ -767,9 +769,11 @@ pub fn elevation_prepare(cmd: &str) -> String {
 /// containers category's business, and reaches no other category.
 #[must_use]
 pub fn elevation_without_payload(text: &str) -> String {
-    let t = pattern(r"(docker|podman|nerdctl)\s+(run|exec)\s[^;&|]*").replace_all(text, "$1 $2");
-    let t = pattern(r"docker\s+compose\s+(run|exec)\s[^;&|]*").replace_all(&t, "docker compose $1");
-    pattern(r"docker-compose\s+(run|exec)\s[^;&|]*")
+    let t =
+        held_pattern(r"(docker|podman|nerdctl)\s+(run|exec)\s[^;&|]*").replace_all(text, "$1 $2");
+    let t = held_pattern(r"docker\s+compose\s+(run|exec)\s[^;&|]*")
+        .replace_all(&t, "docker compose $1");
+    held_pattern(r"docker-compose\s+(run|exec)\s[^;&|]*")
         .replace_all(&t, "docker-compose $1")
         .into_owned()
 }
@@ -777,7 +781,7 @@ pub fn elevation_without_payload(text: &str) -> String {
 /// A simple quoted payload after `eval` or a shell `-c`: one pair of quotes, no nested parser.
 #[must_use]
 pub fn elevation_inner(s: &str) -> Option<String> {
-    if !pattern(r"(^|[;&|()\s])(eval|[A-Za-z0-9./_-]*sh\s+-[a-zA-Z]*c)\s").is_match(s) {
+    if !held_pattern(r"(^|[;&|()\s])(eval|[A-Za-z0-9./_-]*sh\s+-[a-zA-Z]*c)\s").is_match(s) {
         return None;
     }
     [
@@ -788,7 +792,7 @@ pub fn elevation_inner(s: &str) -> Option<String> {
     ]
     .iter()
     .find_map(|p| {
-        pattern(&format!("(?s){p}"))
+        held_pattern(&format!("(?s){p}"))
             .captures(s)
             .map(|c| c[1].to_owned())
             .filter(|i| !i.is_empty())

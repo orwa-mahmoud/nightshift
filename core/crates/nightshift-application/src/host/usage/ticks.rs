@@ -14,7 +14,7 @@ use crate::system::clock::epoch_now;
 /// A segment row's columns, as the table writes them.
 pub(super) struct Row {
     pub(super) path: String,
-    host: String,
+    pub(super) host: String,
     model: String,
     pub(super) source: String,
     cur: String,

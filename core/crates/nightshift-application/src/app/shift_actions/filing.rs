@@ -335,7 +335,7 @@ pub fn file(project: &Path, shift: &Shift, choices: &Choices) -> Result<Filed, V
     }
     let path = project.to_string_lossy();
     let filed = || -> Vec<(String, String)> {
-        let all = crate::app::shifts::all(project).unwrap_or_else(|e| {
+        let all = crate::app::shifts::recorded(project).unwrap_or_else(|e| {
             eprintln!("ns ui: the filed shifts of {path} cannot be listed: {e:?}");
             Vec::new()
         });

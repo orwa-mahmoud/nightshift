@@ -285,6 +285,31 @@ export interface ShiftModel {
   readonly model: string;
 }
 
+/** Who ran a model on a shift: the run itself, a subagent of its conversations, or an agent noticed beside it. */
+export const MODEL_RUNS = { own: "own", subagent: "subagent", helper: "helper" } as const;
+
+/** What one model did on a shift, or for one of its agents. */
+export interface ModelWork {
+  readonly ran: (typeof MODEL_RUNS)[keyof typeof MODEL_RUNS];
+  readonly host: string;
+  /** The connection of the host; null for its default one, and when it ran on several. */
+  readonly connection: string | null;
+  /** Null when the records name none. */
+  readonly model: string | null;
+  /** How many agents it was; the run itself is one. */
+  readonly agents: number;
+  /** The seconds they worked, added up; 0 when nothing told. */
+  readonly seconds: number;
+  /** What they read and wrote. A subagent's stands with the conversation it worked in, so its own is empty. */
+  readonly tokens: TokenCount;
+  /** Tokens of agents whose program told only how many they were in all. */
+  readonly unsplitTokens: number;
+  /** How many of the agents told no tokens. */
+  readonly untold: number;
+  /** How many of the agents have no time on record. */
+  readonly untimed: number;
+}
+
 /** Working and paused seconds summed from the receipt session lines. */
 export interface ShiftTime {
   readonly workingSeconds: number;
@@ -652,6 +677,8 @@ export interface ShiftSummary {
   readonly startedAt?: string;
   /** When its Coordinator or one of its agents last worked on it, as an ISO time. Only on a shift somebody worked on, and whose records say when. */
   readonly lastActiveAt?: string;
+  /** The seconds between both in which it was paused. Only there for a shift that was. */
+  readonly stoodStillSeconds?: number;
   /** How many subagents work inside its sessions now that none of its records names, counted as its computer use counts them. Only there while there are some. */
   readonly subagents?: number;
   readonly title: string;
@@ -663,6 +690,8 @@ export interface ShiftSummary {
   readonly openItemId: string | null;
   readonly tokens: TokenCount;
   readonly models: readonly ShiftModel[];
+  /** What each model did, one entry for each model of a host and each way it ran; its agents have theirs. Left out by a core that does not send it yet. */
+  readonly work?: readonly ModelWork[];
   readonly time: ShiftTime;
   /** Its items by title, in list order, so a list can be searched by them. */
   readonly itemTitles: readonly string[];

@@ -8,11 +8,13 @@ use nightshift_application::app::shifts::Shift;
 use nightshift_application::app::{shift_actions, shifts};
 use nightshift_application::shift::list_history::ItemFacts;
 use nightshift_domain::calendar::utc_text;
+use nightshift_domain::model_work::ModelWork;
 use nightshift_domain::observed::Observation;
 use nightshift_domain::plan_edit::{self, Part};
+use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_history::{History, Pause};
-use nightshift_domain::shift_records::{ShiftItem, ShiftState};
+use nightshift_domain::shift_records::{ShiftItem, ShiftState, Tokens};
 use nightshift_domain::shift_review::{Check, Review};
 use serde_json::{json, Value};
 
@@ -103,7 +105,16 @@ fn leaves_json(project: &Path, shift: &Shift) -> Value {
 /// What the project has open, to count for each of its shifts. When it cannot be read the shifts
 /// are still listed, without their counts.
 pub(super) fn open_work(project: &Path) -> OpenWork {
-    OpenWork::of(project).unwrap_or_else(|why| {
+    or_unknown(project, OpenWork::of(project))
+}
+
+/// [`open_work`], for a page that has read the project's `undecided` decisions already.
+pub(super) fn open_work_among(project: &Path, undecided: Vec<Decision>) -> OpenWork {
+    or_unknown(project, OpenWork::among(project, undecided))
+}
+
+fn or_unknown(project: &Path, open: Result<OpenWork, String>) -> OpenWork {
+    open.unwrap_or_else(|why| {
         eprintln!(
             "ns ui: what waits in the shifts of {} is unknown: {why}",
             project.display()
@@ -119,6 +130,32 @@ pub(super) fn listed(project: &Path, shift: &Shift, open: &OpenWork) -> Value {
         told["waits"] = json!({ "decisions": waits.decisions, "findings": waits.findings });
     }
     told
+}
+
+fn tokens_json(tokens: Tokens) -> Value {
+    json!({
+        "input": tokens.input,
+        "cacheWrite": tokens.cache_write,
+        "cacheRead": tokens.cache_read,
+        "output": tokens.output,
+        "reasoning": tokens.reasoning,
+    })
+}
+
+/// What one model did on a shift, as the contract shapes it.
+fn work_json(work: &ModelWork) -> Value {
+    json!({
+        "ran": value("MODEL_RUNS", work.ran.key()),
+        "host": work.host,
+        "connection": work.connection,
+        "model": work.model,
+        "agents": work.agents,
+        "seconds": work.seconds,
+        "tokens": tokens_json(work.tokens),
+        "unsplitTokens": work.unsplit,
+        "untold": work.untold,
+        "untimed": work.untimed,
+    })
 }
 
 pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
@@ -138,13 +175,8 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
         "stopped": shift.count(ItemState::Stopped),
         "closed": shift.closed(),
         "openItemId": shift.open_item_id(),
-        "tokens": {
-            "input": shift.tokens.input,
-            "cacheWrite": shift.tokens.cache_write,
-            "cacheRead": shift.tokens.cache_read,
-            "output": shift.tokens.output,
-            "reasoning": shift.tokens.reasoning,
-        },
+        "tokens": tokens_json(shift.tokens),
+        "work": shift.work.iter().map(work_json).collect::<Vec<_>>(),
         "models": shift.models.iter().map(|m| json!({ "host": m.host, "connection": m.connection, "model": m.model })).collect::<Vec<_>>(),
         "time": { "workingSeconds": shift.working_seconds, "pausedSeconds": shift.paused_seconds },
         "itemTitles": shift.items.iter().map(|i| &i.title).collect::<Vec<_>>(),
@@ -162,6 +194,9 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
     }
     if let Some(at) = worked.last {
         told["lastActiveAt"] = json!(utc_text(at));
+    }
+    if worked.paused > 0 {
+        told["stoodStillSeconds"] = json!(worked.paused);
     }
     if let Some(why) = shift.gone {
         told["gone"] = json!(value("LEAVE_REASONS", why.key()));

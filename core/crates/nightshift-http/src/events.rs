@@ -174,7 +174,7 @@ struct Sent {
 /// Remember every shift's moments as they stand, so opening the app does not replay a finished
 /// night; the timeline route is that history.
 fn remember_shifts(project_id: &str, project: &Path, sent: &mut Sent) {
-    let all = match shifts::all(project) {
+    let all = match shifts::recorded(project) {
         Ok(all) => all,
         Err(e) => {
             eprintln!(
@@ -184,7 +184,10 @@ fn remember_shifts(project_id: &str, project: &Path, sent: &mut Sent) {
             return;
         }
     };
-    for shift in all.iter().filter(|r| r.role == shifts::Role::Shift) {
+    // A filed shift goes on no more: its moments are read when something of it changes.
+    let live =
+        |shift: &&shifts::Shift| shift.role == shifts::Role::Shift && shift.archive.is_none();
+    for shift in all.iter().filter(live) {
         match timeline::of(project, &shift.id) {
             Ok((id, moments)) => {
                 sent.moments.insert(
@@ -215,6 +218,17 @@ fn send_new_moments(
             return;
         }
     };
+    if touched.is_empty() {
+        return;
+    }
+    // One that is filed was not read when the app opened, so what it did is no news.
+    let filed: BTreeSet<String> = shifts::recorded(project)
+        .inspect_err(|e| eprintln!("ns ui: reading the shifts of {project_id} failed: {e:?}"))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|shift| shift.archive.is_some())
+        .map(|shift| shift.id)
+        .collect();
     for shift_id in touched {
         let (id, moments) = match timeline::of(project, &shift_id) {
             Ok(t) => t,
@@ -224,8 +238,13 @@ fn send_new_moments(
             }
         };
         let key = format!("{project_id}/{id}");
-        let before = sent.moments.remove(&key).unwrap_or_default();
-        for m in moments.iter().filter(|m| !before.contains(&m.id)) {
+        let before = sent.moments.remove(&key);
+        let is_history = before.is_none() && filed.contains(&id);
+        let before = before.unwrap_or_default();
+        for m in moments
+            .iter()
+            .filter(|m| !is_history && !before.contains(&m.id))
+        {
             shared.events.publish(&json!({
                 "type": value("EVENT_TYPES", "timeline"),
                 "projectId": project_id,
@@ -378,9 +397,18 @@ fn is_silent(rel: &str) -> bool {
     })
 }
 
+/// Whether a change at `rel`, inside the records folder, is only a shift going on with its work.
+fn is_progress(rel: &str) -> bool {
+    timeline::is_progress(rel).unwrap_or_else(|e| {
+        eprintln!("ns ui: whether {rel} is a shift at work could not be told: {e:?}");
+        false
+    })
+}
+
 /// Tell the screens that `paths` in the records of a project changed.
 fn records_changed(shared: &Shared, project_id: &str, paths: &[String]) {
-    shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": project_id, "paths": paths, "at": nightshift_application::system::clock::utc_millis() }));
+    let progress = paths.iter().all(|path| is_progress(path));
+    shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": project_id, "paths": paths, "progress": progress, "at": nightshift_application::system::clock::utc_millis() }));
 }
 
 /// Tell the screens to read all the records of the project `p` again.

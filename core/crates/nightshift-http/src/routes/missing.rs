@@ -60,7 +60,9 @@ fn in_project(path: &str) -> Option<String> {
     }
     let shift = &start(value("SHIFT_PATHS", "shift"), path)?[1];
     match shifts::one(&folder, shift) {
-        Err(RecordError::NotFound) => Some(shifts::no_shift(&shifts::all(&folder).ok()?, shift)),
+        Err(RecordError::NotFound) => {
+            Some(shifts::no_shift(&shifts::recorded(&folder).ok()?, shift))
+        }
         _ => None,
     }
 }

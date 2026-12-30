@@ -33,6 +33,17 @@ fn named(thread: &str) -> bool {
     codex_identity_kind(thread) == "resumable"
 }
 
+/// The conversation `printed`, what `codex exec` wrote, says it began; `None` when it names none.
+#[must_use]
+pub fn begun(printed: &str) -> Option<&str> {
+    printed
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix("session id: "))
+        .map(str::trim)
+        .filter(|id| named(id))
+}
+
 /// Where Codex records the conversation `thread`; `None` when it has no record of it.
 #[must_use]
 pub fn rollout(thread: &str) -> Option<PathBuf> {

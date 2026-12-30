@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line::AgentLine;
-use nightshift_domain::layout::shifts;
+use nightshift_domain::layout::agents_of;
 use nightshift_domain::leaving::{Left, Why};
 use nightshift_domain::plan_records;
 
@@ -17,10 +17,10 @@ use crate::system::process::Alive;
 /// The agents whose record names `parent`.
 #[must_use]
 pub fn of(site: &Site, parent: &str) -> Vec<String> {
-    shifts(site.state())
-        .into_iter()
-        .filter(|r| site.layout().agent_field(r, "parent").as_deref() == Some(parent))
-        .collect()
+    if parent.is_empty() {
+        return Vec::new();
+    }
+    agents_of(site.table(), site.state(), parent)
 }
 
 /// Whether the shift `site` selects is an agent's: a Builder's, a Reviewer's or a Judge's.

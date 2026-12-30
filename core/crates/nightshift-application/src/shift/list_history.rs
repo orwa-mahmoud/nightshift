@@ -136,8 +136,24 @@ pub fn note(site: &Site) -> Result<bool, String> {
 /// # Errors
 /// The lock is busy, or `.list-seen` cannot be written.
 pub fn note_as(site: &Site, who: &str, gone: &[(String, WentTo)]) -> Result<bool, String> {
+    if is_noted(site) {
+        return Ok(false);
+    }
     let _held = held(site)?;
     note_held(site, who, gone)
+}
+
+/// Whether the list stands as it was last recorded, so there is nothing to note. The pages ask at
+/// every reading of a shift, and a record written again tells them that the shift changed.
+fn is_noted(site: &Site) -> bool {
+    let plain = |key: &str| site.path(key).filter(|p| is_plain_file(p));
+    let (Some(seen), Some(list), Some(_)) =
+        (plain("list-seen"), plain("punch-list"), plain("list-start"))
+    else {
+        return false;
+    };
+    crate::shift::punch_file::read(&list)
+        .is_ok_and(|text| view_of(&seen).as_ref() == Some(&list_view(&text)))
 }
 
 /// [`note_as`] while the caller holds the site lock.

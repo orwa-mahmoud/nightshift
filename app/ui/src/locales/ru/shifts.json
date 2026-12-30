@@ -395,7 +395,16 @@
     "noAgent": "Над ней ещё не работал ни один агент.",
     "noAgentRecorded": "Работа агентов не записана.",
     "startToFinish": "От начала до конца",
-    "agent": "Агент"
+    "agent": "Агент",
+    "untold_one": "без числа токенов: {{count}}",
+    "untold_few": "без числа токенов: {{count}}",
+    "untold_many": "без числа токенов: {{count}}",
+    "untold_other": "без числа токенов: {{count}}",
+    "timeUnknown": "время не записано",
+    "untimed_one": "без времени: {{count}}",
+    "untimed_few": "без времени: {{count}}",
+    "untimed_many": "без времени: {{count}}",
+    "untimed_other": "без времени: {{count}}"
   },
   "facts": {
     "when": "Когда",
@@ -795,7 +804,11 @@
       "helper_one": "{{count}} помощник",
       "helper_few": "{{count}} помощника",
       "helper_many": "{{count}} помощников",
-      "helper_other": "{{count}} помощника"
+      "helper_other": "{{count}} помощника",
+      "subagent_one": "{{count}} субагент",
+      "subagent_few": "{{count}} субагента",
+      "subagent_many": "{{count}} субагентов",
+      "subagent_other": "{{count}} субагента"
     },
     "nobody": "Сейчас никто не работает.",
     "subagents_one": "ещё {{count}} субагент",

@@ -4,9 +4,7 @@ use std::io::Read as _;
 use std::path::PathBuf;
 
 use crate::app::question::{self, Asked};
-use crate::host::host_adapter;
 use crate::project::site::Site;
-use crate::project::workspace::workspace_root;
 
 const NAME: &str = "ask-agent";
 const USAGE: &str = include_str!("../../usage/ask-agent.txt");
@@ -74,18 +72,6 @@ fn worded(mut asked: Asked) -> Result<Asked, String> {
     Ok(asked)
 }
 
-/// The shift this command is run from, where there is one at work.
-fn shift_here(args: &Args) -> Option<Site> {
-    let workspace = workspace_root(&args.project).ok()?;
-    let named = crate::system::env::var("NIGHTSHIFT_SHIFT").ok();
-    let site = Site::open(&workspace, named.filter(|name| !name.is_empty())).ok()?;
-    if site.selected_shift().is_some() {
-        return Some(site).filter(Site::is_live);
-    }
-    let (_, session) = host_adapter::conversation_here()?;
-    site.of_conversation(&session)
-}
-
 pub fn run(raw: &[String]) -> u8 {
     let args = match parse(raw) {
         Ok(Some(args)) => args,
@@ -98,7 +84,7 @@ pub fn run(raw: &[String]) -> u8 {
             return WRONG;
         }
     };
-    let site = shift_here(&args);
+    let site = super::shift_here(&args.project).filter(Site::is_live);
     let dir = match crate::system::env::current_dir() {
         Ok(dir) => dir,
         Err(e) => {

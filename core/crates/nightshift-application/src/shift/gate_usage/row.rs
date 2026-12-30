@@ -223,11 +223,19 @@ pub fn in_hand(site: &Site) -> Option<InHand> {
 /// What the shift has in hand and each of its agents, the shift's own first.
 #[must_use]
 pub fn all_in_hand(site: &Site) -> Vec<InHand> {
+    in_hand(site)
+        .into_iter()
+        .chain(agents_in_hand(site))
+        .collect()
+}
+
+/// What each agent of the shift has in hand.
+#[must_use]
+pub fn agents_in_hand(site: &Site) -> Vec<InHand> {
     let shift = site.selected_shift().unwrap_or_default();
-    let agents = crate::crew::agents::of(site, &shift);
-    std::iter::once(in_hand(site))
-        .chain(agents.iter().map(|agent| in_hand(&site.for_shift(agent))))
-        .flatten()
+    crate::crew::agents::of(site, &shift)
+        .iter()
+        .filter_map(|agent| in_hand(&site.for_shift(agent)))
         .collect()
 }
 

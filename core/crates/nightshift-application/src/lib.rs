@@ -53,6 +53,7 @@ mod at_once;
 mod dispatch;
 mod hooks;
 pub mod host_registry;
+mod kept;
 pub mod left_worktrees;
 mod verbs;
 mod watchman;

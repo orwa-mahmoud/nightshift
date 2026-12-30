@@ -131,8 +131,12 @@ pub(super) fn decisions_of(project: &Summary) -> Result<Vec<Decision>, String> {
     let mut all = plans::all_decisions(Path::new(&project.path))
         .map_err(|e| unreadable(project, "decisions", e))?;
     all.retain(|d| !d.notice);
-    all.sort_by_key(|d| std::cmp::Reverse(recorded_at(&d.created)));
+    newest_parked_first(&mut all);
     Ok(all)
+}
+
+pub(super) fn newest_parked_first(all: &mut [Decision]) {
+    all.sort_by_key(|d| std::cmp::Reverse(recorded_at(&d.created)));
 }
 
 impl LookUp {

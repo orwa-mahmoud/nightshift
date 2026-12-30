@@ -179,7 +179,7 @@ impl HostAdapter for Cursor {
     /// ("Grok 4.7 256K Extra High") is recorded as one word; with no result the model is kept and
     /// the tokens stay unavailable.
     fn worker_usage(&self, site: &Site, log: &Path) -> io::Result<()> {
-        let text = crate::record::record_files::text(log)?.unwrap_or_default();
+        let text = super::printed_last(site, log);
         let Some((model, fields)) = cursor_stream_usage(&text) else {
             return Ok(());
         };

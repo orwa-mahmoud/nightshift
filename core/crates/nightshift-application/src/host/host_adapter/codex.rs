@@ -11,6 +11,7 @@ use nightshift_domain::conversation_size::ConversationSize;
 use super::{cli, codex_trust, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::crew::worker::{Ask, Refused};
 use crate::host::accounts::{self, Settings};
+use crate::host::codex_chat;
 use crate::host::hosts::Listing;
 use crate::host::usage;
 use crate::project::site::Site;
@@ -208,11 +209,33 @@ impl HostAdapter for Codex {
     /// The rollout's running total.
     fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
         gate_usage::mark_arm(site, &[])?;
-        match usage::read_codex(Path::new(source)) {
-            Some(reading) => record_line(site, "codex", "rollout", source, &reading, true),
+        read_rollout(site, Path::new(source), usage::began(site))
+    }
+
+    /// The conversation `codex exec` names as it begins, whose rollout is all the worker's own.
+    fn worker_usage(&self, site: &Site, log: &Path) -> io::Result<()> {
+        let printed = super::printed_last(site, log);
+        match codex_chat::begun(&printed).and_then(codex_chat::rollout) {
+            Some(rollout) => read_rollout(site, &rollout, None),
             None => Ok(()),
         }
     }
+}
+
+/// Take the reading of the rollout at `path`. One read for the first time counts from the moment
+/// `since`, from its start without one.
+fn read_rollout(site: &Site, path: &Path, since: Option<i64>) -> io::Result<()> {
+    let Some(reading) = usage::read_codex(path) else {
+        return Ok(());
+    };
+    let id = usage::transcript_id(path);
+    let is_new = !usage::holds(site, &id);
+    record_line(site, "codex", "rollout", &id, &reading, true)?;
+    if is_new {
+        let before = since.and_then(|at| usage::spent_until(path, "rollout", at));
+        usage::count_from(site, &id, before.as_deref())?;
+    }
+    Ok(())
 }
 
 /// What stands for the prompt of `codex exec` when it reads it from its standard input.

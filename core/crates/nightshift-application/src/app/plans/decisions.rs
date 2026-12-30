@@ -112,8 +112,15 @@ fn link_shifts(
         }
     }
     let opened = site(project)?;
+    // And how it stands is asked once.
+    let mut finished: HashMap<String, bool> = HashMap::new();
     for d in decisions {
-        d.shift_stands = if shift_finished(&opened, d) {
+        let is_finished = live_shift(d).is_none_or(|name| {
+            *finished.entry(name).or_insert_with_key(|name| {
+                crate::shift::shift_history::finished(&opened.for_shift(name))
+            })
+        });
+        d.shift_stands = if is_finished {
             ShiftStands::Finished
         } else {
             ShiftStands::Open
@@ -142,21 +149,19 @@ fn items_in<'a>(
     Ok(new.insert(read.map_or_default(|list| items(&list))))
 }
 
-/// Whether the shift of this decision has finished: filed, ended, or held by the project after
-/// filing. A running or paused shift has not.
-fn shift_finished(site: &Site, d: &Decision) -> bool {
+/// The live shift this decision is kept in; `None` for one filed with its shift, or held by the
+/// project after filing, whose shift has finished.
+fn live_shift(d: &Decision) -> Option<String> {
     if d.archived {
-        return true;
+        return None;
     }
     let path = d.path.replace('\\', "/");
-    let Some(name) = ["shifts/", "runs/"].into_iter().find_map(|folder| {
+    ["shifts/", "runs/"].into_iter().find_map(|folder| {
         path.strip_prefix(folder)
             .and_then(|rest| rest.split('/').next())
             .filter(|name| !name.is_empty())
-    }) else {
-        return true;
-    };
-    crate::shift::shift_history::finished(&site.for_shift(name))
+            .map(str::to_owned)
+    })
 }
 
 /// Where a project keeps its decisions, and the receipts they link to; every path is relative to
@@ -238,27 +243,44 @@ impl Places {
 /// Every parked decision, each linked to its shift's records, by id.
 ///
 /// # Errors
-/// The records cannot be read.
+/// The records or the index cannot be read.
 pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
-    let places = Places::of(project)?;
-    let mut decisions = Vec::new();
-    for path in &places.decisions {
-        decisions.extend(places.read(path)?);
-    }
-    link_shifts(project, &mut decisions, &places.receipts)?;
+    let mut decisions = decisions(project, &Query::default())?;
     decisions.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(decisions)
 }
 
 /// The decisions of the project that `query` asks for, in its order: every state, live and filed,
-/// notices marked as notices, each linked to its shift's records. They are found through the
-/// project's record index, brought in step with the files first, so only a record that changed is
-/// read again.
+/// notices marked as notices, each linked to its shift's records.
 ///
 /// # Errors
 /// The records or the index cannot be read.
 pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansError> {
     let places = Places::of(project)?;
+    let mut decisions = found(project, &places, query)?;
+    link_shifts(project, &mut decisions, &places.receipts)?;
+    Ok(decisions)
+}
+
+/// Every decision of the project, live and filed, by id, as its own record tells it: linked to no
+/// shift, and no notice among them. For an answer that shows neither a decision's receipt nor its
+/// item's title.
+///
+/// # Errors
+/// As [`decisions`].
+pub fn recorded_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
+    let query = Query {
+        notice: Some(false),
+        ..Query::default()
+    };
+    let mut decisions = found(project, &Places::of(project)?, &query)?;
+    decisions.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(decisions)
+}
+
+/// The decisions in `places` that `query` asks for. They are found through the project's record
+/// index, brought in step with the files first, so only a record that changed is read again.
+fn found(project: &Path, places: &Places, query: &Query) -> Result<Vec<Decision>, PlansError> {
     let stamps = places.stamps();
     let unreadable = |why: String| {
         eprintln!("ns ui: the decisions of {}: {why}", project.display());
@@ -276,7 +298,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
     let found = Index::open(&file)
         .and_then(|mut index| index.refresh(&stamps, read).map(|_| index))
         .and_then(|index| index.decisions(query));
-    let mut decisions = match found {
+    let decisions = match found {
         Ok(d) => d,
         // An index that cannot be used is disposable: it is built again from the records, once.
         Err(first) => {
@@ -292,7 +314,6 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
         }
     };
     drop(held);
-    link_shifts(project, &mut decisions, &places.receipts)?;
     Ok(decisions)
 }
 

@@ -12,6 +12,7 @@
 
 use crate::host::accounts;
 use crate::project::paths::home_text;
+use crate::record::growing_file;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::io;
@@ -669,7 +670,10 @@ pub(crate) fn claude_folders() -> Vec<String> {
             .collect();
         sessions.sort_by_key(|s| std::cmp::Reverse(s.0));
         for (_, file) in sessions.into_iter().take(3) {
-            if let Some(cwd) = fs::read_to_string(&file).ok().as_deref().and_then(cwd_in) {
+            let named = growing_file::first_to_last(&file, |mut lines| {
+                (&mut lines).find_map(|line| cwd_in(&line))
+            });
+            if let Ok(Some(cwd)) = named {
                 out.push(cwd);
                 break;
             }
@@ -694,8 +698,7 @@ fn rollout_cwd(path: &Path) -> Option<String> {
     if !(name.starts_with("rollout-") && name.ends_with(".jsonl")) {
         return None;
     }
-    let text = fs::read_to_string(path).ok()?;
-    cwd_in(text.lines().next()?)
+    growing_file::first_to_last(path, |lines| cwd_in(&lines.next()?)).ok()?
 }
 
 fn percent_decode(text: &str) -> String {

@@ -386,7 +386,10 @@
     "noAgent": "还没有智能体处理过它。",
     "noAgentRecorded": "没有智能体的工作记录。",
     "startToFinish": "从开始到结束",
-    "agent": "智能体"
+    "agent": "智能体",
+    "untold_other": "{{count}} 个未记录词元数",
+    "timeUnknown": "时间未记录",
+    "untimed_other": "{{count}} 个未记录时间"
   },
   "facts": {
     "when": "时间",
@@ -756,7 +759,8 @@
       "builder_other": "{{count}} 个构建者",
       "reviewer_other": "{{count}} 个审阅者",
       "judge_other": "{{count}} 个评委",
-      "helper_other": "{{count}} 个助手"
+      "helper_other": "{{count}} 个助手",
+      "subagent_other": "{{count}} 个子智能体"
     },
     "nobody": "此刻没有人在工作。",
     "subagents_other": "另有 {{count}} 个子智能体",
