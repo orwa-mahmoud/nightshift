@@ -59,8 +59,10 @@ fn besides(site: &Site) -> Option<Said> {
             command = fence::shift_command(site, "stop-shift")
         ));
     }
-    let held = site.path("lock").is_some_and(|dir| lock::held(&dir));
-    held.then(|| {
+    let is_written = site
+        .path("lock")
+        .is_some_and(|dir| lock::stays_held(&dir, lock::SHORT_WAIT));
+    is_written.then(|| {
         said!(
             "recordsBeingWritten",
             "another command is writing these records. Run this again in a moment"
