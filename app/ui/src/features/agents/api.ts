@@ -2,7 +2,8 @@ import type { AgentInfo, ConnectionSettings, ModelSettings } from "@contracts/ag
 import { AGENT_PATHS, CONNECTION_IDS } from "@contracts/agents";
 import { sendJson } from "@shared/api/client";
 
-export const installPlugin = (host: string) => sendJson<AgentInfo>(AGENT_PATHS.plugin(host), "POST");
+/** Install the plugin into the agent, or into the account `connection` names. */
+export const installPlugin = (host: string, connection?: string) => sendJson<AgentInfo>(AGENT_PATHS.plugin(host), "POST", connection === undefined ? {} : { connection });
 
 /** Write a connection: its name, its key and its settings. A key goes in this request's body only, straight to the keychain; it never passes through the action catalog. */
 export const saveConnection = (host: string, connection: string, settings: ConnectionSettings) => sendJson<AgentInfo>(AGENT_PATHS.connection(host, connection), "PUT", settings);

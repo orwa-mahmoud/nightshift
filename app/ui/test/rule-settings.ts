@@ -15,6 +15,7 @@ export const ruleSetting = (name: string, over: Partial<RuleSetting> = {}): Rule
   description: "",
   value: true,
   source: "built-in",
+  from: null,
   project: null,
   builtIn: true,
   differs: false,

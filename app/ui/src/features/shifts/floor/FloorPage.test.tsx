@@ -63,8 +63,8 @@ const SHIFT = {
   models: [],
   time: { workingSeconds: 0, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
-    { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", closing: null, receiptId: "01-write", criteria: [], builder: null },
-    { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", closing: null, receiptId: null, criteria: [], builder: null },
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", closing: null, ownerMarked: false, receiptId: "01-write", criteria: [], builder: null },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
   ],
   receipts: [{ id: "01-write", itemId: "w1ex", path: ".nightshift/archive/2026-11-18/shifts/export-notes/receipts/01-write.md", kind: "receipt" }],
   evidence: [],

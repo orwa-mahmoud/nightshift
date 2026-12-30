@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
+use crate::project::site::Site;
+use crate::record::said::Said;
+use crate::shift::watchman_start::NothingToWatch;
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::said::Said;
-use nightshift_infra::site::Site;
-use nightshift_infra::watchman_start::NothingToWatch;
 use serde_json::Value;
 
 use super::{args, connection_of, object, Invalid};
@@ -33,14 +33,14 @@ pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
     if shift.role != Role::Shift || shift.state != ShiftState::Armed {
         return None;
     }
-    let site = nightshift_infra::site::Site::open(project, None)
+    let site = crate::project::site::Site::open(project, None)
         .ok()?
         .for_shift(&shift.live_name);
-    let state = if nightshift_infra::watchman_start::watching(&site).at_work() {
+    let state = if crate::shift::watchman_start::watching(&site).at_work() {
         "watched"
-    } else if nightshift_infra::watchman_start::turned_off(&site) {
+    } else if crate::shift::watchman_start::turned_off(&site) {
         "off"
-    } else if nightshift_infra::starting::under_way(&site) {
+    } else if crate::planning::starting::under_way(&site) {
         return None;
     } else {
         "unwatched"
@@ -56,11 +56,11 @@ pub fn watchman_of(project: &Path, shift: &Shift) -> Option<(String, u64)> {
         return None;
     }
     let site = Site::open(project, None).ok()?.for_shift(&shift.live_name);
-    if !nightshift_infra::watchman_start::watching(&site).at_work() {
+    if !crate::shift::watchman_start::watching(&site).at_work() {
         return None;
     }
-    let host = nightshift_infra::shift_records::recorded_host(&site)?;
-    let minutes = nightshift_infra::shift_end::rule(&site, "watchMinutes", "NIGHTSHIFT_WATCH");
+    let host = crate::shift::shift_records::recorded_host(&site)?;
+    let minutes = crate::shift::shift_end::rule(&site, "watchMinutes", "NIGHTSHIFT_WATCH");
     Some((host, minutes.parse().ok()?))
 }
 
@@ -70,7 +70,7 @@ pub fn damaged(project: &Path, shift: &Shift) -> bool {
     shift.role == Role::Shift
         && !shift.live_name.is_empty()
         && Site::open(project, None)
-            .is_ok_and(|s| nightshift_infra::stuck_state::damaged(&s.for_shift(&shift.live_name)))
+            .is_ok_and(|s| crate::shift::stuck_state::damaged(&s.for_shift(&shift.live_name)))
 }
 
 /// Since when the running `shift` is at work in the background because the watchman brought its
@@ -81,15 +81,8 @@ pub fn brought_back(project: &Path, shift: &Shift) -> Option<i64> {
         return None;
     }
     let site = Site::open(project, None).ok()?.for_shift(&shift.live_name);
-    nightshift_infra::handover::in_background(&site)
-        .filter(nightshift_infra::handover::is_revival)?;
-    let since = std::fs::metadata(site.path("lease")?)
-        .and_then(|m| m.modified())
-        .ok()?;
-    since
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|d| i64::try_from(d.as_secs()).ok())
+    crate::shift::handover::in_background(&site).filter(crate::shift::handover::is_revival)?;
+    crate::system::fs::written_at(site.path("lease")?)
 }
 
 /// Why the watchman of a shift did not arm when the app was asked to start it.
@@ -117,10 +110,10 @@ pub fn arm_watchman(
     let site = Site::open(project, None)
         .map_err(|e| nothing(NothingToWatch::Unreadable(e.to_string())))?
         .for_shift(&shift.live_name);
-    if nightshift_infra::watchman_start::turned_off(&site) {
+    if crate::shift::watchman_start::turned_off(&site) {
         return Err(nothing(NothingToWatch::TurnedOff));
     }
-    let Some(host) = nightshift_infra::shift_records::recorded_host(&site) else {
+    let Some(host) = crate::shift::shift_records::recorded_host(&site) else {
         return Err(nothing(NothingToWatch::NobodyWorks));
     };
     // The shift's own record names the connection it was started on; a request may name another.

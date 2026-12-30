@@ -11,7 +11,7 @@ use crate::support::{plugin_root, Fixture};
 fn recovered() -> Fixture {
     let f = Fixture::new("hardhat-control");
     let me = std::process::id().to_string();
-    let start = nightshift_infra::process::start_time(&me);
+    let start = nightshift_application::system::process::start_time(&me);
     f.file("punch-list.md", "## Items\n- [ ] **1. Open one.**\n");
     f.file(".shift-armed", "");
     f.file(

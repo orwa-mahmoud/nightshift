@@ -8,9 +8,10 @@ use std::process::Command;
 #[cfg(unix)]
 use std::process::Stdio;
 
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::site::Site;
-use nightshift_infra::{deadline, owner_request};
+use nightshift_application::project::site::Site;
+use nightshift_application::rules::owner_request;
+use nightshift_application::shift::deadline;
+use nightshift_application::system::clock::epoch_now;
 use serde_json::{json, Value};
 
 use crate::support::{execute, fixture_path, plugin_root, Fixture, RECORDED_DATE};
@@ -122,7 +123,7 @@ fn record(f: &Fixture, session: &str) -> std::path::PathBuf {
 fn recorded(f: &Fixture, session: &str, role: &str, text: &str) {
     let line = json!({
         "type": role,
-        "timestamp": nightshift_infra::clock::utc_moment(),
+        "timestamp": nightshift_application::system::clock::utc_moment(),
         "message": { "role": role, "content": [{ "type": "text", "text": text }] },
     });
     let file = record(f, session);
@@ -1226,7 +1227,8 @@ fn a_message_the_rules_must_have_goes_back_to_the_one_setup_writes() {
         fs::remove_file(armed).expect("disarmed");
     }
     let shipped: Value =
-        serde_json::from_str(nightshift_infra::scaffold::RULES_TEMPLATE).expect("the template");
+        serde_json::from_str(nightshift_application::project::scaffold::RULES_TEMPLATE)
+            .expect("the template");
     for (rule, own) in [
         ("freshRevivalPrompt", "Go on."),
         ("clockOutMessage", "Not yet."),
@@ -1512,7 +1514,7 @@ fn a_change_that_leaves_a_hand_written_tool_list_as_it_is_is_made() {
 #[test]
 fn a_shift_or_a_plan_goes_back_to_the_projects_tool_list_while_its_selection_is_off() {
     use nightshift_application::app::plans::{settings, PlansError};
-    use nightshift_infra::settings_view::{Place, Source};
+    use nightshift_application::rules::settings_view::{Place, Source};
 
     let (f, _) = project();
     f.file(
@@ -1562,7 +1564,7 @@ fn a_shift_or_a_plan_goes_back_to_the_projects_tool_list_while_its_selection_is_
 #[test]
 fn a_shift_or_a_plan_keeps_the_switch_that_holds_off_the_projects_short_tool_list() {
     use nightshift_application::app::plans::{settings, PlansError};
-    use nightshift_infra::settings_view::Place;
+    use nightshift_application::rules::settings_view::Place;
 
     let (f, _) = project();
     f.file(
@@ -1595,7 +1597,7 @@ fn a_shift_or_a_plan_keeps_the_switch_that_holds_off_the_projects_short_tool_lis
 #[test]
 fn a_project_change_that_leaves_an_armed_shifts_tool_list_short_is_refused() {
     use nightshift_application::app::plans::{settings, PlansError};
-    use nightshift_infra::settings_view::Place;
+    use nightshift_application::rules::settings_view::Place;
 
     let project_rules = |on: bool, tools: &str| {
         format!(
@@ -1658,7 +1660,7 @@ fn a_project_change_that_leaves_an_armed_shifts_tool_list_short_is_refused() {
 #[test]
 fn a_project_change_is_checked_against_the_member_settings_of_an_armed_shift() {
     use nightshift_application::app::plans::{settings, PlansError};
-    use nightshift_infra::settings_view::Place;
+    use nightshift_application::rules::settings_view::Place;
 
     let whole = format!(
         r#"{{"agents": {{"toolSelection": {{"claude": {{"tools": {EVERY_NEEDED_TOOL}}}}}}}}}"#
@@ -1695,8 +1697,8 @@ fn a_project_change_is_checked_against_the_member_settings_of_an_armed_shift() {
 #[test]
 fn the_tool_lists_are_checked_only_for_a_change_of_the_tool_selection() {
     use nightshift_application::app::plans::{settings, worktrees, PlansError};
-    use nightshift_infra::rule_change::StatedBy;
-    use nightshift_infra::settings_view::Place;
+    use nightshift_application::rules::rule_change::StatedBy;
+    use nightshift_application::rules::settings_view::Place;
 
     let broken = r#"{"stallMax": 1,}"#;
     let refusal =
@@ -1761,7 +1763,7 @@ fn the_tool_lists_are_checked_only_for_a_change_of_the_tool_selection() {
 #[test]
 fn a_value_the_rules_would_not_load_with_can_be_set_right() {
     use nightshift_application::app::plans::worktrees;
-    use nightshift_infra::rule_change::StatedBy;
+    use nightshift_application::rules::rule_change::StatedBy;
 
     let f = disarmed();
     f.file(
@@ -1818,7 +1820,7 @@ fn a_value_the_rules_would_not_load_with_can_be_set_right() {
 #[test]
 fn the_settings_screen_refuses_a_tool_list_as_set_rule_does() {
     use nightshift_application::app::plans::{settings, PlansError};
-    use nightshift_infra::settings_view::Place;
+    use nightshift_application::rules::settings_view::Place;
 
     let f = disarmed();
     f.file(
@@ -1895,5 +1897,88 @@ fn a_person_changes_how_they_are_asked_in_the_app() {
     assert!(
         run(&f, &["ask-owner", "--mode", "default"]).is_err(),
         "one click is one change"
+    );
+}
+
+#[test]
+fn a_secret_pattern_that_cannot_be_read_is_refused_and_named() {
+    let f = Fixture::new("secret-pattern");
+    f.file("state-version", "5\n");
+    f.file("rules.json", "{}\n");
+    for name in ["alsoTakeOutSecrets", "neverTakeOutSecrets"] {
+        let refused =
+            run(&f, &["set-rule", name, "ACME-[0-9", "--scope", "project"]).expect_err("broken");
+        assert!(refused.contains("ACME-[0-9"), "{name}: {refused}");
+        assert!(refused.contains(name), "{name}: {refused}");
+        let kept = crate::support::read_record(f.project.join(".nightshift/rules.json"))
+            .expect("the rules read");
+        assert!(!kept.contains("ACME-[0-9"), "{kept}");
+    }
+}
+
+fn snapshot_night(f: &Fixture) {
+    let hook = command(
+        f,
+        &["start-preflight", "--phase", "snapshot"],
+        &[("NIGHTSHIFT_SHIFT", "night")],
+    );
+    let (out, err, code) = execute(hook, Some(b""));
+    assert_eq!(code, 0, "snapshot: {out}{err}");
+}
+
+fn table_of(f: &Fixture, shift: &str) -> String {
+    let hook = command(
+        f,
+        &["shift-policy", "resolve", "--table"],
+        &[("NIGHTSHIFT_SHIFT", shift)],
+    );
+    let (out, err, code) = execute(hook, Some(b""));
+    assert_eq!(code, 0, "table: {out}{err}");
+    out
+}
+
+/// A shift with no freeze still follows a project stallMax. A shift that copied its settings
+/// keeps them; `--scope shift` still changes that shift. A new project ban still reaches it.
+#[test]
+fn a_project_stall_does_not_reach_a_shift_that_copied_its_settings() {
+    let (f, _) = project();
+    f.file(
+        "rules.json",
+        r#"{"elevation": {"daemons": {"policy": "deny"}, "sudo": {"policy": "deny"}}, "forbiddenCommands": "", "stallMax": 3}"#,
+    );
+    assert!(
+        table_of(&f, "night").contains("stallMax=3 "),
+        "a shift with no freeze still follows the project: {}",
+        table_of(&f, "night")
+    );
+
+    snapshot_night(&f);
+    assert!(
+        path(&f, "shifts/night/runtime/settings-in-force.json").is_file(),
+        "snapshot copies the settings"
+    );
+    f.file(
+        "rules.json",
+        r#"{"elevation": {"daemons": {"policy": "deny"}, "sudo": {"policy": "deny"}}, "forbiddenCommands": "", "stallMax": 4}"#,
+    );
+    assert!(
+        table_of(&f, "night").contains("stallMax=3 "),
+        "the frozen shift keeps its stall: {}",
+        table_of(&f, "night")
+    );
+
+    owner_says(&f, COORDINATOR, "set stallMax to 5 for this shift");
+    agent_runs(
+        &f,
+        COORDINATOR,
+        &[
+            "set-rule", "stallMax", "5", "--scope", "shift", "--shift", "night",
+        ],
+    )
+    .expect("the shift's own stall");
+    assert!(
+        table_of(&f, "night").contains("stallMax=5 "),
+        "{}",
+        table_of(&f, "night")
     );
 }

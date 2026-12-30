@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, AgentDefaultsResponse, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, PlanEdit, AgentDefaults, AgentDefaultsResponse, HeldProfileAnswer, PermissionsResponse, RuleSettingsResponse, StartOptions, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
 import { fakeAgentPath, nsCommand, personEnv, projectIdOf, registerProjects, removeFolder, shut, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
@@ -123,13 +123,15 @@ describe("plans and decisions", () => {
     project = await seedProject(root);
     direct = join(root, "direct");
     await cp(project, direct, { recursive: true });
-    const config = await registerProjects(root, [harbor, project]);
+    const sample = join(root, "harbor");
+    await cp(harbor, sample, { recursive: true });
+    const config = await registerProjects(root, [sample, project]);
     person = { HOME: root, XDG_CONFIG_HOME: config };
     const env = { ...person, NIGHTSHIFT_PLUGIN_ROOT: plugin };
     // What a plan may name depends on the agents installed, so the test brings its own.
     const agents = await fakeAgentPath(join(root, "bin"), "claude", join(root, "agent-args.json"));
     app = await startServer({ ...env, ...agents });
-    harborId = projectIdOf(harbor);
+    harborId = projectIdOf(sample);
     projectId = projectIdOf(project);
   });
 
@@ -216,7 +218,7 @@ describe("plans and decisions", () => {
     const ada = { id: made.character.id, name: "Ada" };
     const builder = { host: "claude", character: ada, skills: [{ ...skill("pdf"), on: false }] };
     const review = { host: "codex", model: "gpt-5", character: ada, skills: [{ ...skill("charts"), on: true }] };
-    expect((await call("POST", `${at}/items/aa11/assignment`, { builder, review })).status).toBe(200);
+    expect((await call("POST", `${at}/items/aa11/assignment`, { builder, review: [review, { host: "claude" }], reviewing: "everyone" })).status).toBe(200);
     expect((await call("POST", `${at}/edits`, { op: "roles", fallback: [{ host: "codex", character: ada }] })).status).toBe(200);
     expect((await call("POST", `${at}/edits`, { op: "competition", item: "bb22", count: 2, candidates: [null, builder], judge: { person: true, coordinator: false, agents: [review, { host: "claude" }] }, strategy: "majority" })).status).toBe(200);
     // A change of one line from the terminal leaves the others.
@@ -224,11 +226,11 @@ describe("plans and decisions", () => {
 
     const { plan } = (await (await call("GET", at)).json()) as { plan: Plan };
     const [first, second] = plan.items;
-    expect(first).toMatchObject({ builder: { host: "claude", model: "haiku", character: ada }, review, what: null, verify: "stays", assigned: { builder: 1, reviewer: 1 } });
+    expect(first).toMatchObject({ builder: { host: "claude", model: "haiku", character: ada }, review: [review, { host: "claude" }], reviewing: "everyone", what: null, verify: "stays", assigned: { builder: 1, reviewer: 2 } });
     expect(plan.roles.fallback).toEqual([{ host: "codex", character: ada }]);
     expect(second?.competition).toMatchObject({ candidates: [null, builder], judge: { person: true, agents: [review, { host: "claude" }] }, strategy: "majority" });
     expect(second?.what).toBeNull();
-    expect(plan.assigned).toEqual({ coordinator: 1, builder: 3, reviewer: 1, judge: 2 });
+    expect(plan.assigned).toEqual({ coordinator: 1, builder: 3, reviewer: 2, judge: 2 });
 
     const who = async () => ((await (await call("GET", `${at}/agents`)).json()) as PlanAgentsResponse).agents;
     const reviewer = (await who()).find((agent) => agent.place === PLAN_PLACES.reviewer);
@@ -292,7 +294,7 @@ describe("plans and decisions", () => {
     expect(decisions.decisions.filter((decision) => decision.state === "open" && !decision.notice).map((decision) => decision.id)).toEqual(["k7qm"]);
     expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/export-notes/receipts/02-keep-the-column-heading-n2co.md");
     const workers = (await (await call("GET", `/api/projects/${harborId}/agent-defaults`)).json()) as { agents: AgentDefaults };
-    expect(workers.agents.builder).toEqual({ host: "", model: "", effort: "" });
+    expect(workers.agents.builder).toEqual({ host: "", connection: "", model: "", effort: "" });
     const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as TemplatesResponse;
     expect(templates.contracts.map((entry) => [entry.key, entry.inUse])).toEqual([["recommended", true]]);
     expect(templates.contracts[0]?.text.startsWith("## Never idle")).toBe(true);
@@ -384,6 +386,7 @@ describe("plans and decisions", () => {
     expect(await readFile(join(project, rules), "utf8")).toBe(await readFile(join(direct, rules), "utf8"));
     const { plan } = (await (await call("GET", `/api/projects/${projectId}/plans/delta`)).json()) as { plan: Plan };
     expect(plan.shift).toEqual({
+      bugs: { value: true, source: "built-in" },
       checks: { value: { kind: "items", count: 3 }, source: "plan" },
       questions: { value: { ask: true, minutes: 15, onTimeout: "defer" }, source: "plan" },
       hours: { value: 5, source: "plan" },
@@ -521,6 +524,126 @@ describe("plans and decisions", () => {
     expect(await readList(folder)).toBe(ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move.\n  - Verify: the pier is in place"));
   });
 
+  it("keeps the files and the budget of an item and what the Coordinator does, shows ones written by hand, and refuses what cannot be read", async () => {
+    const path = `/api/projects/${projectId}/plans/alpha`;
+    const read = async () => ((await (await call("GET", path)).json()) as { plan: Plan }).plan;
+    const edit = (body: PlanEdit) => call("POST", `${path}/edits`, body);
+    const held = async () => {
+      const { items, team } = await read();
+      const item = items.find((each) => each.id === "aa11");
+      return [item?.touches, item?.budget, team.onlyDirects];
+    };
+    expect(await held()).toEqual([null, null, false]);
+    expect((await edit({ op: "change", item: "aa11", touches: "src/lamp.ts, docs/", budget: "soft 30m, hard 45m" })).status).toBe(200);
+    expect((await edit({ op: "team", onlyDirects: true })).status).toBe(200);
+    expect(await held()).toEqual(["src/lamp.ts, docs/", "soft 30m, hard 45m", true]);
+    const list = join(project, ".nightshift/plans/alpha");
+    const written = await readList(list);
+    expect(written).toContain("- Touches: `src/lamp.ts`, `docs/`");
+    expect(written).toContain("- Budget: soft 30m, hard 45m");
+    expect(written).toContain("- Coordinator: directs only");
+    for (const wrong of [{ touches: "the lamp" }, { budget: "about an hour" }]) {
+      expect((await edit({ op: "change", item: "aa11", ...wrong })).status).toBe(409);
+    }
+    expect(await held()).toEqual(["src/lamp.ts, docs/", "soft 30m, hard 45m", true]);
+    expect((await edit({ op: "change", item: "aa11", touches: "", budget: "" })).status).toBe(200);
+    expect((await edit({ op: "team", onlyDirects: false })).status).toBe(200);
+    expect(await held()).toEqual([null, null, false]);
+  });
+
+  it("reads and writes an item's limits, receipt, priority and what shows it, and leaves every other line", async () => {
+    const path = `/api/projects/${projectId}/plans/alpha`;
+    const folder = join(project, ".nightshift/plans/alpha");
+    const before = await readList(folder);
+    const read = async () => ((await (await call("GET", path)).json()) as { plan: Plan }).plan;
+    const edit = (body: PlanEdit) => call("POST", `${path}/edits`, body);
+    const item = async () => (await read()).items.find((each) => each.id === "aa11");
+    expect((await item())?.limits).toBeNull();
+    expect((await item())?.receipt).toBeNull();
+    expect((await item())?.shows).toBeNull();
+    expect((await edit({
+      op: "change",
+      item: "aa11",
+      limits: { soft: { seconds: 91, tokens: 1501 }, hard: { seconds: 3661, tokens: null } },
+      shows: { kinds: ["product/ui/screenshots"], words: "the lamp" },
+      receipt: "item",
+      priority: "high",
+    })).status).toBe(200);
+    const held = await item();
+    expect(held?.limits).toEqual({ soft: { seconds: 91, tokens: 1501 }, hard: { seconds: 3661, tokens: null } });
+    expect(held?.shows).toEqual({ kinds: ["product/ui/screenshots"], words: "the lamp" });
+    expect(held?.receipt).toBe("item");
+    expect(held?.priority).toBe("high");
+    const written = await readList(folder);
+    expect(written).toContain("- Verify: stays");
+    expect(written.replace(/ {2}- (Budget|Evidence|Receipt|Priority):[^\n]*\n/g, "")).toBe(before);
+    expect((await edit({ op: "change", item: "aa11", budget: "soft 30m", limits: { soft: { seconds: 60, tokens: null }, hard: { seconds: null, tokens: null } } })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", evidence: "a picture", shows: { kinds: [], words: "a picture" } })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", receipt: "no-such-receipt" })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", priority: "no-such-priority" })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: ["no-such-kind"], words: "" } })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", limits: { soft: { seconds: 0, tokens: null }, hard: { seconds: null, tokens: null } } })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", limits: { soft: { seconds: -1, tokens: null }, hard: { seconds: null, tokens: null } } })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", limits: { soft: { seconds: 120, tokens: null }, hard: { seconds: 60, tokens: null } } })).status).toBe(409);
+    expect((await edit({ op: "change", item: "aa11", limits: null, shows: null, receipt: "", priority: "" })).status).toBe(200);
+    expect(await readList(folder)).toBe(before);
+    await writeList(folder, ALPHA.replace("  - Verify: stays", "  - Verify: stays\n  - Budget: about an hour\n  - Evidence: the lamp kind: product/ui/screenshots\n  - Receipt: item\n  - Priority: high"));
+    const hand = await item();
+    expect(hand?.limits).toMatchObject({ unread: { words: "about an hour" } });
+    expect(hand?.shows).toEqual({ kinds: ["product/ui/screenshots"], words: "the lamp" });
+    expect(hand?.receipt).toBe("item");
+    expect(hand?.priority).toBe("high");
+    await writeList(folder, ALPHA.replace("  - Verify: stays", "  - Verify: stays\n  - Evidence: kind: leftover-kind"));
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: ["leftover-kind"], words: "" } })).status).toBe(200);
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: ["leftover-kind", "no-such-kind"], words: "" } })).status).toBe(409);
+  });
+
+  it("keeps handwritten evidence when kinds are picked, saved, reopened and taken out", async () => {
+    const path = `/api/projects/${projectId}/plans/alpha`;
+    const folder = join(project, ".nightshift/plans/alpha");
+    const read = async () => ((await (await call("GET", path)).json()) as { plan: Plan }).plan;
+    const edit = (body: PlanEdit) => call("POST", `${path}/edits`, body);
+    const item = async () => (await read()).items.find((each) => each.id === "aa11");
+    const evidenceLine = async () => {
+      const files = await itemFiles(folder);
+      for (const file of files) {
+        const text = await readFile(file, "utf8");
+        if (text.includes("id: aa11")) return text.split("\n").find((line) => line.startsWith("- Evidence:")) ?? "";
+      }
+      throw new Error("the item file is there");
+    };
+    const shots = "product/ui/screenshots";
+    const visual = "product/ui/visual-change";
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: [shots, visual], words: "" } })).status).toBe(200);
+    expect((await item())?.shows).toEqual({ kinds: [shots, visual], words: "" });
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: [shots], words: "" } })).status).toBe(200);
+    expect((await item())?.shows).toEqual({ kinds: [shots], words: "" });
+    const handwritten = "see  the  lamp";
+    await writeList(folder, ALPHA.replace("  - Verify: stays", `  - Verify: stays\n  - Evidence: ${handwritten}`));
+    expect(await evidenceLine()).toBe(`- Evidence: ${handwritten}`);
+    expect((await item())?.shows).toEqual({ kinds: [], words: handwritten });
+    expect((await edit({ op: "change", item: "aa11" })).status).toBe(200);
+    expect(await evidenceLine()).toBe(`- Evidence: ${handwritten}`);
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: [], words: handwritten } })).status).toBe(200);
+    expect(await evidenceLine()).toBe(`- Evidence: ${handwritten}`);
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: [shots], words: handwritten } })).status).toBe(200);
+    expect((await item())?.shows).toEqual({ kinds: [shots], words: handwritten });
+    expect(await evidenceLine()).toBe(`- Evidence: ${handwritten} kind: ${shots}`);
+    const beside = `${handwritten} kind: ${shots}`;
+    await writeList(folder, ALPHA.replace("  - Verify: stays", `  - Verify: stays\n  - Evidence: ${beside}`));
+    expect(await evidenceLine()).toBe(`- Evidence: ${beside}`);
+    expect((await item())?.shows).toEqual({ kinds: [shots], words: handwritten });
+    expect((await edit({ op: "change", item: "aa11" })).status).toBe(200);
+    expect(await evidenceLine()).toBe(`- Evidence: ${beside}`);
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: [shots], words: handwritten } })).status).toBe(200);
+    expect(await evidenceLine()).toBe(`- Evidence: ${beside}`);
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: [shots, visual], words: handwritten } })).status).toBe(200);
+    expect(await evidenceLine()).toBe(`- Evidence: ${handwritten} kind: ${shots} kind: ${visual}`);
+    expect((await edit({ op: "change", item: "aa11", shows: { kinds: [visual], words: handwritten } })).status).toBe(200);
+    expect((await item())?.shows).toEqual({ kinds: [visual], words: handwritten });
+    expect(await evidenceLine()).toBe(`- Evidence: ${handwritten} kind: ${visual}`);
+  });
+
   it("offers the parts the plan item template in use lists, and the owner's own template replaces the shipped one", async () => {
     const path = `/api/projects/${projectId}/plans/alpha`;
     const fields = async () => (((await (await call("GET", path)).json()) as { plan: Plan }).plan.itemFields);
@@ -540,6 +663,54 @@ describe("plans and decisions", () => {
     expect(now.order.items.find((item) => item.number === 1)?.files).toEqual(["src/tide.ts"]);
     expect(now.suggestions).toEqual([]);
     expect(await readList(join(project, ".nightshift/plans/alpha"))).toContain("Builder: codex");
+  });
+
+  it("offers a profile's plan sections, and a plan made with its skills writes them on Main", async () => {
+    const catalogs = join(project, ".nightshift/catalogs/profiles");
+    await mkdir(catalogs, { recursive: true });
+    await writeFile(join(catalogs, "night.md"), "# Night\n\nReceipt: item\nSudo: deny\n");
+    await writeFile(join(catalogs, "tools.md"), "# Tools\n\nSkills: with personal/charts\nBrainstorming: none\nEvidence: lines, check report\nReview: after evidence\n");
+    const templates = (await (await call("GET", `/api/projects/${projectId}/contract-templates`)).json()) as TemplatesResponse;
+    const night = templates.profiles.find((entry) => entry.key === "night");
+    const tools = templates.profiles.find((entry) => entry.key === "tools");
+    expect(night).toMatchObject({ forPlan: false, skills: [], brainstorming: null, evidence: null, review: null });
+    expect(tools).toMatchObject({
+      forPlan: true,
+      skills: [{ source: "personal", key: "charts" }],
+      brainstorming: "none",
+      evidence: "lines, check report",
+      review: "after evidence",
+    });
+    expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "Tools", profile: "tools" })).status).toBe(200);
+    expect(await readList(join(project, ".nightshift/plans/tools"))).toContain("- Main: with personal/charts");
+    expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "More", profile: "tools", skills: [{ source: "house", key: "tidy" }] })).status).toBe(200);
+    expect(await readList(join(project, ".nightshift/plans/more"))).toContain("- Main: with personal/charts with house/tidy");
+  });
+
+  it("asks Start for a profile when the plan has none, and previews what a choice would change", async () => {
+    const catalogs = join(project, ".nightshift/catalogs/profiles");
+    await mkdir(catalogs, { recursive: true });
+    await writeFile(join(catalogs, "shut.md"), "# Shut\n\nChecks run: once, at the end\nContainers: deny\n");
+    expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "Bare" })).status).toBe(200);
+    const asked = (await (await call("GET", `/api/projects/${projectId}/plans/bare/start-options`)).json()) as StartOptions;
+    expect(asked.asksProfile).toBe(true);
+    expect(asked.profile).toBeNull();
+    expect(asked.profiles.some((entry) => entry.key === "shut")).toBe(true);
+    expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "Held", profile: "shut" })).status).toBe(200);
+    const held = (await (await call("GET", `/api/projects/${projectId}/plans/held/start-options`)).json()) as StartOptions;
+    expect(held.asksProfile).toBe(false);
+    expect(held.profile).toEqual({ key: "shut", title: "Shut" });
+    await writeFile(join(project, ".nightshift/plans/bare/rules.json"), `${JSON.stringify({ shift: { verificationProfile: "fast" } })}\n`);
+    const settings = (await (await call("GET", `/api/projects/${projectId}/settings?plan=bare&profile=shut`)).json()) as RuleSettingsResponse;
+    const containers = settings.settings.find((row) => row.name === "elevation.containers.policy");
+    const checks = settings.settings.find((row) => row.name === "shift.verificationProfile");
+    expect(containers).toMatchObject({ value: "deny", source: "profile" });
+    expect(checks).toMatchObject({ value: "fast", source: "own" });
+    const may = (await (await call("GET", `/api/projects/${projectId}/permissions?plan=bare&profile=shut`)).json()) as PermissionsResponse;
+    expect(may.permissions.find((row) => row.category === "containers")).toMatchObject({ allowed: false, by: "profile" });
+    expect(await readFile(join(project, ".nightshift/plans/bare/rules.json"), "utf8")).toContain("fast");
+    expect((await call("GET", `/api/projects/${projectId}/plans/bare/profile`)).ok).toBe(true);
+    expect(((await (await call("GET", `/api/projects/${projectId}/plans/bare/profile`)).json()) as HeldProfileAnswer).profile).toBeNull();
   });
 
   it("refuses a bad request, an unknown project and a default while a shift is armed", async () => {

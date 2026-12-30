@@ -72,7 +72,8 @@ export const AssignmentSummary = ({ line, said }: Readonly<{ line: LineRef; said
     if (item?.competition?.candidates.every((each) => each !== null) === true) return t("competition.everyNamed");
     if (line.place === PLAN_PLACES.coordinator) return t("agents.startersChoice");
     if (agent !== undefined || own !== null) return t("agents.coordinatorsChoice");
-    if (item === undefined) return t("inherit");
+    if (line.place === PLAN_PLACES.reviewer) return t("agents.nobodyReviews");
+    if (item === undefined) return t("agents.noOne");
     return t(item.assigned.coordinator > 0 ? "agents.coordinatorBuilds" : "agents.oneOfTheBuilders");
   };
   const inherits = agent !== undefined && agent.host?.from !== ASSIGNMENT_ORIGINS.assignment;
@@ -154,7 +155,7 @@ export const AssignmentRow = ({ line, label, onRemove, keptBecause, needsAgent =
         </Group>
       ))}
       {opened && (
-        <AssignmentFields projectId={projectId} name={name} said={said} wider={widerThan(plan, line)} agent={agent} choices={choices[modelRoleOf(line.place)]} needsAgent={needsAgent} offersNobody={offersNobody} disabled={pending} onChange={(next) => { write(line, next); }} />
+        <AssignmentFields projectId={projectId} name={name} said={said} wider={widerThan(plan, line)} agent={agent} unset={line.place === PLAN_PLACES.reviewer && agent === undefined ? t("agents.nobodyReviews") : words.inherited(agent)} choices={choices[modelRoleOf(line.place)]} needsAgent={needsAgent} offersNobody={offersNobody} disabled={pending} skillsElsewhere={line.place === PLAN_PLACES.coordinator} onChange={(next) => { write(line, next); }} />
       )}
       {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
     </Stack>

@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime};
 
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::site::Site;
-use nightshift_infra::{agents, progress};
+use nightshift_application::crew::agents;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::progress;
+use nightshift_application::system::clock::epoch_now;
 
 use crate::app_start::{until, App, Person, CLAUDE_COPY, CODEX_COPY, SHIFT};
 use crate::support::{set_modified, sleeper, system_path, without_worker_marks};
@@ -233,21 +234,25 @@ impl Night {
 impl Drop for Night {
     fn drop(&mut self) {
         for pid in self.watchmen() {
-            let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
+            let _ = nightshift_application::system::process::signal(
+                pid,
+                nightshift_application::system::process::Signal::Kill,
+            );
         }
     }
 }
 
 fn watchmen(project: &Path) -> Vec<u32> {
-    let named = nightshift_infra::paths::resolved(project)
+    let named = nightshift_application::system::fs::resolved(project)
         .expect("the project")
         .display()
         .to_string();
-    nightshift_infra::process::commands()
+    nightshift_application::system::process::commands()
         .expect("the processes are read")
         .into_iter()
         .filter(|(_, c)| {
-            c.contains(&named) && nightshift_infra::watchman_start::is_watchman_command(c)
+            c.contains(&named)
+                && nightshift_application::shift::watchman_start::is_watchman_command(c)
         })
         .map(|(pid, _)| pid)
         .collect()
@@ -353,7 +358,8 @@ fn a_worker_that_only_leaves_a_line_in_the_shift_log_is_not_revived() {
         "runtime/shift-log.md",
         &format!("{log}2026-12-20 01:05 · handover: still nothing\n"),
     );
-    nightshift_infra::lease::restore_to(&n.site(), "", None, |_| true).expect("it is handed back");
+    nightshift_application::shift::lease::restore_to(&n.site(), "", None, |_| true)
+        .expect("it is handed back");
     assert_eq!(n.watch("3"), 0, "the watchman stands down");
     assert!(!n.revived(), "{}", n.text("runtime/shift-log.md"));
 }
@@ -397,7 +403,7 @@ fn the_owners_next_turn_brings_back_one_watchman_that_revives_the_same_shift() {
     let launches = || crate::support::read_record(n.0.home.join("launches")).unwrap_or_default();
     until("the shift is not revived", || !launches().is_empty());
     until("the worker does not hold the shift", || {
-        nightshift_infra::pulse::owner_ok(&n.site(), SESSION)
+        nightshift_application::host::pulse::owner_ok(&n.site(), SESSION)
             && n.text("runtime/.shift-pulse") != format!("1000000000 {SESSION}\n")
     });
     std::thread::sleep(Duration::from_secs(3));
@@ -421,8 +427,14 @@ pub(crate) fn end_worker(person: &Person, shift: &str) {
         .nth(4)
         .and_then(|p| p.parse().ok())
         .expect("a worker holds the lease");
-    let _ = nightshift_infra::process::end_group(pid, nightshift_infra::process::Signal::Kill);
-    let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
+    let _ = nightshift_application::system::process::end_group(
+        pid,
+        nightshift_application::system::process::Signal::Kill,
+    );
+    let _ = nightshift_application::system::process::signal(
+        pid,
+        nightshift_application::system::process::Signal::Kill,
+    );
 }
 
 #[test]
@@ -647,9 +659,9 @@ fn revived_from_another_agents_app(name: &str, app_copy: &str, host: &str, resum
     });
 
     let watchman = person.watchman().expect("a watchman");
-    let _ = nightshift_infra::process::signal(
+    let _ = nightshift_application::system::process::signal(
         watchman.parse().expect("a pid"),
-        nightshift_infra::process::Signal::Kill,
+        nightshift_application::system::process::Signal::Kill,
     );
     until("the watchman outlived its end", || {
         person.watchman().is_none()
@@ -657,7 +669,7 @@ fn revived_from_another_agents_app(name: &str, app_copy: &str, host: &str, resum
     assert_eq!(app.call("GET", &shift, &().into()).1["watch"], "unwatched");
     // While a Start goes on, its watchman is still to come.
     let site = Site::open(&person.f.project, Some("night-work".into())).expect("the site opens");
-    let start = nightshift_infra::starting::hold(&site);
+    let start = nightshift_application::planning::starting::hold(&site);
     assert!(app.call("GET", &shift, &().into()).1["watch"].is_null());
     drop(start);
 }
@@ -700,9 +712,9 @@ fn a_shift_is_revived_and_resumed_on_the_connection_it_was_started_on() {
         person.text(&pulse).contains(SESSION)
     });
     let watchman = person.watchman().expect("a watchman");
-    let _ = nightshift_infra::process::signal(
+    let _ = nightshift_application::system::process::signal(
         watchman.parse().expect("a pid"),
-        nightshift_infra::process::Signal::Kill,
+        nightshift_application::system::process::Signal::Kill,
     );
     until("the watchman outlived its end", || {
         person.watchman().is_none()

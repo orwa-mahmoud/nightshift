@@ -31,6 +31,13 @@ static ITEM_TICKED: LazyLock<Regex> =
 static ITEM_COMMITTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^item (\S+) committed\b").expect("compiles"));
 
+static ITEM_CLOSED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^item (\S+) closed as already done by the owner\b").expect("compiles")
+});
+
+static ITEM_TAKEN_BACK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^item (\S+) taken back from already done\b").expect("compiles"));
+
 static SHIFT_STARTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^shift started\b").expect("compiles"));
 
@@ -48,9 +55,6 @@ static REVIVED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)revived").ex
 
 static RECEIPT_SUFFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"-([a-z0-9]+)$").expect("compiles"));
-
-static FILE_ID: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9]{3}$").expect("compiles"));
 
 static FRONT_MATTER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^---\r?\n((?s:.*?))\r?\n---\r?\n?").expect("compiles"));
@@ -105,9 +109,7 @@ impl TakenUp {
 }
 
 pub(super) fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
-    text.unwrap_or("")
-        .lines()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+    text.unwrap_or("").lines().map(crate::line_ends::bare)
 }
 
 /// What a line of the shift log about an agent tells; `None` when it tells nothing of its work.
@@ -166,6 +168,12 @@ fn from_log_message(
     {
         return Some(at(Kind::ItemFinished).item(idx.named_by(&c[1])));
     }
+    if let Some(c) = ITEM_CLOSED.captures(message) {
+        return Some(at(Kind::ItemClosed).item(idx.named_by(&c[1])));
+    }
+    if let Some(c) = ITEM_TAKEN_BACK.captures(message) {
+        return Some(at(Kind::ItemTakenBack).item(idx.named_by(&c[1])));
+    }
     if SHIFT_STARTED.is_match(message) {
         return Some(at(Kind::Start));
     }
@@ -176,6 +184,34 @@ fn from_log_message(
         return Some(at(Kind::Revival));
     }
     USAGE_LIMIT.is_match(message).then(|| at(Kind::UsageLimit))
+}
+
+/// Each list change a log message names, as its own moment.
+fn from_list_change(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Vec<Draft> {
+    crate::list_note::read(message)
+        .into_iter()
+        .filter_map(|noted| {
+            let kind = match noted.kind.as_str() {
+                "added" => Kind::ItemAdded,
+                "reworded" | "moved" => Kind::ItemChanged,
+                "removed" if noted.went_to.is_some() => Kind::ItemMoved,
+                "removed" => Kind::ItemRemoved,
+                _ => return None,
+            };
+            let mut d = Draft::at(kind, epoch, Some(offset));
+            d.own = true;
+            let found = idx.by_id(&noted.key).or_else(|| idx.labelled(&noted.label));
+            d.item_id = found
+                .map(|i| i.id.clone())
+                .or_else(|| (!noted.key.is_empty()).then_some(noted.key.clone()));
+            d.title = found
+                .map(|i| i.title.clone())
+                .or_else(|| (!noted.label.is_empty()).then_some(noted.label.clone()));
+            d.went_to = noted.went_to;
+            d.said = (!noted.who.is_empty()).then_some(noted.who);
+            Some(d)
+        })
+        .collect()
 }
 
 pub(super) fn from_shift_log(
@@ -190,8 +226,13 @@ pub(super) fn from_shift_log(
         let Some((when, message)) = trimmed.split_once(" · ") else {
             continue;
         };
-        if let Some(d) = stamp(when).and_then(|w| from_log_message(message, w, idx, taken)) {
-            into.push(d);
+        if let Some(w) = stamp(when) {
+            let listed = from_list_change(message, w, idx);
+            if !listed.is_empty() {
+                into.extend(listed);
+            } else if let Some(d) = from_log_message(message, w, idx, taken) {
+                into.push(d);
+            }
         }
     }
 }
@@ -365,12 +406,6 @@ fn heading(body: &str) -> String {
         .map_or_default(|h| h.trim().to_owned())
 }
 
-fn file_id(name: &str) -> Option<String> {
-    let base = name.strip_suffix(".md").unwrap_or(name);
-    let suffix = base.rsplit_once('-').map_or(base, |(_, s)| s);
-    FILE_ID.is_match(suffix).then(|| suffix.to_owned())
-}
-
 /// The event a notice record marks, by its title: a revival or a usage limit.
 fn notice_kind(title: &str) -> Option<Kind> {
     if REVIVED.is_match(title) || crate::decision::is_revival_title(title) {
@@ -400,7 +435,7 @@ pub(super) fn from_decisions(decisions: &[(String, String)], idx: &Index, into: 
         let Some(id) = Some(field("id"))
             .filter(|i| !i.is_empty())
             .map(str::to_owned)
-            .or_else(|| file_id(name))
+            .or_else(|| crate::decision::file_id(name))
         else {
             continue;
         };

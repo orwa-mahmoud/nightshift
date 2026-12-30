@@ -1,12 +1,13 @@
 //! `ns morning-receipt`: the compact receipt for one shift, in Markdown.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::control;
-use nightshift_infra::morning::{Page, VIEWS};
-use nightshift_infra::shared_text::kept;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{no_records, records_folder, WorkspaceError};
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, records_folder, WorkspaceError};
+use crate::receipt::morning::{Page, VIEWS};
+use crate::record::shared_text::kept;
+use crate::shift::control;
 
 const USAGE: &str = include_str!("../../usage/morning-receipt.txt");
 
@@ -98,7 +99,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 /// The shift the page is about, in the workspace `project` resolves to; the exit status when there is
 /// none.
 fn site(project: &Path, shift: Option<String>) -> Result<Site, u8> {
-    if !project.is_dir() {
+    if !project.holds_folder() {
         return Err(die(&format!("cannot cd to {}", project.display()), 1));
     }
     let workspace = match control::resolve(project) {
@@ -108,7 +109,7 @@ fn site(project: &Path, shift: Option<String>) -> Result<Site, u8> {
         }
         Err(e) => return Err(die(&e.to_string(), 2)),
     };
-    if !records_folder(&workspace).is_dir() {
+    if !records_folder(&workspace).holds_folder() {
         let none = format!("{} — run setup first", no_records(&workspace));
         return Err(die(&none, 2));
     }
@@ -120,8 +121,8 @@ fn write_page(out: &str, md: &str) -> std::io::Result<()> {
     let path = PathBuf::from(out);
     if out.contains('/') {
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            crate::system::fs::create_dir_all(parent)?;
         }
     }
-    nightshift_infra::write::replace(&path, md)
+    crate::system::write::replace(&path, md)
 }

@@ -14,12 +14,12 @@ const wholeNumberOf = (value: string | number): number | null | undefined => {
 };
 
 /** A count of tokens the owner sets, sent when the input is left; empty sends none. */
-export const TokensField = ({ label, description, value, onChange }: Readonly<{ label: string; description: string; value: number | null | undefined; onChange: (tokens: number | null) => void }>) => {
+export const TokensField = ({ label, description, value, onChange }: Readonly<{ label: string; description: string; value: number | null; onChange: (tokens: number | null) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [text, setText] = useState<string | number>(value ?? "");
   const commit = () => {
     const tokens = wholeNumberOf(text);
-    if (tokens === undefined || tokens === (value ?? null) || (tokens === null && value === undefined)) return;
+    if (tokens === undefined || tokens === value) return;
     onChange(tokens);
   };
   return (

@@ -14,7 +14,8 @@ const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
 fn normal(t: &str) -> String {
-    let launcher = nightshift_infra::plugin::ns_command(Some(&crate::support::plugin_root()));
+    let launcher =
+        nightshift_application::installed::plugin::ns_command(Some(&crate::support::plugin_root()));
     let t = t.replace(&crate::support::spelled(&launcher), "ns");
     let t = Regex::new(r"\S*/runtime/(?:ns |([a-z-]+)\.sh)")
         .expect("compiles")
@@ -62,7 +63,7 @@ fn doctor_diagnoses_a_shift_as_the_shell_does() {
     let live = |f: &Fixture| {
         full(f);
         let me = std::process::id();
-        let start = nightshift_infra::process::start_time(&me.to_string());
+        let start = nightshift_application::system::process::start_time(&me.to_string());
         f.file(
             "shifts/night/runtime/.watchman",
             &format!("{me}\nstart:{start}\nscript:/nowhere/runtime/claude/watchman.sh\n"),
@@ -89,7 +90,9 @@ fn doctor_diagnoses_a_shift_as_the_shell_does() {
             &format!(
                 "{0}\nstart:{1}\n",
                 std::process::id(),
-                nightshift_infra::process::start_time(&std::process::id().to_string())
+                nightshift_application::system::process::start_time(
+                    &std::process::id().to_string()
+                )
             ),
         );
     };

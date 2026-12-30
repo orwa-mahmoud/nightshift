@@ -3,10 +3,10 @@
 
 use std::path::Path;
 
+use crate::host::observed::Output;
+use crate::project::site::Site;
 use nightshift_domain::observed::{self, Discrepancy, Group};
 use nightshift_domain::receipt_text::tracked_label;
-use nightshift_infra::observed::Output;
-use nightshift_infra::site::Site;
 
 use super::records::{in_folder, layout, RecordError};
 use super::shifts;
@@ -33,19 +33,19 @@ pub fn of_receipt(
         return Ok((Vec::new(), Vec::new()));
     };
     let table = layout()?;
-    let events = in_folder(&table, &shift.dir, "events")?;
-    let mut seen = nightshift_infra::observed::in_folder(&events, &label);
+    let events = in_folder(table, &shift.dir, "events")?;
+    let mut seen = crate::host::observed::in_folder(&events, &label);
     // An agent's shift is the one item it was given, so all it ran belongs under that item.
     for agent in agents
         .iter()
         .filter(|h| link.item_id.is_some() && h.item_id == link.item_id)
     {
-        let events = in_folder(&table, &agent.dir, "events")?;
-        seen.extend(nightshift_infra::observed::whole_folder(&events));
+        let events = in_folder(table, &agent.dir, "events")?;
+        seen.extend(crate::host::observed::whole_folder(&events));
     }
     let site = Site::open(project, None).map_err(|e| RecordError::Unreadable(format!("{e:?}")))?;
     let receipt = shifts::receipt_file(&shift.dir, receipt_id)?;
-    let told = nightshift_infra::observed::beside(&site, &receipt, &markdown, &mut seen);
+    let told = crate::host::observed::beside(&site, &receipt, &markdown, &mut seen);
     let groups = observed::groups(&seen);
     let found = observed::discrepancies(&told, &groups);
     Ok((groups, found))
@@ -68,15 +68,12 @@ pub fn output(
     let table = layout()?;
     let folders = std::iter::once(&shift)
         .chain(&agents)
-        .map(|r| in_folder(&table, &r.dir, "events"))
+        .map(|r| in_folder(table, &r.dir, "events"))
         .collect::<Result<Vec<_>, _>>()?;
     let session = folders
         .iter()
-        .find_map(|events| nightshift_infra::observed::session_of(events, call))
+        .find_map(|events| crate::host::observed::session_of(events, call))
         .ok_or(RecordError::NotFound)?;
-    Ok(
-        nightshift_infra::observed::transcript_of(&session).and_then(|transcript| {
-            nightshift_infra::observed::output(&transcript, call, offset, limit)
-        }),
-    )
+    Ok(crate::host::observed::transcript_of(&session)
+        .and_then(|transcript| crate::host::observed::output(&transcript, call, offset, limit)))
 }

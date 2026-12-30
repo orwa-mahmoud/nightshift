@@ -44,14 +44,25 @@ is not archived yet, paused and finished ones included, **Archive** every archiv
 the summarized ones delivered and the decisions still in force, and **Usage** time and tokens by shift and
 by model. The plans are listed newest first, each with the date it was made; a plan that records no date
 shows the earliest its files still have.
-Under **Shifts**, each shift's card and table row say how many of its decisions wait for you and how many of
-its findings are open. A shift's page has its items, receipts, decisions, messages, findings, shift log and
+A plan's **Contract** tab shows the opening and each section as Markdown. Each part is changed in place, a
+section is renamed, moved or deleted after a question that names it, and a section the shift reads by its
+heading, such as Gates, is marked as such. The list of items is never taken out from this tab.
+Under **Shifts**, each shift's card, table row and page say how many of its decisions wait for you and how
+many of its findings are open. A shift's page has its items, receipts, decisions, messages, findings, shift log and
 timeline, [what it uses of the
-computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**. **Evidence** shows every picture, clip and
+computer](#what-a-shift-uses-of-the-computer), and **Stop the shift**, which writes the stop-work order, stands the watchman down, tells the agents, and returns after that; `--now` and an unattended clock-out still finish in the same call; the item's time and tokens settle afterwards, however large the conversation. While the shift runs or is paused, its
+items are added, edited, moved to a draft or a waiting plan, and deleted from the page, the same
+form a waiting plan uses. A done item keeps its record. An item someone works on names who
+works it; a move or a deletion takes an agent off once you confirm, and waits until that agent
+has left. `ns plan-item` refuses a held item unless `--take-off` takes the holders off first. The Coordinator is not stopped: it is told at its next step that the owner moved or
+removed the item, and goes on with the list. Each change is written in
+the shift log and on the timeline, with who made it and when. Times the page reads are ISO in
+UTC. An item added after the start, and
+one changed after it, is marked as such. **Evidence** shows every picture, clip and
 other file the shift kept, under the item it belongs to, a before and after beside each other.
 An item opens at its **Plan**: what its list asks for, each section under its own name, with those your
 [plan item template](knobs.md#catalogs) adds, and who the plan has build, review, judge and take over the
-item. It says whether the item has not started, runs or is done. It leads to its receipt, which says what was
+item. The item form holds every part an item can carry: what to build, how it is checked, evidence as kinds from the evidence catalog, words, or both, the files it touches, its budget as time and tokens, the receipt it is written up with, its priority, and how it is committed. It says whether the item has not started, runs or is done. It leads to its receipt, which says what was
 done, and the receipt leads back.
 
 In **Shifts** and **Archive**, a shift's card and table row say when it started and, once it no longer runs,
@@ -79,11 +90,37 @@ The **More actions** button at the top of a page holds what you can do on that p
 project you are on: **Plans** starts a conversation that plans work or runs a plan, **Shifts** one that
 reviews a shift. Tick cards in a list, and the buttons for the ones you chose appear above it.
 
+**Several chats can be open at once.** A conversation opens beside the ones already open. Drag a panel by its
+top bar, or pull its edges and corners; each panel keeps its place and size. Collapsing a panel only puts it
+away: the conversation goes on. In a narrow window one shows at a time, with the names of the others above it.
+
+**When an agent will not start a turn,** the conversation says why and what to do. If it is not signed in, sign
+it in and send the message again. If Cursor has not been told to trust the folder, run the command the
+conversation names, choose to trust the folder, then send the message again. Nightshift never trusts a folder
+for you. The technical cause is in the app's log.
+
+**Context** lists what the agent holds, for a conversation and for a shift an agent has worked, paused and
+finished ones included: its instruction files, saved memories and skills, and what Nightshift added, each
+with its text, to change or delete where it is yours. A paused or finished shift still names the
+conversation from its worker record, its session lines, or the conversation Start kept. A shift nobody
+has worked says so.
+**Look for overlap** there has an agent you choose read those texts, or those of every agent in the
+project, and say what is said twice, contradicts or is out of date. It only reads. Each edit it proposes is
+made when you accept it, and not at all once those lines have changed.
+
+**What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. At full
+access (`approval_policy = "never"` with `sandbox_mode = "danger-full-access"` in Codex's `config.toml`) it runs
+its commands without a request. Below that it asks about each command, and the request names the setting and the
+file to change it in. Giving full access counts from the next command, also in a conversation that is open;
+lowering it counts from your next message.
+
 The filter button beside the search narrows the list, and carries a dot while it does. Every active filter is
 named above the list, the ones a page opens with included, each with a button that removes it; **Clear all** removes
 them all and shows everything. In a table, press a column's header to sort by it, and again to turn the order
 round. The sort button holds the same choice. On **Decisions** it also groups the list, and a press on a group's
-heading closes or opens the group.
+heading closes or opens the group. Each decision names who decided: you, or the agent by its program and model.
+The filter can show the decisions an agent made. Approving a default the agent chose keeps that agent readable
+and names who confirmed it.
 
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
@@ -91,13 +128,44 @@ computer too when you work on more than one: your records then read `Ada (laptop
 still count one person. Both are yours for every project and are never written in one. The command is
 `ns person`.
 
-**Profiles** are in **Settings**. A profile sets only the sections you pick: a plan item, a plan
-contract, a receipt, a morning report, permissions, when the checks run, the checks, and what is
-kept from the agent. A section it leaves out stays as the project has it. A project uses the
-profile chosen for it, and a plan can choose another. Where a profile is chosen for a new plan, and
-where a shift is started or gone on with, the app shows the profile in use and what the shift may do
-(sudo, containers, global packages, daemons, external services), each with who says so. `ns start-shift`
-says the same in its `ok may-do` line.
+**Sign what I do** is in the same settings, off until you turn it on. You choose whether answers to
+decisions, approvals of plans, starts of a shift and reviews of receipts are signed. Turning it on
+uses the key you hold, or makes one then, with nothing to type. The secret part stays on this
+computer; the public part goes into the project so the team can check a signature. Only your own
+click changes it. A click is signed as you at once. A yes in a chat is signed as you after the agent
+shows what will be signed and you answer yes. After Share through Git, in Setup or on What your
+team gets, signing is offered once; saying no changes nothing. Turning it on from that offer is the
+same change. `ns person --sign on` does it from a terminal.
+
+**Catalogs** are one set for every project, and a change on their page is for all of them. What one project keeps
+for itself is under **Catalogs** in that project, where changing an entry asks whether it is for all your
+projects or only this one. [Catalogs](knobs.md#catalogs) says what is read first.
+
+**Profiles** are in **Settings**. A profile sets only the sections you pick, in two groups: for the
+plan (a plan item, a plan contract, the checks, skills, and the plan room's brainstorming, evidence
+and review) and for the shift (a receipt, a morning report, when the checks run, what is kept from
+the agent, and permissions). A section it leaves out stays as the project has it. A project uses the
+profile chosen for it, and a plan can choose another. A plan keeps a copy of the profile it was
+made from: a change in Settings reaches new plans, and plans and shifts already made keep their
+copy until you apply it. Saving a profile that plans or shifts were made from shows one line of
+how many still use the old version, with Review: what would change in each whose copy is not
+already the catalog entry, and a tick where to apply it. What was changed by hand stays, and is
+named. Running and paused shifts stand apart and
+are not ticked. A plan whose profile changed since shows a note that opens the same Review. A
+shift that has ended is never changed. Skills chosen for a new plan come after the profile's. Where a profile
+chosen for a new plan holds nothing for the plan, the window says it sets nothing on the plan and
+applies to its shift. Where a profile is chosen for a new plan, and where a shift is started or
+gone on with, the app shows the profile in use and what the shift may do (sudo, containers, global
+packages, daemons, external services), each with who says so. `ns start-shift` says the same in
+its `ok may-do` line. When a waiting plan has no profile, Start asks whether to choose one and
+lists the profiles there are. **No profile** is an answer too: no profile is laid over the shift,
+and what the owner set on this plan itself stays in force. A plan that has a profile starts
+without that question, and the window shows which one it was made from. Choosing one shows at
+once what it changes, each value with where it is from; it is copied into the plan, and what was
+set on the plan by hand stays. The profile's skills are switched on for the plan's Coordinator;
+those the plan already names stay, one switched off by hand stays off, and choosing another
+profile does not take skills off. A start nobody watches, scheduled or from the command line, never
+waits for the question and goes on with no profile of the plan's own.
 
 A profile you keep in your own folder is not in your teammates' clones. When you choose one for a project
 that shares its catalogs through Git, the app says so and offers to copy it to the project, with the
@@ -110,6 +178,39 @@ open in the project, or you answer it right there. Open findings go to the proje
 shifts in **Shifts**, or use **Archive all finished** in its menu. A shift at work shows the button disabled
 until it is stopped. The command is `ns archive-receipts --carry-forward`, with
 `--close <item>=already-done` or `=not-needed`.
+
+On a paused shift, or a shift that never armed, an open item can be marked **Already done** from its card or its page. The item's
+file says the owner marked it and when, so it is never taken for the agent's own tick. The mark can
+be taken back until the shift is archived. When that was the last open item, the shift is finished
+and Archive asks nothing about it. The mark or take-back is refused when the home page or the shift
+log cannot be written. The command is `ns tick --already-done` and `ns tick --take-back`.
+
+A paused shift's card and its page have a menu. **Archive anyway** opens the same Archive window.
+**Delete the shift** sits apart: the window says what goes and what stays, and the shift's name is
+typed to confirm. It is refused while anyone works on the shift. A worktree, its uncommitted work
+and a branch go only when ticked; none is ticked at first. Uncommitted work names the files, and
+without that tick the worktree cannot go. Uncommitted work ticked alone puts each listed tracked file back to HEAD, removes each listed untracked file, and leaves the worktree and its branch. A branch says whether it is merged and into which one, or
+how many commits would be lost. A branch is merged when its tip is in another local or
+remote-tracking branch. Merged work stays in the branch it was merged into. What is not
+ticked stays, and the window says where. The owner's own checkout and its current branch are never
+taken. Preview is refused when Git cannot say what deleting a branch would lose. The command is
+`ns delete-shift`; `--shown-uncommitted` with `--shown-file` refuses the delete when those files are not the ones there now.
+
+### Programs that run from a shift's worktrees
+
+A dev server or a database that was started in a worktree goes on running after the agent that started it.
+**Running now**, on the shift's page, lists each one with its address: **Open** shows it in the browser when it
+answers with a page at `/`, `/ui/`, `/app/` or `/docs`, and **Shut down** closes it with everything it started. While the shift is at work, Shut
+down asks first. A program that does not close is ended at once only when you say so. Agents, terminals and
+other applications in the folder are named without a button.
+
+The Archive window lists the same programs. It also names the files that are only in the shift's own worktree
+and its commits that are on no branch. For each such folder you choose to archive and keep it, or to shut the
+program down, delete the files and put the commits on a branch named `kept-<commit>`. With nothing found, the
+folder goes without a question. A folder that stays is listed on the archived shift's page.
+
+Programs in a Docker container are not found. On Windows the system does not say which folder a program runs
+from, so none is listed there.
 
 In **Archive**, a summarized shift's card says **Summarized** and opens its summary. When that summary
 covers every item the shift completed, the card says the original records can go, that the summary stays,
@@ -132,7 +233,10 @@ shift ends and after it is archived. The command is `ns computer-use`, and an ag
 the same figures.
 
 Only what belongs to the shift counts: its sessions, every command they start, its agents and its watchman.
-Another project's sessions and other programs never do.
+Another project's sessions and other programs never do. Memory that several programs share is counted once. A
+figure marked **at most** comes from a record that counted it in each of them, so the shift took less. The disk is what the files take, and a file the disk shares
+between two copies is counted in each. A shift that works in the project's own folder has no worktree: its disk
+is marked **records only**.
 
 - Agents that work inside one session are counted, and the page says that their memory cannot be told apart
   from the session's. Claude Code keeps a record of them; on another agent's program only those the shift
@@ -144,9 +248,12 @@ Another project's sessions and other programs never do.
 - The disk is measured about every ten minutes, less often when that takes long, and at the end of the shift.
 - **Could not be read** stands for a figure the system does not tell. The shift goes on. The memory and the
   processor read so in a conversation whose process Nightshift cannot tell from the others of its program.
+  When that held for a part of the shift, the memory is marked **read only part of the time**, since a higher
+  moment may be missing.
 
 **Computer use**, in a project's Usage, shows the whole project: what its running shifts use together, the
-disk its Nightshift folder fills with every worktree, and the highest figures of each shift. The list of
+disk its Nightshift folder fills with every worktree, and the highest figures of each shift. While none runs, the cards show the most that one shift took. Under them
+it says how many shifts have no figures, and when the recording began. The list of
 projects shows what the running shifts of each use now. The command is `ns computer-use --project-total`.
 When one running shift does not tell a figure, the project's is not told either: the rest would read as all of
 it. The project's disk is measured only when someone looks, at most every ten minutes and beside the answer,

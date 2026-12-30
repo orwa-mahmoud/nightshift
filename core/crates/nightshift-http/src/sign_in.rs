@@ -15,8 +15,8 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use nightshift_application::app::contract::{path_match, value};
+use nightshift_application::record::ids;
 use nightshift_domain::{base64, keyed_digest};
-use nightshift_infra::ids;
 
 use crate::guard::keys_match;
 
@@ -133,6 +133,7 @@ mod tests {
 
     #[test]
     fn a_code_signs_one_browser_in_once_on_the_server_it_was_made_for() {
+        nightshift_application::connect(nightshift_infra::adapters());
         let here = SignIns::default();
         let made = code(KEY, 4100).expect("a code");
         assert!(!made.contains(KEY));

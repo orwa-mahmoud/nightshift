@@ -1,4 +1,5 @@
 import { IconCpu, IconDatabase, IconDeviceSdCard, IconUsers } from "@tabler/icons-react";
+import type { FigureLimits } from "@contracts/computer-use";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../format";
@@ -38,12 +39,28 @@ export const useFigureWords = () => {
     const most = { memory, processor: cores, disk: null, agents: null }[measure];
     return most === null ? null : t("computer.has", { amount: words[measure](most) });
   };
-  /** Such as "0.9 GB · 0.3 cores · 3 agents"; a figure that could not be read is left out, and nothing is left when none could. */
-  const line = ({ memory, processor, agents }: WorkingFigures): string =>
+  /** What goes beside a highest figure that is not the whole truth, in a word or two; null for one that is. */
+  const noteOf = (measure: Measure, { memoryAtMost, memoryInPart, recordsOnly }: FigureLimits): string | null => {
+    if (measure === "disk") return recordsOnly ? t("computer.limits.recordsOnly") : null;
+    if (measure !== "memory") return null;
+    if (memoryInPart) return t("computer.limits.inPart");
+    return memoryAtMost ? t("computer.limits.atMost") : null;
+  };
+  /** The same in whole sentences, where there is room for them. */
+  const whyOf = (measure: Measure, { memoryAtMost, memoryInPart, recordsOnly }: FigureLimits): readonly string[] => {
+    if (measure === "disk") return recordsOnly ? [t("computer.why.recordsOnly")] : [];
+    if (measure !== "memory") return [];
+    return [...(memoryAtMost ? [t("computer.why.atMost")] : []), ...(memoryInPart ? [t("computer.why.inPart")] : [])];
+  };
+  /**
+   * Such as "0.9 GB · 0.3 cores · 3 agents"; a figure that could not be read is left out, and nothing is left when none
+   * could. A memory that is at most what was taken says so; one that was also not read all the time can be neither.
+   */
+  const line = ({ memory, processor, agents }: WorkingFigures, limits: Partial<FigureLimits>): string =>
     [
-      ...(memory === null ? [] : [words.memory(memory)]),
+      ...(memory === null ? [] : [limits.memoryAtMost === true && limits.memoryInPart !== true ? t("computer.atMost", { amount: words.memory(memory) }) : words.memory(memory)]),
       ...(processor === null ? [] : [words.processor(processor)]),
       ...(agents === null ? [] : [t("computer.agents", { count: agents })]),
     ].join(" · ");
-  return { name, say, ofComputer, line };
+  return { name, say, ofComputer, noteOf, whyOf, line };
 };

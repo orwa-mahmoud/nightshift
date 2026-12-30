@@ -1,7 +1,6 @@
 import type { AgentConnection, AgentInfo, AgentRefusal } from "@contracts/agents";
 import { AGENT_REFUSALS, AGENT_TEXT_MAX, CONNECTION_IDS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { shortNameOf } from "@core/short-name";
 import { Button, Group, PasswordInput, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
 import { isAdded, useConnectionName } from "@shared/agents/use-agents";
 import { OpenArrow } from "@shared/ui/reading-arrows";
@@ -9,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { saveConnection } from "./api";
 import { Failure, refusalOf, startHere, useAgentChange } from "./parts";
+import { freeOf, idFor } from "./connection-id";
 import { useTypedForm } from "./typed-forms";
 
 const FIELDS = ["label", "id", "provider", "keyVariable", "settings"] as const;
@@ -36,30 +36,13 @@ const isSetting = (line: string): boolean => line.indexOf("=") > 0;
 const settingsOf = (text: string): Record<string, string> =>
   Object.fromEntries(linesOf(text).filter(isSetting).map((line) => [line.slice(0, line.indexOf("=")).trim(), line.slice(line.indexOf("=") + 1).trim()] as const));
 
-/** `base`, or with the first number from 2 on that makes it a word nothing has yet. */
-const freeOf = (base: string, separator: string, isTaken: (word: string) => boolean): string => {
-  let word = base;
-  let count = 1;
-  while (isTaken(word)) {
-    count += 1;
-    word = `${base}${separator}${String(count)}`;
-  }
-  return word;
-};
-
-/** The short name a new connection takes from its name, one the agent has none of; a name in another script gives the plain one. */
-const idFor = (agent: AgentInfo, label: string): string => {
-  const short = shortNameOf(label);
-  return freeOf(short === "" ? CONNECTION_IDS.apiKey : short, "-", (id) => agent.connections.some((each) => each.id === id));
-};
-
 /** The variable the agent reads its API key from. */
 const keyVariableOf = (agent: AgentInfo): string => agent.connections.find((each) => each.id === CONNECTION_IDS.apiKey)?.keyVariable ?? "";
 
 /** The boxes as the form opens: for a new connection, another API key of the agent under the name `label`. */
 const writtenOf = (agent: AgentInfo, connection: AgentConnection | null, label: string): Written => ({
   label: connection === null ? label : (connection.label ?? ""),
-  id: connection?.id ?? idFor(agent, label),
+  id: connection?.id ?? idFor(agent, label, CONNECTION_IDS.apiKey),
   provider: connection?.provider ?? "",
   keyVariable: connection === null ? keyVariableOf(agent) : (connection.keyVariable ?? ""),
   settings: Object.entries(connection?.environment ?? {}).map(([name, value]) => `${name}=${value}`).join("\n"),
@@ -143,7 +126,7 @@ export const ConnectionForm = ({ agent, connection, keychainAvailable, onDone }:
           value={written.label}
           onChange={(event) => {
             const label = event.currentTarget.value;
-            write(connection === null && !named ? { label, id: idFor(agent, label) } : { label });
+            write(connection === null && !named ? { label, id: idFor(agent, label, CONNECTION_IDS.apiKey) } : { label });
           }}
         />
         {takesKey && !keychainAvailable && <Text size="sm" c="dimmed">{t("key.noKeychain")}</Text>}

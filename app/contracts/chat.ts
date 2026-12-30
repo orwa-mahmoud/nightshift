@@ -4,7 +4,7 @@ import type { DelegationChange } from "./delegation.js";
 import type { SkillRef } from "./skills.js";
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
-export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup" } as const;
+export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup", audit: "audit", untrack: "untrack" } as const;
 export type SessionPurpose = (typeof SESSION_PURPOSES)[keyof typeof SESSION_PURPOSES];
 
 export const SESSION_STATES = { starting: "starting", working: "working", idle: "idle", ended: "ended" } as const;
@@ -95,6 +95,12 @@ export type TranscriptEntry =
     }
   | { readonly kind: "note"; readonly at: string | null; readonly text: string };
 
+/** Why an agent asks leave: its own settings below full access, each with the value that ends the asking, and the file they are changed in; null where an administrator holds them. */
+export interface AskReason {
+  readonly settings: readonly { readonly name: string; readonly value: string | null; readonly full: string }[];
+  readonly file: string | null;
+}
+
 /** A permission or question the agent is waiting on. */
 export interface PendingAsk {
   readonly requestId: string;
@@ -102,6 +108,8 @@ export interface PendingAsk {
   readonly input: unknown;
   /** Each question with the answers its agent offers; `other` when it also takes words of the person's own. */
   readonly questions: readonly { readonly question: string; readonly options: readonly string[]; readonly other: boolean }[] | null;
+  /** The agent's settings that make it ask, from one that names them. */
+  readonly reason?: AskReason | null;
 }
 
 /** One event of a conversation as it is kept: its number in the conversation, the turn it belongs to and when it happened. */

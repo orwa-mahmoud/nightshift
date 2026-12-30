@@ -21,6 +21,7 @@
   },
   "connection": {
     "subscription": "Subscription",
+    "account": "Another account",
     "api-key": "API key",
     "custom": "Own connection"
   },
@@ -155,6 +156,12 @@
     "more": "Another provider, account or address",
     "removeSignInBody": "The subscription of {{agent}} leaves this page and is offered nowhere until you add it again. {{agent}} stays signed in on this computer, and what is set to run on the subscription goes on."
   },
+  "account": {
+    "nameHint": "Such as Work. The name shows wherever {{agent}} works on this account.",
+    "nameNeeded": "Give the account a name.",
+    "nameTaken": "Another connection has this name.",
+    "removeBody": "{{connection}} leaves this page and is offered nowhere. {{agent}} stays signed in to it on this computer, so you can add it again under the same name. A conversation, a plan or a schedule set to it cannot run until you pick another."
+  },
   "runtime": {
     "missing": "The app found no Nightshift runtime, so it can read no record and steer no shift. Each agent's command line, sign-in and models are still shown.",
     "unusable": "The Nightshift runtime the app found cannot run.",
@@ -176,7 +183,8 @@
     "setting-name": "A setting's name uses capital letters, digits and _, such as AWS_REGION. Check each line.",
     "setting-credential": "One of these settings looks like a key or a token. Take it out, name its variable above, and save its value as the connection's key.",
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
-    "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
+    "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort.",
+    "one-account": "This agent keeps one sign-in for the whole computer, so it cannot have another account."
   },
   "asksFirst": "{{agent}} asks before it runs a command. A shift works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
   "try": {
@@ -272,9 +280,11 @@
     "pick": "Choose an agent",
     "way": "How it connects",
     "about": {
-      "subscription": "The account you sign in to {{agent}} with. An agent has one.",
+      "subscription": "The account you sign in to {{agent}} with.",
+      "account": "Another account of yours on {{agent}}. It signs in by itself, beside your first one.",
       "api-key": "A key from the provider. Add as many as you want."
     },
-    "nothingLeft": "{{agent}} is connected already, and it takes no API key."
+    "nothingLeft": "{{agent}} is connected already, and it takes no API key.",
+    "oneAccount": "{{agent}} keeps one sign-in for the whole computer, so it can have one account."
   }
 }

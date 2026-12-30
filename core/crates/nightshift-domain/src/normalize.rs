@@ -11,6 +11,7 @@ mod lcov;
 mod sarif;
 mod tsc;
 
+use crate::words::counted;
 use audit::audit;
 use coverage::coverage;
 use eslint::eslint;
@@ -104,10 +105,6 @@ pub struct Stream {
 /// Tabs and line breaks read as spaces, so a field stays one field.
 fn nt(s: &str) -> String {
     s.replace(['\t', '\r', '\n'], " ")
-}
-
-fn plural(n: impl std::fmt::Display + PartialEq<u32> + Copy, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 /// A JSON number as jq prints it: integers whole, others in their shortest form.

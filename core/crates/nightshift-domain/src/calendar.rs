@@ -1,6 +1,8 @@
 //! The proleptic Gregorian calendar as day counts from 1970-01-01, the arithmetic behind every
 //! moment the records write as a date and a time.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 /// The days from 1970-01-01 to `y-m-d`.
 #[must_use]
 pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -38,6 +40,13 @@ pub fn month_days(y: i64, m: i64) -> i64 {
     }
 }
 
+/// A system time in whole seconds since 1970-01-01; `None` before it.
+#[must_use]
+pub fn epoch_of(time: SystemTime) -> Option<i64> {
+    let since = time.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_secs()).ok()
+}
+
 /// The epoch `epoch` as a UTC moment to the second, `2026-12-01T07:30:00Z`.
 #[must_use]
 pub fn utc_text(epoch: i64) -> String {
@@ -60,7 +69,7 @@ pub fn utc_epoch(text: &str) -> Option<i64> {
     let fraction_ok = fraction.is_empty()
         || fraction
             .strip_prefix('.')
-            .is_some_and(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()));
+            .is_some_and(crate::words::is_digits);
     fraction_ok
         .then(|| crate::usage_scan::epoch_of(whole))
         .flatten()

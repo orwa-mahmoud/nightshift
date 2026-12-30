@@ -140,7 +140,7 @@ Records live in more than one layout, depending on the workspace's age. Look in 
 not stop at the first that exists:
 
 - shift folders filed by Archive: `archive/<folder>/` — punch list, `receipts/` (with the
-  morning page), `inbox/` (decision files, the parking lot, the snag log), the plan's `plan-record.md`,
+  morning page), `inbox/` (decision files, the parking lot, snag files, the snag log), the plan's `plan-record.md`,
   `discussion.md` and `decisions/`, `agents/` and `runtime/` (shift log, shift policy);
 - live shifts: `shifts/<name>/` — read their closed records only; open items, open decisions
   and open snags stay live and are not condensed;

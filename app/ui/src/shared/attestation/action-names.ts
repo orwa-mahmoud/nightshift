@@ -10,6 +10,15 @@ const WORDS = {
   "plan.started": "planStarted",
   "plan.continued": "planContinued",
   "plan.reviewed": "planReviewed",
+  "decision.approve": "decisionApproved",
+  "decision.reject": "decisionRejected",
+  "decision.answer": "decisionAnswered",
+  "decision.follow-up": "decisionFollowUp",
+  "decision.later": "decisionLater",
+  "decision.ignore": "decisionIgnored",
+  "decision.record": "decisionRecorded",
+  "review.accept": "reviewAccepted",
+  "review.send-back": "reviewSentBack",
   "action.dispute": "dispute",
 } as const;
 type KnownAction = keyof typeof WORDS;

@@ -111,7 +111,7 @@ fn as_printed(f: &Fixture, printed: &str, starts: &str, fill: &str) -> (String, 
         .env("HOME", f.project.join(".home"))
         .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root())
         .env("NIGHTSHIFT_SHIFT", "night");
-    for name in nightshift_infra::hosts::conversation_bindings() {
+    for name in nightshift_application::host::hosts::conversation_bindings() {
         if name != "NIGHTSHIFT_SHIFT" && name != "NIGHTSHIFT_PLUGIN_ROOT" {
             command.env_remove(name);
         }
@@ -125,8 +125,9 @@ fn as_printed(f: &Fixture, printed: &str, starts: &str, fill: &str) -> (String, 
 
 /// What the shift is told of its competitions now.
 fn told(f: &Fixture) -> String {
-    nightshift_infra::competition::notice(
-        &nightshift_infra::site::Site::open(&f.project, Some("night".into())).expect("a site"),
+    nightshift_application::crew::competition::notice(
+        &nightshift_application::project::site::Site::open(&f.project, Some("night".into()))
+            .expect("a site"),
     )
 }
 
@@ -135,10 +136,10 @@ fn end_judge(f: &Fixture, judge: usize) {
     let agent = format!("night-judge{judge}-aa11");
     let (out, err, code) = ns_with(f, &["stop-shift", "--shift", &agent], &[]);
     assert_eq!(code, 0, "{out}{err}");
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
+    let site = nightshift_application::project::site::Site::open(&f.project, Some("night".into()));
     let site = site.expect("a site");
     let deadline = Instant::now() + Duration::from_secs(30);
-    while !nightshift_infra::agents::surely_ended(&site, &agent) {
+    while !nightshift_application::crew::agents::surely_ended(&site, &agent) {
         assert!(Instant::now() < deadline, "{agent} goes on");
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -287,8 +288,9 @@ fn two_of_three_judges_bind_the_coordinator_and_merge_nothing() {
     assert!(again.contains("count Candidate 2 won the vote."), "{again}");
     assert_eq!(record(&f), before);
     assert_eq!(steps(&f), told);
-    let told = nightshift_infra::competition::notice(
-        &nightshift_infra::site::Site::open(&f.project, Some("night".into())).expect("a site"),
+    let told = nightshift_application::crew::competition::notice(
+        &nightshift_application::project::site::Site::open(&f.project, Some("night".into()))
+            .expect("a site"),
     );
     assert!(
         told.starts_with("competition: Candidate 2 was taken, by a majority vote"),
@@ -346,8 +348,9 @@ fn the_winner_is_revised(f: &Fixture) {
             .expect("the judging")
     };
     let live = read("night");
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
-    let ended = nightshift_infra::shift_end::end(&site.expect("a site"), "the test is done");
+    let site = nightshift_application::project::site::Site::open(&f.project, Some("night".into()));
+    let ended =
+        nightshift_application::shift::shift_end::end(&site.expect("a site"), "the test is done");
     assert!(ended, "the shift ends");
     let (out, err, code) = ns_with(
         f,
@@ -711,11 +714,11 @@ fn a_tie_reserved_to_the_person_takes_the_coordinators_recommendation_and_their_
     let (out, code) = default("1");
     assert!(code == 2 && out.contains("the person answered"), "{out}");
     // The shift is told of the answer once, and counting says the same.
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
+    let site = nightshift_application::project::site::Site::open(&f.project, Some("night".into()));
     let site = site.expect("a site");
-    let told = nightshift_infra::competition::notice(&site);
+    let told = nightshift_application::crew::competition::notice(&site);
     assert!(told.contains("the owner answered"), "{told}");
-    assert_eq!(nightshift_infra::competition::notice(&site), "");
+    assert_eq!(nightshift_application::crew::competition::notice(&site), "");
     let (out, code) = competition(&f, &["count"]);
     assert!(
         code == 0 && out.contains("next the person answered (approved"),
@@ -962,23 +965,12 @@ fn a_judge_that_never_started_is_owed_its_vote_until_the_coordinator_goes_on_wit
     assert!(steps(&f).ends_with(&["withoutJudge".into()]));
 
     // Judge 2's agent is there now; the one the Coordinator went on without stays out.
-    let rules = [
-        ".nightshift/rules.json",
-        ".nightshift/shifts/night/rules.json",
-    ];
-    for file in rules.map(|r| f.project.join(r)) {
-        let Ok(text) = crate::support::read_record(&file) else {
-            continue;
-        };
-        let votes = text.find("\"votes\": ").expect("the stand-in");
-        let end = votes + text[votes..].find("\"}").expect("its end") + 2;
-        let late = text[votes..end].replacen("votes", "late", 1);
-        crate::support::write_record(
-            &file,
-            format!("{}{late}, {}", &text[..votes], &text[votes..]),
-        )
-        .expect("rules");
-    }
+    let text = crate::support::read_record(f.project.join(".nightshift/rules.json"))
+        .expect("the project's settings");
+    let (_, votes) = text.split_once("\"votes\": ").expect("the stand-in");
+    let end = votes.find("\"}").expect("its end") + 2;
+    let late = serde_json::from_str(&votes[..end]).expect("an agent");
+    crate::support::shift_rule(&f, "night", &["agents", "custom", "late"], late);
     let shown = judged(&f);
     assert!(
         shown.contains("verdict chosen Candidate 3 was taken, by a ranked vote"),
@@ -1227,10 +1219,10 @@ fn the_candidates_there_are_go_to_the_judges_when_a_builder_cannot_start() {
         last = out;
     }
 
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
+    let site = nightshift_application::project::site::Site::open(&f.project, Some("night".into()));
     let punch =
         crate::support::read_record(f.project.join(".nightshift/shifts/night/punch-list.md"));
-    let left = nightshift_infra::competition::left(
+    let left = nightshift_application::crew::competition::left(
         &site.expect("a site"),
         "night",
         "aa11",

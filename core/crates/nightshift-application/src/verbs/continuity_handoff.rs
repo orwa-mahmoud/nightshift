@@ -2,10 +2,11 @@
 //! read from the lease, the session record and their processes on disk. Exit 0 proceed, 1 refuse or
 //! usage, 2 the fence is missing or unreadable.
 
-use nightshift_infra::fence::{self, Fence};
-use nightshift_infra::site::Site;
-use nightshift_infra::work_target::msys_path;
-use nightshift_infra::workspace::{records_folder, workspace_root};
+use crate::checkout::work_target::msys_path;
+use crate::project::site::Site;
+use crate::project::workspace::{records_folder, workspace_root};
+use crate::shift::fence::{self, Fence};
+use crate::system::fs::OnDisk as _;
 
 const USAGE: &str = include_str!("../../usage/continuity-handoff.txt");
 
@@ -16,11 +17,11 @@ fn usage() -> u8 {
 
 /// The state folder's site for `project`, when the fence can be read there at all.
 fn site_of(project: &str) -> Option<Site> {
-    let host = nightshift_infra::paths::resolved(msys_path(project)).ok()?;
+    let host = crate::system::fs::resolved(msys_path(project)).ok()?;
     let ws = workspace_root(&host).ok()?;
     let ns = records_folder(&ws);
-    let link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
-    if !ns.is_dir() || link {
+    let link = ns.is_link();
+    if !ns.holds_folder() || link {
         return None;
     }
     Site::open(&ws, super::named_shift()).ok()

@@ -104,7 +104,7 @@ describe("a planning council over HTTP", () => {
     expect((await settled(council.id)).entries.map(({ kind }) => kind)).toEqual(["asked", "stopped", "asked", "answered"]);
   });
 
-  it("names a participant by its model as its agent calls it, and its conversation by the plan and that name", async () => {
+  it("names a participant by its place, never by its agent or model, and tells no participant what another runs on", async () => {
     await fakeCommand(join(root, "bin"), "claude", FAKE_CLAUDE);
     const read = async <T>(path: string) => (await (await fetch(`${app.url}${path}`, { headers: headers() })).json()) as T;
     const agent = await read<AgentInfo>(AGENT_PATHS.agent("claude"));
@@ -112,13 +112,19 @@ describe("a planning council over HTTP", () => {
     const seat = { host: "claude", model };
     const started = await send(COUNCIL_PATHS.councils, { projectId: projectIdOf(project), planKey: "label-the-folders", participants: [seat, seat] });
     const { council, participants } = (await started.json()) as CouncilDetail;
-    expect(participants.map(({ label }) => label)).toEqual(["Claude Code Opus 9", "Claude Code Opus 9 2"]);
+    expect(participants.map(({ label }) => label)).toEqual(["Participant 1", "Participant 2"]);
     const [first] = participants;
     const titleOf = async () => (await read<SessionDetail>(CHAT_PATHS.session(first?.sessionId ?? ""))).session.title;
-    expect(await titleOf()).toBe(`harbor: ${council.title} · Claude Code Opus 9`);
+    expect(await titleOf()).toBe(`harbor: ${council.title} · Participant 1`);
     expect((await send(COUNCIL_PATHS.participant(council.id, first?.id ?? ""), { label: "Ana" }, "PATCH")).status).toBe(204);
     await send(COUNCIL_PATHS.messages(council.id), { text: "Which store?" });
     await settled(council.id);
     expect(await titleOf()).toBe(`harbor: ${council.title} · Ana`);
+    for (const { sessionId } of participants) {
+      const { entries } = await read<SessionDetail>(CHAT_PATHS.session(sessionId));
+      const told = entries.flatMap((entry) => (entry.kind === "message" && entry.role === "person" ? [entry.text] : [])).join("\n");
+      expect(told).toContain("Everyone has answered.");
+      expect(told).not.toMatch(/claude|opus/i);
+    }
   });
 });

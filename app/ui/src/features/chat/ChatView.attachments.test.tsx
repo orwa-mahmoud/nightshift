@@ -1,6 +1,7 @@
 import { API_PATHS, ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { ChatAttachment, SessionDetail } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
+import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { PLAN_PATHS } from "@contracts/plans";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import { DEFAULT_VOICE } from "@contracts/settings";
@@ -118,6 +119,13 @@ describe("files and records in a message", () => {
     ]);
     expect(calls[1]?.contentType).toBe("text/plain");
     expect(sent()[0]?.body).toEqual({ text: "Read these", attachments: ["at2"] });
+  });
+
+  it("marks what the person typed as theirs, so that their yes can sign a decision", async () => {
+    open();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Write a message" }), "yes{Enter}");
+    await waitFor(() => { expect(sent()).toHaveLength(1); });
+    expect(sent()[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
   });
 
   it("opens a conversation whose project is off the list, says so, and offers none of its records", async () => {

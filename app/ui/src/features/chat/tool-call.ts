@@ -1,15 +1,14 @@
 import type { ToolCall } from "./chat-thread";
+import { textOrNull } from "@shared/catalog/arguments";
 
 /** What a tool call is, by how it is best shown. */
 export type ToolKind = "edit" | "command" | "search" | "read" | "other";
-
-const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
 
 const field = (input: unknown, ...names: readonly string[]): string | null => {
   if (typeof input !== "object" || input === null) return null;
   const record = input as Readonly<Record<string, unknown>>;
   for (const name of names) {
-    const found = text(record[name]);
+    const found = textOrNull(record[name]);
     if (found !== null) return found;
   }
   return null;

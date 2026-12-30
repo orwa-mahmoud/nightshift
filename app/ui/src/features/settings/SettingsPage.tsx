@@ -21,6 +21,7 @@ import { useClick } from "@shared/catalog/use-click";
 import { useRemoveBackground, useAskBefore, useSetBackground, useSettings } from "@shared/settings/use-settings";
 import { memo, type ReactNode, Suspense, useCallback, useDeferredValue, useRef, useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
+import { OnPage } from "@shared/ui/OnPage";
 import { StateView } from "@shared/ui/StateView";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { SearchField } from "@shared/table/TableTools";
@@ -101,9 +102,11 @@ const FoundGroups = memo(function FoundGroups({ parts, problem, group, search }:
       <div className={classes.groups} data-searching={searching}>
         {Object.values(GROUPS).filter((each) => searching || each === group).map((each) => (
           <section key={each} className={classes.group} aria-label={t(`groups.${each}.name`)} data-testid="settings-group" data-group={each}>
-            <Title order={2} size="h4">
-              {t(`groups.${each}.name`)}
-            </Title>
+            <OnPage>
+              <Title order={2} size="h4">
+                {t(`groups.${each}.name`)}
+              </Title>
+            </OnPage>
             <Stack gap="lg">
               {/* A group still waiting for its words leaves the field and the others on show. */}
               <Suspense fallback={null}>{parts[each]}</Suspense>
@@ -318,7 +321,7 @@ export const SettingsPage = () => {
         <PersonSection />
         <UpdatesSection />
         <TourSection />
-        <MoreSection title={t("more.title")} pages={["delegations", "attestation"]} />
+        <MoreSection title={t("more.title")} pages={["memories", "delegations", "attestation"]} />
       </>
     ),
   };

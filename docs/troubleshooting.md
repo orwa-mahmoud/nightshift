@@ -210,8 +210,9 @@ hand. A new plan never inherits them.
 
 **Repair (you want to stop the shift).** From the workspace, run `ns stop-shift` (native Windows:
 `ns.ps1 stop-shift`). Add `--shift <name>` when several shifts are present. This records the stop
-order and stands down recovery for that shift, which is then paused. The active session honors the order at its next
-stop attempt.
+order and stands down recovery for that shift. A running command finishes, nothing new starts, and the shift is
+paused once every agent has left. `--now` ends the agents Nightshift started without waiting, and cuts off what they
+run. A conversation you opened is interrupted only by you: press Stop in it.
 
 **Repair (you want a new shift and no session is alive).** Run start. It is what clears last
 night's leftovers. Killing `.watchman`'s pid is start's job when that pid is still live.
@@ -429,7 +430,7 @@ the reason and the command that moves it on. [Worktrees leave by themselves](age
 what it names, then run `ns release-worktrees`, or `ns integrate --item <id>` for the work. Never delete a
 worktree to go on: it may hold the only copy of a change.
 
-## 14. `ns extend` or `ns set-rule` is refused
+## 14. `ns extend`, `ns set-rule` or `ns profile-review` is refused
 
 The command makes a change only when your whole message asks for exactly that change. Answer the one question
 the agent puts to you with `yes`, write one of the [messages that count](shift-lifecycle.md#which-messages-count),

@@ -1,0 +1,52 @@
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.entry:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.text {
+  max-height: 60vh;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.field {
+  font-family: var(--mantine-font-family-monospace);
+}
+
+.finding {
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+.edit {
+  padding-inline-start: var(--mantine-spacing-sm);
+  border-inline-start: 2px solid var(--mantine-color-default-border);
+}
+
+.passage {
+  max-height: 30vh;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gone {
+  background: var(--mantine-color-red-light);
+}
+
+.come {
+  background: var(--mantine-color-green-light);
+}

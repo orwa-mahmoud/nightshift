@@ -9,9 +9,16 @@ import { agentOf, overviewOf } from "../../../test/agents";
 import { holdRequests, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
+import { type ComponentProps, useState } from "react";
 import { ArchiveShift } from "./ArchiveShift";
 import { NOBODY } from "./at-work";
 import { ShiftsPanel } from "./ShiftsPanel";
+
+/** The archiving of a page, which keeps whether its question is open. */
+const Archiving = (props: Omit<ComponentProps<typeof ArchiveShift>, "asking" | "onAsking">) => {
+  const [asking, setAsking] = useState(false);
+  return <ArchiveShift {...props} asking={asking} onAsking={setAsking} />;
+};
 
 const paused = emptyShift("night", { state: SHIFT_STATES.stopped, open: 1, stopped: 2, pause: { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.owner, said: null }, leaves: { items: [{ id: "aa11", title: "Wire the lamp." }, { id: "bb22", title: "Dim the lamp." }], decisions: [], findings: 2 } });
 const finished = emptyShift("day", { state: SHIFT_STATES.ended, ticked: 2, leaves: { items: [], decisions: [], findings: 0 } });
@@ -37,6 +44,7 @@ const archiving = (answer: (url: string) => Response, listed?: ShiftsResponse) =
     if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
     if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
     if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+    if (url.endsWith("/worktrees-left")) return new Response(null, { status: HTTP_STATUS.notFound });
     return listed === undefined ? new Response(null, { status: HTTP_STATUS.notFound }) : Response.json(listed);
   });
   return sent;
@@ -55,7 +63,7 @@ describe("archiving a shift from its page", () => {
       bodies.push([url, body]);
       return refused("the Reviewer still works");
     });
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={paused} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={paused} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Open findings (2) go to the project's findings.");
@@ -78,6 +86,61 @@ describe("archiving a shift from its page", () => {
     expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
   });
 
+  it("asks about a worktree that holds something, and sends exactly what was found with the choice", async () => {
+    const bodies: unknown[] = [];
+    const path = "/w/hall/.nightshift/worktrees/a1";
+    const server = { id: "7@1", kind: "program", name: "vite", worktree: path, shiftId: "day", addresses: [{ at: "127.0.0.1:3000", url: "http://127.0.0.1:3000/" }] };
+    const other = { ...server, id: "8@1", name: "elsewhere", worktree: "/w/hall/.nightshift/worktrees/zz", shiftId: "another" };
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        bodies.push(body);
+        return Response.json({ error: SHIFT_ERROR_CODES.programStays, detail: "vite" }, { status: HTTP_STATUS.conflict });
+      }
+      if (url.endsWith("/running")) return Response.json({ running: [server, other] });
+      if (url.endsWith("/worktree-checks")) return Response.json({ goes: true, worktrees: [{ path, branch: "feat/lamp", stays: null, commits: [{ commit: "abc1234def", short: "abc1234", subject: "Leave a stray" }], loss: { files: [".env"], approval: "ab12" } }] });
+      return new Response(null, { status: HTTP_STATUS.notFound });
+    });
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const found = await dialog.findByTestId("worktree-finding");
+    expect(found).toHaveTextContent(".env");
+    expect(found).toHaveTextContent("Leave a stray");
+    expect(within(found).getAllByTestId("running")).toHaveLength(1);
+    expect(within(found).getByRole("link")).toHaveAttribute("href", server.addresses[0]?.url);
+    const archive = dialog.getByRole("button", { name: "Archive" });
+    expect(archive).toBeDisabled();
+    const [goes] = within(found).getAllByRole("radio");
+    await userEvent.click(goes ?? found);
+    await userEvent.click(archive);
+    await vi.waitFor(() => { expect(bodies).toEqual([{ items: [], keepDecisions: [], worktrees: [{ path, stays: false, programs: ["7@1"], commits: ["abc1234def"], approval: "ab12" }] }]); });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("vite");
+    expect(within(alert).queryByTestId("command-details")).toBeNull();
+  });
+
+  it("offers no way to delete a worktree an agent works in, and archives with the folder left alone", async () => {
+    const bodies: unknown[] = [];
+    const path = "/w/hall/.nightshift/worktrees/a1";
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        bodies.push(body);
+        return Response.json({ outcome: "filed", shiftId: "day~day" });
+      }
+      if (url.endsWith("/running")) return Response.json({ running: [{ id: "7@1", kind: "agent", name: "claude", worktree: path, shiftId: "day", addresses: [] }] });
+      if (url.endsWith("/worktree-checks")) return Response.json({ goes: true, worktrees: [{ path, branch: "feat/lamp", stays: null, commits: [], loss: { files: [], approval: "ab12" } }] });
+      return new Response(null, { status: HTTP_STATUS.notFound });
+    });
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const found = await dialog.findByTestId("worktree-finding");
+    expect(within(found).queryAllByRole("radio")).toEqual([]);
+    expect(within(found).queryAllByRole("button")).toEqual([]);
+    await userEvent.click(dialog.getByRole("button", { name: "Archive" }));
+    await vi.waitFor(() => { expect(bodies).toEqual([{ items: [], keepDecisions: [] }]); });
+  });
+
   it("chooses for everything left at one press, and keeps what was chosen before", async () => {
     const bodies: unknown[] = [];
     const question = (id: string) => ({ id, title: id, text: id, path: `shifts/night/inbox/decisions/${id}.md`, state: DECISION_STATES.open, notice: false, item: "", itemTitle: null, shift: "night", created: "", answer: "", answeredAt: "", by: "" });
@@ -93,7 +156,7 @@ describe("archiving a shift from its page", () => {
       return Response.json({ projectId: "p1", decisions: ["d1", "d2"].map(question) });
     });
     const open = [{ id: "d1", title: "d1" }, { id: "d2", title: "d2" }, { id: "d3", title: "d3" }];
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...paused, leaves: { items: paused.leaves?.items ?? [], decisions: open, findings: 0 } }} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...paused, leaves: { items: paused.leaves?.items ?? [], decisions: open, findings: 0 } }} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = within(await screen.findByRole("dialog"));
     // Whether a decision can be answered is not known yet, so none is chosen for the person.
@@ -116,7 +179,7 @@ describe("archiving a shift from its page", () => {
       if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       return Response.json({ error: SHIFT_ERROR_CODES.fileOpen, detail: "Word" }, { status: HTTP_STATUS.conflict });
     });
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const alert = await screen.findByRole("alert");
@@ -139,7 +202,7 @@ describe("archiving a shift from its page", () => {
       if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
       return new Response(null, { status: HTTP_STATUS.notFound });
     });
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const alert = await screen.findByRole("alert");
@@ -164,7 +227,7 @@ describe("archiving a shift from its page", () => {
       if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       return refused("the Reviewer still works");
     });
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const link = await screen.findByRole("link", { name: "Report this problem" });
@@ -178,7 +241,7 @@ describe("archiving a shift from its page", () => {
 
   it("archives a finished shift, saying in one line that nothing is left open", async () => {
     const sent = archiving(() => Response.json({ outcome: "filed", shiftId: "day~day" }));
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
     expect(await screen.findByTestId("archive-section")).toHaveTextContent("This shift is finished.");
     await userEvent.click(screen.getByRole("button", { name: "Archive" }));
     const leaves = await screen.findByTestId("archive-leaves");
@@ -189,7 +252,7 @@ describe("archiving a shift from its page", () => {
 
   it("leaves a person who went to another page meanwhile where they are", async () => {
     archiving(() => Response.json({ outcome: "filed", shiftId: "day~day" }));
-    const router = createMemoryRouter([{ path: "/", element: <ArchiveShift projectId="p1" shift={finished} work={NOBODY} /> }, { path: "*", element: <p>Another page</p> }]);
+    const router = createMemoryRouter([{ path: "/", element: <Archiving projectId="p1" shift={finished} work={NOBODY} /> }, { path: "*", element: <p>Another page</p> }]);
     renderWithProviders(<RouterProvider router={router} />);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const answer = holdRequests("POST");
@@ -204,7 +267,7 @@ describe("archiving a shift from its page", () => {
 
   it("says it cannot tell what is left open when the records could not be read", async () => {
     archiving(() => refused("unused"));
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...finished, leaves: null }} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...finished, leaves: null }} work={NOBODY} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     expect(await screen.findByTestId("archive-leaves")).toHaveTextContent("What is left open could not be read.");
   });
@@ -215,7 +278,7 @@ describe("archiving a shift from its page", () => {
     ["one of its agents", { role: AGENT_ROLES.reviewer, parentId: "night" }],
     ["a shift that never started", { state: SHIFT_STATES.notArmed, open: 2 }],
   ])("offers no Archive on %s", (_, over) => {
-    renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={{ ...finished, ...over }} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...finished, ...over }} work={NOBODY} /></MemoryRouter>);
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
   });
 });
@@ -294,6 +357,7 @@ describe("archiving shifts from the Shifts tab", () => {
       if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
       if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
       if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
+      if (url.endsWith("/worktrees-left")) return Response.json({ worktrees: [], gives: [] });
       return Response.json(listed);
     });
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);

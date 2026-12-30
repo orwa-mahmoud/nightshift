@@ -1,16 +1,28 @@
 //! `ns tick <number|id|label>`: tick one item of the selected shift's punch list once the closing
 //! check finds its records there. Only its box changes; an item already ticked is said to be and
 //! left, and a stopped or unknown item, a name more than one item answers to, or an item missing
-//! its records, is refused with the repair.
+//! its records or whose Reviewers voted against its work, is refused with the repair.
+//! `--already-done` marks an open item of a paused shift, or of a shift that never armed, as
+//! already done by the owner, and `--take-back` takes that mark back until the shift is archived.
 
 use std::path::{Path, PathBuf};
 
+use crate::crew::review_rounds;
+use crate::crew::review_steps::Steps;
+use crate::filing::shift_folder;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::workspace_root;
+use crate::receipt::receipts;
+use crate::record::revise::{attempted, Attempt, Revised};
+use crate::shift::closing;
+use crate::shift::shift_history;
+use crate::system::clock;
+use nightshift_domain::carry;
+use nightshift_domain::item_closing;
 use nightshift_domain::punch::{self, Item, ItemState};
-use nightshift_infra::closing;
-use nightshift_infra::revise::{attempted, Attempt, Revised};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
+use nightshift_domain::reviewers::Counted;
+use nightshift_domain::shift_records::ShiftState;
 
 const USAGE: &str = include_str!("../../usage/tick.txt");
 
@@ -19,6 +31,8 @@ pub fn run(args: &[String]) -> u8 {
         project,
         shift,
         want,
+        already_done,
+        take_back,
     } = match parse(args) {
         Ok(asked) => asked,
         Err(code) => return code,
@@ -41,7 +55,14 @@ pub fn run(args: &[String]) -> u8 {
         "tick: {} changed each time it was read; tick the item again",
         site.name("punch-list")
     );
-    attempted(gave_up, || Ok(tick(&site, &want))).unwrap_or_else(|why| {
+    let work = if take_back {
+        take_back_mark
+    } else if already_done {
+        mark_already_done
+    } else {
+        tick
+    };
+    attempted(gave_up, || Ok(work(&site, &want))).unwrap_or_else(|why| {
         eprintln!("{why}");
         2
     })
@@ -55,6 +76,20 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
         Err(code) => return Attempt::Done(code),
     };
     let lacks = closing::missing(site, &item);
+    if let Some((votes, spent)) = voted_against(site, &item) {
+        let id = &item.id;
+        return Attempt::Done(refuse(
+            &format!(
+                "review the Reviewers of {} voted against its work: only {votes}",
+                item.label
+            ),
+            &if spent {
+                format!("no further review starts: settle what they found yourself, then run `ns integrate --item {id}`")
+            } else {
+                format!("have what they found fixed, then ask them again with `ns start-agent --item {id} --review`")
+            },
+        ));
+    }
     if lacks.is_empty() {
         return write_tick(&file, &text, nth, &item);
     }
@@ -63,6 +98,20 @@ fn tick(site: &Site, want: &str) -> Attempt<u8> {
         println!("repair {}", missing.repair());
     }
     Attempt::Done(2)
+}
+
+/// The vote against the work of `item`, and whether it was the last its plan allows, unless that
+/// work went into the shift since.
+fn voted_against(site: &Site, item: &Item) -> Option<(Counted, bool)> {
+    let shift = site.selected_shift()?;
+    let base = receipts::base(site, &item.label, Some(&item.id));
+    let of = (&*shift, &*item.id);
+    let votes = review_rounds::against(site, of, &base)?;
+    let steps = Steps {
+        site,
+        item: &item.id,
+    };
+    (!steps.is_integrated()).then(|| (votes, review_rounds::spent(site, of, &base).is_some()))
 }
 
 /// The open item `want` names, the list it stands in, that list's text and the item's place there;
@@ -83,17 +132,25 @@ fn open_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), 
             ),
             "leave it stopped: a spent hard budget closes an item as stopped, never as ticked",
         )),
-        ItemState::Open => Ok((item, file, text, nth)),
+        ItemState::Open => {
+            if !punch::item_is_open_work(&text, nth, &item) {
+                return Err(refuse(
+                    &item_closing::closed_without_work(&item.label),
+                    item_closing::LEAVE_CLOSED,
+                ));
+            }
+            Ok((item, file, text, nth))
+        }
     }
 }
 
 /// The punch list at `file`, or the refusal already printed.
 fn read_list(site: &Site, file: &Path) -> Result<String, u8> {
     let text = is_plain_file(file)
-        .then(|| nightshift_infra::punch_file::read(file).ok())
+        .then(|| crate::shift::punch_file::read(file).ok())
         .flatten();
     let Some(text) = text else {
-        if let Some(damage) = nightshift_infra::punch_file::unread(file) {
+        if let Some(damage) = crate::shift::punch_file::unread(file) {
             let name = site.name("punch-list");
             return Err(refuse(
                 &format!("item {name} cannot be read: {}", damage.why),
@@ -123,7 +180,7 @@ fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u
         return Err(refuse(
             &format!(
                 "item {want} names more than one item in {}: {}",
-                nightshift_infra::punch_file::items_name(site),
+                crate::shift::punch_file::items_name(site),
                 each.join(", ")
             ),
             &format!(
@@ -136,7 +193,7 @@ fn the_one_named(site: &Site, text: &str, want: &str) -> Result<(usize, Item), u
         return Err(refuse(
             &format!(
                 "item no item {want} in {}",
-                nightshift_infra::punch_file::items_name(site)
+                crate::shift::punch_file::items_name(site)
             ),
             &format!(
                 "name an open item by its number, its id or its whole label: {}",
@@ -152,6 +209,8 @@ struct Asked {
     project: PathBuf,
     shift: Option<String>,
     want: String,
+    already_done: bool,
+    take_back: bool,
 }
 
 /// What the arguments ask for, or the exit status of a usage error.
@@ -159,9 +218,19 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     let mut project = super::default_project();
     let mut shift: Option<String> = None;
     let mut want: Option<String> = None;
+    let mut already_done = false;
+    let mut take_back = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--already-done" => {
+                already_done = true;
+                i += 1;
+            }
+            "--take-back" => {
+                take_back = true;
+                i += 1;
+            }
             flag @ ("--project" | "--shift") => {
                 let Some(value) = args.get(i + 1) else {
                     eprintln!("tick: {flag} needs a value");
@@ -193,18 +262,189 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         eprintln!("tick: name the item by its number, its id or its whole label");
         return Err(1);
     };
+    if already_done && take_back {
+        eprintln!("tick: --already-done and --take-back cannot be used together");
+        return Err(1);
+    }
     Ok(Asked {
         project,
         shift,
         want,
+        already_done,
+        take_back,
     })
+}
+
+/// The live folder of the shift `site` selects.
+fn live_dir(site: &Site) -> Option<PathBuf> {
+    let name = site.selected_shift()?;
+    crate::rules::profile::shift_folder(site, &name)
+}
+
+/// Why the owner cannot mark or take back an item of this shift; `None` when they can.
+fn owner_may_not(site: &Site, take_back: bool) -> Option<(String, String)> {
+    if site.parent_shift().is_some() {
+        return Some((
+            "only a shift's own item is marked, never one of its agents".into(),
+            "name the shift, not one of its agents".into(),
+        ));
+    }
+    let Some(live) = live_dir(site) else {
+        return Some((
+            "no shift is selected".into(),
+            "name the paused shift with --shift".into(),
+        ));
+    };
+    if let Some(who) = shift_folder::at_work(site, &live) {
+        return Some((
+            who.clone(),
+            "wait until nobody works on the shift, then mark the item again".into(),
+        ));
+    }
+    match shift_history::state(site) {
+        ShiftState::Armed => Some((
+            "the shift is at work".into(),
+            "stop it first, then mark an open item as already done".into(),
+        )),
+        ShiftState::Ended if !take_back => Some((
+            "the shift is finished".into(),
+            "archive it, or take back a mark if one of its items was marked".into(),
+        )),
+        ShiftState::Ended | ShiftState::Stopped | ShiftState::NotArmed => None,
+    }
+}
+
+/// The item `want` names, the list it stands in and that list's text.
+fn named_item(site: &Site, want: &str) -> Result<(Item, PathBuf, String, usize), u8> {
+    let file = site.path("punch-list").unwrap_or_default();
+    let text = read_list(site, &file)?;
+    let (nth, item) = the_one_named(site, &text, want)?;
+    Ok((item, file, text, nth))
+}
+
+/// The number a log line names the item by: its number, else its id.
+fn item_token(item: &Item) -> String {
+    let number = punch::item_number(&item.label);
+    if number.is_empty() {
+        item.id.clone()
+    } else {
+        number.to_owned()
+    }
+}
+
+/// Mark the open item `want` as already done by the owner.
+fn mark_already_done(site: &Site, want: &str) -> Attempt<u8> {
+    if let Some((why, repair)) = owner_may_not(site, false) {
+        return Attempt::Done(refuse(&why, &repair));
+    }
+    let (item, file, text, nth) = match named_item(site, want) {
+        Ok(found) => found,
+        Err(code) => return Attempt::Done(code),
+    };
+    if item.state == ItemState::Ticked {
+        println!("already done: {} is already ticked", item.label);
+        return Attempt::Done(0);
+    }
+    if item.state == ItemState::Stopped {
+        return Attempt::Done(refuse(
+            &format!(
+                "stopped {} was closed as stopped at its hard budget",
+                item.label
+            ),
+            "leave it stopped: a spent hard budget closes an item as stopped, never as ticked",
+        ));
+    }
+    let all = carry::blocks(&text);
+    if all
+        .iter()
+        .find(|b| punch::names(&b.label, &b.id, want))
+        .is_some_and(|b| item_closing::owner_marked(&b.body()))
+    {
+        println!(
+            "already done: {} was marked already done by the owner",
+            item.label
+        );
+        return Attempt::Done(0);
+    }
+    if punch::item_is_closed(&text, nth) {
+        return Attempt::Done(refuse(
+            &format!("{} was closed without being worked", item.label),
+            "leave it closed: Archive closed it, and that closing is not taken back here",
+        ));
+    }
+    match crate::shift::punch_file::mark_already_done(&file, want, &clock::today()) {
+        Ok(Some(label)) => {
+            let token = item_token(&item);
+            if let Err(code) = kept_with_the_mark(
+                site,
+                &file,
+                &format!("item {token} closed as already done by the owner"),
+            ) {
+                return Attempt::Done(code);
+            }
+            println!("marked {label} as already done by the owner");
+            Attempt::Done(0)
+        }
+        Ok(None) => Attempt::Done(refuse(
+            &format!("{} cannot be marked", item.label),
+            "name an open item of the paused shift",
+        )),
+        Err(why) => {
+            eprintln!("tick: {why}");
+            Attempt::Done(2)
+        }
+    }
+}
+
+/// Take back the owner's mark of the item `want`.
+fn take_back_mark(site: &Site, want: &str) -> Attempt<u8> {
+    if let Some((why, repair)) = owner_may_not(site, true) {
+        return Attempt::Done(refuse(&why, &repair));
+    }
+    let (item, file, text, _) = match named_item(site, want) {
+        Ok(found) => found,
+        Err(code) => return Attempt::Done(code),
+    };
+    let all = carry::blocks(&text);
+    if !all
+        .iter()
+        .find(|b| punch::names(&b.label, &b.id, want))
+        .is_some_and(|b| item_closing::owner_marked(&b.body()))
+    {
+        return Attempt::Done(refuse(
+            &format!("{} was not marked already done by the owner", item.label),
+            "take back only a mark the owner made on a paused shift",
+        ));
+    }
+    match crate::shift::punch_file::take_back_mark(&file, want) {
+        Ok(Some(label)) => {
+            let token = item_token(&item);
+            if let Err(code) = kept_with_the_mark(
+                site,
+                &file,
+                &format!("item {token} taken back from already done"),
+            ) {
+                return Attempt::Done(code);
+            }
+            println!("took back the mark of {label}");
+            Attempt::Done(0)
+        }
+        Ok(None) => Attempt::Done(refuse(
+            &format!("{} was not marked already done by the owner", item.label),
+            "take back only a mark the owner made on a paused shift",
+        )),
+        Err(why) => {
+            eprintln!("tick: {why}");
+            Attempt::Done(2)
+        }
+    }
 }
 
 /// Tick the `nth` item of the list that read as `text`, and say so. One that somebody else wrote
 /// since is left as they wrote it.
 fn write_tick(file: &std::path::Path, text: &str, nth: usize, item: &Item) -> Attempt<u8> {
     let ticked = punch::with_item_ticked(text, nth);
-    match nightshift_infra::punch_file::put(file, text, &ticked) {
+    match crate::shift::punch_file::put(file, text, &ticked) {
         Ok(Revised::Done) => {}
         Ok(Revised::Changed) => return Attempt::Again,
         Err(e) => {
@@ -220,8 +460,9 @@ fn write_tick(file: &std::path::Path, text: &str, nth: usize, item: &Item) -> At
 fn open_names(text: &str) -> String {
     let names: Vec<String> = punch::items(text)
         .into_iter()
-        .filter(|i| i.state == ItemState::Open)
-        .map(|i| {
+        .enumerate()
+        .filter(|(nth, i)| punch::item_is_open_work(text, *nth, i))
+        .map(|(_, i)| {
             let number = punch::item_number(&i.label);
             if !number.is_empty() {
                 number.to_owned()
@@ -247,6 +488,19 @@ fn id_or_label(item: &Item, shares_id: bool) -> String {
     } else {
         item.id.clone()
     }
+}
+
+/// Bring the home page up to date and append `line` to the shift log.
+fn kept_with_the_mark(site: &Site, file: &Path, line: &str) -> Result<(), u8> {
+    if let Err(e) = crate::shift::punch_file::home(file) {
+        eprintln!("tick: the home page was not written: {e}");
+        return Err(2);
+    }
+    if let Err(e) = crate::shift::shift_log::append(site, line) {
+        eprintln!("tick: the shift log was not written: {e}");
+        return Err(2);
+    }
+    Ok(())
 }
 
 fn refuse(what: &str, repair: &str) -> u8 {

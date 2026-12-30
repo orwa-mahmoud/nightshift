@@ -2,17 +2,14 @@
 
 use crate::usage::{field, DIMENSIONS};
 use crate::usage_turns::dec;
-
-fn digits(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
-}
+use crate::words::is_digits;
 
 /// A count below 1000 as is, then one decimal of k, M or B, tenths rounded half up on the exact
 /// integer; a value that rounds to 1000.0 of a unit reads as 1.0 of the next. Text that is not a
 /// count is returned unchanged.
 #[must_use]
 pub fn scale(n: &str) -> String {
-    if !digits(n) {
+    if !is_digits(n) {
         return n.to_owned();
     }
     let value: u128 = n.parse().unwrap_or(u128::MAX / 100);
@@ -37,7 +34,7 @@ pub fn scale(n: &str) -> String {
 #[must_use]
 pub fn duration(s: &str) -> String {
     let s = if s.is_empty() { "0" } else { s };
-    if !digits(s) {
+    if !is_digits(s) {
         return "unavailable".to_owned();
     }
     let n: u64 = s.parse().unwrap_or(u64::MAX);
@@ -132,7 +129,7 @@ pub fn ran_words(lines: &str) -> String {
     lines
         .split_terminator('\n')
         .filter_map(|line| {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+            let line = crate::line_ends::bare(line);
             if line.is_empty() {
                 return None;
             }
@@ -220,6 +217,37 @@ pub const SHIFT_FIELD: &str = "shift";
 /// The field that names the person, with their computer, who worked the session; only where Git
 /// shares the records.
 pub const BY_FIELD: &str = "by";
+/// The field that names the connection of the host the session ran on, such as a second account;
+/// only where it is known.
+pub const CONNECTION_FIELD: &str = "connection";
+/// The field that names the conversation that worked the session.
+pub const SESSION_FIELD: &str = "session";
+/// What the session line `line` says it ran on, `host/model` joined by `+`, with the connection it
+/// names beside the host it is one of: `claude (work)/opus`.
+#[must_use]
+pub fn ran_on(line: &str) -> String {
+    let (hosts, connection) = (extra(line, "host"), extra(line, CONNECTION_FIELD));
+    if connection.is_empty() {
+        return hosts.to_owned();
+    }
+    let parts = |entry: &str| {
+        let (host, model) = entry.split_once('/').unwrap_or((entry, ""));
+        (host.to_owned(), model.to_owned())
+    };
+    // The session's own host is the one it ended on.
+    let own = hosts.rsplit('+').next().map(|entry| parts(entry).0);
+    hosts
+        .split('+')
+        .map(|entry| match parts(entry) {
+            (host, model) if Some(&host) == own.as_ref() => {
+                format!("{host} ({connection})/{model}")
+            }
+            _ => entry.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
 /// What lines written before layout 4 call that field.
 pub const EARLIER_SHIFT_FIELD: &str = "run";
 
@@ -255,7 +283,7 @@ pub fn items_words(items: &str) -> String {
 /// Whether a figure counts as measured: digits only.
 #[must_use]
 pub fn is_count(value: &str) -> bool {
-    digits(value)
+    is_digits(value)
 }
 
 /// How a recorded Codex session id stands for resuming the same thread: `resumable`, `missing`,

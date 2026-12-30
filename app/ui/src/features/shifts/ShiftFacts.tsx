@@ -1,8 +1,9 @@
+import { useHostName } from "@shared/agents/use-host-name";
 import { BRANCH_NAMED_BY, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH, type ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { IconArchive, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch } from "@tabler/icons-react";
+import { IconArchive, IconCalendarTime, IconEye, IconEyeOff, IconGitBranch } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { neverWorked, type ShiftPace } from "./shift-insights";
@@ -28,39 +29,41 @@ const Fact = ({ icon, name, note, children, ...data }: Readonly<{ icon: ReactNod
   </div>
 );
 
-/** When a shift ran, its branch, its watchman, its decisions and when it was archived, each under its own name; nothing for one that has none of them. */
-export const ShiftFacts = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: ShiftPace }>) => {
+/** When a shift ran: since when while it runs, else from when to when; nothing for one nobody worked. */
+export const ShiftWhen = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: ShiftPace }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
-  const host = (name: string) => tAgents(`hosts.${name}`, { defaultValue: name });
-  const decisions = pace.decisionsParked;
+  if (pace.startAt === null || pace.endAt === null || neverWorked(shift)) return null;
   const running = shift.state === SHIFT_STATES.armed && shift.gone === undefined;
   return (
+    <dl className={classes.facts} data-testid="shift-when">
+      <Fact icon={<IconCalendarTime size={FACT_ICON} />} name={t("facts.when")}>
+        {running ? t("item.since", { time: format.dateTime(pace.startAt) }) : format.range(pace.startAt, pace.endAt)}
+      </Fact>
+    </dl>
+  );
+};
+
+/** A shift's branch, its watchman and when it was archived, each under its own name; nothing for one that has none of them. */
+export const ShiftFacts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const hostName = useHostName();
+  return (
     <dl className={classes.facts} data-testid="shift-facts">
-      {pace.startAt !== null && pace.endAt !== null && !neverWorked(shift) && (
-        <Fact icon={<IconCalendarTime size={FACT_ICON} />} name={t("facts.when")}>
-          {running ? t("item.since", { time: format.dateTime(pace.startAt) }) : format.range(pace.startAt, pace.endAt)}
-        </Fact>
-      )}
       {shift.branch !== undefined && (
         <Fact icon={<IconGitBranch size={FACT_ICON} />} name={t("facts.branch")} data-testid="shift-branch" {...(shift.branch.namedBy === BRANCH_NAMED_BY.default ? { note: t("facts.branchDefault") } : {})}>
           <bdi dir="ltr">{shift.branch.name}</bdi>
         </Fact>
       )}
       {shift.watchman !== undefined && (
-        <Fact icon={<IconEye size={FACT_ICON} />} name={t("facts.watchman")} note={t("facts.watchmanDoes", { agent: host(shift.watchman.host) })} data-testid="shift-watchman">
+        <Fact icon={<IconEye size={FACT_ICON} />} name={t("facts.watchman")} note={t("facts.watchmanDoes", { agent: hostName(shift.watchman.host) })} data-testid="shift-watchman">
           {t("facts.watchmanOn", { minutes: shift.watchman.everyMinutes })}
         </Fact>
       )}
       {shift.watch === SHIFT_WATCH.off && (
         <Fact icon={<IconEyeOff size={FACT_ICON} />} name={t("facts.watchman")} data-testid="shift-watchman">
           {t("facts.watchmanOff")}
-        </Fact>
-      )}
-      {decisions > 0 && (
-        <Fact icon={<IconGavel size={FACT_ICON} />} name={t("tabs.decisions")}>
-          {t("facts.answered", { answered: format.number(Math.min(pace.decisionsAnswered, decisions)), total: format.number(decisions) })}
         </Fact>
       )}
       {shift.place === SHIFT_PLACES.filed && (

@@ -1,16 +1,17 @@
 //! `ns evidence --project DIR init|validate|append|disposition|render|export-tsv|migrate`: the
 //! versioned findings ledger, one JSON record per line. Exit 0 ok, 1 usage, 2 contract failure.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::workspace::no_records;
+use crate::system::lock::{PidLock, LONG_WAIT};
 use nightshift_domain::evidence_ledger::{self as ledger, Schema};
 use nightshift_domain::fits::LEDGER_FINDING;
 use nightshift_domain::json::canonical;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::lock::{PidLock, LONG_WAIT};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::no_records;
 use serde_json::Value;
 
 const VERBS: &str = "{init|validate|append|disposition|render|export-tsv|migrate}";
@@ -98,8 +99,8 @@ fn abspath(p: &str) -> PathBuf {
     let joined = if nightshift_domain::path_text::is_absolute(p) {
         p.to_owned()
     } else {
-        let cwd = std::env::current_dir()
-            .and_then(nightshift_infra::paths::resolved)
+        let cwd = crate::system::env::current_dir()
+            .and_then(crate::system::fs::resolved)
             .unwrap_or_default();
         format!("{}/{p}", cwd.display().to_string().trim_end_matches('/'))
     };
@@ -154,10 +155,10 @@ fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
         rel,
         dir,
     };
-    if !l.ns.is_dir() {
+    if !l.ns.holds_folder() {
         return Err(die(1, no_records(Path::new(project_arg))));
     }
-    let kind = nightshift_infra::state_dir::kind(&project);
+    let kind = crate::project::state_dir::kind(&project);
     if matches!(kind, StateKind::Malformed | StateKind::Future) {
         return Err(die(2, refuse_message(kind)));
     }
@@ -172,14 +173,14 @@ fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
             .fold(String::new(), |s, r| s + r + " ");
         return Err(die(1, format!("the ledger belongs to one shift and none is named - set NIGHTSHIFT_SHIFT to one of: {runs}")));
     }
-    let present = l.jsonl.exists() || l.jsonl.is_symlink();
-    if present && (!l.jsonl.is_file() || l.jsonl.is_symlink()) {
+    let present = l.jsonl.is_there() || l.jsonl.is_link();
+    if present && (!l.jsonl.holds_file() || l.jsonl.is_link()) {
         return Err(die(
             2,
             format!("{} is not a regular file", l.jsonl.display()),
         ));
     }
-    if !matches!(cmd, Cmd::Migrate) && l.version.is_file() {
+    if !matches!(cmd, Cmd::Migrate) && l.version.holds_file() {
         let v = strip(&fs::read_to_string(&l.version).unwrap_or_default()).to_owned();
         if !matches!(v.as_str(), "" | "0" | "1") {
             return Err(die(
@@ -224,7 +225,7 @@ fn act(project_arg: &str, cmd: &Cmd) -> Result<String, Die> {
         Cmd::Render => {
             let md = ledger::render(&read(&l)?);
             fs::create_dir_all(&l.dir)
-                .and_then(|()| nightshift_infra::write::replace(&l.md, &md))
+                .and_then(|()| crate::system::write::replace(&l.md, &md))
                 .map_err(|_| die(2, format!("cannot write {}", l.md.display())))?;
             Ok(md)
         }
@@ -235,9 +236,9 @@ fn act(project_arg: &str, cmd: &Cmd) -> Result<String, Die> {
 
 fn init(l: &Ledger) -> Result<(), Die> {
     let made = fs::create_dir_all(&l.raw).is_ok()
-        && (l.jsonl.is_file() || fs::write(&l.jsonl, "").is_ok())
-        && (l.version.is_file() || fs::write(&l.version, "1\n").is_ok());
-    if made && l.raw.is_dir() && l.jsonl.is_file() && l.version.is_file() {
+        && (l.jsonl.holds_file() || fs::write(&l.jsonl, "").is_ok())
+        && (l.version.holds_file() || fs::write(&l.version, "1\n").is_ok());
+    if made && l.raw.holds_folder() && l.jsonl.holds_file() && l.version.holds_file() {
         Ok(())
     } else {
         Err(die(
@@ -248,7 +249,7 @@ fn init(l: &Ledger) -> Result<(), Die> {
 }
 
 fn schema() -> Result<Schema, Die> {
-    let root = nightshift_infra::plugin::root().unwrap_or_default();
+    let root = crate::installed::plugin::root().unwrap_or_default();
     let path = root.join("config/schemas/v1/finding.json");
     fs::read_to_string(&path)
         .ok()
@@ -263,7 +264,7 @@ fn schema() -> Result<Schema, Die> {
 
 /// Every record of the ledger, canonical; a line that is not JSON fails with its number.
 fn read(l: &Ledger) -> Result<Vec<Value>, Die> {
-    if !l.jsonl.is_file() {
+    if !l.jsonl.holds_file() {
         return Ok(Vec::new());
     }
     let text = fs::read_to_string(&l.jsonl)
@@ -283,12 +284,12 @@ fn read(l: &Ledger) -> Result<Vec<Value>, Die> {
 
 fn write_ledger(l: &Ledger, records: &[Value]) -> Result<(), Die> {
     let text: String = records.iter().map(|r| canonical(r) + "\n").collect();
-    nightshift_infra::write::replace(&l.jsonl, &text)
+    crate::system::write::replace(&l.jsonl, &text)
         .map_err(|_| die(2, format!("cannot write the ledger {}", l.jsonl.display())))
 }
 
 fn validate(l: &Ledger) -> Result<String, Die> {
-    if !l.jsonl.is_file() {
+    if !l.jsonl.holds_file() {
         return Ok("evidence: no ledger (valid empty workspace)\n".into());
     }
     let schema = schema()?;
@@ -310,10 +311,10 @@ fn validate(l: &Ledger) -> Result<String, Die> {
 }
 
 fn now() -> String {
-    std::env::var("NIGHTSHIFT_EVIDENCE_NOW")
+    crate::system::env::var("NIGHTSHIFT_EVIDENCE_NOW")
         .ok()
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(nightshift_infra::clock::utc_moment)
+        .unwrap_or_else(crate::system::clock::utc_moment)
 }
 
 fn append(l: &Ledger, record: &str, raw: &str) -> Result<String, Die> {
@@ -348,10 +349,10 @@ fn append(l: &Ledger, record: &str, raw: &str) -> Result<String, Die> {
         } else {
             format!("{raw}\n")
         };
-        nightshift_infra::write::replace(&abs, &text)
+        crate::system::write::replace(&abs, &text)
             .map_err(|_| die(2, format!("cannot write {}", abs.display())))?;
         rec["rawPath"] = Value::from(rel);
-        rec["rawDigest"] = Value::from(nightshift_domain::punch::digest_bytes(text.as_bytes()));
+        rec["rawDigest"] = Value::from(nightshift_domain::digest::sha256_hex(text.as_bytes()));
         *records.last_mut().expect("the new record is there") = rec.clone();
     }
     write_ledger(l, &records)?;
@@ -374,8 +375,8 @@ fn raw_path(l: &Ledger, id: &str) -> Option<(String, PathBuf)> {
         return None;
     }
     fs::create_dir_all(&l.raw).ok()?;
-    let ns_real = nightshift_infra::paths::resolved(&l.ns).ok()?;
-    let parent = nightshift_infra::paths::resolved(l.ns.join(&rel).parent()?).ok()?;
+    let ns_real = crate::system::fs::resolved(&l.ns).ok()?;
+    let parent = crate::system::fs::resolved(l.ns.join(&rel).parent()?).ok()?;
     parent
         .starts_with(&ns_real)
         .then(|| (rel, parent.join(format!("{id}.txt"))))
@@ -414,10 +415,10 @@ fn disposition_of(l: &Ledger, id: &str, disposition: &str, ladder: &str) -> Resu
 }
 
 fn migrate(l: &Ledger) -> Result<String, Die> {
-    if !l.dir.is_dir() && !l.jsonl.is_file() {
+    if !l.dir.holds_folder() && !l.jsonl.holds_file() {
         return Ok("evidence: nothing to migrate\n".into());
     }
-    let version = if l.version.is_file() {
+    let version = if l.version.holds_file() {
         strip(&fs::read_to_string(&l.version).unwrap_or_default()).to_owned()
     } else {
         String::new()
@@ -435,7 +436,7 @@ fn migrate(l: &Ledger) -> Result<String, Die> {
     }
     let ok = fs::create_dir_all(&l.raw).is_ok()
         && fs::write(&l.version, "1\n").is_ok()
-        && (l.jsonl.is_file() || fs::write(&l.jsonl, "").is_ok());
+        && (l.jsonl.holds_file() || fs::write(&l.jsonl, "").is_ok());
     if !ok {
         return Err(die(
             2,

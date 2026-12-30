@@ -5,11 +5,23 @@
 
 mod voting;
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Command, Run as _, Stdio};
 use std::fmt::Write as _;
-use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 
+use crate::crew::agents;
+use crate::crew::cast;
+use crate::crew::competition::{self, AgentNow, AgentState, Left};
+use crate::crew::judging;
+use crate::host::hosts;
+use crate::planning::plans;
+use crate::project::site::Site;
+use crate::project::workspace::{check_writable, workspace_root};
+use crate::system::clock::{local_now, Precision};
+use crate::system::lock::{PidLock, LONG_WAIT};
+use crate::system::write;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::competition::{self as plan, Plan, Record, Standing, Verdict};
@@ -19,12 +31,6 @@ use nightshift_domain::judging::{listed, Strategy};
 use nightshift_domain::plan_edit::{self, Edit, Refused};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::AgentRole;
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::competition::{self, AgentNow, AgentState, Left};
-use nightshift_infra::lock::{PidLock, LONG_WAIT};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{check_writable, workspace_root};
-use nightshift_infra::{agents, cast, hosts, judging, plans, write};
 
 use super::stop::{refuse, tell, usage, Exits, Stop};
 
@@ -163,7 +169,6 @@ struct Item {
     project: PathBuf,
     shift: String,
     label: String,
-    state: ItemState,
     punch: String,
     base: String,
     /// The agent that calls; `None` for the Coordinator and a person.
@@ -225,7 +230,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
     let shift = site.selected_shift().unwrap_or_default();
     let punch = site
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .ok_or_else(|| {
             refuse(
                 format!("shift {shift} has no punch list"),
@@ -236,7 +241,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .into_iter()
         .find(|i| i.id == a.item)
         .ok_or_else(|| refuse(format!("item {}", punch::no_item(&punch, &a.item)), BY_ID))?;
-    let base = nightshift_infra::receipts::base(&site, &found.label, Some(&found.id));
+    let base = crate::receipt::receipts::base(&site, &found.label, Some(&found.id));
     let reach = if a.shift.is_empty() {
         String::new()
     } else {
@@ -247,7 +252,6 @@ fn item(a: &Args) -> Result<Item, Stop> {
         project: workspace,
         shift,
         label: found.label,
-        state: found.state,
         punch,
         base,
         site,
@@ -277,7 +281,7 @@ fn default_seat(it: &Item, id: &str, number: usize) -> String {
         })
         .map(|s| s.who.assignment().to_string())
         .filter(|words| !words.is_empty())
-        .unwrap_or_else(|| nightshift_infra::shift_records::session_host(&it.site))
+        .unwrap_or_else(|| crate::shift::shift_records::session_host(&it.site))
 }
 
 /// Who the words `spec` of a seat name in the project of `site`: a host with what it runs, a custom
@@ -342,7 +346,7 @@ fn launch(it: &Item, id: &str, flag: &str, number: usize, named: &str) -> bool {
     } else {
         named.to_owned()
     };
-    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = crate::system::env::current_exe().unwrap_or_default();
     let out = Command::new(exe)
         .args(["start-agent", "--project"])
         .arg(&it.project)
@@ -353,10 +357,7 @@ fn launch(it: &Item, id: &str, flag: &str, number: usize, named: &str) -> bool {
         .stdin(Stdio::null())
         .output();
     let (good, text) = match out {
-        Ok(o) => (
-            o.status.success(),
-            nightshift_infra::process::all_it_said(&o),
-        ),
+        Ok(o) => (o.status.success(), crate::system::process::all_it_said(&o)),
         Err(e) => (false, e.to_string()),
     };
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
@@ -391,11 +392,24 @@ fn next_step(it: &Item, p: &Plan, id: &str) -> String {
 
 fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
     let p = planned(a, it)?;
-    if it.state != ItemState::Open {
-        return Err(refuse(
-            format!("item {} is not open", a.item),
-            "a competition is held at an open item of a running shift",
-        ));
+    let listed = punch::items(&it.punch);
+    let named = listed.iter().enumerate().find(|(_, i)| i.id == a.item);
+    match named {
+        Some((nth, item)) if punch::item_is_open_work(&it.punch, nth, item) => {}
+        Some((nth, item))
+            if item.state == ItemState::Open && punch::item_is_closed(&it.punch, nth) =>
+        {
+            return Err(refuse(
+                nightshift_domain::item_closing::closed_without_work(&it.label),
+                nightshift_domain::item_closing::LEAVE_CLOSED,
+            ));
+        }
+        _ => {
+            return Err(refuse(
+                format!("item {} is not open", a.item),
+                "a competition is held at an open item of a running shift",
+            ));
+        }
     }
     let builders = competition::agents(&it.site, &it.shift, &a.item, false);
     if a.judges {
@@ -541,7 +555,7 @@ fn show(a: &Args, it: &Item) -> String {
                     l.branch,
                     if commits.is_empty() { "?" } else { &commits },
                     if dirty { ", uncommitted changes" } else { "" },
-                    if account.is_file() {
+                    if account.holds_file() {
                         account.display().to_string()
                     } else {
                         "none written".to_owned()
@@ -662,7 +676,7 @@ fn save(it: &Item, record: &Record) -> Result<String, Stop> {
     let file = competition::file(&it.site, &it.base);
     competition::save(&file, &it.label, record).map_err(|e| unwritten(&file, &e))?;
     let section = plan::section(record, &it.base);
-    let receipt = nightshift_infra::receipts::dir(&it.site).join(format!("{}.md", it.base));
+    let receipt = crate::receipt::receipts::dir(&it.site).join(format!("{}.md", it.base));
     if let Ok(text) = fs::read_to_string(&receipt) {
         write::replace(&receipt, &plan::with_section(&text, &section))
             .map_err(|e| unwritten(&receipt, &e))?;
@@ -799,7 +813,7 @@ fn set(a: &Args) -> Result<String, Stop> {
     })?;
     let unread =
         |e: std::io::Error| refuse(format!("file {}: {e}", file.display()), "check the file");
-    let text = nightshift_infra::punch_file::read(&file).map_err(unread)?;
+    let text = crate::shift::punch_file::read(&file).map_err(unread)?;
     let edit = if a.candidates.as_deref() == Some("none") {
         Edit::NoCompetition { id: a.item.clone() }
     } else {
@@ -826,7 +840,7 @@ fn set(a: &Args) -> Result<String, Stop> {
             "change --judge or --judging, then run this again",
         ),
     })?;
-    nightshift_infra::punch_file::change(&file, &text, &next).map_err(unread)?;
+    crate::shift::punch_file::change(&file, &text, &next).map_err(unread)?;
     Ok(format!("ok item {}\n{}", a.item, shown_in(&next, &a.item)))
 }
 
@@ -851,7 +865,7 @@ fn shown_in(text: &str, id: &str) -> String {
 /// An item of a waiting plan, which nobody works yet.
 fn show_waiting(a: &Args) -> Result<String, Stop> {
     let (_, file) = list_file(a)?;
-    let text = nightshift_infra::punch_file::read(&file).unwrap_or_default();
+    let text = crate::shift::punch_file::read(&file).unwrap_or_default();
     if !punch::items(&text).iter().any(|i| i.id == a.item) {
         return Err(refuse(
             format!("item {}", punch::no_item(&text, &a.item)),

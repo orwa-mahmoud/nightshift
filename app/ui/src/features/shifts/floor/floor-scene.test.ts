@@ -47,13 +47,13 @@ const paper = (itemId: string, number: number): Paper => ({ itemId, number, titl
 const FIRST = paper("a1", 1);
 const SECOND = paper("b2", 2);
 
-const OPUS = { id: "claude/Opus#1", host: "claude", name: "Opus", colour: "#aa3300", subagent: false, twin: null };
-const GROK = { id: "cursor/Grok#1", host: "cursor", name: "Grok", colour: "#0033aa", subagent: false, twin: null };
-const GPT = { id: "codex/GPT#1", host: "codex", name: "GPT", colour: "#11aa77", subagent: false, twin: null };
+const OPUS = { id: "claude/Opus#1", host: "claude", connection: null, name: "Opus", colour: "#aa3300", subagent: false, twin: null };
+const GROK = { id: "cursor/Grok#1", host: "cursor", connection: null, name: "Grok", colour: "#0033aa", subagent: false, twin: null };
+const GPT = { id: "codex/GPT#1", host: "codex", connection: null, name: "GPT", colour: "#11aa77", subagent: false, twin: null };
 const ITEM = "b2";
 const desk = (id: string, place: number, near = 1, far = 0): StandingDesk => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map() });
 const [LEAD, SHARED] = [desk(LEAD_DESK, 0), desk(ITEM, 1)];
-const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0, contested: false }, { near: 3, far: 2, contested: true }] } };
+const CAST: Cast = { figures: [OPUS, GROK], turns: [], helpers: [], seating: { moments: [], places: [{ near: 1, far: 0, contested: false }, { near: 3, far: 2, contested: true }] } };
 const chair = (deskId: string) => ({ deskId, side: "near", index: 0, since: 0 }) as const;
 const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", role: "coordinator", number: null, character: null, coordinates: true, seat: chair(papers[0] ?? LEAD_DESK), papers, asleep: papers.length === 0, waits: false, bandaged: false });
 const onBench = (figureId: string): Actor => ({ reads: false, figureId, workerId: null, role: null, number: null, character: null, coordinates: false, seat: null, papers: [], asleep: true, waits: false, bandaged: false });
@@ -368,7 +368,7 @@ describe("the floor scene", () => {
 
   it("acts a whole shift out moment by moment, and ends each one as a jump to it shows it", () => {
     const at = (event: { readonly at: string }) => Date.parse(event.at);
-    const cast = castOf(SIX_EVENTS, [], { host: "claude", model: "claude-opus-5-5" });
+    const cast = castOf(SIX_EVENTS, [], { host: "claude", connection: null, model: "claude-opus-5-5" });
     const moments = [...new Set(SIX_EVENTS.map(at))].map((time) => stageAt(floorAt(SIX_ITEMS, SIX_EVENTS, time), cast, time));
     const [played, jumped] = [open(), open()];
     const [first] = moments;
@@ -392,7 +392,7 @@ describe("the floor scene", () => {
   });
 
   describe("in a room built again for more people", () => {
-    const LARGER: Cast = { figures: [...CAST.figures, GPT, { ...GPT, id: "codex/GPT#2" }], turns: [], seating: { moments: [], places: [...CAST.seating.places, { near: 2, far: 1, contested: true }, { near: 1, far: 0, contested: false }] } };
+    const LARGER: Cast = { figures: [...CAST.figures, GPT, { ...GPT, id: "codex/GPT#2" }], turns: [], helpers: [], seating: { moments: [], places: [...CAST.seating.places, { near: 2, far: 1, contested: true }, { near: 1, far: 0, contested: false }] } };
     const builder = `builder-${ITEM}`;
     /** Where something is from the plan on the wall, which stays where it hangs. */
     const fromPlan = (place: Vector3): Vector3 => place.sub(paperOf("a1")?.getWorldPosition(new Vector3()) ?? new Vector3(Number.NaN));

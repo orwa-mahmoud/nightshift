@@ -2,17 +2,17 @@
 //! since and restores it; `ns provision-recover` settles a transaction an install left on disk,
 //! finishing its late stages or returning every path to its baseline and proving it.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use super::is_link;
+use crate::checkout::provision::{self, malformed_reply, Settled, Surface};
+use crate::checkout::work_target;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::system::write;
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
-use nightshift_domain::punch::digest_bytes;
-use nightshift_infra::provision::{self, malformed_reply, Settled, Surface};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{work_target, write};
 
 const PROVISION_USAGE: &str = include_str!("../../usage/provision.txt");
 const RECOVER_USAGE: &str = include_str!("../../usage/provision-recover.txt");
@@ -53,10 +53,10 @@ fn settle(site: &Site, rollback: bool, diagnose: bool) -> u8 {
         }
         return 0;
     }
-    if is_link(&tx) {
+    if tx.is_link() {
         return print(&malformed_reply("document"));
     }
-    if !tx.is_file() {
+    if !tx.holds_file() {
         println!("{{\"detail\":\"no transaction\",\"ok\":true,\"recovered\":false}}");
         return 0;
     }
@@ -110,7 +110,7 @@ pub fn run_recover(args: &[String]) -> u8 {
             }
         }
     }
-    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
+    let Ok(host) = crate::system::fs::resolved(&project) else {
         eprintln!("provision-recover: cannot cd to {}", project.display());
         return 1;
     };
@@ -139,7 +139,7 @@ fn contain(target: &Path, rel: &str) -> Option<String> {
     let mut cur = target.to_path_buf();
     for part in rel.split('/').filter(|p| !p.is_empty() && *p != ".") {
         cur.push(part);
-        if is_link(&cur) && !link_inside(target, &cur)? {
+        if cur.is_link() && !link_inside(target, &cur)? {
             return None;
         }
     }
@@ -171,15 +171,15 @@ fn link_inside(target: &Path, link: &Path) -> Option<bool> {
     let inside = |p: &Path| p == target || p.starts_with(target);
     let dest = fs::read_link(link).ok()?;
     if dest.is_absolute() {
-        return Some(match nightshift_infra::paths::resolved(link) {
-            Ok(resolved) if resolved.is_dir() => inside(&resolved),
+        return Some(match crate::system::fs::resolved(link) {
+            Ok(resolved) if resolved.holds_folder() => inside(&resolved),
             _ => inside(&dest),
         });
     }
-    if !link.is_dir() {
+    if !link.holds_folder() {
         return Some(true);
     }
-    Some(inside(&nightshift_infra::paths::resolved(link).ok()?))
+    Some(inside(&crate::system::fs::resolved(link).ok()?))
 }
 
 fn refuse(reason: &str) -> u8 {
@@ -212,7 +212,7 @@ impl Seatbelt {
     /// that folder is a worktree kept there, and its files are no records.
     fn reaches_records(&self, rel: &str) -> bool {
         let target =
-            nightshift_infra::paths::resolved(&self.target).unwrap_or_else(|_| self.target.clone());
+            crate::system::fs::resolved(&self.target).unwrap_or_else(|_| self.target.clone());
         let at = target.join(rel);
         self.named_records.as_ref().is_some_and(|records| {
             !target.starts_with(records) && (at.starts_with(records) || records.starts_with(&at))
@@ -284,21 +284,21 @@ impl Seatbelt {
             return Err(self.abandon(|| refuse(&format!("surface-escape:{rel}"))));
         };
         let path = self.target.join(&contained);
-        if is_link(&path) {
+        if path.is_link() {
             return Err(self.abandon(|| refuse(&format!("surface-symlink:{rel}"))));
         }
-        let (existed, digest) = if path.is_file() {
+        let (existed, digest) = if path.holds_file() {
             let Ok(bytes) = fs::read(&path) else {
                 return Err(self.abandon(|| die(&format!("cannot hash {contained}"))));
             };
-            let digest = digest_bytes(&bytes);
+            let digest = nightshift_domain::digest::sha256_hex(&bytes);
             // The copy keeps what the file may do, such as run. Files with the same bytes share one.
             let blob = self.base.join(&digest);
-            if !blob.exists() && fs::copy(&path, &blob).is_err() {
+            if !blob.is_there() && fs::copy(&path, &blob).is_err() {
                 return Err(self.abandon(|| die("cannot store baseline blob")));
             }
             (1, digest)
-        } else if fs::symlink_metadata(&path).is_ok() {
+        } else if path.is_named() {
             return Err(self.abandon(|| refuse(&format!("surface-not-file:{rel}"))));
         } else {
             (0, "-".to_owned())
@@ -323,11 +323,14 @@ impl Seatbelt {
 
     fn now(&self, rel: &str) -> String {
         let path = self.target.join(rel);
-        if is_link(&path) {
+        if path.is_link() {
             "symlink".to_owned()
-        } else if path.is_file() {
-            fs::read(&path).map_or_else(|_| "unreadable".to_owned(), |b| digest_bytes(&b))
-        } else if fs::symlink_metadata(&path).is_ok() {
+        } else if path.holds_file() {
+            fs::read(&path).map_or_else(
+                |_| "unreadable".to_owned(),
+                |b| nightshift_domain::digest::sha256_hex(&b),
+            )
+        } else if path.is_named() {
             "other".to_owned()
         } else {
             ABSENT.to_owned()
@@ -335,7 +338,7 @@ impl Seatbelt {
     }
 
     fn diff(&self) -> u8 {
-        if !self.manifest.is_file() {
+        if !self.manifest.holds_file() {
             return die("no provision-surface; run baseline first");
         }
         let touched: Vec<String> = self
@@ -354,18 +357,18 @@ impl Seatbelt {
     /// Unlink a path without following a link, then put back the file if it existed.
     fn restore_one(&self, file: &Surface) -> bool {
         let path = self.target.join(&file.rel);
-        if is_link(&path) || path.is_file() {
+        if path.is_link() || path.holds_file() {
             if fs::remove_file(&path).is_err() {
                 return false;
             }
-        } else if fs::symlink_metadata(&path).is_ok() {
+        } else if path.is_named() {
             return false;
         }
         let Some(digest) = &file.digest else {
             return true;
         };
         let blob = self.base.join(digest);
-        if !blob.is_file() {
+        if !blob.holds_file() {
             return false;
         }
         path.parent().is_none_or(|p| fs::create_dir_all(p).is_ok())
@@ -373,7 +376,7 @@ impl Seatbelt {
     }
 
     fn restore(&self) -> u8 {
-        if !self.manifest.is_file() {
+        if !self.manifest.holds_file() {
             println!("{{\"detail\":\"no transaction\",\"ok\":true,\"recovered\":false}}");
             return 0;
         }
@@ -392,7 +395,7 @@ impl Seatbelt {
 
     /// Settles an install that works: its changes stay, and what would undo them goes.
     fn keep(&self) -> u8 {
-        let open = self.manifest.is_file();
+        let open = self.manifest.holds_file();
         if open && !self.clear() {
             return 1;
         }
@@ -449,7 +452,7 @@ pub fn run(args: &[String]) -> u8 {
     let Some((project, verb, surfaces)) = parse(args) else {
         return provision_usage();
     };
-    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
+    let Ok(host) = crate::system::fs::resolved(&project) else {
         return die(&format!("cannot cd to {project}"));
     };
     let workspace = match workspace_root(&host) {
@@ -470,7 +473,7 @@ pub fn run(args: &[String]) -> u8 {
         manifest: site.path("provision-surface").unwrap_or_default(),
         tx: site.path("provision-transaction").unwrap_or_default(),
     };
-    let leftover = belt.tx.is_file() && !belt.manifest.is_file();
+    let leftover = belt.tx.holds_file() && !belt.manifest.holds_file();
     match verb.as_str() {
         "recover" if leftover => settle(&site, false, false),
         "rollback" if leftover => settle(&site, true, false),

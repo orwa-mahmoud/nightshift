@@ -8,8 +8,8 @@ import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { COUNCIL_ACTIONS, COUNCIL_AUTONOMY, COUNCIL_CONTEXTS, COUNCIL_EDITING, COUNCIL_PACES, COUNCIL_VERIFYING } from "@contracts/council";
 import { DRAFT_KINDS, DRAFT_MOVES } from "@contracts/drafts";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
-import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
-import { COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
+import type { Assignment, BudgetLimit, ShiftChecks, ShiftQuestions } from "@contracts/plans";
+import { AGREEMENTS, COMMIT_POLICIES, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES, SEAT_ROLES } from "@contracts/plans";
 import { RECORDS_WAYS, SETUP_CHOICES } from "@contracts/projects";
 import { ITEM_CLOSINGS } from "@contracts/punch-list";
 import { CADENCES, SCHEDULE_ACCESS, WEEKDAYS } from "@contracts/schedules";
@@ -27,8 +27,10 @@ import { useCharacterLookup } from "@shared/characters/characters";
 import { EXAMPLE_KEYS } from "@shared/characters/examples";
 import { ANSWERS } from "@shared/decisions/answer";
 import { useFormat } from "@shared/format";
+import { useLimitWords } from "@shared/records/use-limit-words";
 import { HISTORY_SKILLS } from "@shared/history/skills";
 import { modelNameOf } from "@shared/models/models";
+import { useBudgetWords } from "@shared/items/use-budget-words";
 import { useShiftLines } from "@shared/records/shift-lines";
 import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
 import { useTranslation } from "react-i18next";
@@ -40,10 +42,10 @@ export const LEFT_OUT: readonly string[] = ["projectId", "revision", "was"];
 
 /** The words the card has for an argument's name. */
 const FACTS = [
-  "answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review",
+  "answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "shows", "limits", "receipt", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review",
   "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "computer", "path", "as", "trustFolder", "kind",
   "effort", "character", "decision", "draft", "finding", "item", "conversation", "council", "participant", "question", "message", "proposal", "schedule", "library", "notice", "shift", "connection", "file", "role", "newPlan",
-  "issues", "way", "folder", "shareLink", "recordsFolder", "losing",
+  "issues", "way", "folder", "shareLink", "recordsFolder", "losing", "program", "teamCopies",
 ] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
@@ -106,6 +108,12 @@ const each =
   (value: unknown): string | null =>
     Array.isArray(value) && value.length > 0 ? value.map((entry) => say(entry)).join(between) : null;
 
+/** One limit of an item's budget, as a call gives it. */
+const limitIn = (value: unknown): BudgetLimit => {
+  const { seconds, tokens } = isRecord(value) ? value : {};
+  return { seconds: typeof seconds === "number" ? seconds : null, tokens: typeof tokens === "number" ? tokens : null };
+};
+
 /** A place counted from 0, as a person counts it. */
 const fromOne = (value: unknown): string | null => (typeof value === "number" ? String(value + 1) : null);
 
@@ -162,6 +170,7 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
   const { t: tCharacters } = useTranslation(NAMESPACES.characters);
   const format = useFormat();
+  const limitWords = useLimitWords();
   const lines = useShiftLines();
   const titleOf = useAgentTitle();
   const connectionLabel = useConnectionLabel();
@@ -181,7 +190,10 @@ const useSharedWordings = ({ plainly, character, seat, agent }: ValueWords): Wor
     builders: { says: (value) => (isRecord(value) ? builders(value) : null) },
     coordinator: { says: agent },
     builder: { says: agent },
-    review: { says: agent },
+    review: { says: (value) => text((said) => (said === REVIEW_CHOICES.none ? agent(said) : format.names(said.split(";").map((entry) => seat(entry.trim())))))(value) ?? (Array.isArray(value) ? agents(value) : agent(value)) },
+    reviewing: { label: tPlans("reviewers.agree.label"), says: oneOf(Object.values(AGREEMENTS), (way) => tPlans(`reviewers.agree.${way}.name`)) },
+    reviewRounds: { label: tPlans("reviewers.limits.label"), says: (value) => (isRecord(value) ? limitWords({ soft: null, hard: null, ...value }) : null) },
+    reviewMessage: { label: tPlans("reviewers.limits.message") },
     fallback: { says: (value) => text((list) => format.names(list.split(";").map((entry) => seat(entry.trim()))))(value) ?? agents(value) },
     candidates: { says: agents },
     judge: { says: (value) => (isRecord(value) ? judge(value) : null) },
@@ -240,16 +252,28 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const { t: tDrafts } = useTranslation(NAMESPACES.drafts);
   const { t: tFindings } = useTranslation(NAMESPACES.findings);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
+  const { t: tCharacters } = useTranslation(NAMESPACES.characters);
   const lines = useShiftLines();
+  const budgetWords = useBudgetWords();
   const stage = oneOf(Object.values(PROPOSAL_STAGES), (name) => tPlans(`board.stages.${name}`));
   const place: Wording = { label: t("facts.place"), says: fromOne };
   const moved = oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`));
   const closed = oneOf(Object.values(ITEM_CLOSINGS), (closing) => tShifts(`closings.${closing}`));
+  const itemUse: Wordings = { touches: { label: tPlans("edit.touches") }, budget: { label: tPlans("edit.budget") }, limits: { says: (value) => (isRecord(value) ? budgetWords({ soft: limitIn(value.soft), hard: limitIn(value.hard) }) : null) } };
+  const leaves: Wordings = { to: { label: tPlans("manage.item.plan") }, draft: { label: t("facts.toDraft") }, takeOff: { label: t("facts.takeOff") } };
   return {
     "agents.set": { role: { says: oneOf(Object.values(SEAT_ROLES), (role) => tPlans(`defaults.${role}`)) } },
-    "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") } },
-    "plan.start": { settings: { label: tPlans("start.settings") } },
-    "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") } },
+    "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") }, skills: { label: tCharacters("fields.skills"), says: each((value) => (isRecord(value) ? plainly(value.key) : plainly(value)), ", ") } },
+    "plan.add-item": itemUse,
+    "plan.change-item": itemUse,
+    "plan.set-section": { to: { label: t("facts.newHeading") } },
+    "shift.add-item": itemUse,
+    "shift.change-item": itemUse,
+    "shift.remove-item": leaves,
+    "shift.item-to-plan": leaves,
+    "plan.set-team": { onlyDirects: { label: tPlans("team.directs.label"), says: (value) => tPlans(`team.directs.${value === true ? "only" : "both"}`) } },
+    "plan.start": { settings: { label: tPlans("start.settings") }, profile: { label: tPlans("start.profile.label") } },
+    "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") }, bugs: { label: tPlans("shift.bugs.label") } },
     "plan.set-agent": {
       at: { label: t("facts.role"), says: (value, { entry }) => oneOf(Object.values(PLAN_PLACES), (at) => tPlans(`agents.places.${at}`, { number: typeof entry === "number" ? entry : t("added") }))(value) },
       entry: { says: () => "" },
@@ -329,6 +353,7 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const { t: tHistory } = useTranslation(NAMESPACES.history);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
+  const { t: tHealth } = useTranslation(NAMESPACES.health);
   const actionName = useActionName();
   const catalogTitle = useCatalogTitle();
   const format = useFormat();
@@ -382,13 +407,14 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
       shareLink: { says: (value) => (value === true ? tProjects("records.share.label") : "") },
     },
     "history.organize": { skill: { label: tHistory("cleanup.delete"), says: oneOf(Object.values(HISTORY_SKILLS), (skill) => t(skill === HISTORY_SKILLS.cleanup ? "yes" : "no")) } },
+    "program.": { id: { label: t("facts.program") }, force: { label: tHealth("running.endNow") } },
     "attestation.": { actionId: { label: t("facts.signedAction"), says: (value) => actionName(plainly(value)) } },
     "catalogs.": {
       catalog: { label: tCatalogs("title"), says: text(catalogTitle) },
       action: { label: t("facts.kind"), says: oneOf(Object.values(CATALOG_ACTIONS), (action) => changes[action]) },
-      scope: { label: tCatalogs("form.saveTo"), says: oneOf(Object.values(CATALOG_SCOPES), (scope) => tCatalogs(`scopes.${scope}`)) },
+      scope: { label: tCatalogs("keep.for"), says: oneOf(Object.values(CATALOG_SCOPES), (scope) => tCatalogs(`scopes.${scope}`)) },
       key: { label: tCatalogs("dialog.name") },
-      to: { label: tCatalogs("dialog.where") },
+      to: { label: tCatalogs("keep.for") },
       folder: { label: t("facts.path"), says: (value) => (value === true ? null : "") },
       description: { label: tCatalogs("form.description") },
       keys: { label: tCatalogs("sort.label") },
@@ -396,9 +422,10 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
   };
 };
 
-/** How archiving a shift, one or several, is said: what becomes of each item and which decisions stay open. */
+/** How archiving a shift, one or several, is said: what becomes of each item and worktree, and which decisions stay open. */
 const useArchiveWordings = ({ plainly }: ValueWords): Readonly<Record<string, Wordings>> => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tHealth } = useTranslation(NAMESPACES.health);
   const becomes: Readonly<Record<ItemBecomes, string>> = {
     [ITEM_BECOMES.drafts]: t("archiving.toDrafts"),
     [ITEM_BECOMES.alreadyDone]: t(`closings.${ITEM_BECOMES.alreadyDone}`),
@@ -408,9 +435,19 @@ const useArchiveWordings = ({ plainly }: ValueWords): Readonly<Record<string, Wo
     isRecord(value) ? `${plainly(value.id)}: ${oneOf(Object.values(ITEM_BECOMES), (each) => becomes[each])(value.becomes) ?? plainly(value.becomes)}` : plainly(value);
   const items = each(item, "; ");
   const kept = each((id) => `${plainly(id)}: ${t("archiving.keep")}`, "; ");
-  const ofShift = (value: unknown): string => (isRecord(value) ? joined([plainly(value.shiftId), items(value.items), kept(value.keepDecisions)]) : plainly(value));
+  const worktree = (value: unknown): string => {
+    if (!isRecord(value)) return plainly(value);
+    const agreed = [
+      ...(each(plainly, "")(value.programs) === null ? [] : [t("archiving.worktree.shutDown")]),
+      ...(typeof value.approval === "string" ? [t("archiving.worktree.deleteToo")] : []),
+      ...(each(plainly, "")(value.commits) === null ? [] : [t("archiving.worktree.toBranch")]),
+    ];
+    return `${plainly(value.path)}: ${value.stays === true ? t("archiving.worktree.keep") : joined(agreed)}`;
+  };
+  const worktrees = each(worktree, "; ");
+  const ofShift = (value: unknown): string => (isRecord(value) ? joined([plainly(value.shiftId), items(value.items), kept(value.keepDecisions), worktrees(value.worktrees)]) : plainly(value));
   return {
-    "shift.archive": { items: { says: items }, keepDecisions: { label: t("archiving.keep") } },
+    "shift.archive": { items: { says: items }, keepDecisions: { label: t("archiving.keep") }, worktrees: { label: tHealth("worktrees.title"), says: worktrees } },
     "shifts.archive": { choices: { label: t("archiving.choices"), says: each(ofShift, "; ") } },
   };
 };

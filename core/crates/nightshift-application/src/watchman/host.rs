@@ -1,8 +1,12 @@
 //! What the watchman asks of the agent it watches, and what came of starting or ending it.
 
-use nightshift_infra::agent_news::News;
-use nightshift_infra::process::Alive;
-use nightshift_infra::{hosts, idle, lease, process, shift_records};
+use crate::crew::agent_news::News;
+use crate::host::hosts;
+use crate::shift::idle;
+use crate::shift::lease;
+use crate::shift::shift_records;
+use crate::system::process;
+use crate::system::process::Alive;
 
 use super::watched::{touch, Watch};
 
@@ -85,9 +89,9 @@ pub(crate) trait WatchHost {
 pub struct Baseline(Option<u64>);
 
 fn size(path: &str) -> Option<u64> {
-    std::fs::metadata(path)
+    crate::system::fs::metadata(path)
         .ok()
-        .filter(std::fs::Metadata::is_file)
+        .filter(crate::system::fs::Metadata::is_file)
         .map(|m| m.len())
 }
 

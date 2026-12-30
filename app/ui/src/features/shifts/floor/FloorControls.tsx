@@ -1,5 +1,5 @@
 import { NAMESPACES } from "@core/constants";
-import { MINUTE_MS, SECOND_MS } from "@core/time";
+import { MINUTE_MS, SECOND_MS, isoOf } from "@core/time";
 import { ActionIcon, Button, Group, Paper, SegmentedControl, Slider, Text, Tooltip } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { IconArrowsMaximize, IconArrowsMinimize, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
@@ -51,7 +51,7 @@ interface FloorControlsProps {
 export const FloorControls = ({ span, playback, live, camera, fullScreen }: FloorControlsProps) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const timeOf = (instant: number): string => format.dateTime(new Date(instant).toISOString());
+  const timeOf = (instant: number): string => format.dateTime(isoOf(instant));
   const { at, playing, following, speed } = playback;
   return (
     <Paper withBorder radius="lg" p="sm" className={classes.bar}>

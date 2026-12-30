@@ -1,4 +1,5 @@
 import type { SpeakProblem, Speaking, SpeechSynthesizer } from "./port";
+import { Listeners } from "@core/listeners";
 
 /** One text to read aloud. */
 export interface Reading {
@@ -31,16 +32,13 @@ const UNSEEN_MS = 2_000;
 export class Reader {
   #state: ReaderState = IDLE;
   #speaking: Speaking | null = null;
-  readonly #listeners = new Set<() => void>();
+  readonly #listeners = new Listeners();
   /** How many controls that can stop the reading are on the page. */
   #controls = 0;
 
   constructor(private readonly synthesizer: SpeechSynthesizer) {}
 
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => { this.#listeners.delete(listener); };
-  };
+  readonly subscribe = this.#listeners.subscribe;
 
   /** Says that the controls of the reading are on the page, until the answered function is called. Once none is left, the reading stops. */
   readonly withControls = (): (() => void) => {
@@ -109,6 +107,6 @@ export class Reader {
 
   #set(state: ReaderState): void {
     this.#state = state;
-    for (const listener of this.#listeners) listener();
+    this.#listeners.tell();
   }
 }

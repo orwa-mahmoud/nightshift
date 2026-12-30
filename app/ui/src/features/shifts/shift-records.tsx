@@ -1,3 +1,4 @@
+import { folderOf } from "@core/path-names";
 import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { ReceiptLink, ShiftDetail, ShiftItem, SnagEntry } from "@contracts/shifts";
@@ -10,18 +11,18 @@ import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseBlocks } from "@shared/markdown/parse";
+import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
 import { useReceiptLabel } from "@shared/records/receipt-label";
 import { linkedPath, MARKDOWN_FILE, recordLinks } from "@shared/records/paths";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { RecordEntry } from "@shared/records/RecordReader";
-import { RecordReader } from "@shared/records/RecordReader";
+import { OpenFileLink, RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { lineCell, momentCell, NAME_WIDTH, wordsCell } from "@shared/table/cells";
+import { lineCell, momentCell, NAME_WIDTH, nameCell, wordsCell } from "@shared/table/cells";
 import { withKeys } from "@shared/ui/keys";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -30,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import type { AtWork } from "./at-work";
 import type { Cast } from "./floor/cast";
 import { itemsNamed } from "./item-records";
-import { useChips, workedSince, workOn } from "./item-facts";
+import { useChips, useReceiptAgent, workedSince, workOn } from "./item-facts";
 import { ItemStanding } from "./ItemStanding";
 import type { ListView } from "./list-view";
 import { tokensOf } from "./receipt-tokens";
@@ -76,17 +77,18 @@ const ReceiptCard = ({ projectId, shift, receipt, evidence }: Readonly<{ project
   const item = shift.items.find((one) => one.id === receipt.itemId);
   const working = atWork(shift, receipt);
   const missing = t("notRecorded");
+  const receiptAgent = useReceiptAgent();
   const figures = useFigures(shift);
   const said = [...new Set([figures.time(receipt), figures.usage(receipt)])].filter((words) => words !== "").join(" · ");
   return (
     <Stack gap={6} data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <CardTitle size="sm" fw={500} lineClamp={2}>
+        <CardTitle size="sm" fw={500}>
           <InlineText text={labelOf(shift, receipt)} />
         </CardTitle>
         {item !== undefined && <ItemStanding projectId={projectId} item={item} draft={undefined} working={working} />}
       </Group>
-      <Text size="xs" c="dimmed">{receipt.agent ?? missing}</Text>
+      <Text size="xs" c="dimmed">{receipt.agent === undefined ? missing : receiptAgent(receipt.agent)}</Text>
       <Text size="xs" c="dimmed">
         {receipt.startedAt === undefined ? missing : t("receiptCard.started", { when: format.dateTime(receipt.startedAt) })}
         {!unfinished(shift, receipt) && ` · ${receipt.endedAt === undefined ? missing : t("receiptCard.ended", { when: format.dateTime(receipt.endedAt) })}`}
@@ -126,6 +128,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
     [shift],
   );
   const missing = t("notRecorded");
+  const receiptAgent = useReceiptAgent();
   const figures = useFigures(shift);
   const stateOf = (receipt: ReceiptLink): string => {
     const item = shift.items.find((one) => one.id === receipt.itemId);
@@ -135,9 +138,9 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
   };
   const columns = useMemo<ColumnInput<ReceiptLink>[]>(
     () => [
-      { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => rows.indexOf(receipt), accessor: wordsCell((receipt: ReceiptLink) => labelOf(shift, receipt), NAME_WIDTH) },
+      { key: "item", header: t("listColumns.item"), sortable: true, sortValue: (receipt) => rows.indexOf(receipt), accessor: nameCell((receipt: ReceiptLink) => labelOf(shift, receipt)) },
       { key: "state", header: t("listColumns.state"), sortable: true, sortValue: stateOf, accessor: lineCell(stateOf) },
-      { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? null, accessor: lineCell((receipt: ReceiptLink) => receipt.agent ?? missing) },
+      { key: "agent", header: t("listColumns.agent"), sortable: true, sortValue: (receipt) => receipt.agent ?? null, accessor: lineCell((receipt: ReceiptLink) => (receipt.agent === undefined ? missing : receiptAgent(receipt.agent))) },
       { key: "started", header: t("listColumns.started"), sortable: true, sortValue: (receipt) => receipt.startedAt ?? null, accessor: momentCell((receipt: ReceiptLink) => (receipt.startedAt === undefined ? missing : format.dateTime(receipt.startedAt))) },
       {
         key: "ended",
@@ -167,7 +170,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
       },
       ...(evidence.size === 0 ? [] : [{ key: "evidence", header: t("sections.evidence"), sortable: true, sortValue: (receipt: ReceiptLink) => evidence.get(receipt.id) ?? null, accessor: wordsCell((receipt: ReceiptLink) => evidence.get(receipt.id) ?? "", NAME_WIDTH) }]),
     ],
-    [format, labelOf, missing, rows, shift, t, figures, evidence],
+    [format, labelOf, missing, receiptAgent, rows, shift, t, figures, evidence],
   );
   return (
     <Section>
@@ -193,7 +196,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
 export const ReceiptRecord = ({ projectId, shift, receiptId, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; receiptId: string; onOpen: (receiptId: string) => void }>) => {
   const receipt = useReceipt(projectId, shift.id, receiptId);
   const data = receipt.data;
-  const folder = data === undefined ? "" : data.path.slice(0, Math.max(data.path.lastIndexOf("/"), 0));
+  const folder = data === undefined ? "" : folderOf(data.path);
   const pageContext = useMemo<BlockContext>(
     () => ({
       softBreaks: true,
@@ -225,7 +228,7 @@ export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
 /** One finding as a card: what was found, the evidence, how it was settled or that it is open, its date and the items it names. A long night logs hundreds, and only one that changed is read and drawn again. */
-const SnagCard = memo(function SnagCard({ entry, links, itemsOf }: Readonly<{ entry: SnagEntry; links: BlockContext; /** The way to each item it names; none where the list stands in that item's own window. */ itemsOf: (entry: SnagEntry) => ReactNode }>) {
+const SnagCard = memo(function SnagCard({ projectId, entry, links, itemsOf }: Readonly<{ projectId: string; entry: SnagEntry; links: BlockContext; /** The way to each item it names; none where the list stands in that item's own window. */ itemsOf: (entry: SnagEntry) => ReactNode }>) {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { title, evidence, disposition, day } = entry;
@@ -235,9 +238,10 @@ const SnagCard = memo(function SnagCard({ entry, links, itemsOf }: Readonly<{ en
         <InlineText text={title} />
       </CardTitle>
       {evidence !== "" && <Blocks blocks={parseBlocks(evidence)} context={links} />}
-      <Text size="xs" c="dimmed">{disposition ?? t("findingCard.open")}</Text>
+      <Text size="xs" c="dimmed">{disposition === null ? t("findingCard.open") : <InlineText text={disposition} context={links} />}</Text>
       {day !== "" && <Text size="xs" c="dimmed">{t("findingCard.found", { when: format.calendarDate(day) })}</Text>}
       {itemsOf(entry)}
+      <OpenFileLink projectId={projectId} path={entry.path} />
     </Stack>
   );
 });
@@ -262,7 +266,7 @@ const ItemsNamed = ({ entry, items, onOpenItem }: Readonly<{ entry: SnagEntry; i
 const itemsCell = (items: readonly ShiftItem[], onOpenItem: (itemId: string) => void) => (entry: SnagEntry): ReactNode => <ItemsNamed entry={entry} items={items} onOpenItem={onOpenItem} />;
 
 /** A finding of the list as a card. */
-const snagCard = (links: BlockContext, itemsOf: (entry: SnagEntry) => ReactNode) => (entry: SnagEntry): ReactNode => <SnagCard entry={entry} links={links} itemsOf={itemsOf} />;
+const snagCard = (projectId: string, links: BlockContext, itemsOf: (entry: SnagEntry) => ReactNode) => (entry: SnagEntry): ReactNode => <SnagCard projectId={projectId} entry={entry} links={links} itemsOf={itemsOf} />;
 
 const NO_ITEMS = (): ReactNode => null;
 
@@ -286,6 +290,9 @@ interface SnagsProps {
   readonly onLayout?: (view: string) => void;
 }
 
+/** The file a snag is written in, to open. */
+const fileCell = (projectId: string) => ({ path }: SnagEntry): ReactNode => <OpenFileLink projectId={projectId} path={path} />;
+
 /** The snags a shift logged, as cards or as a table. */
 export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: Readonly<SnagsProps>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -297,13 +304,14 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
   const shared = useListColumns();
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
-      { key: "finding", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: wordsCell((entry: SnagEntry) => entry.title, NAME_WIDTH) },
+      { key: "finding", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: nameCell((entry: SnagEntry) => entry.title) },
       { key: "evidence", header: t("listColumns.evidence"), sortable: true, sortValue: (entry) => entry.evidence || null, accessor: evidenceCell(links) },
-      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? t("findingCard.open"), 160) },
+      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => (entry.disposition === null ? t("findingCard.open") : plainWords(entry.disposition)), 160) },
       shared.created({ at: (entry) => entry.day, cell: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) }),
       { key: "items", header: t("sections.items"), accessor: itemsOf },
+      { key: "file", header: t("listColumns.file"), accessor: fileCell(projectId) },
     ],
-    [format, links, itemsOf, shared, t],
+    [format, links, itemsOf, projectId, shared, t],
   );
   // Two entries can read the same, so a row's key is not its text alone.
   const keys = useMemo(() => new Map(withKeys(entries, (entry) => entry.text).map(({ key, item }) => [item, key])), [entries]);
@@ -315,7 +323,7 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
       <Stack gap="xs" data-testid="shift-snags">
         {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
           <Paper key={key} withBorder radius="md" p="sm">
-            <SnagCard entry={entry} links={links} itemsOf={itemsOf} />
+            <SnagCard projectId={projectId} entry={entry} links={links} itemsOf={itemsOf} />
           </Paper>
         ))}
       </Stack>
@@ -329,7 +337,7 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
         rows={entries}
         rowKey={(entry) => keys.get(entry) ?? entry.text}
         columns={columns}
-        card={snagCard(links, itemsOf)}
+        card={snagCard(projectId, links, itemsOf)}
         toolsIn="list"
         layout={layout}
         {...(onLayout === undefined ? {} : { onLayout })}

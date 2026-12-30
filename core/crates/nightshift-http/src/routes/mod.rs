@@ -1,6 +1,7 @@
 //! Each request to an operation: the method and path pick the operation, the body and query give
 //! its input, and its result becomes the answer.
 
+use nightshift_application::system::fs::OnDisk as _;
 use serde_json::{json, Value};
 
 use crate::{Answer, Shared};
@@ -29,6 +30,7 @@ mod shifts;
 mod skills;
 mod templates;
 pub mod timeline;
+mod told;
 mod updates;
 use nightshift_application::app::contract::{error, status, text, value};
 use nightshift_application::app::person::{self, PersonError};
@@ -74,6 +76,12 @@ fn text_field(body: &[u8], name: &str) -> Result<String, Answer> {
         })
 }
 
+/// What a request's body says; null when it is no JSON.
+fn body(call: &Call) -> Value {
+    serde_json::from_slice(call.body).unwrap_or(Value::Null)
+}
+
+/// A request that is refused as it is written, and why.
 fn refused(detail: &str) -> Answer {
     Answer::error(status("badRequest"), error("invalidRequest"), Some(detail))
 }
@@ -117,8 +125,8 @@ fn plugin_status() -> Value {
 
 /// The person's home folder as the paths on the list spell it: every link in it followed.
 fn home_folder() -> Option<String> {
-    let home = nightshift_infra::paths::home()?;
-    let real = nightshift_infra::paths::resolved(&home).unwrap_or(home);
+    let home = nightshift_application::project::paths::home()?;
+    let real = nightshift_application::system::fs::resolved(&home).unwrap_or(home);
     Some(real.display().to_string())
 }
 
@@ -166,12 +174,12 @@ fn add_project(body: &[u8]) -> Answer {
     if let Some(a) = needs_plugin() {
         return a;
     }
-    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let home = nightshift_application::project::paths::home().unwrap_or_default();
     let folder = match folders::resolve(&path, &home) {
         Ok(f) => f,
         Err(e) => return refused(&e),
     };
-    if !folder.is_dir() {
+    if !folder.holds_folder() {
         return refused(&format!("there is no folder at {}", folder.display()));
     }
     let own = serde_json::from_slice::<Value>(body)
@@ -229,14 +237,46 @@ fn migrate_project(body: &[u8]) -> Answer {
     if let Some(a) = needs_plugin() {
         return a;
     }
-    let apply = serde_json::from_slice::<Value>(body)
-        .is_ok_and(|v| v.get("apply").and_then(Value::as_bool) == Some(true));
-    match projects::migrate(&id, apply) {
+    let asked = serde_json::from_slice::<Value>(body).unwrap_or_default();
+    let apply = asked.get("apply").and_then(Value::as_bool) == Some(true);
+    let team_copies = match asked.get("teamCopies") {
+        None => Vec::new(),
+        Some(ids) => match serde_json::from_value::<Vec<String>>(ids.clone()) {
+            Ok(ids) => ids,
+            Err(_) => {
+                return Answer::error(
+                    status("badRequest"),
+                    error("invalidRequest"),
+                    Some("teamCopies names each copy by its id"),
+                )
+            }
+        },
+    };
+    migrated(projects::migrate(&id, &team_copies, apply))
+}
+
+/// Stop a shift that stands in the way of migrating a project's records.
+fn stop_to_migrate(body: &[u8]) -> Answer {
+    let fields = text_field(body, "projectId")
+        .and_then(|id| text_field(body, "shift").map(|shift| (id, shift)));
+    let (id, shift) = match fields {
+        Ok(f) => f,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    migrated(projects::stop_to_migrate(&id, &shift))
+}
+
+/// The answer that says what migrating a project's records came to, or would.
+fn migrated(came_to: Result<projects::Migrated, String>) -> Answer {
+    match came_to {
         Ok(m) => Answer::json(
             status("ok"),
             &json!({
-                "done": m.done, "able": m.able, "atWork": m.at_work, "moves": m.moves,
-                "lists": m.lists, "settings": m.settings, "links": m.links, "decisions": m.decisions, "said": m.said,
+                "done": m.done, "able": m.able, "atWork": m.at_work.iter().map(|one| json!({ "shift": one.shift, "stopping": one.stopping })).collect::<Vec<_>>(), "moves": m.moves,
+                "lists": m.lists, "settings": m.settings, "links": m.links, "decisions": m.decisions, "snags": m.snags, "copies": m.copies, "said": m.said,
                 "project": summary_json(&m.project),
             }),
         ),
@@ -309,7 +349,7 @@ fn found_projects() -> Answer {
 }
 
 fn folder_listing(url: &str) -> Answer {
-    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let home = nightshift_application::project::paths::home().unwrap_or_default();
     let asked = |name: &str| nightshift_domain::url_text::query_value(url, name);
     let files = asked(text("FOLDER_FILES_PARAM")).is_some();
     match folders::list(asked("path").as_deref(), files, &home) {
@@ -366,12 +406,20 @@ fn update_settings(body: &[u8]) -> Answer {
     }
 }
 
+/// Why a change to signing that did not come from the person's own click is refused.
+const SIGNING_BY_PERSON: &str = "only the person's own click in the app changes Sign what I do";
+
 fn person_answer(what: &str, result: Result<Value, PersonError>) -> Answer {
     match result {
         Ok(setting) => Answer::json(status("ok"), &setting),
         Err(PersonError::Invalid(why)) => {
             Answer::error(status("badRequest"), error("invalidSettings"), Some(&why))
         }
+        Err(PersonError::NotByPerson) => Answer::error(
+            status("forbidden"),
+            error("forbiddenOrigin"),
+            Some(SIGNING_BY_PERSON),
+        ),
         Err(PersonError::Failed(why)) => internal(what, &why),
     }
 }
@@ -450,13 +498,14 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| removal::route(call))
         .or_else(|| retention::route(call))
         .or_else(|| attestation::route(call))
-        .or_else(|| sharing::route(call))
+        .or_else(|| sharing::route(shared, call))
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
         .or_else(|| council::route(shared, call))
         .or_else(|| board::route(shared, call))
         .or_else(|| characters::route(shared, call))
         .or_else(|| skills::route(shared, call))
+        .or_else(|| told::route(shared, call))
         .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))
         .or_else(|| updates::route(shared, call))
@@ -480,6 +529,7 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "migrate") => migrate_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "stopToMigrate") => stop_to_migrate(body),
         ("POST", p) if p == value("PROJECT_PATHS", "records") => change_records(body),
         ("POST", p) if p == value("PROJECT_PATHS", "acceptLink") => accept_link(call),
         ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {
@@ -487,11 +537,14 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         }
         ("PUT", p) if p == value("SETTINGS_PATHS", "settings") => update_settings(body),
         ("GET", p) if p == value("SETTINGS_PATHS", "person") => {
-            person_answer("reading the person's names", person::read())
+            person_answer("reading the person's setting", person::read())
         }
         ("PUT", p) if p == value("SETTINGS_PATHS", "person") => person_answer(
-            "saving the person's names",
-            person::change(&serde_json::from_slice(body).unwrap_or(Value::Null)),
+            "saving the person's setting",
+            person::change(
+                &serde_json::from_slice(call.body).unwrap_or(Value::Null),
+                call.by_person,
+            ),
         ),
         ("GET", p) if p == value("SETTINGS_PATHS", "background") => own_background(),
         ("PUT", p) if p == value("SETTINGS_PATHS", "background") => set_background(call),

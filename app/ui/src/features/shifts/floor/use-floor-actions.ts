@@ -1,4 +1,5 @@
 import { ACTION_KINDS } from "@contracts/catalog";
+import { isoOf } from "@core/time";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import type { FloorPick } from "./floor-scene";
@@ -35,7 +36,7 @@ export const useFloorActions = ({ span, story, playback, stationIds, decisionIds
         const time = Date.parse(moment?.at ?? to);
         if (Number.isNaN(time)) throw new Error(`${to} is neither a time nor a moment of this shift`);
         playback.seek(time);
-        return { at: new Date(time).toISOString(), last: lastAt(time) };
+        return { at: isoOf(time), last: lastAt(time) };
       },
     }),
     [story, span?.from, span?.to],

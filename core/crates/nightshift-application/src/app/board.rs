@@ -12,18 +12,23 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use serde_json::{json, Value};
 
+use crate::system::app_store::Lazy;
 use nightshift_domain::board::{
     self as domain, Board, Change, Made, Markers, Mode, Refusal, Request, Scope, Stage, State,
 };
 use nightshift_domain::council::{Action, Pace};
 use nightshift_domain::delegation::{self as delegation, ActionKind, Authority};
-use nightshift_infra::app_store::{AppStore, Lazy};
 
 use super::catalog::Sink;
 use super::contract::{text, value};
 use super::council::{Consult, CouncilError, Councils, Heard, PlanFiles, PlanText, Written};
 use super::delegations::Delegations;
 use super::shift_actions::{self, Start};
+use crate::attestation::{self, Did, Presence};
+use crate::planning::plan_record;
+use crate::project::person;
+use crate::project::site::Site;
+use nightshift_domain::attestation::{Role, PLAN_APPROVED};
 
 /// Why a board request did not do what was asked.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,22 +64,18 @@ pub trait Starts: Send + Sync {
     ///
     /// # Errors
     /// Why it did not start, in words a person reads.
-    fn start(&self, project: &Path, request: &Start) -> Result<String, String>;
+    fn start(&self, project: &Path, request: &Start, by_person: bool) -> Result<String, String>;
 }
 
 /// The plan's own Start: `ns start-shift`, once its agent is known to start a worker.
 pub struct NsStarts;
 
 impl Starts for NsStarts {
-    fn start(&self, project: &Path, request: &Start) -> Result<String, String> {
-        shift_actions::checked_start(project, request)
+    fn start(&self, project: &Path, request: &Start, by_person: bool) -> Result<String, String> {
+        shift_actions::checked_start(project, request, by_person)
             .map(|started| started.shift)
             .map_err(|e| e.to_string())
     }
-}
-
-fn now() -> String {
-    nightshift_infra::clock::utc_millis()
 }
 
 fn markers() -> Markers {
@@ -105,7 +106,7 @@ fn action_of(stage: Stage) -> Action {
 /// A fresh id that `taken` does not hold.
 fn fresh(taken: &[String]) -> String {
     loop {
-        let id = nightshift_infra::ids::random_id();
+        let id = crate::record::ids::random_id();
         if !taken.contains(&id) {
             return id;
         }
@@ -168,7 +169,13 @@ impl Heard for Listener {
     fn answer(&self, participant: &str, said: &str) {
         if let Some(boards) = self.boards.upgrade() {
             boards.update(&self.key, |b| {
-                b.answered(&self.proposal, self.route, participant, said, &now());
+                b.answered(
+                    &self.proposal,
+                    self.route,
+                    participant,
+                    said,
+                    &crate::system::clock::utc_millis(),
+                );
             });
         }
     }
@@ -205,7 +212,7 @@ impl Boards {
     pub fn load(&self) -> Result<(), BoardError> {
         for (project_id, plan) in self
             .store
-            .with(AppStore::boards)
+            .with(|store| store.boards())
             .map_err(BoardError::Store)?
         {
             let read = self
@@ -315,7 +322,7 @@ impl Boards {
             .insert((key.project_id.clone(), key.plan.clone()), board.clone());
         self.sink.publish(&json!({
             "type": value("EVENT_TYPES", "boardChanged"),
-            "projectId": key.project_id, "planKey": plan_key, "at": now(),
+            "projectId": key.project_id, "planKey": plan_key, "at": crate::system::clock::utc_millis(),
         }));
         Ok(())
     }
@@ -401,10 +408,11 @@ impl Boards {
         let taken: Vec<String> = board.proposals.iter().map(|p| p.id.clone()).collect();
         let made = Made {
             by: by.clone(),
-            at: now(),
+            at: crate::system::clock::utc_millis(),
             plan_revision: plan.as_ref().map(|p| p.revision.clone()),
             new_id: fresh(&taken),
         };
+        let mut warning = None;
         let plan = match &request.change {
             Change::Route {
                 id,
@@ -438,8 +446,15 @@ impl Boards {
             }
             Change::Approve { plan_revision } => {
                 let now_plan = self.current_plan(&key, &board, plan, plan_revision)?;
-                board.approve(&now_plan.revision, &now_plan.text, &by, &now());
+                ready_approval(&key, by_person)?;
+                board.approve(
+                    &now_plan.revision,
+                    &now_plan.text,
+                    &by,
+                    &crate::system::clock::utc_millis(),
+                );
                 self.keep(&key, &board)?;
+                warning = record_approval(&key, &now_plan, by_person)?;
                 Some(now_plan)
             }
             other => {
@@ -454,7 +469,11 @@ impl Boards {
                 plan
             }
         };
-        Ok(self.detail_of(&key, &board, plan.as_ref()))
+        let mut detail = self.detail_of(&key, &board, plan.as_ref());
+        if let Some(w) = warning {
+            detail["warning"] = json!(w);
+        }
+        Ok(detail)
     }
 
     /// The plan, when it is at the revision a change names; otherwise the refusal that carries
@@ -502,7 +521,13 @@ impl Boards {
             .map(|p| p.routes.len())
             .map_err(|_| BoardError::Unknown(id.to_owned()))?;
         board
-            .route(id, stage, &reached, mode, &now())
+            .route(
+                id,
+                stage,
+                &reached,
+                mode,
+                &crate::system::clock::utc_millis(),
+            )
             .map_err(|r| match r {
                 Refusal::Unknown(id) => BoardError::Unknown(id),
                 Refusal::Invalid(why) => BoardError::Invalid(why),
@@ -621,6 +646,7 @@ impl Boards {
         let Change::Dispatch {
             plan_revision,
             host,
+            connection,
             model,
             effort,
             representative,
@@ -677,15 +703,18 @@ impl Boards {
         }
         self.current_plan(key, &board, Some(now_plan), plan_revision)?;
         let mut asked = json!({ "plan": key.called, "host": host, "background": true });
-        if let Some(m) = model {
-            asked["model"] = json!(m);
-        }
-        if let Some(e) = effort {
-            asked["effort"] = json!(e);
+        for (part, said) in [
+            ("connection", connection),
+            ("model", model),
+            ("effort", effort),
+        ] {
+            if let Some(said) = said {
+                asked[part] = json!(said);
+            }
         }
         let start = shift_actions::parse_start(&asked)
             .map_err(|f| BoardError::Invalid(format!("the dispatch's {} is not one", f.0)))?;
-        let started = self.starts.start(&key.project, &start);
+        let started = self.starts.start(&key.project, &start, by_person);
         if let Err(why) = &started {
             eprintln!(
                 "ns ui: dispatching the plan {} in {} did not start: {why}",
@@ -693,7 +722,11 @@ impl Boards {
                 key.project.display()
             );
         }
-        board.dispatch(&approved.revision, started, &now());
+        board.dispatch(
+            &approved.revision,
+            started,
+            &crate::system::clock::utc_millis(),
+        );
         self.keep(key, &board)?;
         let after = self.plans.read(&key.project, &key.plan).ok();
         Ok(self.detail_of(key, &board, after.as_ref()))
@@ -703,6 +736,67 @@ impl Boards {
 /// Who a change made on the board's screen is recorded as.
 fn delegation_requester() -> String {
     text("REQUESTER").to_owned()
+}
+
+fn who_approved(by_person: bool) -> Did {
+    if by_person {
+        Did::Person(Presence::Clicked)
+    } else {
+        let (session, host) = attestation::session_here();
+        Did::Agent { session, host }
+    }
+}
+
+/// Refuse the approval when the rules require the person's own signature and this click is not theirs.
+fn ready_approval(key: &Key, by_person: bool) -> Result<(), BoardError> {
+    let site = Site::open(&key.project, None)
+        .map_err(|e| BoardError::Store(format!("the project's records cannot be read: {e}")))?;
+    let did = who_approved(by_person);
+    attestation::before_verb(&site, &did, PLAN_APPROVED).map_err(BoardError::Invalid)
+}
+
+/// Write the plan-record approval if it is missing, then sign it.
+fn record_approval(
+    key: &Key,
+    plan: &PlanText,
+    by_person: bool,
+) -> Result<Option<String>, BoardError> {
+    let site = Site::open(&key.project, None)
+        .map_err(|e| BoardError::Store(format!("the project's records cannot be read: {e}")))?;
+    if let Some(record) = plan_record::file(&site, &key.called) {
+        let text = match crate::system::fs::read_to_string(&record) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => {
+                return Err(BoardError::Store(format!(
+                    "the plan's record cannot be read: {e}"
+                )))
+            }
+        };
+        if !plan_record::is_approved(&text, &plan.revision) {
+            let who = person::acting(&site, "").unwrap_or_else(|_| {
+                nightshift_domain::person::Actor::new(plan_record::UNKNOWN, "")
+            });
+            plan_record::append(&record, &plan.text, "approved", &who, &[]).map_err(|e| {
+                BoardError::Store(format!(
+                    "the approval could not be written to the plan's record: {e}"
+                ))
+            })?;
+        }
+    }
+    let req = attestation::request(
+        PLAN_APPROVED,
+        &format!("plan:{}", key.called),
+        "approved",
+        Role::Approved,
+    );
+    match attestation::after_verb(&site, who_approved(by_person), req) {
+        Ok(done) => {
+            attestation::tell(&done);
+            Ok(done.warning)
+        }
+        Err(why) => Err(BoardError::Invalid(why)),
+    }
 }
 
 #[cfg(test)]

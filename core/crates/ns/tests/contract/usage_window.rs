@@ -5,10 +5,10 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::Fixture;
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
 use nightshift_domain::usage::{hosts_add, merge_hosts, span_marked};
 use nightshift_domain::usage_scan::epoch_of;
-use nightshift_infra::site::Site;
-use nightshift_infra::usage;
 
 fn shell(site: &Fixture, call: &str, args: &[&str]) -> (String, bool) {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

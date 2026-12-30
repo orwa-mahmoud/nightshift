@@ -2,29 +2,30 @@
 
 use super::{
     exists_or_link, fs, migrate, prefs, propose, receipts, refuse_message, setup, shift_page,
-    state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError, Verdicts,
-    WorkMode,
+    state_dir, work_mode, work_target, Main, StateKind, Stdio, TargetError, Verdicts, WorkMode,
 };
+use crate::system::fs::OnDisk as _;
+use crate::system::process::Run as _;
 
 use std::path::Path;
 
+use crate::checkout::repositories;
+use crate::project::site::Site;
+use crate::project::workspace::LINK_FILE;
+use crate::shift::punch_file;
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan_records::plan;
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::{names, scope};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::LINK_FILE;
-use nightshift_infra::{paths, punch_file, repositories};
 
 /// Nightshift's own files in the checkout at `target`, each as Git names it from there: the default
 /// records folder, the link, and the project's records folder when the checkout holds another one.
 fn own_files(site: &Site, target: &Path) -> Vec<String> {
-    let here = paths::resolved(target).unwrap_or_else(|_| target.to_path_buf());
+    let here = crate::system::fs::resolved_or_same(target);
     let records = site
         .state()
         .root()
         .strip_prefix(&here)
-        .map(nightshift_infra::paths::shown)
+        .map(crate::project::paths::shown)
         .ok()
         .filter(|rel| !rel.is_empty() && rel != STATE_FOLDER);
     [STATE_FOLDER, LINK_FILE]
@@ -165,10 +166,17 @@ impl Main<'_> {
             Ok(chosen) => {
                 v.ok(&format!("repositories {}", names(&chosen)));
                 let text = self.punch_text().unwrap_or_default();
+                let listed = nightshift_domain::punch::items(&text);
                 let open = plan("", &text, None)
                     .items
                     .into_iter()
-                    .filter(|item| item.state == ItemState::Open);
+                    .enumerate()
+                    .filter(|(nth, _)| {
+                        listed.get(*nth).is_some_and(|item| {
+                            nightshift_domain::punch::item_is_open_work(&text, *nth, item)
+                        })
+                    })
+                    .map(|(_, item)| item);
                 for item in open {
                     if let Err(why) = scope(&item.body, &chosen) {
                         v.refuse(&format!("repositories item {}: {why}", item.number));
@@ -247,25 +255,23 @@ impl Main<'_> {
         if !(isolation.is_empty() || isolation == "none") {
             return;
         }
-        let Ok(out) = Command::new("git")
-            .arg("-C")
-            .arg(target)
-            .args([
+        let Ok(out) = crate::checkout::git::command(
+            target,
+            &[
                 "status",
                 "--porcelain",
                 "--untracked-files=normal",
                 "--",
                 ".",
-            ])
-            .args(
-                own_files(&self.site, target)
-                    .into_iter()
-                    .map(|own| format!(":(exclude,literal){own}")),
-            )
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-        else {
+            ],
+        )
+        .args(
+            own_files(&self.site, target)
+                .into_iter()
+                .map(|own| format!(":(exclude,literal){own}")),
+        )
+        .stderr(Stdio::null())
+        .output() else {
             return;
         };
         if !out.status.success() {
@@ -292,8 +298,8 @@ impl Main<'_> {
 /// Records in the work target which workspace works on it, when it stands outside and does not say so.
 fn link_back(target: &Path, ws: &Path) {
     let linked =
-        || nightshift_infra::workspace::workspace_root(target).is_ok_and(|named| named == ws);
-    if target == ws || !target.is_dir() || linked() {
+        || crate::project::workspace::workspace_root(target).is_ok_and(|named| named == ws);
+    if target == ws || !target.holds_folder() || linked() {
         return;
     }
     if let Err(e) = setup::record_workspace_link(target, ws) {

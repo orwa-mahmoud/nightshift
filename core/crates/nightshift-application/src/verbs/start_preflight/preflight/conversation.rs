@@ -1,9 +1,10 @@
 //! The verdict on how big the conversation Start runs in has grown, with the fresh session Start
 //! offers for the shift in hand.
 
+use crate::crew::cast;
+use crate::shift::shift_records;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_places::{Misread, Place};
-use nightshift_infra::{cast, shift_records};
 
 use super::{count_boxes, Main, Verdicts};
 use crate::casting::Casting;
@@ -60,7 +61,7 @@ impl Main<'_> {
     /// names no agent or cannot be read, or the record names no model and no effort, or another host,
     /// whose shift Start goes on with here.
     fn goes_on_agent(&self) -> Option<ChosenAgent> {
-        let text = nightshift_infra::punch_file::read(&self.site.path("punch-list")?).ok()?;
+        let text = crate::shift::punch_file::read(&self.site.path("punch-list")?).ok()?;
         let (placed, misread) = cast::places_in(&self.site, &text);
         if misread.iter().any(Misread::is_coordinators) {
             return None;

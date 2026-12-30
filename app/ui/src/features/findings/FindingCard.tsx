@@ -1,4 +1,3 @@
-import type { OpenFinding } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -10,16 +9,18 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { plainWords } from "@shared/markdown/parse";
+import type { ProjectFinding } from "./api";
 
-/** Where a finding was made: its shift, linked, and the item it names. */
-export const FindingPlace = ({ projectId, finding }: Readonly<{ projectId: string; finding: OpenFinding }>) => {
+/** Where a finding was made: its shift, linked, and the item it names, after its project where the list has several. */
+export const FindingPlace = ({ finding, showProject = false }: Readonly<{ finding: ProjectFinding; showProject?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.findings);
   return (
     <Text size="xs" c="dimmed" component="div" style={{ position: "relative", zIndex: 1 }}>
+      {showProject && <><bdi>{finding.projectName}</bdi>{" · "}</>}
       {finding.shiftId === null ? (
         t("project")
       ) : (
-        <Anchor component={Link} to={projectShiftPath(projectId, finding.shiftId)} size="xs" onClick={(event) => { event.stopPropagation(); }}>
+        <Anchor component={Link} to={projectShiftPath(finding.projectId, finding.shiftId)} size="xs" onClick={(event) => { event.stopPropagation(); }}>
           {finding.shift}
         </Anchor>
       )}
@@ -53,7 +54,7 @@ export const FindingButtons = ({ keeping, blocked, onClose, onKeep }: ButtonsPro
 };
 
 /** One finding as a card: what was found, the evidence, where and when. */
-export const FindingCard = ({ projectId, finding, pick, actions }: Readonly<{ projectId: string; finding: OpenFinding; pick: ReactNode; actions: ReactNode }>) => {
+export const FindingCard = ({ finding, showProject, pick, actions }: Readonly<{ finding: ProjectFinding; showProject: boolean; pick: ReactNode; actions: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.findings);
   const format = useFormat();
   return (
@@ -70,7 +71,7 @@ export const FindingCard = ({ projectId, finding, pick, actions }: Readonly<{ pr
           <InlineText text={finding.evidence} />
         </Text>
       )}
-      <FindingPlace projectId={projectId} finding={finding} />
+      <FindingPlace finding={finding} showProject={showProject} />
       {finding.day !== "" && (
         <Text size="xs" c="dimmed">
           {t("found", { when: format.calendarDate(finding.day) })}

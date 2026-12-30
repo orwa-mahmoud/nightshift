@@ -44,6 +44,8 @@ interface PageMenuEntry {
   readonly group?: string;
   /** Shown, but not to be pressed now, such as while it is already under way. */
   readonly disabled?: boolean;
+  /** Takes something away for good: it stands last, set apart and in red. */
+  readonly destructive?: boolean;
   readonly onClick: () => void;
 }
 
@@ -120,15 +122,18 @@ export const PagePrimary = (button: Readonly<{ label: string; icon?: ReactNode; 
   </InPageBar>
 );
 
-/** The entries in their groups, the ungrouped ones first, each group under its heading. */
-const groupsOf = (entries: readonly PageMenuEntry[]): readonly { name: string | undefined; entries: PageMenuEntry[] }[] => {
+/** The entries in their groups, the ungrouped ones first, each group under its heading, and what takes something away last. */
+const groupsOf = (all: readonly PageMenuEntry[]): readonly { name: string | undefined; entries: readonly PageMenuEntry[] }[] => {
+  const entries = all.filter((entry) => entry.destructive !== true);
+  const destructive = all.filter((entry) => entry.destructive === true);
   const groups = new Map<string | undefined, PageMenuEntry[]>([[undefined, []]]);
   for (const entry of entries) {
     const group = groups.get(entry.group) ?? [];
     group.push(entry);
     groups.set(entry.group, group);
   }
-  return [...groups].filter(([, members]) => members.length > 0).map(([name, members]) => ({ name, entries: members }));
+  const named: readonly (readonly [string | undefined, readonly PageMenuEntry[]])[] = [...groups, [undefined, destructive]];
+  return named.filter(([, members]) => members.length > 0).map(([name, members]) => ({ name, entries: members }));
 };
 
 /** The page's actions behind one round button in the bar, grouped under their headings. */
@@ -147,11 +152,11 @@ export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMen
       </Tooltip>
       <Menu.Dropdown>
         {groupsOf(entries()).map((group, index) => (
-          <Fragment key={group.name ?? ""}>
+          <Fragment key={group.entries.map(({ label }) => label).join()}>
             {index > 0 && <Menu.Divider />}
             {group.name !== undefined && <Menu.Label>{group.name}</Menu.Label>}
             {group.entries.map((entry) => (
-              <Menu.Item key={`${group.name ?? ""}-${entry.label}`} leftSection={entry.icon} disabled={entry.disabled === true} onClick={entry.onClick}>
+              <Menu.Item key={`${group.name ?? ""}-${entry.label}`} leftSection={entry.icon} disabled={entry.disabled === true} {...(entry.destructive === true ? { color: "red" } : {})} onClick={entry.onClick}>
                 {entry.label}
               </Menu.Item>
             ))}

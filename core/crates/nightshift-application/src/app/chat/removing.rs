@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use super::{now, value, Chat, ChatError, Event, State, Summary};
+use super::{value, Chat, ChatError, Event, State, Summary};
 
 /// The longest name a conversation is given.
 const NAME_CHARS: usize = 200;
@@ -29,7 +29,12 @@ impl Chat {
         };
         self.save(&stored)?;
         let summary = stored.summary;
-        self.publish(&summary, &Event::State(summary.state), None, &now());
+        self.publish(
+            &summary,
+            &Event::State(summary.state),
+            None,
+            &crate::system::clock::utc_millis(),
+        );
         Ok(summary)
     }
 
@@ -57,11 +62,11 @@ impl Chat {
         for (what, gone) in [
             (
                 "attachments",
-                std::fs::remove_dir_all(self.attachments_folder(id)),
+                crate::system::fs::remove_dir_all(self.attachments_folder(id)),
             ),
             (
                 "instructions",
-                std::fs::remove_file(self.instructions_file(id)),
+                crate::system::fs::remove_file(self.instructions_file(id)),
             ),
         ] {
             match gone {
@@ -72,7 +77,7 @@ impl Chat {
             }
         }
         self.sink.publish(&json!({
-            "type": value("EVENT_TYPES", "chatDeleted"), "sessionId": id, "at": now(),
+            "type": value("EVENT_TYPES", "chatDeleted"), "sessionId": id, "at": crate::system::clock::utc_millis(),
         }));
         Ok(())
     }

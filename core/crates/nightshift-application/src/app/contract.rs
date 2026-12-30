@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// The contract files, compiled in, by name in name order.
-const FILES: [(&str, &str); 32] = [
+const FILES: [(&str, &str); 33] = [
     (
         "agents.ts",
         include_str!("../../../../../app/contracts/agents.ts"),
@@ -139,6 +139,10 @@ const FILES: [(&str, &str); 32] = [
     (
         "timeline.ts",
         include_str!("../../../../../app/contracts/timeline.ts"),
+    ),
+    (
+        "told.ts",
+        include_str!("../../../../../app/contracts/told.ts"),
     ),
     (
         "updates.ts",
@@ -348,7 +352,7 @@ pub fn digest() -> String {
         all.push(b'\n');
         all.extend_from_slice(as_lf(text).as_bytes());
     }
-    nightshift_domain::punch::digest_bytes(&all)
+    nightshift_domain::digest::sha256_hex(&all)
 }
 
 /// The contract's `table.key`.

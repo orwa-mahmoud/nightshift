@@ -5,8 +5,8 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use crate::support::Fixture;
-use nightshift_infra::active::{at_work, item};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::active::{at_work, item};
 
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n- [ ] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third.** <!-- id: cc33 -->\n- [ ] **4. Fourth.**\n";
 

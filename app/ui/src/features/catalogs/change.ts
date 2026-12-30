@@ -1,4 +1,4 @@
-import { type Catalog, type CatalogChange, type CatalogEntry, type CatalogGroup, type CatalogScope, type CatalogSource, CATALOG_ACTIONS, CATALOG_SCOPES, PROFILE_PICKS, PROFILES_CATALOG } from "@contracts/catalogs";
+import { type Catalog, type CatalogChange, type CatalogEntry, type CatalogGroup, type CatalogScope, type CatalogSource, CATALOG_ACTIONS, CATALOG_SCOPES, CATALOG_SOURCES, PROFILE_PICKS, PROFILES_CATALOG } from "@contracts/catalogs";
 import type { NAMESPACES } from "@core/constants";
 import { DEFAULT_SCOPE, scopeOf } from "@shared/catalogs/scopes";
 import type { TFunction } from "i18next";
@@ -69,6 +69,7 @@ export const titleOf = (t: CatalogsT, ask: Ask, shipped: boolean): string => {
     case "use":
       return t("dialog.useEntry", { title: ask.entry.title });
     case "deleteEntry":
+      if (givesBack(ask)) return t("dialog.giveBack", { title: ask.entry.title });
       return t(shipped ? "dialog.deleteShipped" : "dialog.deleteEntry", { title: ask.entry.title });
     case "deleteFolder":
       return t("dialog.deleteFolder", { title: ask.group.title });
@@ -104,8 +105,14 @@ export const foldersFor = (t: CatalogsT, catalog: Catalog, ask: Ask, key: string
   ...catalog.groups.filter((group) => ask.kind !== "moveFolder" || !(group.key === key || group.key.startsWith(`${key}/`))).map((group) => ({ value: group.key, label: folderTitle(catalog, group.key) })),
 ];
 
+/** Whether `ask` takes a project's own version away from an entry the other projects read too, which gives the project that one again. */
+export const givesBack = (ask: Ask): boolean => ask.kind === "deleteEntry" && scopeOf(ask.entry.source) === CATALOG_SCOPES.team && ask.entry.replaced.some((source) => source !== CATALOG_SOURCES.team);
+
 /** The confirm button's words: what it does. An entry that comes with Nightshift is hidden, not deleted. */
-export const confirmLabelOf = (t: CatalogsT, ask: Ask, shipped: boolean): string => (shipped ? t("dialog.hideInstead") : t(`dialog.confirm.${ask.kind}`));
+export const confirmLabelOf = (t: CatalogsT, ask: Ask, shipped: boolean): string => {
+  if (shipped) return t("dialog.hideInstead");
+  return givesBack(ask) ? t("entry.giveBack") : t(`dialog.confirm.${ask.kind}`);
+};
 
 /** The titles of the profiles that name what `ask` takes from its place, when nothing answers there afterwards. */
 export const profilesLeftWithout = (catalogs: readonly Catalog[], catalog: Catalog, ask: Ask, shipped: boolean): readonly string[] => {

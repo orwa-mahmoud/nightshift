@@ -1,9 +1,10 @@
 //! How often the watchman looks, and what it counts between two looks: tries, outages, limits and naps.
 
+use crate::crew::agents;
+use crate::shift::idle::{self, computer_slept};
+use crate::shift::watch;
 use nightshift_domain::outage;
 use nightshift_domain::outage::Outage;
-use nightshift_infra::idle::{self, computer_slept};
-use nightshift_infra::{agents, watch};
 
 use super::host::WatchHost;
 use super::standing_down::{shift_over, waits, WAITS};
@@ -87,12 +88,12 @@ impl Pace {
             return;
         };
         let at = |seconds| {
-            nightshift_infra::clock::local_time(seconds, nightshift_infra::clock::Precision::Minute)
+            crate::system::clock::local_time(seconds, crate::system::clock::Precision::Minute)
                 .unwrap_or_default()
         };
         let over = Outage {
             from: at(o.since),
-            to: at(nightshift_infra::clock::epoch_now()),
+            to: at(crate::system::clock::epoch_now()),
             tries: o.tries,
             cause: o.cause,
             ended: ended.to_owned(),
@@ -120,7 +121,7 @@ pub(super) fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
         return;
     }
     agents::woke(&w.site, to);
-    if let Err(e) = nightshift_infra::shift_history::quiet(&w.site, from, to) {
+    if let Err(e) = crate::shift::shift_history::quiet(&w.site, from, to) {
         w.log(&format!(
             "watchman: the time the computer slept was not recorded: {e}"
         ));
@@ -145,7 +146,7 @@ fn is_over(w: &Watch, h: &dyn WatchHost, was_armed: bool) -> bool {
 /// wait for agents ends the sleep as soon as one of them ends, so the coordinator is brought back
 /// for it at once.
 pub(super) fn sleep_for(w: &Watch, h: &dyn WatchHost, pace: &Pace) {
-    let base = std::env::var("NIGHTSHIFT_WATCH_SLEEP")
+    let base = crate::system::env::var("NIGHTSHIFT_WATCH_SLEEP")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(w.interval_min * 60);
@@ -160,10 +161,10 @@ pub(super) fn sleep_for(w: &Watch, h: &dyn WatchHost, pace: &Pace) {
             return;
         }
         let nap = left.min(WAIT_LOOK);
-        let from = nightshift_infra::clock::epoch_now();
-        std::thread::sleep(std::time::Duration::from_secs(nap));
+        let from = crate::system::clock::epoch_now();
+        crate::system::clock::sleep(std::time::Duration::from_secs(nap));
         left -= nap;
-        slept(w, nap, from, nightshift_infra::clock::epoch_now());
+        slept(w, nap, from, crate::system::clock::epoch_now());
         if is_over(w, h, was_armed)
             || (pace.standby_prev == WAITS && w.live_pids().is_empty() && waits(w).is_none())
             || !h.unheard(w).is_empty()

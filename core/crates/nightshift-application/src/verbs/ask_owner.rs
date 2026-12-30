@@ -6,17 +6,20 @@
 //! change as `ns set-rule` makes and needs the same request of the owner. Exit 0 done, 1 usage,
 //! refused or not written.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::workspace_root;
+use crate::rules::ask_owner;
+use crate::rules::rule_change;
+use crate::rules::rules_loader;
+use crate::system::lock::SHORT_WAIT;
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::owner_request::SET_RULE;
-use nightshift_infra::lock::SHORT_WAIT;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{ask_owner, rule_change, rules_loader};
 use serde_json::{Map, Value};
 
 use super::set_rule;
@@ -157,7 +160,7 @@ fn block(file: &Path) -> Map<String, Value> {
 /// Write the changes into `file`, keeping everything else it holds; a shift's file that is missing
 /// starts with the block alone.
 fn write(file: &Path, a: &Args, whole_file: bool) -> Result<(), String> {
-    let mut doc = if file.is_file() {
+    let mut doc = if file.holds_file() {
         rule_change::document(file)?
     } else if whole_file {
         return Err("no rules.json: run Setup first".to_owned());
@@ -183,7 +186,7 @@ fn write(file: &Path, a: &Args, whole_file: bool) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;
     }
-    nightshift_infra::write::replace(file, &next)
+    crate::system::write::replace(file, &next)
         .map_err(|e| format!("{} was not written: {e}", file.display()))
 }
 

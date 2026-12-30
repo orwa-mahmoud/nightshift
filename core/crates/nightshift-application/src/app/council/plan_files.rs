@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use nightshift_infra::person::{self, Nameless};
-use nightshift_infra::plans as folders;
+use crate::planning::plans as folders;
+use crate::project::person::{self, Nameless};
 
 use super::super::{plans, records, verbs};
 
@@ -62,7 +62,7 @@ pub trait PlanFiles: Send + Sync {
 /// and decisions recorded through `plan-record`.
 pub struct NsPlans;
 
-fn site(project: &Path) -> Result<nightshift_infra::site::Site, String> {
+fn site(project: &Path) -> Result<crate::project::site::Site, String> {
     plans::site(project).map_err(|e| format!("{e:?}"))
 }
 
@@ -103,22 +103,22 @@ impl PlanFiles for NsPlans {
 
     fn read(&self, project: &Path, key: &str) -> Result<PlanText, String> {
         let rel = plans::plan_path(project, key).map_err(|e| format!("{e:?}"))?;
-        let text = nightshift_infra::punch_file::read(&project.join(&rel))
+        let text = crate::shift::punch_file::read(&project.join(&rel))
             .map_err(|e| format!("reading the plan {rel} failed: {e}"))?;
         Ok(PlanText {
-            revision: nightshift_infra::plan_record::revision(&text),
+            revision: crate::planning::plan_record::revision(&text),
             text,
         })
     }
 
     fn write(&self, project: &Path, key: &str, base: &str, text: &str) -> Result<Written, String> {
         let plan = folder(project, key)?;
-        let from = std::env::temp_dir().join(format!(
+        let from = crate::system::env::temp_dir().join(format!(
             "ns-council-{}-{}.md",
-            std::process::id(),
-            nightshift_infra::ids::random_id()
+            crate::system::env::process_id(),
+            crate::record::ids::random_id()
         ));
-        std::fs::write(&from, text)
+        crate::system::fs::write(&from, text)
             .map_err(|e| format!("writing {} failed: {e}", from.display()))?;
         let args = [
             "plan-write".to_owned(),
@@ -132,7 +132,7 @@ impl PlanFiles for NsPlans {
             from.display().to_string(),
         ];
         let ran = verbs::run_accepted(project, &args, &[], |c| c == 0 || c == 1);
-        if let Err(e) = std::fs::remove_file(&from) {
+        if let Err(e) = crate::system::fs::remove_file(&from) {
             eprintln!("ns ui: the council's draft {} stayed: {e}", from.display());
         }
         let out = ran.map_err(|e| format!("{e:?}"))?;

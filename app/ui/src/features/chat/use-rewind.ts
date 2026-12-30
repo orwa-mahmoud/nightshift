@@ -9,7 +9,7 @@ import { useCallback } from "react";
 import { onSession } from "./on-session";
 
 /** Whether a conversation can go on from an earlier message. A shift has one agent: its conversation is never rewound into a second one. */
-export const canRewind = (sessionId: string | null, purpose: SessionPurpose): boolean => sessionId !== null && purpose !== SESSION_PURPOSES.shift;
+export const canRewind = (sessionId: string | null, purpose: SessionPurpose): boolean => sessionId !== null && purpose !== SESSION_PURPOSES.shift && purpose !== SESSION_PURPOSES.audit;
 
 /**
  * Carries a conversation on from one of the person's earlier messages, as a new conversation that

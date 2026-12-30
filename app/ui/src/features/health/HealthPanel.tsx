@@ -1,7 +1,7 @@
 import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
-import { projectSetUpPath } from "@shared/project-tabs";
+import { PROJECT_PART_PARAM, projectSetUpPath } from "@shared/project-tabs";
 import { useRecordsFolder } from "@shared/projects/RecordsFolder";
 import { projectById, recordsOf, useProjects } from "@shared/projects/use-projects";
 import { usePathInWords } from "@shared/projects/use-shown-path";
@@ -10,24 +10,22 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconEraser, IconRefresh, IconStethoscope, IconUsers, IconRocket } from "@tabler/icons-react";
+import { IconEraser, IconRefresh, IconStethoscope, IconRocket } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useProjectHealth } from "./api";
 import { Findings } from "./Findings";
-import { Maintenance } from "./Maintenance";
-import { Sharing } from "./Sharing";
-import { Storage, type WithArchiving } from "./Storage";
+import type { WithArchiving } from "./Storage";
 import { SupportFile } from "./SupportFile";
+import { TidyUp } from "./TidyUp";
 
-/** The parts of a project's health: what needs a look, what can be tidied away, and what it shares through Git. */
-const VIEWS = { check: "check", tidy: "tidy", sharing: "sharing" } as const;
+/** The parts of a project's health: what needs a look, and what can be tidied away. */
+const VIEWS = { check: "check", tidy: "tidy" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
 const ICON = 14;
 const VIEW_ICONS: Readonly<Record<View, ReactNode>> = {
   [VIEWS.check]: <IconStethoscope size={ICON} />,
   [VIEWS.tidy]: <IconEraser size={ICON} />,
-  [VIEWS.sharing]: <IconUsers size={ICON} />,
 };
 
 /** Which records folder is in use while the person's own choice and the project's link name two. */
@@ -47,11 +45,11 @@ const TwoFolders = ({ projectId }: Readonly<{ projectId: string }>) => {
   );
 };
 
-/** One project's health, from its own page: what needs a look first, then its tidying and what it shares, each a press away. */
+/** One project's health, from its own page: what needs a look first, then its tidying, a press away. */
 export const HealthPanel = ({ projectId, withArchiving: WithArchiving }: Readonly<{ projectId: string; /** Archives a finished shift whose worktrees take much room. */ withArchiving: WithArchiving }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useProjectHealth(projectId);
-  const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
+  const [view, show] = useViewParam<View>(PROJECT_PART_PARAM, Object.values(VIEWS));
   const setUp = health.data?.state !== HEALTH_STATES.notSetUp;
   return (
     <Stack gap="md">
@@ -80,19 +78,11 @@ export const HealthPanel = ({ projectId, withArchiving: WithArchiving }: Readonl
           {setUp && <SupportFile projectId={projectId} />}
         </Stack>
       </div>
-      {/* Each part loads on its own, at once, and stays while another shows, so its actions stay reachable. */}
+      {/* It loads on its own, at once, and stays while another shows, so its actions stay reachable. */}
       {setUp && (
-        <>
-          <div hidden={view !== VIEWS.tidy}>
-            <Stack gap="md">
-              <WithArchiving projectId={projectId}>{(archiving) => <Storage projectId={projectId} archiving={archiving} />}</WithArchiving>
-              <Maintenance projectId={projectId} />
-            </Stack>
-          </div>
-          <div hidden={view !== VIEWS.sharing}>
-            <Sharing projectId={projectId} />
-          </div>
-        </>
+        <div hidden={view !== VIEWS.tidy}>
+          <WithArchiving projectId={projectId}>{(archiving) => <TidyUp projectId={projectId} archiving={archiving} />}</WithArchiving>
+        </div>
       )}
     </Stack>
   );

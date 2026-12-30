@@ -4,18 +4,18 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
-import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
+import { NO_CATALOGS, NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { NO_PARTS, NO_ROLES, NO_WORK, NOTHING_LACKS } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
-import * as titles from "./item-title";
+import * as titles from "@shared/items/item-title";
 import { PlanPage } from "./PlanPage";
 
-vi.mock("./item-title", { spy: true });
+vi.mock("@shared/items/item-title", { spy: true });
 
 const COUNT = 30;
 const PLAN: Plan = {
   key: "alpha", name: "Alpha", path: ".nightshift/staging/plans/alpha.md", updated: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
-  items: Array.from({ length: COUNT }, (_, index) => ({ id: `i${String(index)}`, number: index + 1, title: `Item ${String(index)}`, body: "", state: "open", builder: null, review: null, fallback: [], competition: null, ...NO_PARTS, priority: null })),
+  items: Array.from({ length: COUNT }, (_, index) => ({ id: `i${String(index)}`, number: index + 1, title: `Item ${String(index)}`, body: "", state: "open", builder: null, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [], competition: null, ...NO_PARTS, priority: null })),
 };
 const SEAT = { host: "", model: "", effort: "" };
 
@@ -26,6 +26,7 @@ it("leaves the items of a long plan as they stand when a form opens beside them"
     "/api/agents/claude": agentOf("claude", ["opus"]),
     "/api/settings": { settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false },
     "/api/projects/p1/labels": NO_LABELS,
+    "/api/projects/p1/catalogs": NO_CATALOGS,
     "/api/projects/p1/plans/alpha": { plan: PLAN },
     "/api/projects/p1/plans/alpha/work": { work: NO_WORK },
     "/api/projects/p1/plans/alpha/agents": { agents: [], misread: [] },

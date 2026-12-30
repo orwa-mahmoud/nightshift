@@ -62,6 +62,7 @@ export const QUERY_KEYS = {
   projectComputerUse: (projectId: string) => ["history", projectId, "computer-use"] as const,
   health: ["health"],
   leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
+  running: (projectId: string) => ["running", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
   projectStorage: (projectId: string) => ["health", projectId, "storage"] as const,
   problemReport: (projectId: string, problem: object) => ["problem-report", projectId, problem] as const,
@@ -73,13 +74,20 @@ export const QUERY_KEYS = {
   allCatalogs: ["catalogs"],
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
-  catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
+  catalogFolders: (place: string, catalog: string) => ["catalogs", "folders", place, catalog] as const,
+  /** What projects keep of the catalogs that one set for every project makes unneeded. */
+  catalogCopies: ["catalogs", "copies"] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
   /** Under the catalogs, so a copy or a deletion reads it again. */
   profileReach: (projectId: string, profile: string) => ["catalogs", "profile-reach", projectId, profile] as const,
+  /** Under the catalogs, so saving a profile reads again which plans and shifts hold its older copy. */
+  profileReview: (projectId: string | null, profile: string) => ["catalogs", "profile-review", projectId, profile] as const,
   usage: ["usage"],
   schedules: ["schedules"],
+  worktreeChecks: (projectId: string, shiftId: string) => ["worktree-checks", projectId, shiftId] as const,
+  /** What deleting a paused shift would take. */
+  shiftDeletion: (projectId: string, shiftId: string) => ["shift-deletion", projectId, shiftId] as const,
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,
   timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
   computerUse: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "computer-use"] as const,
@@ -96,6 +104,14 @@ export const QUERY_KEYS = {
   foundSkills: (folder: string | null) => ["skills", "found", folder] as const,
   skill: (source: string, key: string) => ["skills", source, key] as const,
   delegations: ["delegations"],
+  /** What each agent was told, the saved memories, and the files of both. */
+  told: ["told"],
+  toldSession: (sessionId: string) => ["told", "session", sessionId] as const,
+  toldShift: (projectId: string, shiftId: string) => ["told", "shift", projectId, shiftId] as const,
+  memories: ["told", "memories"],
+  toldFile: (path: string) => ["told", "file", path] as const,
+  toldReview: (sessionId: string) => ["told", "review", sessionId] as const,
+  toldReviewSize: (of: string, everyAgent: boolean, host: string) => ["told", "review-size", of, everyAgent, host] as const,
   /** What agents wait on the person for. */
   asks: ["asks"],
   /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */
@@ -133,14 +149,22 @@ export const NAMESPACES = {
   characters: "characters",
   delegation: "delegation",
   attestation: "attestation",
+  told: "told",
 } as const;
 
 export const LAYOUT = {
   /** Below this width the dock stays at the bottom. */
   phoneMaxWidth: 600,
+  /** Up to this width every list shows its cards; past it, one whose table does not fit does. */
+  cardsMaxWidth: 768,
   /** The pointer this close to the edge brings an auto-hidden dock back. */
   revealEdgePx: 8,
   /** The grip has to travel this far before a press becomes a drag, so a click leaves the dock in place. */
   dragStartPx: 4,
   contentMaxWidth: 1440,
+  /** The room kept between what floats over the page and the window's edge, and between two floating things. */
+  floatEdgePx: 8,
+  floatGapPx: 12,
+  /** Chat panels that can be open however narrow the window is. */
+  chatPanelsAlways: 3,
 } as const;

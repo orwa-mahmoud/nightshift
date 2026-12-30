@@ -2,14 +2,14 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { type ChatSessionSummary, type SessionPurpose, CHAT_PATHS, SESSION_PURPOSES } from "@contracts/chat";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
-import { noneNamed, requiredTextArgument, textArgument, titled } from "@shared/catalog/arguments";
+import { noneNamed, requiredTextArgument, textArgument, titled, objectSchema } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { type SessionsResponse, sendMessage, startSession } from "@shared/chat/api";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router";
-import { PROJECT, schema, useDispatchAllowed } from "./place";
+import { PROJECT, useDispatchAllowed } from "./place";
 
 /** One session as it is now, checked to belong to the project the call names. */
 const sessionIn = async (projectId: string, sessionId: string): Promise<ChatSessionSummary> => {
@@ -33,7 +33,7 @@ export const useConversations = (): void => {
         key: REPRESENTATIVE_KEYS.conversation,
         kind: ACTION_KINDS.navigate,
         description: "Open a conversation in the assistant's panel: resume one by its session id, or start a new one for a project and purpose. An empty project is the assistant's own; an empty session starts a new one.",
-        arguments: schema(
+        arguments: objectSchema(
           {
             projectId: PROJECT,
             sessionId: { type: "string", description: "The conversation to resume; empty for a new one." },
@@ -65,7 +65,7 @@ export const useConversations = (): void => {
         key: REPRESENTATIVE_KEYS.relay,
         kind: ACTION_KINDS.write,
         description: "Relay the person's instruction to one selected session of a project, as a message it reads next.",
-        arguments: schema({ projectId: PROJECT, sessionId: { type: "string", description: "The session to relay to." }, text: { type: "string", description: "The instruction." } }, ["projectId", "sessionId", "text"]),
+        arguments: objectSchema({ projectId: PROJECT, sessionId: { type: "string", description: "The session to relay to." }, text: { type: "string", description: "The instruction." } }, ["projectId", "sessionId", "text"]),
         projectArgument: "projectId",
       },
       isAvailable: allowed,
@@ -83,7 +83,7 @@ export const useConversations = (): void => {
         key: REPRESENTATIVE_KEYS.prepare,
         kind: ACTION_KINDS.write,
         description: "Prepare a shift: start a plan conversation for a project on the agent named, and give it the person's instructions for the plan.",
-        arguments: schema(
+        arguments: objectSchema(
           { projectId: PROJECT, host: { type: "string", description: "The agent that plans." }, instructions: { type: "string", description: "What the shift should do, in the person's words." } },
           ["projectId", "host", "instructions"],
         ),

@@ -3,8 +3,8 @@
 
 use std::process::Command;
 
-use nightshift_infra::provision::diagnose;
-use nightshift_infra::site::Site;
+use nightshift_application::checkout::provision::diagnose;
+use nightshift_application::project::site::Site;
 
 use crate::support::Fixture;
 

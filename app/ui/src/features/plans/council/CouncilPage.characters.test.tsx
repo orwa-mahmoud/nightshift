@@ -59,7 +59,7 @@ const start = (options?: Parameters<typeof renderWithProviders>[1]) => {
 };
 
 const pick = async (name: string, option: string) => {
-  await userEvent.click(screen.getByRole("combobox", { name }));
+  await userEvent.click(await screen.findByRole("combobox", { name }));
   await userEvent.click(await screen.findByRole("option", { name: option }));
 };
 
@@ -132,6 +132,7 @@ describe("characters in a planning council", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add a participant" }));
     const join = await screen.findByTestId("council-join");
     await waitFor(async () => { await pick("Agent and model of the new participant", "claude · opus"); });
+    await userEvent.click(within(join).getByRole("button", { name: "Change: more options of the new participant" }));
     await pick("Character of the new participant", "Ana");
     await userEvent.click(within(join).getByRole("button", { name: "Add to the council" }));
     await waitFor(() => { expect(sent.at(-1)).toMatchObject({ url: "/api/councils/c1/participants", method: "POST", body: { host: "claude", model: "opus", character: "ana" }, contentType: "application/json" }); });
@@ -146,6 +147,8 @@ describe("characters in a planning council", () => {
     expect(screen.queryByTestId("character-avatar")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add a participant" }));
     expect(screen.getByRole("combobox", { name: "Agent and model of the new participant" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change: more options of the new participant" }));
+    expect(await screen.findByRole("combobox", { name: "Groups of the new participant" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Character of the new participant" })).toBeNull();
   });
 });

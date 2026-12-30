@@ -6,6 +6,7 @@ import { useReducedMotion } from "@mantine/hooks";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
 import { takeAnswer } from "../api/take-answer";
+import { PERSON_CLICK } from "../delegation/api";
 
 /** The person's settings, read again on coming back to a tab: another one may have changed them meanwhile. */
 export const settingsQuery = queryOptions({
@@ -99,11 +100,11 @@ export const useRemoveBackground = () =>
 export const usePerson = () =>
   useQuery({ queryKey: QUERY_KEYS.person, queryFn: ({ signal }) => getJson<PersonSetting>(SETTINGS_PATHS.person, signal) });
 
-/** Saves the person's name, their computer's or both; the screen shows what the server kept. */
+/** Saves the person's name, their computer's, or what they sign, from their own click; the screen shows what the server kept. */
 export const useUpdatePerson = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (patch: PersonPatch) => sendJson<PersonSetting>(SETTINGS_PATHS.person, "PUT", patch),
+    mutationFn: (patch: PersonPatch) => sendJson<PersonSetting>(SETTINGS_PATHS.person, "PUT", patch, undefined, PERSON_CLICK),
     onSuccess: (person) => { takeAnswer(queryClient, QUERY_KEYS.person, person); },
   });
 };

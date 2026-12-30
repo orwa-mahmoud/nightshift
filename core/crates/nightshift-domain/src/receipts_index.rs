@@ -188,6 +188,7 @@ struct Session {
     ended: String,
     host: String,
     run: String,
+    working: i64,
 }
 
 impl Session {
@@ -196,6 +197,7 @@ impl Session {
             ended: f.get(6).copied().unwrap_or("").to_owned(),
             host: String::new(),
             run: String::new(),
+            working: f.get(3).and_then(|v| v.parse().ok()).unwrap_or(0),
         };
         for x in f.iter().skip(7) {
             if let Some(h) = x.strip_prefix("host=") {
@@ -210,6 +212,9 @@ impl Session {
         one
     }
 }
+
+/// The Coordinator closes an item an agent worked in less than this many seconds.
+const CLOSING: i64 = 60;
 
 /// The earliest start and latest end of the sessions in `data`, as written, and the sessions.
 fn spans_of(data: &str) -> (String, String, Vec<Session>) {
@@ -252,7 +257,8 @@ pub fn span_facts(data: &str, owner: &str) -> [String; 4] {
     let (mut models, mut workers): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for s in &sessions {
         let mine = s.run.is_empty() || s.run == owner;
-        let booked = other && s.ended == "ticked" && mine;
+        // A tick that closes what an agent did is no work of its own.
+        let booked = other && s.ended == "ticked" && mine && s.working < CLOSING;
         if !booked && !s.host.is_empty() {
             add_models(&mut models, &s.host, !mine);
         }
@@ -283,9 +289,9 @@ fn add_models(models: &mut Vec<String>, host: &str, agent: bool) {
     }
 }
 
-/// `v`, or empty when it is `-` or `unknown`.
+/// `v`, or empty when it stands for none.
 fn known(v: &str) -> &str {
-    if v == "-" || v == "unknown" {
+    if matches!(v, "-" | "unknown" | crate::usage_read::STAND_IN_MODEL) {
         ""
     } else {
         v

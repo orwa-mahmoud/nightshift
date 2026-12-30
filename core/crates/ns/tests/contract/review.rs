@@ -5,8 +5,8 @@
 use std::path::Path;
 use std::process::Command;
 
+use nightshift_application::project::site::Site;
 use nightshift_domain::review::{self, Kind, Standing, Verdict};
-use nightshift_infra::site::Site;
 
 use crate::support::{execute, Fixture};
 
@@ -138,7 +138,7 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
         "parent=done\nitem=aa11\nrole=builder\n",
     );
     let next = Site::open(&f.project, Some("next".into())).expect("the site opens");
-    let told = nightshift_infra::pulse::notices_for(&next, "s1", "claude");
+    let told = nightshift_application::host::pulse::notices_for(&next, "s1", "claude");
     assert!(told.contains("The owner asks about the receipt of '1. Keep the heading.' (shift done), on \"Evidence — The export\": Is this the new heading?"), "{told}");
     assert!(
         told.contains(&format!(
@@ -152,7 +152,10 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
         "{told}"
     );
     assert!(!told.contains("Nice picture."), "{told}");
-    assert!(!nightshift_infra::pulse::notices_for(&next, "s1", "claude").contains("The owner asks"));
+    assert!(
+        !nightshift_application::host::pulse::notices_for(&next, "s1", "claude")
+            .contains("The owner asks")
+    );
 }
 
 #[test]

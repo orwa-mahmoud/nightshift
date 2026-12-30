@@ -1,12 +1,12 @@
 //! A conversation's events: what reaches the screen, what is kept in its record and transcript,
 //! and how its state moves as the agent works.
 
-use nightshift_infra::agent_process;
-use nightshift_infra::app_store::KeptEvent;
+use crate::crew::agent_process;
+use crate::system::app_store::KeptEvent;
 
 use std::sync::mpsc;
 
-use super::{domain, json, now, value, Chat, Event, Instant, State, Summary, Value};
+use super::{domain, json, value, Chat, Event, State, Summary, Value};
 
 impl Chat {
     pub(super) fn event_json(event: &Event) -> Value {
@@ -132,7 +132,7 @@ impl Chat {
             self.take_state(id, *s);
             return;
         }
-        let at = now();
+        let at = crate::system::clock::utc_millis();
         let (summary, seq, turn) = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
@@ -235,12 +235,45 @@ impl Chat {
         let Ok(summary) = self.session(id) else {
             return;
         };
+        if matches!(
+            event,
+            Event::TurnEnd {
+                is_error: true,
+                text
+            } if text.is_empty()
+        ) && self.held_note_before(id)
+        {
+            return;
+        }
         let lines = domain::transcript_lines(event, at, &summary.host);
         if !lines.is_empty() {
             if let Err(e) = self.append(id, &lines) {
                 eprintln!("ns ui: recording a chat event of {id} failed: {e:?}");
             }
         }
+    }
+
+    /// Whether the event kept just before this one, in the same turn, is a trust or sign-in note.
+    fn held_note_before(&self, id: &str) -> bool {
+        let Ok(events) = self.with_store(|store| store.events(id, 0)) else {
+            return false;
+        };
+        let Some(current) = events.last() else {
+            return false;
+        };
+        let Some(previous) = events.len().checked_sub(2).and_then(|at| events.get(at)) else {
+            return false;
+        };
+        if previous.turn != current.turn {
+            return false;
+        }
+        let Ok(kept) = serde_json::from_str::<Value>(&previous.json) else {
+            return false;
+        };
+        matches!(
+            kept.get("kind").and_then(Value::as_str),
+            Some("trust-needed" | "sign-in-needed")
+        )
     }
 
     pub(super) fn set_state(&self, id: &str, state: State) {
@@ -250,13 +283,19 @@ impl Chat {
         let changed = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
-            l.idle_since = (state == State::Idle && l.agent.is_some()).then(Instant::now);
+            l.idle_since =
+                (state == State::Idle && l.agent.is_some()).then(crate::system::clock::instant);
             if l.stored.summary.state == state {
                 return;
             }
             l.stored.summary.state = state;
             l.stored.summary.clone()
         };
-        self.publish(&changed, &Event::State(state), None, &now());
+        self.publish(
+            &changed,
+            &Event::State(state),
+            None,
+            &crate::system::clock::utc_millis(),
+        );
     }
 }

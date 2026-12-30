@@ -4,7 +4,6 @@
 use super::plan_changes::item_key;
 use crate::plan_edit::{called, written_number};
 use crate::plan_records::{self, PlanItem};
-use crate::punch::ItemState;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One open item in the proposed order. An item is named by its number: the one its title carries,
@@ -44,7 +43,7 @@ pub fn sequence(plan: &str) -> Sequence {
     let items = plan_records::plan("", plan, None).items;
     let open: BTreeMap<usize, &PlanItem> = items
         .iter()
-        .filter(|i| i.state == ItemState::Open)
+        .filter(|i| i.is_open_work())
         .map(|i| (i.number, i))
         .collect();
     let name: BTreeMap<usize, u64> = items

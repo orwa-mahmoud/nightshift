@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use nightshift_domain::chat::{self as domain, QUESTION_TOOL};
-use nightshift_infra::app_store::AppStore;
 use serde_json::{json, Value};
 
 use super::{Chat, ChatError, Summary};
@@ -27,7 +26,7 @@ impl Chat {
     /// # Errors
     /// The store cannot be read.
     pub fn listed(&self) -> Result<Vec<Value>, ChatError> {
-        let last = self.with_store(AppStore::last_times)?;
+        let last = self.with_store(|store| store.last_times())?;
         Ok(self
             .list()
             .iter()
@@ -62,7 +61,7 @@ impl Chat {
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             let pending: Vec<Value> = l.pending.iter().map(|(rid, p)| {
                 let questions = domain::questions_in(&p.input).filter(|_| p.tool == QUESTION_TOOL).map(|qs| json!(qs.iter().map(|q| json!({ "question": q.question, "options": q.options, "other": q.other })).collect::<Vec<_>>()));
-                json!({ "requestId": rid, "tool": p.tool, "input": p.input, "questions": questions })
+                json!({ "requestId": rid, "tool": p.tool, "input": p.input, "questions": questions, "reason": p.reason.as_ref().map(domain::AskReason::to_json) })
             }).collect();
             (l.stored.summary.clone(), pending, l.thread.clone())
         };
@@ -131,6 +130,22 @@ impl Chat {
             .and_then(|e| e["text"].as_str())
             .unwrap_or_default();
         Ok(message.to_owned())
+    }
+
+    /// Every whole message of the agent, the latest first.
+    ///
+    /// # Errors
+    /// No such session, or the store cannot be read.
+    pub fn replies(&self, id: &str) -> Result<Vec<String>, ChatError> {
+        self.session(id)?;
+        let events = self.with_store(|store| store.events(id, 0))?;
+        Ok(events
+            .iter()
+            .rev()
+            .filter_map(|e| serde_json::from_str::<Value>(&e.json).ok())
+            .filter(|e| e["kind"] == "message" && e["role"] == "assistant")
+            .filter_map(|e| e["text"].as_str().map(str::to_owned))
+            .collect())
     }
 
     /// The tokens the conversation has used, as far as its host has reported: every request

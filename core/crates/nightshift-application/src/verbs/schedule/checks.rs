@@ -1,27 +1,21 @@
 //! What `--preflight` looks at, the project and every agent a schedule can start.
 
-use std::fs;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Command, Run as _, Stdio};
 
-use nightshift_infra::shift_end::rule;
-use nightshift_infra::{host_adapter, hosts, rule_change};
+use crate::host::host_adapter;
+use crate::host::hosts;
+use crate::rules::rule_change;
+use crate::shift::shift_end::rule;
 
 use super::written::{plist, CRON_COMMAND_MAX};
 use super::{parked_work, receipts_refusal, scheduled_hosts, Entry, Os};
 use crate::verbs::schedule_path::agent_program;
 use crate::verbs::schedule_tasks;
 
-fn on_path(program: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH").and_then(|p| {
-        std::env::split_paths(&p)
-            .map(|d| d.join(program))
-            .find(|f| f.is_file())
-    })
-}
-
 fn shell_parses(line: &str) -> bool {
-    Command::new(nightshift_infra::process::posix_shell("bash"))
+    Command::new(crate::system::process::posix_shell("bash"))
         .args(["-n", "-c", line])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -32,7 +26,7 @@ fn shell_parses(line: &str) -> bool {
 
 /// The rules lines of the preflight, and whether any failed.
 fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    let rules = e.site.path("rules").filter(|p| p.is_file());
+    let rules = e.site.path("rules").filter(|p| p.holds_file());
     let Some(rules) = rules else {
         out.push("FAIL rules.json is missing".into());
         return true;
@@ -190,7 +184,7 @@ fn task_lines(e: &Entry, out: &mut Vec<String>) -> bool {
     out.push(format!("OK   output log {}", e.log));
     let bin = e.agent.split_whitespace().next().unwrap_or_default();
     let bin = bin.trim_matches(['\'', '"']);
-    out.push(if on_path(bin).is_some() {
+    out.push(if crate::system::process::on_path(bin).is_some() {
         format!("OK   selected agent executable {bin}")
     } else {
         format!("WARN selected agent {bin} is not on PATH - a scheduled start cannot start it")
@@ -206,7 +200,7 @@ fn host_lines(e: &Entry, scheduled: &[&str], agent: &str, out: &mut Vec<String>)
         let bin = host_agent.split(' ').next().unwrap_or_default();
         out.push(String::new());
         out.push(title.clone());
-        match on_path(bin) {
+        match crate::system::process::on_path(bin) {
             Some(path) => out.push(format!("OK   binary {}", path.display())),
             None => out.push(format!(
                 "WARN {bin} is not on PATH — a scheduled start cannot start {}",
@@ -221,7 +215,7 @@ fn host_lines(e: &Entry, scheduled: &[&str], agent: &str, out: &mut Vec<String>)
 
 /// The work target's lines of the preflight, and whether it failed.
 fn work_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    if let Ok(t) = nightshift_infra::work_target::work_target(&e.site) {
+    if let Ok(t) = crate::checkout::work_target::work_target(&e.site) {
         out.push(format!("Work:      {}", t.display()));
         return false;
     }
@@ -235,9 +229,11 @@ fn work_lines(e: &Entry, out: &mut Vec<String>) -> bool {
 /// The entry's plist checked with `plutil` where macOS has it, else by its shape.
 fn plist_lines(e: &Entry, out: &mut Vec<String>) -> bool {
     let sample = plist(e, "4", "5");
-    if on_path("plutil").is_some() {
-        let file =
-            std::env::temp_dir().join(format!("nightshift-preflight.{}", std::process::id()));
+    if crate::system::process::on_path("plutil").is_some() {
+        let file = crate::system::env::temp_dir().join(format!(
+            "nightshift-preflight.{}",
+            crate::system::env::process_id()
+        ));
         let linted = fs::write(&file, &sample).is_ok()
             && Command::new("plutil")
                 .arg("-lint")

@@ -3,6 +3,7 @@ import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { HealthWords } from "@contracts/health";
 import { checkConnection } from "./connection";
 import { sessionHeaders } from "./session";
+import { noteUnsigned } from "./unsigned";
 
 export const NETWORK_ERROR = "network";
 export type ApiErrorCode = ErrorCode | typeof NETWORK_ERROR;
@@ -75,6 +76,15 @@ export const getText = async (path: string, signal?: AbortSignal): Promise<strin
   return response.text();
 };
 
+/** How the file at `src` answers a picture or a clip that did not show, by its first byte alone; null when the request itself failed. */
+export const fileAnswer = async (src: string): Promise<Pick<Response, "ok" | "status"> | null> => {
+  try {
+    return await fetch(src, { credentials: "same-origin", headers: { ...sessionHeaders(), Range: "bytes=0-0" } });
+  } catch {
+    return null;
+  }
+};
+
 /** Whether a call failed because the address, or what it names, is not there. */
 export const isNotThere = (error: unknown): boolean => error instanceof ApiError && error.status === HTTP_STATUS.notFound;
 
@@ -105,6 +115,7 @@ export const sendJson = async <T>(
   const response = await send(path, init);
   const answer = await readBody(response, path);
   if (!response.ok) throw refusalOf(response, path, answer);
+  noteUnsigned(answer);
   return answer as T;
 };
 

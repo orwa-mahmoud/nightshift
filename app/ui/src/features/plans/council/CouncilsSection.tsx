@@ -1,5 +1,5 @@
 import { useShown } from "@shared/hooks/use-shown";
-import type { CouncilSettingsChange, CouncilSummary, ParticipantRequest } from "@contracts/council";
+import type { CouncilSettings, CouncilSettingsChange, CouncilSummary, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
@@ -26,6 +26,7 @@ import { CouncilSettingsForm } from "./CouncilSettingsForm";
 import { EMPTY_SEAT, participantRequestOf, participantsArgument, type SeatDraft, seatedAs, settingsArgument } from "./requests";
 import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
 import { SeatFields } from "./SeatFields";
+import { SettingsSummary } from "./SettingsSummary";
 import { CouncilProblem } from "./CouncilProblem";
 import { enumOf, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
@@ -46,18 +47,20 @@ const useStartCouncil = (projectId: string, planKey: string) => {
 };
 
 /** The seats and settings a council starts with; it can grow, shrink and change after it starts. */
-const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
+const StartCouncilDialog = ({ projectId, defaults, opened, onClose, onStart }: Readonly<{
   projectId: string;
+  /** The settings a council starts with; undefined while they are not known. */
+  defaults: CouncilSettings | undefined;
   opened: boolean;
   onClose: () => void;
   onStart: (participants: readonly ParticipantRequest[], settings: CouncilSettingsChange) => Promise<unknown>;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   // Each seat keeps its own key while seats before it are taken away.
-  const [seats, setSeats] = useState<readonly { key: number; seat: SeatDraft }[]>([{ key: 0, seat: EMPTY_SEAT }]);
-  const [nextKey, setNextKey] = useState(1);
+  const [seats, setSeats] = useState<readonly { key: number; seat: SeatDraft }[]>([{ key: 0, seat: EMPTY_SEAT }, { key: 1, seat: EMPTY_SEAT }]);
+  const [nextKey, setNextKey] = useState(2);
   const [settings, setSettings] = useState<CouncilSettingsChange>({});
-  const changed = Object.keys(settings).length;
+  const inForce = defaults === undefined ? undefined : { ...defaults, ...settings };
   const call = usePendingCall("council.start");
   const requests = seats.flatMap(({ seat }) => {
     const request = participantRequestOf(seat);
@@ -74,31 +77,40 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
         {seats.map(({ key, seat }, index) => (
           <Fragment key={key}>
             {index > 0 && <Divider />}
-            <Group align="flex-end" gap="xs" wrap="nowrap">
-              <div style={{ flex: 1 }}>
-                <SeatFields
-                  projectId={projectId}
-                  seat={seat}
-                  groups={groups}
-                  isFirst={index === 0}
-                  name={t("council.start.seatName", { index: index + 1 })}
-                  onChange={(next) => { setSeats(seats.map((current) => (current.key === key ? { key, seat: next } : current))); }}
-                />
-              </div>
-              {seats.length > 1 && (
-                <ActionIcon variant="subtle" color="gray" aria-label={t("council.start.removeSeat", { index: index + 1 })} onClick={() => { setSeats(seats.filter((current) => current.key !== key)); }}>
-                  <IconTrash size={16} />
-                </ActionIcon>
-              )}
-            </Group>
+            <Stack gap={4}>
+              <Group justify="space-between" mih={28}>
+                <Text fw={600} size="sm">
+                  {t("council.start.seatTitle", { index: index + 1 })}
+                </Text>
+                {seats.length > 1 && (
+                  <ActionIcon variant="subtle" color="gray" aria-label={t("council.start.removeSeat", { index: index + 1 })} onClick={() => { setSeats(seats.filter((current) => current.key !== key)); }}>
+                    <IconTrash size={16} />
+                  </ActionIcon>
+                )}
+              </Group>
+              <SeatFields
+                projectId={projectId}
+                seat={seat}
+                groups={groups}
+                context={inForce?.context}
+                isFirst={index === 0}
+                name={t("council.start.seatName", { index: index + 1 })}
+                onChange={(next) => { setSeats(seats.map((current) => (current.key === key ? { key, seat: next } : current))); }}
+              />
+            </Stack>
           </Fragment>
         ))}
         <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => { setSeats([...seats, { key: nextKey, seat: EMPTY_SEAT }]); setNextKey(nextKey + 1); }} style={{ alignSelf: "flex-start" }}>
           {t("council.start.addSeat")}
         </Button>
-        <Fold label={t("council.settings.label")} says={changed === 0 ? t("council.settings.councilDefault") : t("council.settings.changed", { number: changed })}>
-          <CouncilSettingsForm value={settings} participants={[]} onChange={(change) => { setSettings({ ...settings, ...change }); }} />
-        </Fold>
+        {inForce !== undefined && (
+          <>
+            <Divider />
+            <Fold label={t("council.settings.label")} says={<SettingsSummary settings={inForce} />}>
+              <CouncilSettingsForm value={inForce} participants={[]} onChange={(change) => { setSettings({ ...settings, ...change }); }} />
+            </Fold>
+          </>
+        )}
         <DialogFooter
           note={
             <>
@@ -291,7 +303,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
         onConfirm={() => { deleting.call(DELETE_KEY, { councilIds: removed.map((council) => council.id) }); }}
       />
       {/* Kept while it is closed, so opening it again shows the seats as they were filled in. */}
-      <StartCouncilDialog projectId={projectId} opened={starting} onClose={() => { setStarting(false); }} onStart={start} />
+      <StartCouncilDialog projectId={projectId} defaults={councils.data?.defaults} opened={starting} onClose={() => { setStarting(false); }} onStart={start} />
     </Section>
   );
 };

@@ -28,19 +28,19 @@
   },
   "sources": {
     "shipped": "Shipped",
-    "team": "The team's",
+    "team": "This project's own",
     "person": "Yours",
     "folder": "From a folder"
   },
   "sourceHelp": {
     "shipped": "Comes with Nightshift. Copy it to change it, or hide it.",
-    "team": "Kept in the project, shared through Git.",
-    "person": "Kept on your computer, for every project of yours.",
-    "folder": "From the folder {{name}} the project's rules name."
+    "team": "Changed for this project only, and kept in it. It is used here in place of the one for all your projects.",
+    "person": "Kept on your computer, for all your projects.",
+    "folder": "From the folder {{name}}."
   },
   "scopes": {
-    "team": "The team's catalog",
-    "me": "Your own catalog"
+    "team": "This project only",
+    "me": "All my projects"
   },
   "filter": {
     "sources": "Show",
@@ -58,8 +58,8 @@
   "count_other": "{{count}} entries",
   "replaces": "Replaces the {{sources}} entry",
   "hiddenFor": {
-    "team": "Hidden for the team",
-    "me": "Hidden for you"
+    "team": "Hidden in this project",
+    "me": "Hidden in all your projects"
   },
   "card": {
     "open": "Open {{title}}",
@@ -80,6 +80,10 @@
     "receipt": "Receipt template",
     "morningReport": "Morning report",
     "gates": "Checks",
+    "skills": "Skills",
+    "brainstorming": "Brainstorming",
+    "evidence": "Evidence for each item",
+    "review": "Review before an item is done",
     "checks": "When the checks run",
     "forbiddenCommands": "Commands it may not run",
     "neverCommitPatterns": "Text it may not commit",
@@ -166,14 +170,14 @@
     "receiptUseIt": "Use it for every receipt",
     "receiptInUse": "Every receipt of this project takes this shape.",
     "receiptSettings": "See it in the project's settings",
-    "more": "More for {{title}}"
+    "more": "More for {{title}}",
+    "giveBack": "Use the shared one again"
   },
   "form": {
     "title": "Title",
     "description": "What it is for",
     "text": "The entry's text",
-    "saveTo": "Save to",
-    "copyNote": "This entry is not yours to change where it is. Saving writes a copy that takes its place.",
+    "copyNote": "This entry comes with Nightshift. Your version is used in its place, and you can delete it to go back.",
     "save": "Save",
     "cancel": "Cancel",
     "choose": "Choose one",
@@ -182,7 +186,6 @@
     "halfCheck": "Fill this in too. The files, how many and their kind go together; empty all three to ask for no file."
   },
   "dialog": {
-    "where": "Where",
     "folderKey": "Inside",
     "title": "Title",
     "name": "Short name",
@@ -221,7 +224,9 @@
     "folderHolds_one": "It still holds {{count}} entry, so it cannot be deleted. Move or delete that first.",
     "folderHolds_other": "It still holds {{count}} entries, so it cannot be deleted. Move or delete them first.",
     "noProject": "No project is set up yet, so there is nowhere to put it.",
-    "setUpProject": "Set one up in Projects"
+    "setUpProject": "Set one up in Projects",
+    "giveBack": "Use the shared {{title}} again?",
+    "giveBackBody": "This project's own version is removed. The project then uses the one all your projects share."
   },
   "refused": {
     "key": "That name cannot be used. Use lowercase words joined by hyphens, with / between folders.",
@@ -239,11 +244,12 @@
     "go": "Start the conversation",
     "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it.",
     "started": "An agent is composing the shift. Its conversation is open in the panel.",
-    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
+    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page.",
+    "here": "It is composed for this project."
   },
   "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
   "page": {
-    "intro": "Everything a shift draws on, in one place for every project: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take. A plan takes what it needs from here.",
+    "intro": "Everything a shift draws on: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take. One set serves all your projects. A project keeps an entry of its own only when you change one for it alone.",
     "kinds": "Kinds of catalog"
   },
   "search": {
@@ -281,13 +287,17 @@
   },
   "own": {
     "title": "Your folders",
-    "intro": "Folders with entries of your own that one project reads besides these. Where two hold the same entry, the first is used.",
+    "intro": "Folders with entries of your own, read in every project. Where two hold the same entry, the first is used.",
     "missing": "This folder is not there any more. Pick it where it is now, or take it off.",
     "unreadable": "This cannot be opened. Check that it is a folder and that you may read it.",
     "template": "Template for a new entry",
-    "templateSays": "The file a new entry of this project starts from.",
+    "templateSays": "The file a new entry starts from, in every project.",
     "templateBuiltIn": "The built-in template is used.",
-    "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one."
+    "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one.",
+    "titleProject": "Folders only this project reads",
+    "introProject": "Folders this project reads besides the ones every project reads. Where two hold the same entry, the first is used.",
+    "templateSaysProject": "The file a new entry of this project starts from.",
+    "templateCommon": "This project uses the same template as your other projects."
   },
   "reach": {
     "lack": "Your teammates do not have the profile {{profile}}.",
@@ -297,5 +307,38 @@
     "copy": "Copy it to the project",
     "copied": "The project has its own copy now. Your teammates get it once it is committed and pushed.",
     "unread": "Whether your teammates have this profile could not be read."
+  },
+  "keep": {
+    "for": "Use your version for",
+    "all": "All my projects",
+    "allSays": "One version, kept on your computer and read by every project.",
+    "this": "This project only",
+    "oneSays": "A copy kept inside this project. Your other projects do not change."
+  },
+  "copies": {
+    "found_one": "{{count}} copy inside your projects is not needed",
+    "found_other": "{{count}} copies inside your projects are not needed",
+    "foundSays": "These projects hold copies that say the same thing. One set for all your projects can take their place.",
+    "look": "Look at them",
+    "title": "Keep one, remove the copies",
+    "body": "Each project then uses the one version for all your projects.",
+    "same": "The same as the entry for all your projects.",
+    "gathered": "The same in these projects. It is written once for all your projects first, then the copies go.",
+    "forTeam": "Your team gets this copy through Git.",
+    "teamNote": "Once you commit the removal, people who work on that project with you no longer get the copy. They do not have your own catalogs.",
+    "remove_one": "Remove {{count}} copy",
+    "remove_other": "Remove {{count}} copies",
+    "folders": "Added folders",
+    "template": "Template for a new entry",
+    "stays": "These stay as they are",
+    "staysSays": "They differ from what your other projects use, or only work inside their project."
+  },
+  "ofProject": {
+    "says": "What this project keeps for itself. Everything else comes from the one set all your projects share.",
+    "common": "Open the shared catalogs",
+    "label": "What to show",
+    "own": "Only this project's own",
+    "everything": "Everything it reads",
+    "none": "This project keeps nothing of its own here. It uses the shared set."
   }
 }

@@ -15,7 +15,7 @@ pub type Fact = [String; 8];
 pub fn rows(item: &str, text: &str) -> Vec<Fact> {
     let mut out = Vec::new();
     for raw in text.split_terminator('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         let trimmed = line.trim_start_matches([' ', '\t']);
         let Some(inner) = trimmed.strip_prefix('|') else {
             continue;

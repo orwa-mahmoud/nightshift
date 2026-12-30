@@ -96,6 +96,7 @@ const SETTINGS_BLOCKS: &[&str] = &[
     "disk",
     "cleanup",
     "signing",
+    "conversations",
 ];
 
 type Read<T> = Result<T, &'static str>;

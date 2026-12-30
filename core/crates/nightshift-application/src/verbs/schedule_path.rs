@@ -8,14 +8,15 @@
 //! program whatever its version. A shift's own commands run in the agent's shell, which reads the
 //! person's profile.
 
+use crate::system::fs::OnDisk as _;
+use crate::system::fs::{self, File};
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::fs::{self, File};
 use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 
-use nightshift_infra::hosts;
-use nightshift_infra::paths::resolved;
+use crate::host::hosts;
+use crate::system::fs::resolved;
 
 /// The folders that are emptied while the computer runs or when it starts.
 const EMPTIED: [&str; 4] = ["/tmp", "/private/tmp", "/run", "/var/run"];
@@ -45,7 +46,7 @@ pub struct EntryPath {
 #[must_use]
 pub fn entry_path(path: &OsStr, agent: &str) -> EntryPath {
     let listed: Vec<PathBuf> = std::env::split_paths(path)
-        .filter(|f| f.is_absolute() && f.is_dir() && f.to_str().is_some())
+        .filter(|f| f.is_absolute() && f.holds_folder() && f.to_str().is_some())
         .collect();
     let lasting: Vec<Option<PathBuf>> = listed.iter().map(|f| lasting(f)).collect();
     let others = hosts::names()
@@ -59,7 +60,8 @@ pub fn entry_path(path: &OsStr, agent: &str) -> EntryPath {
         let holding = |fits: &dyn Fn(&Path) -> bool| {
             lasting.iter().enumerate().find_map(|(at, folder)| {
                 let folder = folder.as_deref()?;
-                (folder.join(&program).is_file() && fits(folder)).then(|| (at, folder.to_owned()))
+                (folder.join(&program).holds_file() && fits(folder))
+                    .then(|| (at, folder.to_owned()))
             })
         };
         let first = holding(&|_| true);
@@ -70,7 +72,7 @@ pub fn entry_path(path: &OsStr, agent: &str) -> EntryPath {
         } else {
             listed
                 .iter()
-                .find(|f| f.join(&program).is_file())
+                .find(|f| f.join(&program).holds_file())
                 .map(|f| (f.clone(), "a folder that does not last"))
         };
         if let Some((folder, what)) = goes.filter(|_| n < needed.len()) {
@@ -118,9 +120,9 @@ pub fn agent_program(agent: &str, path: &OsStr) -> (String, bool) {
         return (agent.to_owned(), false);
     };
     let found = if program.contains('/') {
-        nightshift_infra::registrations::from_home(&program).is_file()
+        crate::host::registrations::from_home(&program).holds_file()
     } else {
-        std::env::split_paths(path).any(|f| f.join(&program).is_file())
+        std::env::split_paths(path).any(|f| f.join(&program).holds_file())
     };
     (program, found)
 }
@@ -134,9 +136,12 @@ fn started_by(listed: &[PathBuf], agent: &str) -> Vec<String> {
         .filter(|w| !w.starts_with('-') && !w.contains('='))
     {
         let file = if word.contains('/') {
-            Some(nightshift_infra::registrations::from_home(&word)).filter(|f| f.is_file())
+            Some(crate::host::registrations::from_home(&word)).filter(|f| f.holds_file())
         } else {
-            let found = listed.iter().map(|f| f.join(&word)).find(|f| f.is_file());
+            let found = listed
+                .iter()
+                .map(|f| f.join(&word))
+                .find(|f| f.holds_file());
             programs.extend(found.is_some().then_some(word));
             found
         };
@@ -173,7 +178,7 @@ fn interpreter(file: &Path) -> Option<String> {
 
 /// Whether a folder goes when the session that made it ends.
 fn of_a_session(folder: &Path) -> bool {
-    let temporary = std::env::temp_dir();
+    let temporary = crate::system::env::temp_dir();
     EMPTIED
         .iter()
         .map(PathBuf::from)
@@ -196,10 +201,7 @@ fn names(folder: &Path) -> impl Iterator<Item = &str> {
 /// Whether a folder's name is a version's: `v22.23.2`, `3.12`.
 fn is_version(name: &str) -> bool {
     let numbers = name.strip_prefix('v').unwrap_or(name);
-    numbers.contains('.')
-        && numbers
-            .split('.')
-            .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    numbers.contains('.') && numbers.split('.').all(nightshift_domain::words::is_digits)
 }
 
 /// The folder on the way to `folder` that is named for a version.
@@ -235,7 +237,7 @@ fn links(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|all| {
         all.filter_map(Result::ok)
             .map(|e| e.path())
-            .filter(|p| p.is_symlink() && version_at(p).is_none())
+            .filter(|p| p.is_link() && version_at(p).is_none())
             .collect()
     });
     found.sort();

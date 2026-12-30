@@ -355,7 +355,7 @@ fn tip_moved(source: &Source, was: &Tip, now: &Tip, holds: &Holds<'_>) -> Result
 /// A short digest of `text`.
 #[must_use]
 pub fn digest(text: &str) -> String {
-    let mut hex = punch::digest_bytes(text.as_bytes());
+    let mut hex = crate::digest::sha256_hex(text.as_bytes());
     hex.truncate(DIGEST_LEN);
     hex
 }

@@ -92,7 +92,7 @@
       "root": 0,
       "path": ".nightshift/shifts/a/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-10\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First thing. | ticked | Coordinator · Opus 5.5 | **—** | **—** | [./01-first-thing-aa11.md](./01-first-thing-aa11.md) |\n| 2. Second thing. | open | — | **—** | **—** | `02-second-thing-bb22.md` |\n| **Totals** |  |  | **—** | **—** |  |\n\nTook 10m 0s. One after another it would have taken 10m 0s.\nIn includes cached context re-read on every turn.\n"
+        "text": "# Receipts — 2026-12-10\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First thing. | ticked | Coordinator · Opus 5.5 | **—** | **—** | [./01-first-thing-aa11.md](./01-first-thing-aa11.md) |\n| 2. Second thing. | open | — | **—** | **—** | `02-second-thing-bb22.md` |\n| **Totals** |  |  | **—** | **—** |  |\n\nTook 10m 0s.\nOn the chart, in includes cached context re-read on every turn.\n"
       }
     },
     {
@@ -128,6 +128,34 @@
       "path": ".nightshift/shifts/b/runtime/.parking-entries",
       "bytes": {
         "text": "# Decisions\n\n---\n\n- A carried choice · answered by owner: 2026-12-04 11:00:00 +0400\n\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/a/runtime/.list-seen",
+      "bytes": {
+        "text": "contract\t47da7d739a1c4082aae182e9783e0f8b3c290058ce91cbb5648ba02627fa9410\nitem\taa11\t1. First thing.\t- [ ] **1. First thing.**\nitem\tbb22\t2. Second thing.\t- [ ] **2. Second thing.**\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/a/runtime/.list-start",
+      "bytes": {
+        "text": "contract\t47da7d739a1c4082aae182e9783e0f8b3c290058ce91cbb5648ba02627fa9410\nitem\taa11\t1. First thing.\t- [ ] **1. First thing.**\nitem\tbb22\t2. Second thing.\t- [ ] **2. Second thing.**\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/b/runtime/.list-seen",
+      "bytes": {
+        "text": "contract\t9f14c8be8b7b93ee9c07224076fdbbae84d43916ecdc20b6fb8314ec1c60f6f8\nitem\tcc33\t1. Only.\t- [ ] **1. Only.**\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/b/runtime/.list-start",
+      "bytes": {
+        "text": "contract\t9f14c8be8b7b93ee9c07224076fdbbae84d43916ecdc20b6fb8314ec1c60f6f8\nitem\tcc33\t1. Only.\t- [ ] **1. Only.**\n"
       }
     }
   ]

@@ -1,4 +1,5 @@
 import { ATTACHMENT_KINDS, RECORD_ATTACHMENTS } from "@contracts/chat";
+import { fileNameOf } from "@core/path-names";
 import { useFailureText } from "@shared/api/failure";
 import { attachRecord, uploadAttachment } from "@shared/chat/api";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -51,7 +52,7 @@ export const useMessageAttachments = ({ sessionId, ensureSession, takesRecords }
         const path = textArgument(args.path);
         if (record === undefined) throw new Error(`the record must be one of ${Object.values(RECORD_ATTACHMENTS).join(", ")}, not ${JSON.stringify(args.record)}`);
         if (path === "") throw new Error("name the record by its path inside the project");
-        const attached = await attachChoice({ label: path.slice(path.lastIndexOf("/") + 1), request: { record, path } });
+        const attached = await attachChoice({ label: fileNameOf(path), request: { record, path } });
         if ("error" in attached) throw new Error(`the ${record} at ${path} could not be attached: ${attached.error}`);
         return attached.attachment;
       },

@@ -3,54 +3,56 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::{fs, io};
 
-/// How often the disk of a shift or of a project is measured at most: walking it is slow.
-pub const EVERY: Duration = Duration::from_mins(10);
+use nightshift_domain::freed::{Held, OneOf};
+use nightshift_domain::ports::disk::DiskUse;
 
-/// The bytes `folders` take together, each found where its path leads and a folder inside another
-/// counted with it. What is removed while it is being read counts as gone.
-///
-/// # Errors
-/// A file or a folder cannot be read; the message names it.
-pub fn of(folders: &[PathBuf]) -> io::Result<u64> {
-    let mut bytes = 0;
-    walk(folders, |_, room| bytes += room)?;
-    Ok(bytes)
-}
+/// The adapter for the room things take: the blocks the disk gives a file.
+pub struct Blocks;
 
-/// Gives `each` everything at and below `path`, in the order of the names, a link as itself.
-///
-/// # Errors
-/// A file or a folder cannot be read; the message names it.
-pub fn entries(path: &Path, mut each: impl FnMut(&Path, &fs::Metadata)) -> io::Result<()> {
-    let named =
-        |at: &Path, e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", at.display()));
-    let mut waiting = vec![path.to_path_buf()];
-    while let Some(at) = waiting.pop() {
-        let found = fs::symlink_metadata(&at).map_err(|e| named(&at, e))?;
-        each(&at, &found);
-        if found.is_dir() {
-            let mut inside = fs::read_dir(&at)
-                .and_then(|all| all.map(|e| Ok(e?.path())).collect::<io::Result<Vec<_>>>())
-                .map_err(|e| named(&at, e))?;
-            inside.sort();
-            waiting.extend(inside);
-        }
+impl DiskUse for Blocks {
+    fn walk(&self, folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()> {
+        walk(folders, each)
     }
-    Ok(())
+
+    fn held(&self, path: &Path) -> io::Result<Held> {
+        let found = fs::symlink_metadata(path)?;
+        let room = sys::room(&found);
+        if !found.is_file() {
+            return Ok(Held {
+                room,
+                own: Some(room),
+                names: None,
+                copies: None,
+            });
+        }
+        let (own, copies) = sharing::of(path)?.map_or((None, None), |told| {
+            let several = (told.copies > 1).then_some(OneOf {
+                which: (told.disk, told.blocks),
+                count: told.copies,
+            });
+            (Some(told.own.min(room)), several)
+        });
+        Ok(Held {
+            room,
+            own,
+            names: sys::one_of_several(path, &found),
+            copies,
+        })
+    }
 }
 
-/// Walks `folders` as [`of`] does, and gives `each` every file and folder that counts, with the
-/// room it takes. A file with several names is given once, the first time it is found.
+/// Gives `each` every file and folder under `folders`, with the room it takes, each folder found where
+/// its path leads and one inside another counted with it. What is removed while it is being read counts
+/// as gone. A file with several names takes its room the first time it is given, and none after that.
 ///
 /// # Errors
 /// A file or a folder cannot be read; the message names it.
-pub fn walk(folders: &[PathBuf], mut each: impl FnMut(&Path, u64)) -> io::Result<()> {
+fn walk(folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()> {
     let mut places = BTreeSet::new();
     for folder in folders {
-        places.extend(still_there(folder, crate::paths::resolved(folder))?);
+        places.extend(still_there(folder, crate::files::resolved(folder))?);
     }
     let inside_another = |folder: &PathBuf| {
         places
@@ -75,25 +77,16 @@ pub fn walk(folders: &[PathBuf], mut each: impl FnMut(&Path, u64)) -> io::Result
                 waiting.extend(still_there(&path, entry)?.map(|entry| entry.path()));
             }
         } else if found.is_file() {
-            let again =
-                sys::one_of_several(&path, &found).is_some_and(|file| !counted.insert(file));
+            let again = sys::one_of_several(&path, &found)
+                .is_some_and(|names| !counted.insert(names.which));
             if again {
+                each(&path, 0);
                 continue;
             }
         }
         each(&path, sys::room(&found));
     }
     Ok(())
-}
-
-/// The room that removing the file or folder at `path` gives back: none while a file has another name.
-#[must_use]
-pub fn freed_by(path: &Path, found: &fs::Metadata) -> u64 {
-    if found.is_file() && sys::one_of_several(path, found).is_some() {
-        0
-    } else {
-        sys::room(found)
-    }
 }
 
 /// What reading `path` found; `None` when it is gone.
@@ -111,6 +104,8 @@ mod sys {
     use std::os::unix::fs::MetadataExt as _;
     use std::path::Path;
 
+    use nightshift_domain::freed::OneOf;
+
     /// The unit the system counts a file's blocks in, whatever the disk's own is.
     const BLOCK: u64 = 512;
 
@@ -120,8 +115,11 @@ mod sys {
     }
 
     /// The disk and the number of a file that has several names; `None` for one with a single name.
-    pub fn one_of_several(_path: &Path, found: &Metadata) -> Option<(u64, u64)> {
-        (found.nlink() > 1).then(|| (found.dev(), found.ino()))
+    pub fn one_of_several(_path: &Path, found: &Metadata) -> Option<OneOf> {
+        (found.nlink() > 1).then(|| OneOf {
+            which: (found.dev(), found.ino()),
+            count: found.nlink(),
+        })
     }
 }
 
@@ -132,6 +130,7 @@ mod sys {
     use std::os::windows::io::AsRawHandle as _;
     use std::path::Path;
 
+    use nightshift_domain::freed::OneOf;
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
     };
@@ -147,23 +146,154 @@ mod sys {
     /// The disk and the number of a file that has several names; `None` for one with a single name,
     /// and for one that cannot be asked.
     #[allow(unsafe_code)]
-    pub fn one_of_several(path: &Path, _found: &Metadata) -> Option<(u64, u64)> {
+    pub fn one_of_several(path: &Path, _found: &Metadata) -> Option<OneOf> {
         let file = OpenOptions::new().access_mode(ASK_ONLY).open(path).ok()?;
         let mut told = BY_HANDLE_FILE_INFORMATION::default();
         // SAFETY: `file` is open, and `told` outlives the call that writes it.
         let read = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &raw mut told) };
         let number = (u64::from(told.nFileIndexHigh) << 32) | u64::from(told.nFileIndexLow);
-        (read != 0 && told.nNumberOfLinks > 1)
-            .then(|| (u64::from(told.dwVolumeSerialNumber), number))
+        (read != 0 && told.nNumberOfLinks > 1).then(|| OneOf {
+            which: (u64::from(told.dwVolumeSerialNumber), number),
+            count: u64::from(told.nNumberOfLinks),
+        })
+    }
+}
+
+/// What the disk tells of the blocks of a file: a copy of a file may share them until one of the two
+/// is written to.
+struct Told {
+    /// The disk it is on.
+    disk: u64,
+    /// The number of what its blocks hold, the same for each copy that shares them all.
+    blocks: u64,
+    /// How many copies share them, itself counted.
+    copies: u64,
+    /// The bytes that no other copy and no snapshot holds.
+    own: u64,
+}
+
+#[cfg(target_os = "macos")]
+mod sharing {
+    use std::ffi::{c_char, c_int, c_uint, c_void, CString};
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::path::Path;
+    use std::{io, mem};
+
+    use super::Told;
+
+    /// `struct attrlist` of `sys/attr.h`: which facts are asked for.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Asked {
+        groups: u16,
+        reserved: u16,
+        common: u32,
+        volume: u32,
+        folder: u32,
+        file: u32,
+        extended: u32,
+    }
+
+    /// The answer to `COMMON` and `EXTENDED`, in the order the system packs it, on four bytes.
+    #[repr(C, packed(4))]
+    #[derive(Default)]
+    struct Answer {
+        length: u32,
+        /// Which of the facts are there, by group.
+        returned: [u32; 5],
+        disk: i32,
+        own: i64,
+        blocks: u64,
+        copies: u32,
+    }
+
+    /// `ATTR_BIT_MAP_COUNT`.
+    const GROUPS: u16 = 5;
+    /// `ATTR_CMN_RETURNED_ATTRS` and `ATTR_CMN_DEVID`.
+    const COMMON: u32 = 0x8000_0000 | 0x0000_0002;
+    /// `ATTR_CMNEXT_PRIVATESIZE`, `ATTR_CMNEXT_CLONEID` and `ATTR_CMNEXT_CLONE_REFCNT`.
+    const EXTENDED: u32 = 0x0000_0008 | 0x0000_0100 | 0x0000_1000;
+    /// `FSOPT_NOFOLLOW` and `FSOPT_ATTR_CMN_EXTENDED`.
+    const OPTIONS: c_uint = 0x0000_0001 | 0x0000_0020;
+    /// Where `Answer::returned` keeps the extended group.
+    const EXTENDED_GROUP: usize = 4;
+
+    extern "C" {
+        fn getattrlist(
+            path: *const c_char,
+            asked: *const Asked,
+            answer: *mut c_void,
+            size: usize,
+            options: c_uint,
+        ) -> c_int;
+    }
+
+    /// `None` when the disk does not tell, as one that never shares blocks between copies.
+    #[allow(unsafe_code)]
+    pub fn of(path: &Path) -> io::Result<Option<Told>> {
+        let name = CString::new(path.as_os_str().as_bytes())?;
+        let asked = Asked {
+            groups: GROUPS,
+            common: COMMON,
+            extended: EXTENDED,
+            ..Asked::default()
+        };
+        let mut answer = Answer::default();
+        // SAFETY: `name` ends in a zero, `asked` and `answer` have the layouts the call takes, the size
+        // given is that of `answer`, and all three outlive the call.
+        let failed = unsafe {
+            getattrlist(
+                name.as_ptr(),
+                &raw const asked,
+                (&raw mut answer).cast(),
+                mem::size_of::<Answer>(),
+                OPTIONS,
+            )
+        };
+        if failed != 0 {
+            let why = io::Error::last_os_error();
+            return if why.kind() == io::ErrorKind::NotFound {
+                Err(why)
+            } else {
+                Ok(None)
+            };
+        }
+        let returned = answer.returned;
+        if returned[EXTENDED_GROUP] & EXTENDED != EXTENDED {
+            return Ok(None);
+        }
+        Ok(Some(Told {
+            disk: u64::from(answer.disk.cast_unsigned()),
+            blocks: answer.blocks,
+            copies: u64::from(answer.copies),
+            own: u64::try_from(answer.own).unwrap_or(0),
+        }))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod sharing {
+    use std::io;
+    use std::path::Path;
+
+    use super::Told;
+
+    /// Linux and Windows tell it only block by block, or not at all.
+    #[allow(clippy::unnecessary_wraps)]
+    pub fn of(_path: &Path) -> io::Result<Option<Told>> {
+        Ok(None)
     }
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::of;
+    use nightshift_domain::freed::{Freed, Removal};
+    use nightshift_domain::ports::disk::DiskUse as _;
+
+    use super::Blocks;
 
     const SIZE: usize = 200_000;
 
@@ -175,7 +305,7 @@ pub(crate) mod tests {
     }
 
     /// A file whose room is given out: a disk may put that off until the file is flushed.
-    pub(crate) fn file(path: &Path) {
+    fn file(path: &Path) {
         fs::write(path, vec![7_u8; SIZE]).expect("the file is written");
         let written = fs::OpenOptions::new().append(true).open(path);
         written
@@ -185,7 +315,7 @@ pub(crate) mod tests {
 
     /// `bytes` is that of `files` of the test's files and of no more: a disk hands out its room in
     /// blocks, and folders and small files take some too.
-    pub(crate) fn is_about(bytes: u64, files: u64) -> bool {
+    fn is_about(bytes: u64, files: u64) -> bool {
         let whole = files * SIZE as u64;
         (whole..whole + SIZE as u64).contains(&bytes)
     }
@@ -195,10 +325,59 @@ pub(crate) mod tests {
         let dir = folder("names");
         file(&dir.join("one"));
         fs::hard_link(dir.join("one"), dir.join("inside/same")).expect("a second name");
-        let bytes = of(&[dir.join("inside"), dir.clone(), dir.clone()]).expect("the size reads");
+        let bytes = Blocks
+            .of(&[dir.join("inside"), dir.clone(), dir.clone()])
+            .expect("the size reads");
         assert!(is_about(bytes, 1), "{bytes}");
-        let gone = of(&[dir.join("never")]).expect("a folder that is gone takes nothing");
+        let gone = Blocks
+            .of(&[dir.join("never")])
+            .expect("a folder that is gone takes nothing");
         assert_eq!(gone, 0);
+        crate::write::drop_path(&dir).expect("the folder is removed");
+    }
+
+    /// What removing everything in `dir` gives back, each file of it taken on its own.
+    fn freed(dir: &Path) -> Freed {
+        let mut removal = Removal::default();
+        let took = Blocks.walk(&[dir.to_path_buf()], &mut |path, _| {
+            removal.take((), Blocks.held(path).expect("the file reads"));
+        });
+        took.expect("the folder reads");
+        removal.total()
+    }
+
+    #[test]
+    fn a_file_with_a_name_elsewhere_gives_nothing_back() {
+        let dir = folder("named-elsewhere");
+        file(&dir.join("one"));
+        fs::hard_link(dir.join("one"), dir.join("inside/same")).expect("a second name");
+        assert!(!is_about(freed(&dir.join("inside")).most, 1));
+        assert!(is_about(freed(&dir).most, 1));
+        crate::write::drop_path(&dir).expect("the folder is removed");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_copy_that_shares_its_blocks_gives_them_back_with_the_last_of_them() {
+        let dir = folder("copies");
+        file(&dir.join("one"));
+        // The system's own copy shares the blocks where the disk can.
+        fs::copy(dir.join("one"), dir.join("inside/copy")).expect("a copy");
+        let alone = Blocks.held(&dir.join("inside/copy")).expect("it reads");
+        assert_eq!(alone.alone(), Freed::exactly(0));
+        assert_eq!(freed(&dir.join("inside")), Freed::exactly(0));
+        assert!(is_about(freed(&dir).most, 1));
+        fs::remove_file(dir.join("one")).expect("one of the two goes");
+        let is_whole = || {
+            let last = Blocks.held(&dir.join("inside/copy")).expect("it reads");
+            last.alone().is_exact() && is_about(last.alone().least, 1)
+        };
+        // A busy disk says a moment later that the blocks are the last file's own.
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !is_whole() && std::time::Instant::now() < limit {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(is_whole());
         crate::write::drop_path(&dir).expect("the folder is removed");
     }
 
@@ -209,10 +388,14 @@ pub(crate) mod tests {
         file(&dir.join("own"));
         file(&elsewhere.join("other"));
         std::os::unix::fs::symlink(&elsewhere, dir.join("inside/out")).expect("a link");
-        let bytes = of(std::slice::from_ref(&dir)).expect("the size reads");
+        let bytes = Blocks
+            .of(std::slice::from_ref(&dir))
+            .expect("the size reads");
         assert!(is_about(bytes, 1), "{bytes}");
         // A folder that is named by a link to it is the folder.
-        let named = of(&[dir.clone(), dir.join("inside/out")]).expect("the size reads");
+        let named = Blocks
+            .of(&[dir.clone(), dir.join("inside/out")])
+            .expect("the size reads");
         assert!(is_about(named, 2), "{named}");
         for made in [dir, elsewhere] {
             crate::write::drop_path(&made).expect("the folder is removed");

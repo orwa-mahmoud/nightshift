@@ -2,21 +2,15 @@
 //! the other systems move it all the same.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
+
+use nightshift_domain::ports::open_files::{HeldOpen, OpenFiles};
 
 /// How long a file open for a moment is waited for.
 const PATIENCE: Duration = Duration::from_secs(2);
 /// How often it is looked at meanwhile.
 const EVERY: Duration = Duration::from_millis(100);
-
-/// A file another program holds open.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Held {
-    pub file: PathBuf,
-    /// The program that holds it, when the system tells.
-    pub by: Option<String>,
-}
 
 /// Whether the system refused because a file is in use.
 fn in_use(e: &io::Error) -> bool {
@@ -35,7 +29,7 @@ fn in_use(e: &io::Error) -> bool {
 ///
 /// # Errors
 /// What `act` answered last.
-pub fn patiently(act: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+pub(crate) fn patiently(act: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     again_while(in_use, (PATIENCE, EVERY), act)
 }
 
@@ -53,10 +47,22 @@ fn again_while(
     }
 }
 
+/// The adapter for files another program holds open.
+pub struct SystemOpenFiles;
+
+impl OpenFiles for SystemOpenFiles {
+    fn held_in(&self, folder: &Path) -> Option<HeldOpen> {
+        held_in(folder)
+    }
+
+    fn patiently(&self, act: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
+        patiently(act)
+    }
+}
+
 /// A file under `folder` that another program still holds open after a moment's wait.
 #[cfg(windows)]
-#[must_use]
-pub fn held_in(folder: &Path) -> Option<Held> {
+fn held_in(folder: &Path) -> Option<HeldOpen> {
     let mut held = None;
     let free = patiently(|| {
         held = sys::open_elsewhere(folder);
@@ -67,13 +73,12 @@ pub fn held_in(folder: &Path) -> Option<Held> {
     });
     let (file, _) = held.filter(|_| free.is_err())?;
     let by = sys::holder(&file);
-    Some(Held { file, by })
+    Some(HeldOpen { file, by })
 }
 
 /// No file: a folder moves whoever holds its files open.
 #[cfg(not(windows))]
-#[must_use]
-pub fn held_in(_folder: &Path) -> Option<Held> {
+fn held_in(_folder: &Path) -> Option<HeldOpen> {
     None
 }
 

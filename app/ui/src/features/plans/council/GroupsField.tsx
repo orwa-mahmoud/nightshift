@@ -28,6 +28,7 @@ export const GroupsField = ({ groups, value, onChange, style, "aria-label": aria
   return (
     <MultiSelect
       label={t("council.seat.groups")}
+      description={t("council.seat.groupsHint")}
       aria-label={ariaLabel}
       {...(value.length === 0 ? { placeholder: t("council.seat.groupsPlaceholder") } : {})}
       data={[...known.map((group) => ({ value: group, label: group })), ...(isNew ? [{ value: NEW_GROUP, label: t("council.seat.newGroup", { name }) }] : [])]}

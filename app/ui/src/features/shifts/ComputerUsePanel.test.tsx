@@ -34,6 +34,7 @@ const FINISHED: ComputerUse = {
   recording: true,
   now: null,
   highest: { memory: 2048 * MEBIBYTE, processor: 3.25, disk: 90_000_000, agents: 4 },
+  limits: { memoryAtMost: false, memoryInPart: false, recordsOnly: false },
   samples: SAMPLES,
   computer: { memory: 16 * 1024 * MEBIBYTE, cores: 10 },
 };
@@ -50,6 +51,7 @@ const open = (shift: ShiftDetail, use: () => Response, section = "?section=compu
   stubFetch(({ url }) => {
     if (url.endsWith("/shifts/night/computer-use")) return use();
     if (url.endsWith("/shifts/night")) return Response.json(shift);
+    if (url.endsWith("/running")) return Response.json({ running: [] });
     if (url.includes("/settings")) return Response.json(settingsAnswer([RECORDING, ruleSetting("shift.commit")]));
     return new Response(null, { status: 204 });
   });
@@ -75,6 +77,15 @@ describe("what a shift uses of the computer, on its page", () => {
     expect(await rowOf("disk")).toHaveTextContent("90 MB");
     expect(screen.getAllByTestId("computer-line").map((line) => line.dataset.measure)).toEqual([...MEASURES]);
     expect(screen.queryByText("Now")).toBeNull();
+  });
+
+  it("says beside a figure what it leaves out", async () => {
+    open(FINISHED_SHIFT, () => Response.json({ ...FINISHED, limits: { memoryAtMost: true, memoryInPart: true, recordsOnly: true } }));
+    const memory = await rowOf("memory");
+    expect(memory).toHaveTextContent(/counted in each of them/);
+    expect(memory).toHaveTextContent(/could not be read all the time/);
+    expect(await rowOf("disk")).toHaveTextContent(/only its records are counted/);
+    expect(await rowOf("processor")).not.toHaveTextContent(/counted in each|records/);
   });
 
   it("shows the figures of the running shift, and those of a chosen time with the keyboard", async () => {

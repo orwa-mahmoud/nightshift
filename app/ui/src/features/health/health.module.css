@@ -1,0 +1,27 @@
+/* Cards side by side where there is room, each as tall as what it says. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: var(--mantine-spacing-sm);
+  align-items: start;
+}
+
+/* What each part of tidying can free, and the press that opens it. */
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.part {
+  display: flex;
+  align-items: flex-start;
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md);
+  text-align: start;
+
+  &[data-active="true"] {
+    border-color: var(--mantine-primary-color-filled);
+    box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+  }
+}

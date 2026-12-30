@@ -8,7 +8,7 @@ import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { numberedTitle } from "../item-title";
+import { numberedTitle } from "@shared/items/item-title";
 import { BoardProblem } from "./BoardProblem";
 import { itemKey } from "./target";
 import type { BoardChanger } from "./use-board";

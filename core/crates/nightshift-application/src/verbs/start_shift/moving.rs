@@ -1,18 +1,25 @@
 //! Moving a waiting plan's folder into the live shifts, once, checked before and after.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::checkout::work_target;
+use crate::planning::plans::Waiting;
+use crate::planning::starting;
+use crate::planning::starting::Held;
+use crate::project::folder_move;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::work_mode::WorkMode;
+use crate::record::trail;
+use crate::shift::shift_log;
+use crate::shift::shifts;
+use crate::system::clock;
+use crate::system::lock::{PidLock, SHORT_WAIT};
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::layout::SHIFTS_FOLDER;
-use nightshift_domain::plan_records::HostSeat;
-use nightshift_domain::punch::{shift_name, ItemState};
-use nightshift_infra::lock::{PidLock, SHORT_WAIT};
-use nightshift_infra::plans::Waiting;
-use nightshift_infra::site::Site;
-use nightshift_infra::starting::Held;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::{clock, folder_move, shift_log, shifts, starting, trail, work_target};
+use nightshift_domain::punch::shift_name;
 
 use super::offer::may_move;
 use super::{ok, warn, Opts, Run};
@@ -47,14 +54,14 @@ fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
 /// Refuses, before anything moves, a plan with an open item whose line names a repository the
 /// workspace does not work in.
 fn repositories_named(site: &Site, list: &str) -> Result<(), u8> {
-    let Ok(chosen) = nightshift_infra::repositories::selected(site) else {
+    let Ok(chosen) = crate::checkout::repositories::selected(site) else {
         // Why they cannot be read is said with the branch.
         return Ok(());
     };
     let wrong: Vec<String> = nightshift_domain::plan_records::plan("", list, None)
         .items
         .iter()
-        .filter(|i| i.state == ItemState::Open)
+        .filter(|i| i.is_open_work())
         .filter_map(|i| {
             let why = nightshift_domain::repositories::scope(&i.body, &chosen).err()?;
             Some(format!("item {}: {why}", i.number))
@@ -116,7 +123,7 @@ fn agents_ready(site: &Site, o: &Opts, w: &Waiting, list: &str) -> Result<(), u8
     if o.background {
         crate::verbs::host_ready(
             site,
-            &o.host,
+            &asked(o),
             "then run this again; the plan stays where it waits",
         )?;
     }
@@ -127,10 +134,11 @@ fn agents_ready(site: &Site, o: &Opts, w: &Waiting, list: &str) -> Result<(), u8
 }
 
 /// The agent the command asks for, once the plan's own line has filled in what it leaves out.
-pub(super) fn asked(o: &Opts) -> HostSeat {
+pub(super) fn asked(o: &Opts) -> Seat {
     let some = |v: &String| Some(v.clone()).filter(|v| !v.is_empty());
-    HostSeat {
+    Seat {
         host: o.host.clone(),
+        connection: some(&o.connection),
         model: some(&o.model),
         effort: some(&o.effort),
     }
@@ -156,12 +164,12 @@ pub(super) fn begin(
 ) -> Result<Option<Begun>, u8> {
     let list = w.list(site);
     let read = || {
-        nightshift_infra::punch_file::read(&list)
+        crate::shift::punch_file::read(&list)
             .ok()
             .filter(|_| is_plain_file(&list))
     };
     let Some(snapshot) = read() else {
-        if !w.dir.is_dir() {
+        if !w.dir.holds_folder() {
             return Ok(None);
         }
         return Err(crate::verbs::refuse(
@@ -171,18 +179,19 @@ pub(super) fn begin(
     };
     if !nightshift_domain::punch::items(&snapshot)
         .iter()
-        .any(|item| item.state == ItemState::Open)
+        .enumerate()
+        .any(|(nth, item)| nightshift_domain::punch::item_is_open_work(&snapshot, nth, item))
     {
         return Err(crate::verbs::refuse(
             &format!(
-                "plan {} has no open item, so it stays where it waits",
+                "plan the plan {} has no open item, so it stays where it waits",
                 o.plan
             ),
             Some("add an item to the plan, then run this again"),
         ));
     }
     worktree_ready(site, o, &snapshot)?;
-    let unmoved = site.for_shift("");
+    let unmoved = site.of_project();
     agents_ready(&unmoved, o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
@@ -197,12 +206,15 @@ pub(super) fn begin(
     };
     may_move(&probe, &unmoved, agent)?;
     let _held = move_lock(site)?;
-    if !w.dir.is_dir() {
+    if !w.dir.holds_folder() {
         return Ok(None);
     }
     if read().as_deref() != Some(snapshot.as_str()) {
         return Err(crate::verbs::refuse(
-            &format!("plan {} changed while Start read it; nothing moved", o.plan),
+            &format!(
+                "plan the plan {} changed while Start read it; nothing moved",
+                o.plan
+            ),
             Some("run this again to start the plan as it reads now"),
         ));
     }
@@ -298,15 +310,11 @@ fn links_follow(site: &Site, w: &Waiting, shift: &str) {
 /// starts gets its `.shift-id` record, its id not known yet.
 fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> Result<(), u8> {
     let moved_list = dest.join(list.file_name().unwrap_or_default());
-    if nightshift_infra::punch_file::read(&moved_list)
-        .ok()
-        .as_deref()
-        != Some(snapshot)
-    {
+    if crate::shift::punch_file::read(&moved_list).ok().as_deref() != Some(snapshot) {
         let back = fs::rename(dest, &w.dir);
         return Err(crate::verbs::refuse(
             &format!(
-                "plan {} changed while it moved; {}",
+                "plan the plan {} changed while it moved; {}",
                 o.plan,
                 if back.is_ok() {
                     "it is back where it waits"
@@ -318,7 +326,7 @@ fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> R
         ));
     }
     let id = dest.join(".shift-id");
-    if fs::symlink_metadata(&id).is_err() && fs::write(&id, "unknown\n").is_err() {
+    if !id.is_named() && fs::write(&id, "unknown\n").is_err() {
         warn(&format!("shift could not write {}", id.display()));
     }
     Ok(())

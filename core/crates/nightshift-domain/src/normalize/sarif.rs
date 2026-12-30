@@ -1,7 +1,7 @@
 //! A SARIF log: each result of each analysis as a row.
 
 use super::{
-    as_number, cl, field, number_text, or, plural, row, BTreeSet, Stream, Value, JSON, NULL,
+    as_number, cl, counted, field, number_text, or, row, BTreeSet, Stream, Value, JSON, NULL,
 };
 
 /// jq's `.[]`: an array's elements, an object's values, nothing for null; anything else stops.
@@ -108,10 +108,10 @@ pub(super) fn sarif(doc: &Value) -> Result<Stream, String> {
     Ok(Stream {
         headline: format!(
             "sarif: {}, {}, {} in {}",
-            plural(errors, "error"),
-            plural(warnings, "warning"),
-            plural(notes, "note"),
-            plural(files, "file")
+            counted(errors, "error"),
+            counted(warnings, "warning"),
+            counted(notes, "note"),
+            counted(files, "file")
         ),
         counts: vec![
             ("errors".into(), f64::from(errors)),

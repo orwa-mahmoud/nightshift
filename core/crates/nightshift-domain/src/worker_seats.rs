@@ -1,31 +1,30 @@
 //! Who does an item's work: its `Builder`, `Review` and `Fallback` lines. A seat is a host with an
-//! optional model and effort (`cursor model grok effort xhigh`); a review may be `none`; a
+//! optional model and effort (`cursor model grok effort xhigh`), and `claude/work` is an agent on one of
+//! its connections; a review may be `none`; a
 //! fallback is one or more seats joined by `;` or the word `then`. A line can also name the
 //! character and the skills its agent works with, as [`Assignment`] reads them.
 
 use std::ops::Range;
 
+use crate::agent_identity::Seat;
 use crate::assignment::{Assignment, Unreadable};
-use crate::plan_records::HostSeat;
 use crate::written_list;
 
-/// One seat, as written after its line's colon.
+/// Who a line names after its colon.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Seat {
-    None,
-    Host {
-        host: String,
-        model: String,
-        effort: String,
-    },
+pub enum Who {
+    /// The word `none`.
+    Nobody,
+    Agent(Seat),
 }
 
-impl From<&HostSeat> for Seat {
-    fn from(seat: &HostSeat) -> Self {
-        Self::Host {
-            host: seat.host.clone(),
-            model: seat.model.clone().unwrap_or_default(),
-            effort: seat.effort.clone().unwrap_or_default(),
+impl Who {
+    /// The agent it names.
+    #[must_use]
+    pub fn seat(self) -> Option<Seat> {
+        match self {
+            Self::Nobody => None,
+            Self::Agent(seat) => Some(seat),
         }
     }
 }
@@ -37,35 +36,20 @@ pub fn parse(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
-) -> Option<Seat> {
+) -> Option<Who> {
     if spec.trim() == "none" {
-        return Some(Seat::None);
+        return Some(Who::Nobody);
     }
     let said = Assignment::read(spec, known, name_ok).ok()?;
-    said.seat.as_ref().map(Seat::from)
+    said.seat.map(Who::Agent)
 }
 
-/// The seat as its line writes it.
+/// The words its line holds after the colon.
 #[must_use]
-pub fn render(seat: &Seat) -> String {
-    match seat {
-        Seat::None => "none".to_owned(),
-        Seat::Host {
-            host,
-            model,
-            effort,
-        } => {
-            let mut line = host.clone();
-            if !model.is_empty() {
-                line.push_str(" model ");
-                line.push_str(model);
-            }
-            if !effort.is_empty() {
-                line.push_str(" effort ");
-                line.push_str(effort);
-            }
-            line
-        }
+pub fn render(who: &Who) -> String {
+    match who {
+        Who::Nobody => "none".to_owned(),
+        Who::Agent(seat) => seat.text(),
     }
 }
 
@@ -85,10 +69,39 @@ pub fn canon_review(
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    if spec.trim() == "none" {
-        return Some(render(&Seat::None));
+    if spec.trim() == NOBODY {
+        return Some(render(&Who::Nobody));
     }
-    canon_builder(spec, known, name_ok)
+    canon_list(reviewers(spec, known, name_ok))
+}
+
+/// A list in its written form: its entries joined by `; `; `None` with one that cannot be read.
+fn canon_list(entries: Vec<Result<Assignment, Unreadable>>) -> Option<String> {
+    let entries = entries
+        .into_iter()
+        .map(|said| said.ok().map(|a| a.to_string()))
+        .collect::<Option<Vec<String>>>()?;
+    (!entries.is_empty()).then(|| entries.join("; "))
+}
+
+/// Where the entries of a review line's words are, one for each Reviewer. `none` is one entry.
+pub(crate) fn review_entries(spec: &str) -> Vec<Range<usize>> {
+    written_list::entries(spec, &[';'], &[])
+}
+
+/// The Reviewers of a review line, in order, each read on its own; nobody for `none`.
+pub fn reviewers(
+    spec: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Vec<Result<Assignment, Unreadable>> {
+    if spec.trim() == NOBODY {
+        return Vec::new();
+    }
+    review_entries(spec)
+        .into_iter()
+        .map(|at| Assignment::read(&spec[at], known, name_ok))
+        .collect()
 }
 
 /// The entries of a fallback line, in order, each read on its own. An entry names its agent: it
@@ -128,27 +141,42 @@ pub fn canon_fallback(
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    let entries = fallbacks(spec, known, name_ok)
-        .into_iter()
-        .map(|said| said.ok().map(|a| a.to_string()))
-        .collect::<Option<Vec<String>>>()?;
-    (!entries.is_empty()).then(|| entries.join("; "))
+    canon_list(fallbacks(spec, known, name_ok))
 }
+
+/// What a review line says when nobody reviews.
+pub const NOBODY: &str = "none";
 
 /// The word an earlier plan's line gives an item's Builder.
 pub const EARLIER_BUILDER: &str = "Worker";
 
-/// Which of an item's lines a seat line is.
+/// The words of the roles' lines, one for each of [`Role::ALL`], empty where there is no line.
+pub type Specs = [String; Role::ALL.len()];
+
+/// Which of an item's lines a seat line is: who works on it, or how those who do agree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Builder,
     Review,
     Fallback,
+    /// How several Reviewers agree.
+    Reviewing,
+    /// The most rounds of review.
+    ReviewRounds,
+    /// What a Reviewer past the soft limit of rounds is told.
+    ReviewMessage,
 }
 
 impl Role {
     /// Every seat line, in the order the lines of an item are read in.
-    pub const ALL: [Self; 3] = [Self::Builder, Self::Review, Self::Fallback];
+    pub const ALL: [Self; 6] = [
+        Self::Builder,
+        Self::Review,
+        Self::Fallback,
+        Self::Reviewing,
+        Self::ReviewRounds,
+        Self::ReviewMessage,
+    ];
 
     /// The word its line opens with, on an item and in the contract.
     #[must_use]
@@ -157,7 +185,17 @@ impl Role {
             Self::Builder => "Builder",
             Self::Review => "Review",
             Self::Fallback => "Fallback",
+            Self::Reviewing => "Reviewing",
+            Self::ReviewRounds => "Review rounds",
+            Self::ReviewMessage => "Review message",
         }
+    }
+
+    /// Every word a role's line opens with, as one choice of a pattern.
+    #[must_use]
+    pub fn any_label() -> String {
+        let labels = Self::ALL.map(Self::label);
+        [&[EARLIER_BUILDER], &labels[..]].concat().join("|")
     }
 
     /// The word the `agents` report names the line by.
@@ -167,7 +205,16 @@ impl Role {
             Self::Builder => "builder",
             Self::Review => "review",
             Self::Fallback => "fallback",
+            Self::Reviewing => "reviewing",
+            Self::ReviewRounds => "review-rounds",
+            Self::ReviewMessage => "review-message",
         }
+    }
+
+    /// Whether the line names agents.
+    #[must_use]
+    pub fn names_agents(self) -> bool {
+        matches!(self, Self::Builder | Self::Review | Self::Fallback)
     }
 
     /// The line as an item carries it.
@@ -221,12 +268,12 @@ pub fn span(lines: &[&str], id: &str) -> Option<(usize, usize)> {
 /// The item's seat lines, each role's spec, empty when it has none; `None` when no item carries
 /// `id`.
 #[must_use]
-pub fn read(text: &str, id: &str) -> Option<[String; 3]> {
+pub fn read(text: &str, id: &str) -> Option<Specs> {
     let lines: Vec<&str> = text.lines().collect();
     let (start, end) = span(&lines, id)?;
-    let mut specs: [String; 3] = Default::default();
+    let mut specs: Specs = Default::default();
     for line in &lines[start + 1..=end] {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = crate::line_ends::bare(line);
         if let Some((role, spec)) = Role::of(line) {
             spec.clone_into(&mut specs[role as usize]);
         }
@@ -234,11 +281,12 @@ pub fn read(text: &str, id: &str) -> Option<[String; 3]> {
     Some(specs)
 }
 
-/// The report of an item's seat lines.
+/// The report of an item's seat lines; those that name no agents only where a line says them.
 #[must_use]
-pub fn report(specs: &[String; 3]) -> String {
+pub fn report(specs: &Specs) -> String {
     let mut out = String::new();
-    for r in Role::ALL {
+    let is_told = |r: &Role| r.names_agents() || !specs[*r as usize].is_empty();
+    for r in Role::ALL.into_iter().filter(is_told) {
         out.push_str(r.word());
         out.push(' ');
         out.push_str(&specs[r as usize]);
@@ -258,7 +306,7 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
     let has = |role: Role| {
         bare[start + 1..=end]
             .iter()
-            .any(|l| Role::of(l.strip_suffix('\r').unwrap_or(l)).is_some_and(|(r, _)| r == role))
+            .any(|l| Role::of(crate::line_ends::bare(l)).is_some_and(|(r, _)| r == role))
     };
     let mut out = String::new();
     // A new line stands in as the item's others do, and ends as the item's own does.
@@ -318,7 +366,7 @@ fn write_seat(
     end: usize,
     set: &[(Role, Option<String>)],
 ) {
-    let t = bare.strip_suffix('\r').unwrap_or(bare);
+    let t = crate::line_ends::bare(bare);
     let next = (i > start && i <= end)
         .then(|| Role::of(t))
         .flatten()

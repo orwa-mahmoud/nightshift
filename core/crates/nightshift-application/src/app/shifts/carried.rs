@@ -17,7 +17,8 @@ pub struct Carried {
     pub reference: Reference,
     /// The item it was in the shift's list; `None` for a decision or a snag.
     pub item_id: Option<String>,
-    /// The id of the draft or the decision it is now; `None` for a snag, which has none.
+    /// The id of the draft, the decision or the snag it is now; `None` for a snag that is still a
+    /// bullet of the project's log.
     pub record_id: Option<String>,
     /// Where it is now, relative to the project.
     pub path: String,
@@ -60,8 +61,7 @@ fn record_id(kind: Carry, file: &Path) -> Result<Option<String>, RecordError> {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let by_name = || nightshift_domain::decision::file_id(&name);
     Ok(match kind {
-        Carry::Snag => None,
-        Carry::Item => by_name(),
+        Carry::Item | Carry::Snag => by_name(),
         Carry::Decision => text(file)?
             .and_then(|record| nightshift_domain::plan_records::decision(&name, &record))
             .map(|decision| decision.id)
@@ -79,21 +79,19 @@ pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordErro
         return Ok(Vec::new());
     }
     let table = layout()?;
-    let mut out = carried_items(
-        project,
-        &in_folder(&table, &shift.dir, "punch-list")?,
-        shift,
-    )?;
-    let log = in_folder(&table, &shift.dir, "snag-log")?;
+    let mut out = carried_items(project, &in_folder(table, &shift.dir, "punch-list")?, shift)?;
+    let log = in_folder(table, &shift.dir, "snag-log")?;
     for reference in references(&text(&log)?.unwrap_or_default()) {
         out.push(Carried::of(project, &log, Carry::Snag, reference)?);
     }
-    let parked = in_folder(&table, &shift.dir, "parked")?;
-    for name in crate::app::records::file_names(&parked, |n| n.ends_with(RECEIPT_SUFFIX))? {
-        let file = parked.join(name);
-        let left = text(&file)?.filter(|t| carry::is_reference(t));
-        for reference in references(&left.unwrap_or_default()) {
-            out.push(Carried::of(project, &file, Carry::Decision, reference)?);
+    for (key, kind) in [("snags", Carry::Snag), ("parked", Carry::Decision)] {
+        let folder = in_folder(table, &shift.dir, key)?;
+        for name in crate::app::records::file_names(&folder, |n| n.ends_with(RECEIPT_SUFFIX))? {
+            let file = folder.join(name);
+            let left = text(&file)?.filter(|t| carry::is_reference(t));
+            for reference in references(&left.unwrap_or_default()) {
+                out.push(Carried::of(project, &file, kind, reference)?);
+            }
         }
     }
     Ok(out)

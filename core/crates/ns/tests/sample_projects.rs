@@ -19,6 +19,7 @@ fn ns(home: &Path, args: &[&str]) -> Output {
 }
 
 fn fresh(name: &str) -> PathBuf {
+    nightshift_application::connect(nightshift_infra::adapters());
     let dir =
         std::env::temp_dir().join(format!("nightshift-samples-{name}-{}", std::process::id()));
     if dir.exists() {
@@ -60,7 +61,7 @@ fn the_samples_are_projects_nightshift_reads_and_lists() {
         .expect("decisions")
         .count();
     assert_eq!(decisions, 10);
-    let plan = nightshift_infra::punch_file::read(
+    let plan = nightshift_application::shift::punch_file::read(
         &to.join("tidepool/.nightshift/plans/evening-notes/contract.md"),
     )
     .expect("a plan");

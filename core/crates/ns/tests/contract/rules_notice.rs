@@ -6,9 +6,9 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::Fixture;
-use nightshift_infra::decisions::ParkNotice;
-use nightshift_infra::rules_loader::{load, Strictness};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::decisions::ParkNotice;
+use nightshift_application::rules::rules_loader::{load, Strictness};
 use regex::Regex;
 
 fn normal(text: &str) -> String {
@@ -129,6 +129,13 @@ fn rules_only_one_program_cannot_check_are_told_about_once() {
         serde_json::json!({ "elevation": { "sudo": { "pattern": pattern, "policy": "allow" } } })
             .to_string()
     };
+    // A shift that started before its settings were copied follows the project's rules.
+    std::fs::remove_file(
+        fixture
+            .project
+            .join(".nightshift/shifts/night/runtime/settings-in-force.json"),
+    )
+    .expect("the shift holds no copy");
     fixture.file("rules.json", &rules("sudo"));
     let bin = fixture.project.join(".home/bin");
     std::fs::create_dir_all(&bin).expect("a folder");
@@ -162,4 +169,38 @@ fn rules_only_one_program_cannot_check_are_told_about_once() {
     read(&path);
     read(&without_grep);
     assert_eq!(told(), 2, "other rules are told about again");
+}
+
+/// A shift that keeps the settings it started with reads the project's rules for new bans alone, and
+/// says once when it cannot.
+#[cfg(unix)]
+#[test]
+fn a_started_shift_is_told_once_that_the_projects_rules_cannot_be_read() {
+    let fixture =
+        crate::competition::shift("notice-frozen", "- [ ] **1. One.** <!-- id: aa11 -->\n");
+    let read = || {
+        let (out, err, code) =
+            crate::competition::ns_with(&fixture, &["shift-policy", "resolve", "--table"], &[]);
+        assert_eq!(code, 0, "the shift goes on: {out}{err}");
+    };
+    let told = || {
+        crate::support::files_under(
+            &[fixture
+                .project
+                .join(".nightshift/shifts/night/inbox/decisions")],
+            &|file| file.display().to_string().contains("rules-json-broke"),
+        )
+        .len()
+    };
+    read();
+    assert_eq!(told(), 0, "nothing is wrong yet");
+    fixture.file("rules.json", "{ \"forbiddenCommands\": ");
+    read();
+    read();
+    assert_eq!(told(), 1, "one notice about this file");
+    fixture.file("rules.json", "{}\n");
+    read();
+    fixture.file("rules.json", "{ broken again");
+    read();
+    assert_eq!(told(), 2, "a file that breaks again is told about again");
 }

@@ -9,7 +9,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { SignInAgent } from "@shared/agents/SignInAgent";
 import { TryAgent } from "@shared/agents/TryAgent";
-import { type AgentEntry, connectionOf } from "@shared/agents/use-agents";
+import { accountOf, type AgentEntry, agentOn, connectionOf } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
 import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
 import { useFormat } from "@shared/format";
@@ -19,7 +19,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentsT, installedText, PluginState, Section, shiftsWaitOnCopy, useEntryName } from "./parts";
+import { type AgentsT, installedText, PluginState, Section, shiftsWaitOnCopy, useEntryName, useOldCopy } from "./parts";
 import { ConnectionSection } from "./ConnectionSection";
 import { TypedForms, useTypedForms } from "./typed-forms";
 
@@ -47,21 +47,24 @@ const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode
 );
 
 /** Nightshift in the agent: which copy it has, what that copy needs, and whether its hooks run. */
-const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+const PluginSection = ({ agent, connection }: Readonly<{ agent: AgentInfo; connection: AgentConnection }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
-  const name = agent.title;
+  const entryName = useEntryName();
+  const name = connection.account === null ? agent.title : entryName(agent.host, connection.id, connection);
   const { call, busy, error } = useClick();
   const [asking, setAsking] = useState(false);
-  const plugin = agent.plugin;
+  const { plugin } = agentOn(agent, connection);
+  const target = { host: agent.host, ...accountOf(connection) };
   const current = plugin.installed && plugin.compatible;
   // A copy that is there and too old is updated; anything less is installed.
   const byHand = plugin.installed || plugin.state === PLUGIN_STATES.unusable ? FIXES.update : FIXES.install;
   const updates = useUpdates().data;
-  const behind = current ? updates?.plugin.old.find((copy) => copy.host === agent.host) : undefined;
+  const old = useOldCopy(agent, connection);
+  const behind = current ? old : undefined;
 
   const install = () => {
     setAsking(false);
-    call("agent.plugin.install", { host: agent.host });
+    call("agent.plugin.install", target);
   };
 
   return (
@@ -70,13 +73,13 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
         <Text size="sm">
           {pluginLine(t, plugin, name)}
         </Text>
-        <PluginState agent={agent} />
+        <PluginState agent={agent} connection={connection} />
       </Group>
       {behind !== undefined && (
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm">{t("updates.plugin.line", { ns: NAMESPACES.common, newest: updates?.plugin.newest, version: behind.version })}</Text>
           {behind.updatable ? (
-            <Button size="xs" style={{ flex: "none" }} onClick={() => { call(UPDATE_ACTIONS.plugin, { host: agent.host }); }} loading={busy !== null}>
+            <Button size="xs" style={{ flex: "none" }} onClick={() => { call(UPDATE_ACTIONS.plugin, target); }} loading={busy !== null}>
               {t("plugin.update")}
             </Button>
           ) : (
@@ -115,7 +118,7 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
           <Badge variant="light" color={HOOK_COLORS[plugin.hooks]} data-testid="agent-hooks">{t(`status.hooksState.${plugin.hooks}`)}</Badge>
         </Fact>
       )}
-      {plugin.installed && plugin.hooks !== HOOK_STATES.on && <FixSteps fix={FIXES.hooks} host={agent.host} hint={plugin.hooksHint} />}
+      {plugin.installed && plugin.hooks !== HOOK_STATES.on && <FixSteps fix={FIXES.hooks} host={agent.host} hint={plugin.hooksHint} prefix={connection.account?.terminalPrefix} />}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       <Dialog opened={asking} onClose={() => { setAsking(false); }} title={t("plugin.confirmTitle", { agent: name })} centered>
         <Stack gap="md">
@@ -141,7 +144,8 @@ const endsSoon = (until: string): boolean => Date.parse(until) - Date.now() < EN
 const StatusSection = ({ agent, connection }: Readonly<{ agent: AgentInfo; connection: AgentConnection }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
-  const until = connection.kind === CONNECTION_KINDS.signIn && agent.signedIn === SIGN_IN_STATES.yes ? agent.signedInUntil : null;
+  const { signedIn, signedInUntil } = agentOn(agent, connection);
+  const until = connection.kind === CONNECTION_KINDS.signIn && signedIn === SIGN_IN_STATES.yes ? signedInUntil : null;
   return (
     <Stack gap={6} data-testid="agent-status">
       <Fact label={t("status.cli")}>
@@ -157,7 +161,7 @@ const StatusSection = ({ agent, connection }: Readonly<{ agent: AgentInfo; conne
       {until !== null && endsSoon(until) && (
         <>
           <Text size="sm">{t("status.endsSoon")}</Text>
-          <SignInAgent agent={agent} />
+          <SignInAgent agent={agent} connection={connection} />
         </>
       )}
     </Stack>
@@ -167,14 +171,14 @@ const StatusSection = ({ agent, connection }: Readonly<{ agent: AgentInfo; conne
 const OFFERS = ["chat", "shift", "schedule"] as const;
 
 /** What the agent can do, each on its own; what it cannot do says why, and the rest still works. */
-const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+const OffersSection = ({ agent, connection }: Readonly<{ agent: AgentInfo; connection: AgentConnection }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   return (
     <Stack gap={6} data-testid="agent-offers">
       {OFFERS.map((offer) => {
         const offered = agent.capabilities[offer];
         // An agent that can work a shift does so with its own Nightshift copy; until that copy can run, it cannot.
-        const waiting = offered && offer === "shift" && shiftsWaitOnCopy(agent);
+        const waiting = offered && offer === "shift" && shiftsWaitOnCopy(agentOn(agent, connection));
         return (
           <Stack key={offer} gap={2}>
             <Fact label={t(`offers.${offer}`)}>
@@ -237,10 +241,10 @@ const AgentDetails = ({ agent, connection, looking, onLook, ...asked }: Readonly
         <StatusSection agent={agent} connection={connection} />
       </Section>
       <Section title={t("columns.plugin")}>
-        <PluginSection agent={agent} />
+        <PluginSection agent={agent} connection={connection} />
       </Section>
       <Section title={t("offers.title")}>
-        <OffersSection agent={agent} />
+        <OffersSection agent={agent} connection={connection} />
       </Section>
       <Section title={t("connections.title")}>
         <ConnectionSection agent={agent} connection={connection} {...asked} />

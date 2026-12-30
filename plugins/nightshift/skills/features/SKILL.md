@@ -40,17 +40,30 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   screen, in at most four questions. Running it again shows the current values and changes only what is named.
   → skill setup, `ns setup-project --help`, docs setup.md
 - **settings** — Every behaviour is a default the owner can change: guards, checks, budgets, recovery, receipts,
-  agents. A value can hold for one shift, one waiting plan or the whole project, also while a shift runs when the
-  owner asks for it. → skill customize, `ns set-rule --help`, docs knobs.md, app: Settings
-- **profiles** — Named sets of choices (plan item, contract, receipt, morning report, permissions, when checks
-  run, the checks, what is kept from the agent). A project uses one and a plan can pick another; make your own to
-  reuse the same way of working everywhere. → `ns catalog --help`, ref profiles/, docs knobs.md, app: Settings
+  agents. A value can hold for one shift, one waiting plan or the whole project. A shift copies every setting
+  in force when it starts; a later project or profile change reaches it only when the owner applies it, except
+  a new ban. → skill customize, `ns set-rule --help`, docs knobs.md, app: Settings
+- **profiles** — Named sets of choices for the plan (plan item, contract, checks, skills, brainstorming,
+  evidence, review) and for the shift (receipt, morning report, permissions, when checks run, what is kept
+  from the agent). A project uses one and a plan can pick another; the plan keeps a copy, so a later
+  change to the profile reaches new plans, and others only when the owner applies it. Saving a
+  profile that plans or shifts were made from says how many still use the old version; Review
+  shows what would change, and the owner ticks where to apply it. When a plan
+  has none, the app's Start asks whether to choose one. **No profile** lays none over the shift,
+  and what the owner set on this plan itself stays in force. A start nobody watches goes on with none.
+  Choosing a profile switches its skills on for the plan's Coordinator; skills already named stay.
+  Make your own to reuse the same way of working everywhere. → `ns catalog --help`, `ns profile-review --help`, ref profiles/, docs knobs.md, app: Settings
 - **records-folder** — The project's records can be kept under another name or in another place, inside or outside
   the project, moved there whole, started fresh, or switched to a folder that already holds some.
   → `ns records-folder --help`, docs setup.md, app: the project's menu, Storage location
 - **sharing** — Shares plans, decisions, receipts, catalogs and rules with a team through Git, by category or by
-  file, and shows what is private, sensitive or names this computer before anything is shared. It never commits.
-  → `ns share --help`, ref setup/sharing.md, docs setup.md
+  file, and shows what is private, sensitive or names this computer before anything is shared. While a shift
+  whose records are shared runs, a password, key or token in those records is replaced with `…`. Older shared
+  files that seem to hold one are listed with the kind and the line, never the value, and cleaned only when
+  the owner names them. It lists the pages Nightshift draws and the person's own files the team gets; what is
+  not listed as shared stays with the person. It never commits.
+  → `ns share --help`, ref setup/sharing.md, docs setup.md, settings `takeOutSecrets`, `useOwnSecretList`, `alsoTakeOutSecrets`, `neverTakeOutSecrets`
+- **out-of-git** — Takes named files out of Git with the owner. It first finds, from the remote as it is now, whether any commit that holds them was pushed; on a yes it either takes them out of local commits that were never pushed, takes them out from now on, takes them out of the index when no commit holds them, or offers nothing when neither a commit nor the index holds them. It never rewrites a pushed commit, never force-pushes and never pushes. → ref setup/out-of-git.md, `ns untrack --help`, docs setup.md
 - **several-repositories** — One shift can work across several repositories of a workspace, with a worktree and
   branch in each, items that name theirs, and checks per repository. → docs repositories.md, `ns work-target --help`
 - **plain-folders** — Works without Git too: for documents, research or notes a finished item leaves its files and a
@@ -59,19 +72,21 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   already worked in, adds, and removes with or without deleting the project's Nightshift files.
   → `ns projects --help`, docs app.md, app: Projects
 - **person** — The owner's name, and the computer's, on every decision, review, plan and shift start, so a team's
-  records say who did what. → `ns person --help`, app: Settings
+  records say who did what. Sign what I do, off by default, is the same setting: turning it on uses the key they
+  hold, or makes one then. → `ns person --help`, app: Settings
 
 ## Decide what to build
 
 - **plans** — Work waits as named plans, any number at once, each with its own rules, checks, settings, agents and
-  items. Rename, duplicate or delete one, or start one as a shift. The plan of a review is named
+  items. On a plan's page the contract is read and changed one section at a time: add, rename, move or delete a
+  section, and write the opening. An item's form writes every part it can hold, its budget, receipt, priority and evidence among them. Rename, duplicate or delete one, or start one as a shift. The plan of a review is named
   `Follow up - <the reviewed shift's name>` and takes what the same review adds later; going through the open
   decisions and snags of no one shift makes `Cleanup <date>`; a name the owner gives is used as given. → `ns plan --help`, `ns plan-new --help`,
   `ns plan-settings --help`, app: a project's Plans
 - **plan-room** — Designs the work in a conversation where nothing can be built: options, edge cases, risks, order,
   and a discussion that survives closing the chat. It first looks at what earlier shifts decided, tried and
   rejected on the question. → skill plan, docs plan-room.md
-- **move-items** — Moves or copies one item from a plan into another plan, with all its lines.
+- **move-items** — Moves or copies one item from a plan into another plan, with all its lines, or keeps it as a draft. `--from` may name a shift that runs or is paused. The same command writes an item's parts on a waiting plan or on such a shift.
   → `ns plan-item --help`
 - **saved-items** — An item worth using again is saved once, for the owner in every project or for the team, and
   added to any plan later. It is an entry of the shifts catalog: save it there, then add it to a plan.
@@ -90,8 +105,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **drafts-and-ideas** — Keeps known later work, and ideas not worked out yet, with priority, tags and what each
   waits for; puts chosen ones into a plan. → `ns draft --help`, app: a project's Drafts
 - **import-issues** — Brings named GitHub issues in as drafts, quoted; never writes back. → skill import-issues
-- **evidence** — An item can ask for proof to look at: screenshots, recordings, figures, comparisons. A missing file
-  can block, be reported or be ignored. → ref evidence/catalog.md, docs evidence.md
+- **evidence** — An item can ask for proof to look at: screenshots, recordings, figures, comparisons. The plan's
+  item form picks catalog kinds, words, or both. A missing file can block, be reported or be ignored.
+  → ref evidence/catalog.md, docs evidence.md
 - **estimate** — Sizes a plan in time and tokens from the project's own past receipts. → `ns shift-estimate --help`
 - **plan-council** — Plans with several models in one place: each answers on its own or in turn, they comment on the
   plan and on proposals, and the owner decides. A proposal board collects, revises, compares and combines ideas
@@ -110,14 +126,19 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   the same conversation where it can. Work stops while the computer is off; after a restart, Start goes on with the
   shift where it was. → docs how-it-works.md, settings `watchMinutes`, `watchAfterUsageLimit`,
   `watchLimitMaxWaitHours`
-- **stop-and-pause** — Stops a shift, or one of its agents, and keeps everything for going on later.
+- **stop-and-pause** — Stops a shift, or one of its agents, once the running command has finished or at once, and keeps
+  everything for going on later. Stop writes the order, stands the watchman down, tells the agents, and returns after that; `--now` and an unattended clock-out still finish in the same call; the item's time and tokens settle after, however large the conversation.
   → skill stop, `ns stop-shift --help`, app: the shift's page
+- **shift-items** — While a shift runs or is paused, its items are added, edited, moved to a draft or a waiting plan, and deleted, from its page or with `ns plan-item`. A done item keeps its record. A move or a deletion of an item someone works on waits for confirmation; an agent is taken off and waited for, and the Coordinator is told at its next step. Without `--take-off`, `ns plan-item` refuses a held item; with it the holders are taken off first. Each change is written in the shift log and on the timeline, with who made it and when.
+  → `ns plan-item --help`, docs app.md, app: the shift's page
 - **deadline** — A shift can have a length or an end time, moved later while it runs. → `ns extend --help`,
   `ns plan-settings --help`
 - **item-budgets** — Soft and hard limits in time or tokens, so that one stuck item does not take the whole shift.
   Off unless set. → ref shift/budgets.md, docs item-budgets.md
 - **commit-and-push** — Chooses whether a shift commits and whether it pushes. As shipped it commits and does not push.
   → `ns plan-settings --help`, settings `shift.commit`, `shift.push`
+- **bugs-on-the-way** — Chooses whether a shift fixes every bug it finds or only notes the ones outside its own work.
+  As shipped it fixes them. → `ns plan-settings --help`, setting `shift.fixBugs`
 - **checks** — The project's own test, lint and build commands run never, once at the end, after each item, or
   every few items or minutes. → `ns plan-settings --help`, ref compose/gates-catalog.md
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
@@ -138,7 +159,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 ## Who works
 
 - **hosts** — Works on Claude Code, Codex, Cursor and Antigravity, and says which are installed and signed in, what
-  each can do and its models. → `ns hosts --help`, docs install.md, app: Agents
+  each can do and its models. In Cursor, one installed copy does the work of each hook when the Claude Code copy
+  is also loaded; the other still refuses a call or holds a stop when that is the reply. → `ns hosts --help`, docs install.md, app: Agents
 - **connections** — An agent can work on its subscription, any number of API keys, each with a name, or another
   provider, with models added by hand. What the app finds is added by itself; the page's button adds the
   rest. Keys stay in the system keychain. → `ns hosts --help`, app: Agents
@@ -152,6 +174,10 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   → setting `agents.toolSelection`, docs knobs.md, app: Settings
 - **builders** — Several agents build items side by side, each in its own worktree; the Coordinator checks and merges.
   → ref shift/agents.md, docs agents.md
+- **ask-an-agent** — Asks another agent one short question and prints its answer, without giving it an item.
+  → `ns ask-agent --help`, docs agents.md
+- **agents-noticed** — A shift's page shows every agent that works on it, also one a script or a command started.
+  → docs agents.md
 - **reviews** — Another agent or model reviews an item's work before it is merged, and its findings are followed
   until they are closed. → ref shift/agents.md, `ns review --help`
 - **competitions** — Several candidates build the same item, and Judges, a vote or the owner pick the best, or
@@ -168,16 +194,20 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 ## Decisions and questions
 
 - **parked-decisions** — A question only the owner can answer is written down with the default the shift used, so
-  work goes on. Approve, reject, answer, put off or turn it into work of a plan, one or many at once. An answer
-  given while the shift is open is carried out by that shift.
+  work goes on. Each record says whether the person decided or the agent did, and names the agent by its program
+  and model. Approve, reject, answer, put off or turn it into work of a plan, one or many at once. An answer
+  given while the shift is open is carried out by that shift. A decision made in a chat, with or without a shift,
+  is recorded with `ns decide record`.
   → `ns decide --help`, ref shift/park-and-draft.md, app: Decisions
 - **ask-live** — Puts such a question on the owner's screen in the app, with any agent, or on their phone, with Claude
   Code and its Remote Control, and waits a set time before the default holds.
   → `ns ask-owner --help`, setting `askOwner`, docs knobs.md
-- **snags** — Findings of every shift with how each was closed; an open one can become a draft.
+- **snags** — Findings of every shift, each a file of its own, with how each was closed; an open one can become a draft.
   → `ns snag --help`, app: a project's Findings
 - **signatures** — Decisions, approvals and plan changes can be signed with a key of the device, checked in any
-  clone, disputed or required. → `ns sign --help`, `ns verify --help`, `ns keys --help`, app: Signatures
+  clone, disputed or required. Sign what I do, off by default, signs a person's click at once and a chat yes
+  to the question the command prints (`ns sign-ask --answered`). The first key a computer sees for a person is trusted unless the project
+  trusts only keys compared by hand; when one of that person's keys vouches for another, that first key is the one no other of theirs vouches for. → `ns sign --help`, `ns sign-ask --help`, `ns verify --help`, `ns keys --help`, setting `signing`, app: Signatures
 
 ## See and review the work
 
@@ -185,7 +215,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   usage and settings, in six languages. → skill open, docs app.md
 - **chat** — Conversations with any connected agent in the app: change agent, model or character in the middle,
   attach files and records, queue messages, quote, edit an earlier message, compact, and see how full it is. The
-  agent can also use the app itself, within what it is allowed. → docs app.md, app: Conversations
+  agent can also use the app itself, within what it is allowed. A turn the agent refuses, such as a folder it
+  has not been told to trust, says why and what to do. → docs app.md, app: Conversations
 - **voice** — Speaks messages and hears answers. → app: Settings, Voice
 - **delegations** — Lets an agent make chosen changes in the app without asking each time, for as long as the owner
   allows. → app: Delegations
@@ -208,7 +239,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 ## Keep and clean up
 
 - **archive** — Files a finished shift whole and carries its open decisions, findings and unfinished work to the
-  project. → skill archive, docs archive.md, app: Archive
+  project. A paused shift can mark an open item already done, take that mark back, or be deleted after its name
+  is typed. → skill archive, docs archive.md, app: Archive, `ns tick --help`, `ns delete-shift --help`
 - **history** — Condenses old shifts into a summary and pages by subject that keep every decision and rejected option
   in force, by rules the owner can change. → skill organize-history, `ns history-rules --help`, app: History
 - **free-space** — Shows what the Nightshift folder takes and removes, after a yes, build output, logs, old records or

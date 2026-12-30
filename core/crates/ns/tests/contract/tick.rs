@@ -287,7 +287,7 @@ fn tick_in(f: &Fixture, shift: Option<&str>, args: &[&str]) -> (String, String, 
 /// The files the list of the shift `night` is kept in, each with its text to the byte.
 fn list(f: &Fixture) -> Vec<(String, String)> {
     let contract = f.project.join(".nightshift/shifts/night/contract.md");
-    nightshift_infra::punch_file::files(&contract)
+    nightshift_application::shift::punch_file::files(&contract)
         .iter()
         .map(|file| {
             let name = file.file_name().expect("a name").to_string_lossy();

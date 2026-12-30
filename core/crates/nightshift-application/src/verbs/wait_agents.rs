@@ -5,10 +5,14 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{agent_news, agents, clock, deadline, idle};
+use crate::crew::agent_news;
+use crate::crew::agents;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::workspace_root;
+use crate::shift::deadline;
+use crate::shift::idle;
+use crate::system::clock;
 
 const USAGE: &str = include_str!("../../usage/wait-agents.txt");
 /// How often the agents are looked at.
@@ -48,24 +52,13 @@ fn over(site: &Site) -> Option<&'static str> {
     }
 }
 
-/// The process that started this one, where the system says it: its end means nobody is left to
-/// hear the answer.
-#[cfg(unix)]
-fn parent() -> u32 {
-    std::os::unix::process::parent_id()
-}
-
-#[cfg(not(unix))]
-fn parent() -> u32 {
-    0
-}
-
 /// What ends the wait on this look; `None` while agents still run and none has news.
-fn look(site: &Site, shift: &str, asked_by: u32) -> Option<String> {
+fn look(site: &Site, shift: &str, asked_by: Option<u32>) -> Option<String> {
     if let Some(why) = over(site) {
         return Some(format!("the shift {shift} {why}"));
     }
-    if parent() != asked_by {
+    // Its end means nobody is left to hear the answer.
+    if crate::system::env::parent_id() != asked_by {
         return Some("the session that waited is gone".to_owned());
     }
     // Counted first: an agent that ends in between is still told.
@@ -89,13 +82,13 @@ fn look(site: &Site, shift: &str, asked_by: u32) -> Option<String> {
 /// Wait, and answer what ended it.
 fn wait(site: &Site) -> String {
     let shift = site.selected_shift().unwrap_or_default();
-    let asked_by = parent();
+    let asked_by = crate::system::env::parent_id();
     loop {
         if let Some(answer) = look(site, &shift, asked_by) {
             return answer;
         }
         let from = clock::epoch_now();
-        std::thread::sleep(LOOK);
+        crate::system::clock::sleep(LOOK);
         let to = clock::epoch_now();
         // The agents slept with the computer, and have not been silent all that time.
         if idle::computer_slept(LOOK.as_secs(), from, to) {

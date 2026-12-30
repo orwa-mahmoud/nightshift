@@ -1,4 +1,4 @@
-import type { PendingAsk, PermissionDecision, TranscriptEntry } from "@contracts/chat";
+import type { AskReason, PendingAsk, PermissionDecision, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Code, Group, Paper, Radio, Stack, Text, Textarea } from "@mantine/core";
@@ -83,6 +83,23 @@ const Asked = ({ tool, input }: Readonly<{ tool: string; input: PendingAsk["inpu
       )}
       {(!isCommand || Object.keys(rest).length > 0) && <CallFields input={isCommand ? rest : input} maxHeight={ASKED_MAX_HEIGHT} />}
     </>
+  );
+};
+
+/** The agent's own settings behind a request, the value of each that ends the asking, and where they are changed. */
+const Why = ({ agent, reason }: Readonly<{ agent: string; reason: AskReason }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  return (
+    <Stack gap={4} data-testid="ask-reason">
+      <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+        {reason.file === null ? t("ask.reasonHeld", { agent }) : t("ask.reason", { agent, file: reason.file })}
+      </Text>
+      {reason.settings.map(({ name, value, full }) => (
+        <Text key={name} size="xs" c="dimmed">
+          <Code dir="ltr">{`${name} = "${full}"`}</Code> {value === null ? t("ask.notSet") : t("ask.nowSet", { value })}
+        </Text>
+      ))}
+    </Stack>
   );
 };
 
@@ -187,6 +204,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
             <QuestionField key={question.question} question={question} onAnswer={(answer) => { setChosen((now) => ({ ...now, [question.question]: answer })); }} />
           ))
         )}
+        {ask.reason != null && <Why agent={agent} reason={ask.reason} />}
         {isUnanswered && (
           <Text size="xs" c="dimmed">
             {t("ask.answerEach")}

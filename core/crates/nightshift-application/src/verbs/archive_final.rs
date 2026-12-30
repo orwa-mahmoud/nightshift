@@ -2,24 +2,32 @@
 //! archive. Every step finds what an earlier, interrupted attempt already did and goes on from
 //! there, so the same filing can be tried until nothing is left.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::filing::archive;
+use crate::filing::archive_files as files;
+use crate::filing::archive_journal;
+use crate::filing::carry_forward::{asked_in, Shift, Unfiled};
+use crate::filing::filing_links::place;
+use crate::filing::retention;
+use crate::filing::shift_folder::{self, Filing};
+use crate::planning::drafts;
+use crate::planning::plans;
+use crate::project::folder_move::{self, Recovered};
+use crate::project::site::Site;
+use crate::project::state_dir::{is_plain_file, is_plain_folder};
+use crate::receipt::receipts_index;
+use crate::record::decision_pages;
+use crate::record::history;
+use crate::record::older_records;
+use crate::record::revise::{revise, Revised};
+use crate::record::trail;
+use crate::shift::punch_file;
+use crate::system::clock;
+use crate::system::open_files::{self, HeldOpen};
 use nightshift_domain::bytes::size;
 use nightshift_domain::item_closing::Closing;
-use nightshift_infra::archive_files as files;
-use nightshift_infra::archive_journal;
-use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
-use nightshift_infra::filing_links::place;
-use nightshift_infra::folder_move::{self, Recovered};
-use nightshift_infra::open_files::{self, Held};
-use nightshift_infra::revise::{revise, Revised};
-use nightshift_infra::shift_folder::{self, Filing};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
-use nightshift_infra::{
-    archive, clock, decision_pages, drafts, history, older_records, plans, punch_file,
-    receipts_index, retention, trail,
-};
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 
@@ -185,7 +193,7 @@ impl Whole<'_> {
 
     /// The file that keeps the shift's folder from moving whole. A filing that has begun to move
     /// records goes on record by record, and names each that waits.
-    fn held(&self) -> Option<Held> {
+    fn held(&self) -> Option<HeldOpen> {
         if shift_folder::holds_records(&self.filed) {
             return None;
         }
@@ -193,7 +201,7 @@ impl Whole<'_> {
     }
 
     /// Nothing of the shift moved: say which file is open, and in which program.
-    fn blocked(&self, held: &Held) -> u8 {
+    fn blocked(&self, held: &HeldOpen) -> u8 {
         let by = held.by.as_deref();
         println!("{HELD_BY}{}", by.unwrap_or_default());
         eprintln!(
@@ -287,7 +295,7 @@ impl Whole<'_> {
         // The Builders' first: what they made is looked for in the shift's own branch.
         release_agents(self.site, &self.live);
         release_shift_worktree(self.site);
-        nightshift_infra::shift_log::fold_outages(self.site);
+        crate::shift::shift_log::fold_outages(self.site);
         let mut left = self
             .site
             .path("receipts")
@@ -390,7 +398,7 @@ impl Whole<'_> {
             return Ok(());
         }
         let why = |e: std::io::Error| format!("{}: {e}", filed.display());
-        let text = std::fs::read_to_string(&filed).map_err(why)?;
+        let text = crate::system::fs::read_to_string(&filed).map_err(why)?;
         let asked = asked_in(&text);
         if asked.is_empty() {
             return Ok(());
@@ -400,13 +408,13 @@ impl Whole<'_> {
             left = left.replacen(bullet.as_str(), "", 1);
         }
         if let Some(dir) = live.parent() {
-            std::fs::create_dir_all(dir).map_err(why)?;
+            crate::system::fs::create_dir_all(dir).map_err(why)?;
         }
         let mut back = format!("{}\n", asked.join("\n"));
         if !is_plain_file(&live) {
             back.insert_str(0, "# Parking lot\n\n---\n\n");
         }
-        nightshift_infra::write::append(&live, &back).map_err(why)?;
+        crate::system::write::append(&live, &back).map_err(why)?;
         match revise(&filed, text.as_bytes(), Some(left.as_bytes())).map_err(why)? {
             Revised::Done => Ok(()),
             Revised::Changed => Err(format!("{} is still being edited", filed.display())),
@@ -439,6 +447,29 @@ impl Whole<'_> {
         }
     }
 
+    /// Carries what was written between the last look at the open work and the move, which came along.
+    fn carry_late(&self) -> Vec<Unfiled> {
+        let mut left = Vec::new();
+        if let Err(why) = self.return_late_decisions() {
+            left.push(Unfiled::new(
+                "a decision typed into the parking lot while it was filed",
+                why,
+            ));
+        }
+        let (unfiled, late) = self.carry(&self.filed);
+        left.extend(unfiled);
+        left.extend(late);
+        if let Some(list) = self.in_filed("punch-list").filter(|l| is_plain_file(l)) {
+            if let Err(e) = punch_file::home(&list) {
+                left.push(Unfiled::new(
+                    list.display().to_string(),
+                    format!("its home page was not written: {e}"),
+                ));
+            }
+        }
+        left
+    }
+
     /// What follows the move: the filed pages' links, the receipts index, the day the shift was
     /// archived, and the project's pages and records that name the shift. Doing it again changes
     /// nothing.
@@ -461,24 +492,14 @@ impl Whole<'_> {
                 format!("a record was left half changed: {e}"),
             )];
         }
-        let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
         if let Err(e) = self.filing().relink() {
-            note(
-                &filed,
+            left.push(Unfiled::new(
+                filed.as_str(),
                 format!("the links of its pages could not be updated: {e}"),
-            );
+            ));
         }
-        // What was written between the last look at the open work and the move came along.
         if !self.leftover {
-            if let Err(why) = self.return_late_decisions() {
-                note(
-                    "a decision typed into the parking lot while it was filed",
-                    why,
-                );
-            }
-            let (unfiled, late) = self.carry(&self.filed);
-            left.extend(unfiled);
-            left.extend(late);
+            left.extend(self.carry_late());
         }
         let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
         if let Err((dir, why)) = self.index_receipts() {
@@ -496,7 +517,7 @@ impl Whole<'_> {
         let root = self.site.state().root();
         let rel = |p: &Path| {
             p.strip_prefix(root)
-                .map_or_default(nightshift_infra::paths::shown)
+                .map_or_default(crate::project::paths::shown)
         };
         if let Err(why) = trail::refresh(self.site, &[(rel(&self.live), rel(&self.filed))]) {
             note("the links to the shift's records", why);
@@ -506,7 +527,7 @@ impl Whole<'_> {
 
     /// Write the index of the filed receipts, when there are any.
     fn index_receipts(&self) -> Result<(), (PathBuf, String)> {
-        let Some(dir) = self.in_filed("receipts").filter(|dir| dir.is_dir()) else {
+        let Some(dir) = self.in_filed("receipts").filter(|dir| dir.holds_folder()) else {
             return Ok(());
         };
         let open = self.unfinished_receipts(&dir);
@@ -546,14 +567,14 @@ impl Whole<'_> {
         let list = self
             .in_filed("punch-list")
             .filter(|f| is_plain_file(f))
-            .and_then(|f| nightshift_infra::punch_file::read(&f).ok())
+            .and_then(|f| crate::shift::punch_file::read(&f).ok())
             .unwrap_or_default();
         let ids: Vec<String> = nightshift_domain::punch::items(&list)
             .into_iter()
             .filter(|i| i.state != nightshift_domain::punch::ItemState::Ticked && !i.id.is_empty())
             .map(|i| format!("-{}.md", i.id))
             .collect();
-        nightshift_infra::named_files::files(receipts)
+        crate::record::named_files::files(receipts)
             .iter()
             .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
             .filter(|n| ids.iter().any(|id| n.ends_with(id.as_str())))

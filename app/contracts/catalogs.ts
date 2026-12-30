@@ -12,8 +12,12 @@ export const CATALOGS_PATHS = {
   entry: "/api/projects/:projectId/catalogs/:catalog/entry",
   /** POST a `CatalogChange`. */
   changes: "/api/projects/:projectId/catalogs/:catalog/changes",
-  /** GET: what the project's settings add to one catalog, a `CatalogFoldersResponse`. */
+  /** GET: what the project's own settings add to one catalog, a `CatalogFoldersResponse`. */
   folders: "/api/projects/:projectId/catalogs/:catalog/folders",
+  /** GET: what the person adds to one catalog in every project, a `CatalogFoldersResponse`. POST a `CatalogFoldersChange`: sets it, and answers the same. */
+  commonFolders: "/api/catalogs/:catalog/folders",
+  /** GET: what projects keep that one set for every project makes unneeded, a `CatalogCopiesResponse`. POST a `CatalogCopiesChoice`: takes it out of them, and answers the same. */
+  copies: "/api/catalogs/copies",
   /** GET: the catalogs every project reads, shipped and the person's own. */
   common: "/api/catalogs",
   /** GET `?key=`: one entry of the catalogs every project reads. */
@@ -26,12 +30,16 @@ export const CATALOGS_PATHS = {
   projectProfile: "/api/projects/:projectId/profile",
   /** GET `?key=`: what the project's teammates lack of a profile, a `ProfileReach`. POST a `ProfileCopy`: copies that to the project, and answers the same. */
   profileReach: "/api/projects/:projectId/profile/reach",
+  /** GET `?key=`: what applying that profile would change in this project's waiting plans, running shifts and paused shifts, a `ProfileReview`. POST `?key=` a `ProfileApply`: writes it where the owner ticked, and answers the review as it now stands. */
+  profileReview: "/api/projects/:projectId/profile/review",
+  /** GET `?key=`: the same review across every project the person keeps, for a profile saved for all of them. POST `?key=` a `ProfileApply`. */
+  commonProfileReview: "/api/catalogs/profiles/review",
 } as const;
 
 /** The query parameter that names an entry. */
 export const CATALOG_KEY_PARAM = "key" as const;
 
-/** Where an entry or a folder comes from. `folder` is one the project's rules name. */
+/** Where an entry or a folder comes from. `folder` is one the person named for every project, or one the project's rules name. */
 export const CATALOG_SOURCES = {
   shipped: "shipped",
   team: "team",
@@ -94,6 +102,8 @@ export interface CatalogEntry {
   readonly source: CatalogSource;
   /** The configured folder's own name, when the source is one. */
   readonly sourceLabel: string | null;
+  /** Every project reads it; false for one the project keeps for itself or its rules bring. */
+  readonly forAll: boolean;
   /** The sources whose entry at this key the one in force replaced. */
   readonly replaced: readonly CatalogSource[];
   /** The scopes that hide it. */
@@ -146,7 +156,7 @@ export interface CatalogsResponse {
 export const CATALOG_FOLDER_STANDINGS = { readable: "readable", missing: "missing", unreadable: "unreadable" } as const;
 export type CatalogFolderStanding = (typeof CATALOG_FOLDER_STANDINGS)[keyof typeof CATALOG_FOLDER_STANDINGS];
 
-/** A folder of a person's own entries, as a project's settings name it. */
+/** A folder of more entries, as the settings name it. */
 export interface CatalogFolder {
   /** Its path as the setting holds it: from the project's folder, in full, or from `~`. */
   readonly folder: string;
@@ -157,16 +167,63 @@ export interface CatalogFolder {
   readonly problems: readonly CatalogProblem[];
 }
 
-/** What a project's settings add to one catalog. */
+/** What is added to one catalog: for every project, or by one project's settings. */
 export interface CatalogFoldersResponse {
-  /** The setting that holds the folders, by its full name. */
-  readonly setting: string;
+  /** The project's setting that holds the folders, by its full name; null for every project's. */
+  readonly setting: string | null;
   /** The folder the path of a folder or of the template starts from when it is not written in full. */
   readonly from: string;
   /** The first wins where two hold an entry at the same key. */
   readonly folders: readonly CatalogFolder[];
   /** The file a new entry starts from: the setting that names it, its path there, or null for the built-in one, and whether the file is there. */
-  readonly template: { readonly setting: string; readonly file: string | null; readonly found: boolean };
+  readonly template: { readonly setting: string | null; readonly file: string | null; readonly found: boolean };
+}
+
+/** What the person adds to one catalog in every project; a field left out stays. Each path is written in full or from `~`. */
+export interface CatalogFoldersChange {
+  readonly paths?: readonly string[];
+  /** Null for the ready-made one. */
+  readonly template?: string | null;
+}
+
+/** What a project keeps for itself. */
+export const COPY_KINDS = { entry: "entry", folders: "folders", template: "template" } as const;
+export type CopyKind = (typeof COPY_KINDS)[keyof typeof COPY_KINDS];
+
+/** What becomes of it. */
+export const COPY_FATES = {
+  /** Every project reads the same already. */
+  shared: "shared",
+  /** It is written once for every project first. */
+  gathered: "gathered",
+  /** It says something else and stays the project's own. */
+  own: "own",
+} as const;
+export type CopyFate = (typeof COPY_FATES)[keyof typeof COPY_FATES];
+
+/** One thing a project keeps of the catalogs, which one set for every project makes unneeded or which differs from it. */
+export interface CatalogCopy {
+  readonly projectId: string;
+  /** Its name in the project. */
+  readonly id: string;
+  readonly catalog: string;
+  readonly kind: CopyKind;
+  /** The entry's title, the folders one a line, or the template's file. */
+  readonly title: string;
+  /** The entry's file, from the project's folder; null for a setting. */
+  readonly location: string | null;
+  readonly fate: CopyFate;
+  /** The project's repository brings it to the people who work on it. */
+  readonly forTeam: boolean;
+}
+
+export interface CatalogCopiesResponse {
+  readonly copies: readonly CatalogCopy[];
+}
+
+/** The copies to take out of their projects. */
+export interface CatalogCopiesChoice {
+  readonly copies: readonly Pick<CatalogCopy, "projectId" | "id">[];
 }
 
 /** One entry, open: its text as its file holds it, with the fields a form edits. */
@@ -204,6 +261,78 @@ export interface CatalogChange {
 export interface CatalogChangeResult {
   /** What the command said it wrote. */
   readonly said: string;
+  /** After a profile is saved: how many waiting plans, running shifts and paused shifts still hold the copy from before. Left out when none do. */
+  readonly usesOld?: ProfileUsesOld;
+}
+
+/** How many plans and shifts still hold the copy from before a profile was saved. */
+export interface ProfileUsesOld {
+  /** Waiting plans whose copy is not the catalog entry now. */
+  readonly plans: number;
+  /** Running shifts whose copy is not the catalog entry now. */
+  readonly runningShifts: number;
+  /** Paused shifts whose copy is not the catalog entry now. */
+  readonly pausedShifts: number;
+}
+
+/** One change Review shows: the setting or fact, its value now, and its value after apply. */
+export interface ProfileReviewChange {
+  /** The setting's or fact's name. */
+  readonly name: string;
+  /** The value the plan or shift holds now. */
+  readonly now: string;
+  /** The value it would hold after apply. */
+  readonly after: string;
+}
+
+/** Whether Review lists a waiting plan, a running shift or a paused shift. */
+export const PROFILE_REVIEW_KINDS = {
+  plan: "plan",
+  running: "running",
+  paused: "paused",
+} as const;
+export type ProfileReviewKind = (typeof PROFILE_REVIEW_KINDS)[keyof typeof PROFILE_REVIEW_KINDS];
+
+/** One plan or shift Review lists. Every target starts unticked. */
+export interface ProfileReviewTarget {
+  /** The project that holds it. */
+  readonly projectId: string;
+  /** `plan`, `running` or `paused`. */
+  readonly kind: ProfileReviewKind;
+  /** The plan's key or the shift's name. */
+  readonly id: string;
+  /** The title a person reads. */
+  readonly title: string;
+  /** What would change if the owner applied the profile here. */
+  readonly changes: readonly ProfileReviewChange[];
+  /** The names of what a person changed by hand, which apply keeps. */
+  readonly kept: readonly string[];
+  /** Always false until the owner ticks it. Running and paused shifts stand apart. */
+  readonly ticked: boolean;
+}
+
+/** GET review: what applying the profile would change. */
+export interface ProfileReview {
+  /** The profile's key. */
+  readonly profile: string;
+  /** Waiting plans, then running shifts, then paused shifts. A shift that has ended is never listed. */
+  readonly targets: readonly ProfileReviewTarget[];
+}
+
+/** One target the owner ticked. */
+export interface ProfileApplyTarget {
+  /** The project that holds it; left out when the route already names the project. */
+  readonly projectId?: string;
+  /** `plan`, `running` or `paused`. */
+  readonly kind: ProfileReviewKind;
+  /** The plan's key or the shift's name. */
+  readonly id: string;
+}
+
+/** POST apply: the targets the owner ticked. */
+export interface ProfileApply {
+  /** The plans and shifts to write the profile into. */
+  readonly targets: readonly ProfileApplyTarget[];
 }
 
 /** The body of a refused change (`catalog-refused`) and of a text that fails its check (`catalog-broken`). */
@@ -235,6 +364,24 @@ export const PROFILE_KEPT = ["forbiddenCommands", "neverCommitPatterns", "protec
 
 /** The permissions a profile can set, one fact per elevation category. */
 export const PROFILE_PERMISSIONS = ["sudo", "containers", "global-packages", "daemons", "external-services"] as const;
+
+/** The fact of a profile that lists the skills the shift's Coordinator works with, as `with SOURCE/KEY` for each. */
+export const PROFILE_SKILLS = "skills" as const;
+
+/** The fact of a profile that answers how the plan is brainstormed: `none`, or one or more of `edge-cases`, `pre-mortem`, `ordering` and `research`. */
+export const PROFILE_BRAINSTORM = "brainstorming" as const;
+
+/** The fact of a profile that answers evidence: `none`, `lines`, or `lines` with `check off`, `check report` or `check block`. */
+export const PROFILE_EVIDENCE = "evidence" as const;
+
+/** The fact of a profile that answers review: `none`, `after evidence` or `without evidence`, each optionally followed by who reviews. */
+export const PROFILE_REVIEW = "review" as const;
+
+/** The sections of a profile that belong to the plan. A section it leaves out stays as the project has it. */
+export const PROFILE_PLAN = ["planItem", "planContract", "gates", PROFILE_SKILLS, PROFILE_BRAINSTORM, PROFILE_EVIDENCE, PROFILE_REVIEW] as const;
+
+/** The sections of a profile that belong to the shift. A section it leaves out stays as the project has it. */
+export const PROFILE_SHIFT = ["receipt", "morningReport", PROFILE_CHECKS, ...PROFILE_KEPT, ...PROFILE_PERMISSIONS] as const;
 
 /** What a profile says of a permission: allowed, denied, or the project's own rule. */
 export const PERMISSION_WORDS = { allow: "allow", deny: "deny", project: "project" } as const;

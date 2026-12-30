@@ -11,6 +11,10 @@ export const TIMELINE_KINDS = {
   start: "start",
   itemStarted: "item-started",
   itemFinished: "item-finished",
+  /** The owner marked an open item of a paused shift as already done. */
+  itemClosed: "item-closed",
+  /** The owner took that mark back. */
+  itemTakenBack: "item-taken-back",
   agentJoined: "agent-joined",
   agentEnded: "agent-ended",
   /** The item closed stopped, without being done. */
@@ -19,6 +23,14 @@ export const TIMELINE_KINDS = {
   revival: "revival",
   decisionParked: "decision-parked",
   decisionAnswered: "decision-answered",
+  /** An item was added to the list after the shift started. */
+  itemAdded: "item-added",
+  /** An item's words or place on the list changed. */
+  itemChanged: "item-changed",
+  /** An item left the list for a draft or a plan. */
+  itemMoved: "item-moved",
+  /** An item was taken off the list. */
+  itemRemoved: "item-removed",
   clockOut: "clock-out",
 } as const;
 
@@ -44,8 +56,10 @@ export interface TimelineEvent {
   readonly failed: boolean;
   /** Why an agent left its item before it was done, when the records say; null for every other moment. */
   readonly left: LeaveReason | null;
-  /** The agent's own words about why it left; null when it said none. */
+  /** The agent's own words about why it left; null when it said none. For a list change, who made it. */
   readonly said: string | null;
+  /** Where a moved item went; left out when there is none, for every other moment, and by a core that does not send it yet. */
+  readonly wentTo?: { readonly kind: "draft" | "plan"; readonly id: string; readonly name: string };
 }
 
 /** A stretch of work at one item: who held it, on which agent and model, and for how long. */
@@ -59,12 +73,43 @@ export interface TimelineSeat {
   readonly role: TimelineEvent["role"];
   readonly number: number | null;
   readonly host: string;
+  /** The connection of the host it ran on; null when the record names none, which is the host's default one. */
+  readonly connection: string | null;
   /** Empty when the record names only the agent. */
   readonly model: string;
   /** A subagent of the Coordinator's own session held it, not an agent with records of its own. */
   readonly subagent: boolean;
   /** The character its assignment names, by its id and the name it had then, and nothing else of it; null for none. */
   readonly character: { readonly id: string; readonly name: string } | null;
+}
+
+/** How an agent that was noticed ended; `unknown` when only its going was seen. */
+export const HELPER_ENDS = { finished: "finished", failed: "failed", unknown: "unknown" } as const;
+
+/**
+ * An agent that worked on the shift and is none of its Builders, Reviewers and Judges: one a command or
+ * a script ran, one that answered a short question, or a subagent of a conversation nobody declared.
+ */
+export interface TimelineHelper {
+  readonly id: string;
+  /** Epoch seconds it began. */
+  readonly from: number;
+  /** Epoch seconds it ended; null while it works. */
+  readonly to: number | null;
+  /** Null while it works. */
+  readonly ended: (typeof HELPER_ENDS)[keyof typeof HELPER_ENDS] | null;
+  /** The item it worked at; null when nothing says which. */
+  readonly itemId: string | null;
+  readonly host: string;
+  /** Null when its command named none. */
+  readonly model: string | null;
+  /** The kind of subagent it is, in its host's words; null for any other agent. */
+  readonly name: string | null;
+  /** What it was asked, on one line; null when that is not known. */
+  readonly task: string | null;
+  readonly subagent: boolean;
+  /** Everything it read and wrote; null when its program does not tell. */
+  readonly tokens: number | null;
 }
 
 /** What else a shift records about its items and its agents, besides the moments. */
@@ -205,6 +250,8 @@ export type Availability = (typeof AVAILABILITY)[keyof typeof AVAILABILITY];
 /** What a host said of an allowance, or that an agent draws on it. */
 export interface AllowanceReading {
   readonly host: string;
+  /** The connection the agent it was told to ran on; null when the records name none, which is the host's default one. */
+  readonly connection: string | null;
   /** A digest that is the same for everyone signed in to one account; null when the host does not name one. */
   readonly account: string | null;
   /** Which of the account's independent limits it is; empty for the general one. */
@@ -235,6 +282,8 @@ export interface TimelineResponse {
   readonly after: Readonly<Record<string, readonly string[]>>;
   /** Who held each item and when, oldest first. */
   readonly seats: readonly TimelineSeat[];
+  /** The agents noticed at work besides, the first to begin first; left out by a core that does not notice them. */
+  readonly helpers?: readonly TimelineHelper[];
   /** What else was recorded, oldest first; none for a shift from before such records. */
   readonly records: readonly TimelineRecord[];
 }

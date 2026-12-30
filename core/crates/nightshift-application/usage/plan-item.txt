@@ -1,6 +1,9 @@
-ns plan-item — move or copy one item from one plan into another.
+ns plan-item — move or copy one item from one plan into another, keep it as a draft, or write an item's parts.
 
-  ns plan-item --project DIR <id> --from PLAN --to PLAN [--copy]
+  ns plan-item --project DIR <id> --from PLAN --to PLAN [--copy] [--take-off]
+  ns plan-item --project DIR <id> --from PLAN --draft [--take-off]
+  ns plan-item --project DIR --plan PLAN --add --title TITLE [parts]
+  ns plan-item --project DIR <id> --plan PLAN [parts]
 
 The id is the <!-- id: ... --> comment beside the item's box, and the end of its file's name.
 The item goes after the target plan's last item. A target plan that does not exist is created
@@ -8,8 +11,23 @@ the same way plan-new starts a plan, and a note on stderr names the plans there 
 was misspelled. A copy leaves the source plan untouched and gives the new item a fresh id. A move writes the target plan first and the source plan second, both while the
 site lock is held, so a failure leaves the item in the source plan.
 
-A ticked item stays in its plan: untick it, then move it. A name that has no waiting plan
-file, and is a live shift's punch list, is left alone: stop that shift, then move the item.
+--from may name a waiting plan, or a shift that runs or is paused; an ended shift is refused.
+--to refuses a shift that runs or is paused. An ended name that is not a waiting plan starts a
+new waiting plan of that name. --draft keeps the item as a draft and takes it off the source.
+A move or a draft of an item someone holds is refused without --take-off. With --take-off the
+holders are taken off first.
 
-Prints `moved <id> <path>` or `copied <id> <new-id> <path>`.
+A ticked or stopped item stays where it is.
+
+Writing an item takes the same parts as the plan's page: --title, --what, --verify, --evidence,
+--shows, --commit, --touches, --budget, --limits, --receipt and --priority. --plan may name a
+waiting plan, or a shift that runs or is paused. A part left out stays; an empty --what,
+--verify, --evidence, --commit, --touches, --budget, --receipt or --priority, or an empty or
+none --shows or --limits, takes that line off.
+--shows is JSON {"kinds":[...],"words":"..."} and --limits is JSON
+{"soft":{"seconds":N|null,"tokens":N|null},"hard":{...}}. --budget and --limits together are
+refused, and so are --evidence and --shows. --place N puts a new item at that place, from 1.
+The words of --shows stay as they were written when a kind is added or taken out.
+
+Prints `moved <id> <path>`, `copied <id> <new-id> <path>`, `added <id>` or `changed <id>`.
 Exit: 0 done · 1 usage/resolve/write · 2 refused

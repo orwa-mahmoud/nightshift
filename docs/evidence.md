@@ -8,7 +8,10 @@ it per item when you plan, the agent produces it while it works, and the item's 
 
 Pick **evidence lines** when you enter the [plan room](plan-room.md#stress-test-the-plan),
 or when Hunt composes a shift for review. The agent suggests one `Evidence:` line per item, and you
-keep, edit or drop each one.
+keep, edit or drop each one. On a plan's item form, evidence is always offered: pick one or more
+kinds from the catalog, write what to capture, or both. A kind picked there is written as
+`kind: <key>` on the item's `Evidence:` line, after the words. The words stay as they were
+written when a kind is added or taken out.
 
 ```text
   - Done when:

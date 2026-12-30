@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::params;
 
-use super::{failed, AppStore, SETTINGS};
+use super::{failed, SqliteStore};
+use nightshift_domain::ports::app_store::SETTINGS;
 
 /// The files earlier versions kept in the app folder.
 pub(super) const SETTINGS_FILE: &str = "settings.json";
@@ -81,7 +82,7 @@ fn keep_imported<const N: usize>(kept: &Path, files: [(PathBuf, &str); N]) -> Re
     Ok(())
 }
 
-impl AppStore {
+impl SqliteStore {
     /// Bring in what an earlier version kept as files in `folder`, once: the settings, each
     /// conversation's record and its history. The files are then moved into a folder of their
     /// own beside the store, so nothing is deleted and nothing is read twice.

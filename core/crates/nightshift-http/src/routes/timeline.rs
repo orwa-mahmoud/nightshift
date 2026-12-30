@@ -5,11 +5,12 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::shifts::Role;
 use nightshift_application::app::timeline::{self, AllowanceTold, Timeline};
+use nightshift_application::crew::judging::Told;
+use nightshift_application::crew::review_steps;
 use nightshift_domain::allowance::{Availability, Observation};
+use nightshift_domain::helpers::{Helper, Noticed};
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::shift_timeline::{format_at, Moment, Seat};
-use nightshift_infra::judging::Told;
-use nightshift_infra::review_steps;
 
 use super::shifts::{ready_project, record_error};
 use crate::Answer;
@@ -17,7 +18,7 @@ use crate::Answer;
 /// A moment as the contract shapes it.
 #[must_use]
 pub fn moment_json(m: &Moment) -> Value {
-    json!({
+    let mut out = json!({
         "id": m.id,
         "kind": timeline::kind_word(m.kind),
         "at": m.at,
@@ -29,7 +30,15 @@ pub fn moment_json(m: &Moment) -> Value {
         "failed": m.failed,
         "left": m.left.map(|w| value("LEAVE_REASONS", w.key())),
         "said": m.said,
-    })
+    });
+    if let Some(w) = &m.went_to {
+        out["wentTo"] = json!({
+            "kind": w.kind,
+            "id": w.id,
+            "name": w.name,
+        });
+    }
+    out
 }
 
 /// A stretch of work at one item as the contract shapes it.
@@ -41,9 +50,27 @@ fn seat_json(s: &Seat) -> Value {
         "role": s.role.map(|r| Role::Agent(r).word()),
         "number": s.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "host": s.host,
+        "connection": s.connection,
         "model": s.model,
         "subagent": s.subagent,
         "character": s.character.as_ref().map(|c| json!({ "id": c.id, "name": c.name })),
+    })
+}
+
+/// An agent that was noticed at work, as the contract shapes it.
+fn helper_json(h: &Helper) -> Value {
+    json!({
+        "id": h.key,
+        "from": h.from,
+        "to": h.to,
+        "ended": h.ended.map(|e| value("HELPER_ENDS", e.word())),
+        "itemId": h.item,
+        "host": h.host,
+        "model": h.model,
+        "name": h.name,
+        "task": h.task,
+        "subagent": h.noticed == Noticed::Subagent,
+        "tokens": h.tokens,
     })
 }
 
@@ -79,7 +106,7 @@ fn review_json(t: &review_steps::Told) -> Value {
 
 /// What a host said of an allowance as the contract shapes it. An account is the digest its record
 /// holds; the session that spoke stays in the records, since the agent's role and item name it.
-fn allowance_json(t: &AllowanceTold) -> Value {
+fn allowance_json(t: &AllowanceTold, seats: &[Seat]) -> Value {
     let Observation {
         at,
         source,
@@ -87,6 +114,13 @@ fn allowance_json(t: &AllowanceTold) -> Value {
         ..
     } = &t.said;
     let role = t.agent.as_ref().map(|(role, _)| *role);
+    // The connection the agent was on when its host said it.
+    let connection = seats
+        .iter()
+        .filter(|s| s.role == role && s.host == source.host && s.from <= *at)
+        .filter(|s| t.agent.as_ref().is_none_or(|(_, item)| *item == s.item_id))
+        .max_by_key(|s| s.from)
+        .and_then(|s| s.connection.as_deref());
     let resets = reading.as_ref().and_then(|r| r.resets_at);
     let availability = reading
         .as_ref()
@@ -100,6 +134,7 @@ fn allowance_json(t: &AllowanceTold) -> Value {
         "kind": value("RECORD_KINDS", "allowance"),
         "reading": {
             "host": source.host,
+            "connection": connection,
             "account": source.account,
             "limit": reading.as_ref().map_or("", |r| r.limit.as_str()),
             "window": reading.as_ref().map(|r| r.window.word()),
@@ -113,7 +148,10 @@ fn allowance_json(t: &AllowanceTold) -> Value {
 /// Everything the shift recorded besides its moments, oldest first.
 fn records_json(t: &Timeline) -> Vec<Value> {
     let steps = t.steps.iter().map(|s| (s.at, step_json(s)));
-    let said = t.allowances.iter().map(|a| (a.said.at, allowance_json(a)));
+    let said = t
+        .allowances
+        .iter()
+        .map(|a| (a.said.at, allowance_json(a, &t.seats)));
     let reviews = t.reviews.iter().map(|s| (s.at, review_json(s)));
     let mut all: Vec<(i64, Value)> = steps.chain(said).chain(reviews).collect();
     all.sort_by_key(|(at, _)| *at);
@@ -130,6 +168,7 @@ pub fn timeline_json(project_id: &str, t: Timeline) -> Value {
         "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
         "records": records_json(&t),
         "seats": t.seats.iter().map(seat_json).collect::<Vec<_>>(),
+        "helpers": t.helpers.iter().map(helper_json).collect::<Vec<_>>(),
         "after": t.after.into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
     })
 }
@@ -149,8 +188,10 @@ pub fn answer(project_id: &str, shift_id: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::{json, review_json, review_steps, step_json, AgentRole, Told};
+    use super::{json, moment_json, review_json, review_steps, step_json, AgentRole, Told};
+    use nightshift_domain::list_note::WentTo;
     use nightshift_domain::review_step::Step;
+    use nightshift_domain::shift_timeline::{Kind, Moment};
 
     #[test]
     fn a_ballot_names_its_judge_and_every_step_its_item_and_time() {
@@ -204,5 +245,36 @@ mod tests {
             (&merged["role"], &merged["number"]),
             (&json!(null), &json!(null))
         );
+    }
+
+    fn moment(went_to: Option<WentTo>) -> Moment {
+        Moment {
+            id: "m1".into(),
+            kind: Kind::ItemMoved,
+            at: "2026-12-20T00:58:00+00:00".into(),
+            item_id: Some("aa11".into()),
+            decision_id: None,
+            title: Some("Wire the lamp".into()),
+            role: None,
+            failed: false,
+            left: None,
+            said: Some("Sam".into()),
+            went_to,
+        }
+    }
+
+    #[test]
+    fn a_moved_item_names_where_it_went_and_every_other_moment_leaves_that_out() {
+        let moved = moment_json(&moment(Some(WentTo {
+            kind: "plan".into(),
+            id: "evening".into(),
+            name: "Evening work".into(),
+        })));
+        assert_eq!(
+            moved["wentTo"],
+            json!({ "kind": "plan", "id": "evening", "name": "Evening work" })
+        );
+        let started = moment_json(&moment(None));
+        assert!(started.get("wentTo").is_none(), "{started}");
     }
 }

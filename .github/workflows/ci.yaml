@@ -186,9 +186,10 @@ jobs:
         include:
           - { system: ubuntu, share: 1/2 }
           - { system: ubuntu, share: 2/2 }
-          - { system: macos, share: 1/3 }
-          - { system: macos, share: 2/3 }
-          - { system: macos, share: 3/3 }
+          - { system: macos, share: 1/4 }
+          - { system: macos, share: 2/4 }
+          - { system: macos, share: 3/4 }
+          - { system: macos, share: 4/4 }
           - { system: windows, share: 1/6 }
           - { system: windows, share: 2/6 }
           - { system: windows, share: 3/6 }

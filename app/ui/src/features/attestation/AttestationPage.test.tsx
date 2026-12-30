@@ -52,6 +52,9 @@ const actionOf = (actionId: string, verification: Verification, overrides: Parti
 
 const keyOf = (keyId: string, overrides: Partial<RosterKey> = {}): RosterKey => ({
   keyId,
+  firstSeen: false,
+  knownSince: null,
+  broughtBy: null,
   person: "ana",
   fingerprint: "SHA256:AbCd1234",
   kind: "device",
@@ -278,6 +281,21 @@ describe("the signatures page", () => {
     expect(theirs.queryByRole("button", { name: "Rotate the key “laptop”" })).toBeNull();
     expect(theirs.queryByRole("button", { name: "Revoke the key “laptop”" })).toBeNull();
     expect(theirs.getByText("Trusted through a key you trust")).toBeInTheDocument();
+  });
+
+  it("says since when a teammate's first key is known and who brought it, and marks a second key nobody vouched for as new", async () => {
+    keys = [
+      keyOf("k1", { person: "bo", mine: false, trusted: true, firstSeen: true, knownSince: "2026-12-03T10:00:00Z", broughtBy: "Bo" }),
+      keyOf("k2", { person: "bo", mine: false, trusted: false }),
+      keyOf("k3", { person: "cy", mine: false, trusted: false }),
+    ];
+    open();
+    const first = await keyCardOf("k1");
+    expect(first).toHaveTextContent(/Known since .*2026/);
+    expect(first).toHaveTextContent("Git by Bo");
+    expect(within(await keyCardOf("k2")).getByRole("note")).toHaveTextContent("bo");
+    // Nobody of that name is known yet, so nothing says that it is new beside another.
+    expect(within(await keyCardOf("k3")).queryByRole("note")).toBeNull();
   });
 
   it("shows the person's own first key by its device's name, with no comparison they never made", async () => {

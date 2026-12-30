@@ -2,14 +2,19 @@
 //! named one. Whose a folder is comes from the identity it records and from what its files hold,
 //! never from what it is called.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::checkout::work_target;
+use crate::filing::archive;
+use crate::filing::archive_journal;
+use crate::filing::shift_folder::{self, Filing, Pair};
+use crate::planning::plans;
+use crate::project::site::Site;
+use crate::project::state_dir::{folders_in, is_plain_file};
+use crate::record::records;
 use nightshift_domain::layout::{shift_name_ok, SHIFTS_FOLDER, UNNAMED_SHIFT};
-use nightshift_infra::shift_folder::{self, Filing, Pair};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::{folders_in, is_plain_file};
-use nightshift_infra::{archive, archive_journal, plans, records, work_target};
 
 /// What a leftover folder is.
 #[derive(Debug, PartialEq, Eq)]
@@ -76,7 +81,7 @@ fn filed_shift(site: &Site, dir: &Path) -> Option<(String, PathBuf)> {
 
 /// What the folder at `dir` is when it is a leftover; `None` for a live shift.
 fn judge(site: &Site, dir: &Path) -> Result<Option<Kind>, String> {
-    let there = |key: &str| inside(site, dir, key).is_some_and(|f| fs::symlink_metadata(f).is_ok());
+    let there = |key: &str| inside(site, dir, key).is_some_and(|f| f.is_named());
     if there("armed") || shift_folder::at_work(site, dir).is_some() {
         return Ok(None);
     }
@@ -111,7 +116,7 @@ fn judge(site: &Site, dir: &Path) -> Result<Option<Kind>, String> {
 pub(super) fn shown(files: &[PathBuf]) -> Vec<String> {
     files
         .iter()
-        .map(|f| nightshift_infra::paths::shown(f))
+        .map(|f| crate::project::paths::shown(f))
         .collect()
 }
 

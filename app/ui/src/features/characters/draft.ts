@@ -1,5 +1,6 @@
 import { seatText } from "@contracts/agents";
 import type { Character, CharacterChange, CharacterSeat, CharacterSkill } from "@contracts/characters";
+import { sameValue } from "@core/lists";
 import { type SeatParts, seatOfParts } from "@shared/agents/use-seat-offer";
 
 /** One preferred seat as the form holds it. */
@@ -41,8 +42,6 @@ export const seatsOf = (rows: readonly SeatRow[]): CharacterSeat[] =>
     return seat === null ? [] : [{ host: seat.host, connection: seat.connection ?? null, model: seat.model ?? null, effort: seat.effort ?? null }];
   });
 
-const same = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);
-
 type TextField = "name" | "avatar" | "instructions";
 
 /** A new character: its name and every other field the person filled in. */
@@ -67,7 +66,7 @@ export const changeOf = (character: Character, draft: CharacterDraft): Character
     ...text("name"),
     ...text("avatar"),
     ...text("instructions"),
-    ...(same(seats, character.preferredSeats) ? {} : { preferredSeats: seats }),
-    ...(same(draft.skills, character.skills) ? {} : { skills: [...draft.skills] }),
+    ...(sameValue(seats, character.preferredSeats) ? {} : { preferredSeats: seats }),
+    ...(sameValue(draft.skills, character.skills) ? {} : { skills: [...draft.skills] }),
   };
 };

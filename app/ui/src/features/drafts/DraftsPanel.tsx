@@ -19,7 +19,7 @@ import { priorityRank, useLabels } from "@shared/labels/use-labels";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { wordsCell } from "@shared/table/cells";
+import { nameCell } from "@shared/table/cells";
 import { PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView, type ViewState } from "@shared/ui/StateView";
@@ -42,7 +42,7 @@ import { plainWords } from "@shared/markdown/parse";
 
 const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 
-const titleCell = wordsCell((draft: Draft) => draft.title, 220);
+const titleCell = nameCell((draft: Draft) => draft.title, 220);
 const badgesCell = (labels: LabelsResponse, rankOf: (draft: Draft) => ((priority: string) => void) | undefined) => (draft: Draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />;
 
 /** What did not go through for a draft, a line each. */
@@ -135,7 +135,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       { key: "pick", header: t("columns.pick"), accessor: pick },
       { key: "title", header: shared.name, sortable: true, accessor: titleCell },
       { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: badgesCell(labels, rankOf) },
-      { key: "after", header: t("columns.after"), sortable: true, sortValue: (draft) => format.names(waitsFor(draft, every).map((other) => other.title)) || null, accessor: wordsCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
+      { key: "after", header: t("columns.after"), sortable: true, sortValue: (draft) => format.names(waitsFor(draft, every).map((other) => other.title)) || null, accessor: nameCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
       shared.created({ at: (draft) => draft.created }),
       shared.updated({ at: (draft) => draft.updated }),
       { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },

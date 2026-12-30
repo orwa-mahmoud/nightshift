@@ -4,7 +4,8 @@
 //! plans others changed and goes on, a shift goes on in any clone, a conflict is reconciled with plain Git without losing either side, and
 //! the same works offline with no repository at all. A team's records behave the same in the
 //! project's repository and in one of their own, and a private backup stays its owner's alone. What
-//! others get names nobody's computer, and records that already do are cleaned only when asked.
+//! others get names nobody's computer, and records that already do, or that seem to hold a password
+//! or key, are cleaned only when asked.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
 
 use crate::support::{clean, execute, git_identity, plugin_root, spelled};
 
@@ -38,7 +39,9 @@ impl Scratch {
         let at = std::env::temp_dir().join(format!("ns-share-{}-{name}", std::process::id()));
         clean(&at);
         fs::create_dir_all(&at).expect("the scratch folder is made");
-        Self(nightshift_infra::paths::resolved(&at).expect("the scratch folder resolves"))
+        Self(
+            nightshift_application::system::fs::resolved(&at).expect("the scratch folder resolves"),
+        )
     }
 }
 
@@ -266,8 +269,14 @@ fn solo_then_shared_evidence(c: &Clones) {
             ),
         ]
     );
-    assert!(strings(&state["reconstructable"]).contains(&"plans/harbor/contract.md".to_owned()));
-    assert!(!strings(&state["reconstructable"])
+    write(
+        &a.join(".nightshift/plans/harbor/README.md"),
+        "# Harbor\n\n[the contract](contract.md)\n",
+    );
+    let drawn = ns(a, home_a, &["share"]);
+    assert!(strings(&drawn["reconstructable"]).contains(&"plans/harbor/README.md".to_owned()));
+    assert!(!strings(&drawn["reconstructable"]).contains(&"plans/harbor/contract.md".to_owned()));
+    assert!(!strings(&drawn["reconstructable"])
         .contains(&"shifts/night/receipts/01-pier-aa11.md".to_owned()));
 }
 
@@ -451,7 +460,7 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     assert_eq!(
         strings(&promote["dependencies"]),
         [crate::support::spelled(
-            &nightshift_infra::paths::resolved(room_dir.join("notes/sketch.md"))
+            &nightshift_application::system::fs::resolved(room_dir.join("notes/sketch.md"))
                 .unwrap()
                 .to_string_lossy()
         )]
@@ -712,7 +721,9 @@ impl Member {
     }
 
     fn shifts(&self) -> Vec<String> {
-        nightshift_infra::shifts::names(&Site::open(&self.project, None).expect("the site opens"))
+        nightshift_application::shift::shifts::names(
+            &Site::open(&self.project, None).expect("the site opens"),
+        )
     }
 }
 
@@ -834,7 +845,8 @@ impl Member {
     /// Where this member works `shift`, and on which branch.
     fn worktree(&self, shift: &str) -> (PathBuf, String) {
         let site = Site::open(&self.project, Some(shift.to_owned())).expect("the site opens");
-        let own = nightshift_infra::checkouts::recorded(&site).expect("the record reads");
+        let own =
+            nightshift_application::checkout::checkouts::recorded(&site).expect("the record reads");
         let w = &own.first().expect("the shift has a worktree").worktree;
         (w.path.clone(), w.branch.clone())
     }
@@ -1421,9 +1433,10 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
                 .collect();
             assert!(named.is_empty(), "{kept:?} {when}: {named:#?}");
         };
-        let mut rules: Value = serde_json::from_str(&a.read("rules.json")).expect("the rules read");
-        rules["receipts"]["evidence"]["commands"] = "on".into();
-        a.write("rules.json", &rules.to_string());
+        a.write(
+            &own("rules.json"),
+            r#"{"receipts":{"evidence":{"commands":"on"}}}"#,
+        );
         a.write(&own("runtime/.shift-armed"), "");
         a.write(
             &own("runtime/.shift-session"),
@@ -1433,7 +1446,7 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
         a.hook("pulse", &format!("{resume} -p \"read {notes}\""));
 
         // What an agent writes by hand, and what the watchman tells the person.
-        let receipt = nightshift_infra::receipts::path(&site, "1. Pier.", None);
+        let receipt = nightshift_application::receipt::receipts::path(&site, "1. Pier.", None);
         write(
             &receipt,
             &format!(
@@ -1441,7 +1454,10 @@ fn a_shift_worked_ended_and_filed_names_neither_the_home_folder_nor_a_conversati
                 a.project.join("pier").display()
             ),
         );
-        nightshift_infra::watch::park(&site, &format!("the shift was revived: {resume}"));
+        nightshift_application::shift::watch::park(
+            &site,
+            &format!("the shift was revived: {resume}"),
+        );
         let list = own("contract.md");
         a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
         a.hook("pulse", "true");
@@ -1523,6 +1539,14 @@ fn records_that_name_the_computer_are_listed_and_only_the_chosen_ones_are_cleane
         ],
         "{state}"
     );
+    assert!(
+        state["secrets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .all(|one| one["path"] != first),
+        "{state}"
+    );
 
     let preview = ns(&a.project, &a.home, &["share", "--clean", &first]);
     assert_eq!(preview["applied"], false, "{preview}");
@@ -1558,6 +1582,287 @@ fn records_that_name_the_computer_are_listed_and_only_the_chosen_ones_are_cleane
     assert_eq!(said.lines().next(), Some(resume.as_str()));
 }
 
+fn made_up_key() -> String {
+    format!("{}{}", "sk-", "abcdefghijklmnopqrstuv")
+}
+
+fn seemed<'a>(state: &'a Value, path: &str) -> Option<&'a Value> {
+    state["secrets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|one| one["path"] == path)
+}
+
+fn finds_of(record: &Value) -> Vec<(String, u64)> {
+    record["finds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|one| {
+            (
+                one["kind"].as_str().unwrap_or_default().to_owned(),
+                one["line"].as_u64().unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn records_that_seem_to_hold_a_secret_are_listed_and_only_the_chosen_ones_are_cleaned() {
+    let s = Scratch::new("secrets-list");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let key = made_up_key();
+    let made_up = "not-a-real-password";
+    let text = format!("# Older\n\npassword={made_up}\nkey {key}\nThe rest stays.\n");
+    let [first, second] =
+        ["monday", "tuesday"].map(|shift| format!("shifts/{shift}/receipts/01-pier-aa11.md"));
+    a.write(&first, &text);
+    a.write(&second, &text);
+
+    let state = ns(&a.project, &a.home, &["share"]);
+    let listed = seemed(&state, &first).unwrap_or_else(|| panic!("listed: {state}"));
+    assert_eq!(
+        finds_of(listed),
+        [("password".to_owned(), 3), ("key".to_owned(), 4)],
+        "{listed}"
+    );
+    assert_eq!(listed["fixed"], Value::Null, "{listed}");
+    let dumped = state.to_string();
+    assert!(!dumped.contains(made_up), "{dumped}");
+    assert!(!dumped.contains(&key), "{dumped}");
+    let (said, code) = a.says(&["share"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("secrets"), "{said}");
+    assert!(said.contains("password"), "{said}");
+    assert!(said.contains("line 3"), "{said}");
+    assert!(!said.contains(made_up), "{said}");
+    assert!(!said.contains(&key), "{said}");
+    assert_eq!(a.read(&first), text, "listing changes nothing");
+
+    let preview = ns(&a.project, &a.home, &["share", "--clean", &first]);
+    assert_eq!(preview["applied"], false, "{preview}");
+    assert_eq!(a.read(&first), text, "a preview changes nothing");
+    let applied = ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", &first, "--apply"],
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    let next = a.read(&first);
+    assert!(!next.contains(made_up), "{next}");
+    assert!(!next.contains(&key), "{next}");
+    assert!(next.contains("# Older"), "{next}");
+    assert!(next.contains("The rest stays."), "{next}");
+    assert!(next.contains("password="), "{next}");
+    assert_eq!(a.read(&second), text, "nobody chose it");
+
+    let preview = ns(&a.project, &a.home, &["share", "--set", "evidence=shared"]);
+    assert!(
+        seemed(&preview, &second).is_some(),
+        "a --set preview lists what would be shared: {preview}"
+    );
+}
+
+#[test]
+fn settings_signed_lines_and_raw_data_that_seem_to_hold_a_secret_are_listed_and_not_written() {
+    let s = Scratch::new("secrets-fixed");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let key = made_up_key();
+    let made_up = "not-a-real-password";
+    let mut rules: Value = serde_json::from_str(RULES).expect("the template");
+    rules["watchAgent"] = format!("password={made_up}").into();
+    a.write("rules.json", &rules.to_string());
+    let signed = "shifts/monday/receipts/events.jsonl";
+    let signed_text = format!("{{\"signature\":\"x\",\"note\":\"password={made_up}\"}}\n");
+    a.write(signed, &signed_text);
+    let raw = "shifts/monday/runtime/note.txt";
+    let raw_text = format!("password={made_up}\n{key}\n");
+    a.write(raw, &raw_text);
+    let ignore = a.read(".gitignore");
+    a.write(
+        ".gitignore",
+        &format!("{ignore}\n!/shifts/*/runtime/\n!/shifts/*/runtime/note.txt\n"),
+    );
+
+    let state = ns(&a.project, &a.home, &["share"]);
+    let settings = seemed(&state, "rules.json").unwrap_or_else(|| panic!("settings: {state}"));
+    assert_eq!(settings["fixed"], "settings", "{settings}");
+    let signed_listed = seemed(&state, signed).unwrap_or_else(|| panic!("signed: {state}"));
+    assert_eq!(signed_listed["fixed"], "signed", "{signed_listed}");
+    let raw_listed = seemed(&state, raw).unwrap_or_else(|| panic!("raw: {state}"));
+    assert_eq!(raw_listed["fixed"], "raw", "{raw_listed}");
+    let dumped = state.to_string();
+    assert!(!dumped.contains(made_up), "{dumped}");
+    assert!(!dumped.contains(&key), "{dumped}");
+
+    for path in ["rules.json", signed, raw] {
+        let (said, code) = a.says(&["share", "--clean", path, "--apply"]);
+        assert_eq!(code, 1, "{path}: {said}");
+    }
+    assert_eq!(a.read("rules.json"), rules.to_string());
+    assert_eq!(a.read(signed), signed_text);
+    assert_eq!(a.read(raw), raw_text);
+
+    let preview = ns(&a.project, &a.home, &["share", "--clean", "shifts/monday"]);
+    assert_eq!(preview["applied"], false, "{preview}");
+    let left = |path: &str| {
+        preview["leftSecrets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|one| one["path"] == path)
+    };
+    assert!(left(signed), "{preview}");
+    assert!(left(raw), "{preview}");
+    let applied = ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", "shifts/monday", "--apply"],
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    let left = |path: &str| {
+        applied["leftSecrets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|one| one["path"] == path)
+    };
+    assert!(left(signed), "{applied}");
+    assert!(left(raw), "{applied}");
+    assert_eq!(a.read("rules.json"), rules.to_string());
+    assert_eq!(a.read(signed), signed_text);
+    assert_eq!(a.read(raw), raw_text);
+}
+
+#[test]
+fn with_sharing_off_a_secret_in_a_receipt_is_not_listed_and_stays() {
+    let s = Scratch::new("secrets-share-off");
+    git(&s.0, &["init", "-q", "--bare", "code.git"]);
+    let a = Member::join(&s, Kept::WithTheCode, "a");
+    write(&a.project.join("README.md"), "# Harbor\n");
+    write(&a.project.join(".gitignore"), ".nightshift/\n");
+    a.write("state-version", "5\n");
+    a.write("rules.json", RULES);
+    a.write("plans/harbor/contract.md", PLAN);
+    git(&a.project, &["add", "README.md", ".gitignore"]);
+    git(&a.project, &["commit", "-q", "-m", "save"]);
+    let key = made_up_key();
+    let text = format!("# Older\n\npassword=not-a-real-password\nkey {key}\n");
+    let receipt = "shifts/monday/receipts/01-pier-aa11.md";
+    a.write(receipt, &text);
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert!(seemed(&state, receipt).is_none(), "{state}");
+    assert_eq!(a.read(receipt), text);
+}
+
+#[test]
+fn the_secret_settings_decide_what_listing_and_clean_take_out() {
+    let key = made_up_key();
+    let text = format!("# Older\n\nkey {key}\nid ACME-123456789012\nThe rest stays.\n");
+    let receipt = "shifts/monday/receipts/01-pier-aa11.md";
+
+    let s = Scratch::new("secrets-list-off");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["takeOutSecrets"] = false.into();
+    a.write("rules.json", &rules.to_string());
+    a.write(receipt, &text);
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert!(seemed(&state, receipt).is_none(), "{state}");
+    ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", receipt, "--apply"],
+    );
+    assert!(a.read(receipt).contains(&key), "{}", a.read(receipt));
+
+    let s = Scratch::new("secrets-list-own-off");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["useOwnSecretList"] = false.into();
+    rules["alsoTakeOutSecrets"] = "ACME-[0-9]{12}".into();
+    a.write("rules.json", &rules.to_string());
+    a.write(receipt, &text);
+    let state = ns(&a.project, &a.home, &["share"]);
+    let listed = seemed(&state, receipt).unwrap_or_else(|| panic!("listed: {state}"));
+    assert_eq!(finds_of(listed), [("pattern".to_owned(), 4)], "{listed}");
+    ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", receipt, "--apply"],
+    );
+    let next = a.read(receipt);
+    assert!(next.contains(&key), "{next}");
+    assert!(!next.contains("ACME-123456789012"), "{next}");
+    assert!(next.contains("The rest stays."), "{next}");
+
+    let s = Scratch::new("secrets-list-never");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["alsoTakeOutSecrets"] = "ACME-[0-9]{12}".into();
+    rules["neverTakeOutSecrets"] = "ACME-123456789012".into();
+    a.write("rules.json", &rules.to_string());
+    a.write(receipt, &text);
+    let state = ns(&a.project, &a.home, &["share"]);
+    let listed = seemed(&state, receipt).unwrap_or_else(|| panic!("listed: {state}"));
+    assert!(
+        finds_of(listed).iter().all(|(kind, _)| kind != "pattern"),
+        "{listed}"
+    );
+    ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", receipt, "--apply"],
+    );
+    assert!(
+        a.read(receipt).contains("ACME-123456789012"),
+        "{}",
+        a.read(receipt)
+    );
+}
+
+#[test]
+fn a_broken_secret_pattern_is_named_and_the_own_list_still_lists() {
+    let s = Scratch::new("secrets-broken");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let key = made_up_key();
+    let receipt = "shifts/monday/receipts/01-pier-aa11.md";
+    let text = format!("# Older\n\nkey {key}\nid ACME-123456789012\nThe rest stays.\n");
+    a.write(receipt, &text);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["alsoTakeOutSecrets"] = "ACME-[0-9".into();
+    a.write("rules.json", &rules.to_string());
+    let state = ns(&a.project, &a.home, &["share"]);
+    let problem = state["secretProblem"].as_str().unwrap_or_default();
+    assert!(problem.contains("ACME-[0-9"), "{state}");
+    assert!(problem.contains("alsoTakeOutSecrets"), "{state}");
+    let listed = seemed(&state, receipt).unwrap_or_else(|| panic!("listed: {state}"));
+    assert!(
+        finds_of(listed).iter().any(|(kind, _)| kind == "key"),
+        "{listed}"
+    );
+    assert_eq!(a.read(receipt), text, "listing changes nothing");
+    let (said, code) = a.says(&["share"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ACME-[0-9"), "{said}");
+    let (said, code) = a.says(&["share", "--set", "evidence=shared"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ACME-[0-9"), "{said}");
+    let (said, code) = a.says(&["share", "--clean", receipt]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ACME-[0-9"), "{said}");
+    ns(
+        &a.project,
+        &a.home,
+        &["share", "--clean", receipt, "--apply"],
+    );
+    let next = a.read(receipt);
+    assert!(!next.contains(&key), "{next}");
+    assert!(next.contains("ACME-123456789012"), "{next}");
+    assert!(next.contains("The rest stays."), "{next}");
+}
+
 #[test]
 fn a_shared_archive_keeps_the_raw_data_of_older_shifts_personal() {
     let s = Scratch::new("filed-raw");
@@ -1578,4 +1883,305 @@ fn a_shared_archive_keeps_the_raw_data_of_older_shifts_personal() {
     let visible = git(&a.project, &["status", "--porcelain", "-uall"]);
     assert!(visible.contains(receipt), "{visible}");
     assert!(!raw.iter().any(|file| visible.contains(file)), "{visible}");
+}
+
+const OWN_FILES: &[&str] = &[
+    "plans/harbor/notes.txt",
+    "mine.md",
+    "extra",
+    "extra/keep.txt",
+    "shifts/night/receipts/notes.txt",
+    "shifts/night/receipts/notes.md",
+    "shifts/night/receipts/01-pier-aa11/notes.txt",
+    "shifts/night/runtime/events/notes.txt",
+    "archive/filed/notes.txt",
+    "archive/filed/notes.md",
+    "archive/filed/receipts/notes.txt",
+    "archive/filed/receipts/notes.md",
+    "archive/filed/receipts/01-pier-aa11/notes.txt",
+];
+
+fn own_files_team(name: &str) -> (Scratch, Member) {
+    let s = Scratch::new(name);
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    a.write("plans/harbor/notes.txt", "notes\n");
+    a.write(
+        "plans/harbor/README.md",
+        "# Harbor\n\n[the contract](contract.md)\n",
+    );
+    a.write("mine.md", "# Mine\n");
+    a.write("extra/keep.txt", "keep\n");
+    a.write("secret-own.txt", "private\n");
+    a.write("shifts/night/receipts/notes.txt", "notes\n");
+    a.write("shifts/night/receipts/notes.md", "# Notes\n");
+    a.write("shifts/night/receipts/01-pier-aa11.md", "# 1. Pier\n");
+    a.write("shifts/night/receipts/01-pier-aa11/notes.txt", "notes\n");
+    a.write("shifts/night/runtime/events/notes.txt", "notes\n");
+    a.write("shifts/night/runtime/events/session.jsonl", "{}\n");
+    a.write("archive/filed/.shift-id", "filed\n");
+    a.write("archive/filed/contract.md", PLAN);
+    a.write("archive/filed/notes.txt", "notes\n");
+    a.write("archive/filed/notes.md", "# Notes\n");
+    a.write("archive/filed/receipts/notes.txt", "notes\n");
+    a.write("archive/filed/receipts/notes.md", "# Notes\n");
+    a.write("archive/filed/receipts/01-pier-aa11.md", "# 1. Pier\n");
+    a.write("archive/filed/receipts/01-pier-aa11/notes.txt", "notes\n");
+    ns(
+        &a.project,
+        &a.home,
+        &["share", "--set", "events=shared", "--apply"],
+    );
+    let ignore = a.read(".gitignore");
+    a.write(
+        ".gitignore",
+        &format!(
+            "{ignore}\n!/mine.md\n!/extra/\n!/shifts/*/receipts/*/\n!/archive/*/receipts/*/\n"
+        ),
+    );
+    (s, a)
+}
+
+#[test]
+fn own_files_the_team_gets_are_listed_apart_from_the_pages_nightshift_draws() {
+    let (_s, a) = own_files_team("own-files");
+    let state = ns(&a.project, &a.home, &["share"]);
+    let own = strings(&state["own"]);
+    let drawn = strings(&state["reconstructable"]);
+    for path in OWN_FILES {
+        assert!(own.contains(&path.to_string()), "{path} own: {state}");
+        assert!(
+            !drawn.contains(&path.to_string()),
+            "{path} reconstructable: {state}"
+        );
+    }
+    for path in [
+        "shifts/night/receipts/01-pier-aa11.md",
+        "shifts/night/runtime/events/session.jsonl",
+        "archive/filed/receipts/01-pier-aa11.md",
+        "archive/filed/contract.md",
+    ] {
+        assert!(!own.contains(&path.to_owned()), "{path} own: {state}");
+    }
+    assert!(
+        !own.contains(&"secret-own.txt".to_owned()),
+        "ignored own file: {state}"
+    );
+    assert!(
+        drawn.contains(&"plans/harbor/README.md".to_owned()),
+        "{state}"
+    );
+    assert!(
+        !own.contains(&"plans/harbor/README.md".to_owned()),
+        "{state}"
+    );
+    assert!(
+        !own.contains(&"plans/harbor/contract.md".to_owned()),
+        "{state}"
+    );
+}
+
+#[test]
+fn the_share_text_lists_own_files_apart_from_the_pages_nightshift_draws() {
+    let (_s, a) = own_files_team("own-files-text");
+    let (said, code) = a.says(&["share"]);
+    assert_eq!(code, 0, "{said}");
+    for path in OWN_FILES {
+        assert!(
+            said.lines().any(|line| line == format!("own {path}")),
+            "{said}"
+        );
+        assert!(
+            !said
+                .lines()
+                .any(|line| line == format!("reconstructable {path}")),
+            "{said}"
+        );
+    }
+    assert!(
+        !said.lines().any(|line| line == "own secret-own.txt"),
+        "{said}"
+    );
+}
+
+/// Starts `a`'s waiting plan, arms the conversation, and gives the first item a receipt of `text`.
+fn receipt_at_work(a: &Member, text: &str) -> (String, PathBuf) {
+    let (said, code) = a.start(["--plan", "harbor"]);
+    assert_eq!(code, 0, "{said}");
+    let shift = a.shifts().remove(0);
+    let own = |rel: &str| format!("shifts/{shift}/{rel}");
+    a.write(&own("runtime/.shift-armed"), "");
+    a.write(
+        &own("runtime/.shift-session"),
+        &format!("{CONVERSATION}\n\n\n\nclaude\n"),
+    );
+    let _ = crate::support::plugin_root();
+    let site = Site::open(&a.project, Some(shift.clone())).expect("the site opens");
+    let receipt = nightshift_application::receipt::receipts::path(&site, "1. Pier.", None);
+    write(&receipt, text);
+    (shift, receipt)
+}
+
+fn tick_first(a: &Member, shift: &str) {
+    let list = format!("shifts/{shift}/contract.md");
+    a.write(&list, &a.read(&list).replace("- [ ]", "- [x]"));
+    a.hook("pulse", "true");
+}
+
+#[test]
+fn a_tick_takes_a_password_and_a_key_out_of_a_shared_receipt() {
+    let s = Scratch::new("secrets-tick");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let key = format!("{}{}", "sk-", "abcdefghijklmnopqrstuv");
+    let older = format!("# Older\n\npassword=kept-as-written\n{key}\nThe rest stays.\n");
+    a.write("shifts/monday/receipts/01-pier-aa11.md", &older);
+    let text = format!("# 1. Pier\n\npassword=not-a-real-password\nkey {key}\nThe rest stays.\n");
+    let (shift, receipt) = receipt_at_work(&a, &text);
+    tick_first(&a, &shift);
+    let next = crate::support::read_record(&receipt).expect("the receipt reads");
+    assert!(!next.contains("not-a-real-password"), "{next}");
+    assert!(!next.contains(&key), "{next}");
+    assert!(next.contains("# 1. Pier"), "{next}");
+    assert!(next.contains("The rest stays."), "{next}");
+    assert!(next.contains("password="), "{next}");
+    assert_eq!(a.read("shifts/monday/receipts/01-pier-aa11.md"), older);
+    let log = a.read(&format!("shifts/{shift}/runtime/shift-log.md"));
+    assert!(log.contains("password"), "{log}");
+    assert!(log.contains("key"), "{log}");
+    assert!(!log.contains("not-a-real-password"), "{log}");
+    assert!(!log.contains(&key), "{log}");
+}
+
+#[test]
+fn with_sharing_off_a_tick_leaves_a_password_and_a_key_as_they_are() {
+    let s = Scratch::new("secrets-off");
+    git(&s.0, &["init", "-q", "--bare", "code.git"]);
+    let a = Member::join(&s, Kept::WithTheCode, "a");
+    write(&a.project.join("README.md"), "# Harbor\n");
+    write(&a.project.join(".gitignore"), ".nightshift/\n");
+    a.write("state-version", "5\n");
+    a.write("rules.json", RULES);
+    a.write("plans/harbor/contract.md", PLAN);
+    git(&a.project, &["add", "README.md", ".gitignore"]);
+    git(&a.project, &["commit", "-q", "-m", "save"]);
+    let key = format!("{}{}", "sk-", "abcdefghijklmnopqrstuv");
+    let text = format!("# 1. Pier\n\npassword=not-a-real-password\nkey {key}\nThe rest stays.\n");
+    let (shift, receipt) = receipt_at_work(&a, &text);
+    tick_first(&a, &shift);
+    let next = crate::support::read_record(&receipt).expect("the receipt reads");
+    assert!(next.contains("password=not-a-real-password"), "{next}");
+    assert!(next.contains(&key), "{next}");
+}
+
+#[test]
+fn the_secret_settings_decide_what_a_tick_takes_out() {
+    let key = format!("{}{}", "sk-", "abcdefghijklmnopqrstuv");
+    let text = format!("# 1. Pier\n\nkey {key}\nid ACME-123456789012\nThe rest stays.\n");
+
+    let s = Scratch::new("secrets-check-off");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["takeOutSecrets"] = false.into();
+    a.write("rules.json", &rules.to_string());
+    let (shift, receipt) = receipt_at_work(&a, &text);
+    tick_first(&a, &shift);
+    let next = crate::support::read_record(&receipt).expect("the receipt reads");
+    assert!(next.contains(&key), "{next}");
+
+    let s = Scratch::new("secrets-own-off");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["useOwnSecretList"] = false.into();
+    rules["alsoTakeOutSecrets"] = "ACME-[0-9]{12}".into();
+    a.write("rules.json", &rules.to_string());
+    let (shift, receipt) = receipt_at_work(&a, &text);
+    tick_first(&a, &shift);
+    let next = crate::support::read_record(&receipt).expect("the receipt reads");
+    assert!(next.contains(&key), "{next}");
+    assert!(!next.contains("ACME-123456789012"), "{next}");
+    assert!(next.contains("The rest stays."), "{next}");
+
+    let s = Scratch::new("secrets-never");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["alsoTakeOutSecrets"] = "ACME-[0-9]{12}".into();
+    rules["neverTakeOutSecrets"] = "ACME-123456789012".into();
+    a.write("rules.json", &rules.to_string());
+    let (shift, receipt) = receipt_at_work(&a, &text);
+    tick_first(&a, &shift);
+    let next = crate::support::read_record(&receipt).expect("the receipt reads");
+    assert!(next.contains("ACME-123456789012"), "{next}");
+}
+
+#[test]
+fn a_hand_edited_broken_secret_pattern_leaves_the_own_list_on() {
+    let s = Scratch::new("secrets-broken-tick");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let key = format!("{}{}", "sk-", "abcdefghijklmnopqrstuv");
+    let text = format!("# 1. Pier\n\nkey {key}\nid ACME-123456789012\nThe rest stays.\n");
+    let (shift, receipt) = receipt_at_work(&a, &text);
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["alsoTakeOutSecrets"] = "ACME-[0-9".into();
+    a.write("rules.json", &rules.to_string());
+    tick_first(&a, &shift);
+    let next = crate::support::read_record(&receipt).expect("the receipt reads");
+    assert!(!next.contains(&key), "{next}");
+    assert!(next.contains("ACME-123456789012"), "{next}");
+    assert!(next.contains("The rest stays."), "{next}");
+}
+
+#[test]
+fn the_first_share_offers_signing_once_and_a_no_is_kept() {
+    let s = Scratch::new("share-offer");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    a.write("shifts/night/runtime/evidence/pier.png", "png\n");
+    let preview = ns(&a.project, &a.home, &["share", "--set", "evidence=shared"]);
+    assert_eq!(preview["offerSigning"], false, "{preview}");
+    let applied = ns(
+        &a.project,
+        &a.home,
+        &["share", "--set", "evidence=shared", "--apply"],
+    );
+    assert_eq!(applied["applied"], true, "{applied}");
+    assert_eq!(applied["offerSigning"], true, "{applied}");
+    let again = ns(
+        &a.project,
+        &a.home,
+        &["share", "--set", "evidence=shared", "--apply"],
+    );
+    assert_eq!(again["offerSigning"], false, "{again}");
+
+    let s = Scratch::new("share-offer-no");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    a.write("shifts/night/runtime/evidence/pier.png", "png\n");
+    let first = ns(
+        &a.project,
+        &a.home,
+        &["share", "--set", "evidence=shared", "--apply"],
+    );
+    assert_eq!(first["offerSigning"], true, "{first}");
+    let declined = ns(&a.project, &a.home, &["share", "--offer", "declined"]);
+    assert_eq!(declined["shareOffer"], "declined", "{declined}");
+    let later = ns(
+        &a.project,
+        &a.home,
+        &["share", "--set", "evidence=shared", "--apply"],
+    );
+    assert_eq!(later["offerSigning"], false, "{later}");
+}
+
+/// What is listed as a secret follows the project's settings, also beside the one shift of the
+/// project, which keeps the settings it started with.
+#[test]
+fn the_list_of_secrets_follows_the_projects_settings_beside_its_only_shift() {
+    let _ = crate::support::plugin_root();
+    let s = Scratch::new("secrets-beside-a-shift");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let (shift, _receipt) = receipt_at_work(&a, "# 1. Pier\n\nNothing here.\n");
+    let mut rules: Value = serde_json::from_str(RULES).expect("the rules read");
+    rules["neverTakeOutSecrets"] = "example-only-value".into();
+    a.write("rules.json", &rules.to_string());
+    let older = &format!("shifts/{shift}/receipts/older.md");
+    a.write(older, "# Older\n\npassword=example-only-value\n");
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert!(seemed(&state, older).is_none(), "{state}");
 }

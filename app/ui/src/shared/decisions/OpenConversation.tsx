@@ -16,6 +16,12 @@ const OPENER = /\bns conversation ([\w-]+)/;
 /** The label of the conversation `text` says how to open; null when it names none. */
 export const conversationIn = (text: string): string | null => OPENER.exec(text)?.[1] ?? null;
 
+/** A line of a record that says only how to open its conversation. */
+const OPENER_LINE = /^\*\*[^*:\n]+:\*\*[ \t]*`ns conversation [\w-]+`[ \t]*$/gm;
+
+/** `text` without the line that names its conversation, for a page that shows the way to open it instead. */
+export const withoutConversation = (text: string): string => text.replace(OPENER_LINE, "").trimEnd();
+
 /** How to open the conversation a shared record names by its label: its own command and links, read from what this computer keeps once asked for. */
 export const OpenConversation = ({ projectId, label }: Readonly<{ projectId: string; label: string }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);

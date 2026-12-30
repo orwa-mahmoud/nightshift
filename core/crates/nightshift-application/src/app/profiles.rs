@@ -6,21 +6,26 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use nightshift_infra::archive;
-use nightshift_infra::catalog::{self, Entry};
-use nightshift_infra::profile;
-use nightshift_infra::rule_change::{self, Scope};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::filing::archive;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::catalog::{self, Entry};
+use crate::rules::owner_request;
+use crate::rules::profile;
+use crate::rules::profile_review::{self, Kind, Tick};
+use crate::rules::rule_change::{self, Scope};
+use nightshift_domain::owner_request::{Change, Proposal};
 
-use super::catalogs::{self, is_persons, is_projects, CatalogsError};
+use super::catalogs::{self, CatalogsError};
 use super::contract::value;
 use super::plans::IN_THE_APP;
 use super::{plugin, projects};
 
 fn site(project: &Path) -> Result<Site, CatalogsError> {
     let workspace = workspace_root(project).map_err(|_| CatalogsError::NotFound)?;
-    Site::open(&workspace, None).map_err(|e| CatalogsError::Unreadable(e.to_string()))
+    Site::open(&workspace, None)
+        .map(|site| site.of_project())
+        .map_err(|e| CatalogsError::Unreadable(e.to_string()))
 }
 
 /// The profile the project's own rules file chooses; `None` when it chooses none.
@@ -39,12 +44,12 @@ fn chosen(site: &Site) -> Result<Option<String>, CatalogsError> {
 /// The keys at which the project's own folders answer for a profile, whatever the person or
 /// Nightshift keeps there.
 fn own(plugin: &Path, site: &Site) -> Vec<String> {
-    catalog::survey(plugin, Some(site), profile::PROFILES)
-        .tree
+    let held = catalog::survey(plugin, Some(site), profile::PROFILES);
+    held.tree
         .entries
-        .into_iter()
-        .filter(|e| is_projects(&e.source))
-        .map(|e| e.key)
+        .iter()
+        .filter(|e| held.is_projects(e))
+        .map(|e| e.key.clone())
         .collect()
 }
 
@@ -112,13 +117,11 @@ pub fn choose(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
     Ok(json!({ "profile": chosen(&site)? }))
 }
 
-/// The entry in force at `key` of the catalog `name` for `site`.
-fn entry(plugin: &Path, site: &Site, name: &str, key: &str) -> Option<Entry> {
-    catalog::survey(plugin, Some(site), name)
-        .tree
-        .entries
-        .into_iter()
-        .find(|e| e.key == key)
+/// The entry in force at `key` of the catalog `name` for `site`, when it is the person's own.
+fn persons_entry(plugin: &Path, site: &Site, name: &str, key: &str) -> Option<Entry> {
+    let held = catalog::survey(plugin, Some(site), name);
+    let entry = held.tree.entries.iter().find(|e| e.key == key)?;
+    held.is_persons(entry).then(|| entry.clone())
 }
 
 /// Whether what the project's team keeps in the catalog `name` reaches others through Git.
@@ -138,8 +141,7 @@ fn only_persons(
     site: &Site,
     key: &str,
 ) -> Result<Vec<(&'static str, Entry)>, CatalogsError> {
-    let Some(own) = entry(plugin, site, profile::PROFILES, key).filter(|e| is_persons(&e.source))
-    else {
+    let Some(own) = persons_entry(plugin, site, profile::PROFILES, key) else {
         return Ok(Vec::new());
     };
     if !reaches_others(site, profile::PROFILES) {
@@ -150,8 +152,8 @@ fn only_persons(
         .picks
         .iter()
         .filter(|(name, _)| reaches_others(site, name))
-        .filter_map(|(name, picked)| Some((*name, entry(plugin, site, name, picked)?)))
-        .filter(|(_, e)| is_persons(&e.source) && e.replaced.is_empty())
+        .filter_map(|(name, picked)| Some((*name, persons_entry(plugin, site, name, picked)?)))
+        .filter(|(_, e)| e.replaced.is_empty())
         .collect();
     lacking.push((profile::PROFILES, own));
     Ok(lacking)
@@ -199,4 +201,113 @@ pub fn give(project: &Path, body: &Value) -> Result<Value, CatalogsError> {
         catalogs::change(Some(project), name, &copy)?;
     }
     reach(project, key)
+}
+
+/// What applying the profile `key` would change. `project` is `None` for every project the person keeps.
+///
+/// # Errors
+/// The profile key is empty, or a project or a copy cannot be read.
+pub fn review(project: Option<&Path>, key: &str) -> Result<Value, CatalogsError> {
+    if key.trim().is_empty() {
+        return Err(CatalogsError::Invalid(
+            "key is the profile to review".to_owned(),
+        ));
+    }
+    profile_review::review(key, project, project.is_none())
+        .map(|review| review.json())
+        .map_err(CatalogsError::Unreadable)
+}
+
+/// Apply the profile `body` names to the targets the owner ticked. A running shift needs the
+/// person's click. Answers the review as it now stands.
+///
+/// # Errors
+/// The request is not one, a target is not listed, a shift has ended, or the click is missing.
+pub fn apply(
+    project: Option<&Path>,
+    key: &str,
+    body: &Value,
+    by_person: bool,
+) -> Result<Value, CatalogsError> {
+    if key.trim().is_empty() {
+        return Err(CatalogsError::Invalid(
+            "key is the profile to apply".to_owned(),
+        ));
+    }
+    let ticks = ticks_of(body, project.is_none())?;
+    let person = project.is_none();
+    let running = profile_review::running_ticks(key, &ticks, project, person)
+        .map_err(CatalogsError::Unreadable)?;
+    if !running.is_empty() && !by_person {
+        return Err(CatalogsError::Refused {
+            reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+            detail: "applying a profile to a running shift needs the owner's click".to_owned(),
+        });
+    }
+    if by_person {
+        for target in &running {
+            let asked = Proposal {
+                change: Change::Profile {
+                    profile: key.to_owned(),
+                    shift: target.id.clone(),
+                },
+                from: target.id.clone(),
+                to: key.to_owned(),
+                settled: false,
+            };
+            let site = site(&target.project)?;
+            owner_request::clicked(&site, &asked.change, "the owner applied it in the app")
+                .map_err(|e| CatalogsError::Unreadable(e.to_string()))?;
+        }
+    }
+    profile_review::apply(key, &ticks, project, person)
+        .map(|review| review.json())
+        .map_err(|why| CatalogsError::Refused {
+            reason: value("CATALOG_REFUSALS", "refused").to_owned(),
+            detail: why,
+        })
+}
+
+fn ticks_of(body: &Value, person: bool) -> Result<Vec<Tick>, CatalogsError> {
+    let rows = body
+        .get("targets")
+        .and_then(Value::as_array)
+        .ok_or_else(|| CatalogsError::Invalid("targets lists what the owner ticked".to_owned()))?;
+    let mut ticks = Vec::new();
+    for row in rows {
+        let kind = row
+            .get("kind")
+            .and_then(Value::as_str)
+            .and_then(Kind::named)
+            .ok_or_else(|| {
+                CatalogsError::Invalid(
+                    "each target is a plan, a running shift or a paused shift".to_owned(),
+                )
+            })?;
+        let id = row
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| {
+                CatalogsError::Invalid("each target names its plan or shift".to_owned())
+            })?
+            .to_owned();
+        let project = match row.get("projectId").and_then(Value::as_str) {
+            Some(id) => Some(
+                projects::by_id(id)
+                    .map_err(CatalogsError::Unreadable)?
+                    .ok_or(CatalogsError::NotFound)?
+                    .path
+                    .into(),
+            ),
+            None if person => {
+                return Err(CatalogsError::Invalid(
+                    "each target names its project".to_owned(),
+                ));
+            }
+            None => None,
+        };
+        ticks.push(Tick { project, kind, id });
+    }
+    Ok(ticks)
 }

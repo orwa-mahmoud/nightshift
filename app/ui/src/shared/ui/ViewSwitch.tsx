@@ -1,12 +1,16 @@
 import { classNames } from "@core/class-names";
-import { Group, SegmentedControl, Tooltip } from "@mantine/core";
+import { Group, SegmentedControl, Tooltip, VisuallyHidden } from "@mantine/core";
+import { useFormat } from "@shared/format";
 import { type ReactNode, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import classes from "./view-switch.module.css";
 
 export interface ViewOption<V extends string> {
   readonly value: V;
   readonly label: string;
   readonly icon?: ReactNode;
+  /** How many in it wait for the person; it shows also where the name is put away, and nothing shows for none. */
+  readonly open?: number | undefined;
 }
 
 interface Props<V extends string> {
@@ -19,6 +23,19 @@ interface Props<V extends string> {
   /** Each view as its icon alone, named on hover and to a screen reader. */
   readonly iconsOnly?: boolean;
 }
+
+/** How many wait in a view, on its icon or beside its name. */
+const OpenCount = ({ count }: Readonly<{ count: number | undefined }>) => {
+  const { t } = useTranslation();
+  const format = useFormat();
+  if (count === undefined || count === 0) return null;
+  return (
+    <span className={classes.open} data-testid="open-count">
+      <span aria-hidden>{format.number(count)}</span>
+      <VisuallyHidden>{` ${t("openCount", { count })}`}</VisuallyHidden>
+    </span>
+  );
+};
 
 /** A view's icon and name; with its name put away, the icon alone, named on hover and to a screen reader. */
 const optionLabel = <V extends string>(option: ViewOption<V>, iconsOnly: boolean, away: boolean): ReactNode => {
@@ -39,6 +56,7 @@ const optionLabel = <V extends string>(option: ViewOption<V>, iconsOnly: boolean
         <span className={classNames(classes.name, away ? classes.away : undefined)}>
           {option.label}
         </span>
+        <OpenCount count={option.open} />
       </Group>
     </Tooltip>
   );

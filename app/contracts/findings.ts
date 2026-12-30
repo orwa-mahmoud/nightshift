@@ -2,7 +2,7 @@
 export const FINDING_DISPOSITIONS = ["fixed", "ignored", "answered", "rejected-because", "accepted-tradeoff"] as const;
 export type FindingDisposition = (typeof FINDING_DISPOSITIONS)[number];
 
-/** One finding a snag log leaves open. The log gives it no id, so this one is worked out from its words. */
+/** One finding still open. Its id is that of its file, or worked out from its words while it is a line of a log. */
 export interface OpenFinding {
   readonly id: string;
   readonly title: string;
@@ -16,7 +16,7 @@ export interface OpenFinding {
   readonly shiftId: string | null;
   /** The item it names, when the shift's list has it. */
   readonly item: { readonly id: string; readonly title: string } | null;
-  /** The log's file, relative to the project. */
+  /** The file that holds it, relative to the project: its own, or the log while it is still a line of it. */
   readonly path: string;
 }
 

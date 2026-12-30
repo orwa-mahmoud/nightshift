@@ -6,8 +6,8 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::support::Fixture;
-use nightshift_infra::decisions::{store, StoreError};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::decisions::{store, StoreError};
 
 const LIST: &str =
     "# Punch List — night\n\n## Items\n\n- [ ] **2. Second item.** <!-- id: bb22 -->\n";
@@ -54,6 +54,7 @@ fn decisions(site: &Fixture) -> Vec<(String, String)> {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             let text: Vec<String> = text
                 .split('\n')
+                .filter(|l| !l.starts_with("recorded-by:"))
                 .map(|l| {
                     for key in ["created: ", "answered: "] {
                         if l.starts_with(key) {

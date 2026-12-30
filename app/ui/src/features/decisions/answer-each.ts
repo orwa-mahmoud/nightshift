@@ -6,11 +6,11 @@ export const BULK_ANSWERS = ["approve", "later", "ignore"] as const satisfies re
 export type BulkAnswer = (typeof BULK_ANSWERS)[number];
 
 /** Gives every decision the same answer, one after another: each is a record of its own, and one that fails leaves the others answered. */
-export const answerEach = async (decisions: readonly ProjectDecision[], answer: BulkAnswer, onEach: () => void = () => undefined) => {
+export const answerEach = async (decisions: readonly ProjectDecision[], answer: BulkAnswer, byPerson: boolean, onEach: () => void = () => undefined) => {
   const failures: unknown[] = [];
   for (const decision of decisions) {
     try {
-      await answerDecision(decision.projectId, decision.id, answer, "", "");
+      await answerDecision(decision.projectId, decision.id, { answer, byPerson });
     } catch (error) {
       reportUnexplained(error, `decision.answer:${decision.id}`);
       failures.push(error);

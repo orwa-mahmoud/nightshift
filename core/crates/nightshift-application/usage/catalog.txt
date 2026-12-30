@@ -1,4 +1,4 @@
-ns catalog — shape a catalog's own folders: the team's in the project, or yours.
+ns catalog — shape a catalog's own folders, the team's in the project or yours, and say what else every project reads.
 
   ns catalog folder --key KEY [--title TEXT] [--description TEXT]
   ns catalog move   --key KEY --to KEY [--folder]
@@ -10,14 +10,17 @@ ns catalog — shape a catalog's own folders: the team's in the project, or your
   ns catalog delete --key KEY [--folder]
   ns catalog use    --key KEY --plan NAME
   ns catalog order  --keys KEY,KEY...
+  ns catalog add-folder  --from FOLDER
+  ns catalog drop-folder --from FOLDER
+  ns catalog template    --from FILE
 
   every form: [--catalog NAME] [--for team|me] [--project DIR] [--plugin-root DIR]
 
 NAME is shifts (the default), evidence, gates, edge-cases, receipts, plan-items, plan-contracts,
 morning-reports, profiles, priorities or tags. --for team (the default) writes the project's folder,
 {records}/catalogs/<catalog>/, which travels through Git; --for me writes your user folder,
-which every project of yours reads. The shipped catalog and the folders the
-rules file names are never written.
+which every project of yours reads. The ready-made entries and the folders you or the
+rules file name are never written.
 
 folder  makes the folder KEY; a title writes the README.md that names its group.
 move    moves the entry KEY of that folder to another key; --folder moves the whole folder.
@@ -29,7 +32,10 @@ new     starts the entry KEY from the template in force. A title or a descriptio
 save    checks the text in FILE against what Nightshift reads from an entry of that catalog,
         then writes it as the entry KEY. --title and --description set its heading; --set
         sets a fact the catalog reads: ending (shifts), match (gates), files, min, type
-        (evidence), color (priorities, tags). A text that fails is not written; each problem is printed as
+        (evidence), color (priorities, tags), and a profile's planItem, planContract, receipt,
+        morningReport, gates, checks, forbiddenCommands, neverCommitPatterns, protectedDirs,
+        sudo, containers, global-packages, daemons, external-services, skills, brainstorming,
+        evidence and review. A text that fails is not written; each problem is printed as
         `problem<TAB>line<TAB>what`, the line empty for a part the entry lacks.
 hide    takes KEY, or every entry under the folder KEY, out of what catalog-index lists: for
         the team, or with --for me for you alone. The entry stays where it is; show undoes it.
@@ -45,8 +51,18 @@ order   puts the priorities or the tags in the order given, first to last; entri
         follow by name. With no key (--keys "") that folder's order goes, and the one beneath
         it is in force again: yours, then the shipped one.
 
+add-folder, drop-folder and template are yours for every project, whatever --for says:
+add-folder  has every project read the entries of FOLDER too, written in full or from ~. The first
+            folder added wins where two hold an entry at the same key; an entry of your own
+            loses to it, and what a project keeps for itself wins over both.
+drop-folder takes FOLDER, as it was written, off again. The folder itself is not touched.
+template    starts every new entry of the catalog from FILE; --from "" goes back to the
+            ready-made template. A template a project's rules name wins in that project.
+
 Each prints one line naming what it wrote: `wrote <file>`, `moved <from> <to>`,
 `removed <path>`, `hidden <key> <team|me>`, `shown <key> <team|me>`, `added <id> <plan file>`.
+Saving a profile prints one more line when waiting plans, running shifts or paused shifts still
+hold the copy from before, such as `2 plans and 1 running shift use the old version`.
 
 A refusal prints `refuse <kind> <reason>`: key (not a key a catalog can hold), taken (something
 is already there), holds (the folder is not empty), or refused.

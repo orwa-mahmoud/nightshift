@@ -1,8 +1,10 @@
 import { HTTP_STATUS } from "@contracts/api";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
+import { isTyping } from "@core/typing";
 import { ActionIcon, Box, Group, Modal, Text, Tooltip, useDirection } from "@mantine/core";
-import { sessionHeaders, withPass } from "@shared/api/session";
+import { fileAnswer } from "@shared/api/client";
+import { withPass } from "@shared/api/session";
 import { DIALOG_LEVEL, useDialogEscape } from "@shared/hooks/use-dialog-escape";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { IconAlertTriangle, IconChevronLeft, IconChevronRight, IconFileOff, IconZoomIn, IconZoomOut, IconZoomReset, IconX } from "@tabler/icons-react";
@@ -17,11 +19,9 @@ import classes from "./evidence-viewer.module.css";
 /** The viewer sits above the receipt reader, so Escape and the arrows reach it first. */
 const VIEWER_LEVEL = DIALOG_LEVEL + 1;
 
-const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT", "VIDEO"]);
-
 /** Whether a key press belongs to a field the person is typing in, or to a clip's own controls. */
 const isHeld = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
+  isTyping(target) || target instanceof HTMLVideoElement;
 
 /** How a file the viewer asked for stands. */
 const FILE_STATES = { loading: "loading", shown: "shown", missing: "missing", failed: "failed" } as const;
@@ -29,13 +29,9 @@ type FileState = (typeof FILE_STATES)[keyof typeof FILE_STATES];
 
 /** Why a file did not show: the server has no such file, or it has one that did not arrive. A file that is there stays loading until the picture or the clip draws it. */
 const reasonOf = async (src: string): Promise<FileState> => {
-  try {
-    const response = await fetch(src, { credentials: "same-origin", headers: { ...sessionHeaders(), Range: "bytes=0-0" } });
-    if (response.ok) return FILE_STATES.loading;
-    return response.status === HTTP_STATUS.notFound ? FILE_STATES.missing : FILE_STATES.failed;
-  } catch {
-    return FILE_STATES.failed;
-  }
+  const answer = await fileAnswer(src);
+  if (answer?.ok === true) return FILE_STATES.loading;
+  return answer?.status === HTTP_STATUS.notFound ? FILE_STATES.missing : FILE_STATES.failed;
 };
 
 interface PointerSpot {

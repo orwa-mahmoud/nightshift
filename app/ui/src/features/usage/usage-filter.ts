@@ -1,4 +1,5 @@
 import { USAGE_QUERY, type UsageFilter } from "@contracts/history";
+import { dayKey } from "@core/format";
 import { modelNameOf } from "@shared/models/models";
 import { SECOND_MS } from "@core/time";
 
@@ -27,14 +28,10 @@ const parseDay = (value: string | null | undefined): Date | undefined => {
   return date.getMonth() === month - 1 && date.getDate() === day ? date : undefined;
 };
 
-/** A local day as `YYYY-MM-DD`. */
-export const dayValue = (date: Date): string =>
-  `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-
 /** The first and last day a custom range starts on: the last 30 days, today included. */
 export const defaultRange = (now: Date): { from: string; to: string } => ({
-  from: dayValue(startOfDay(now, 1 - PERIOD_DAYS[PERIODS.month])),
-  to: dayValue(now),
+  from: dayKey(startOfDay(now, 1 - PERIOD_DAYS[PERIODS.month])),
+  to: dayKey(now),
 });
 
 /**

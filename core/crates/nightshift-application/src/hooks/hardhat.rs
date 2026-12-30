@@ -4,21 +4,30 @@
 //! the conversation that works the shift; any other conversation in the project is never refused.
 //! The guard is hardening, not a sandbox.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::crew::helpers;
+use crate::crew::subagent_work;
+use crate::host::hardhat::Guard;
+use crate::host::hardhat_command::{self, Knobs};
+use crate::host::hook_io;
+use crate::host::hosts;
+use crate::host::open_calls;
+use crate::host::ownership::{self, Mode, Verdict};
+use crate::host::pulse;
+use crate::planning::plan_room;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::rules::owner_request as proof;
+use crate::shift::fence;
+use crate::shift::lease;
+use crate::shift::shift_log;
+use crate::shift::shift_records;
 use nightshift_domain::hardhat_heredoc::scrub;
 use nightshift_domain::hardhat_powershell::as_shell;
 use nightshift_domain::owner_request::{self, Shell};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::hardhat::Guard;
-use nightshift_infra::hardhat_command::{self, Knobs};
-use nightshift_infra::owner_request as proof;
-use nightshift_infra::ownership::{self, Mode, Verdict};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{
-    hook_io, hosts, lease, open_calls, plan_room, pulse, shift_log, shift_records, subagent_work,
-};
 
 use super::Hook;
 
@@ -80,14 +89,14 @@ fn run_active(site: &Site) -> bool {
     ) else {
         return false;
     };
-    if is_plain_file(&ended) || !armed.is_file() || !punch.is_file() {
+    if is_plain_file(&ended) || !armed.holds_file() || !punch.holds_file() {
         return false;
     }
     if is_plain_file(&stop) {
         return true;
     }
-    nightshift_infra::punch_file::count(&punch, ' ').is_none_or(|n| n > 0)
-        || nightshift_infra::closing::done_shift_held(site)
+    crate::shift::punch_file::count(&punch, ' ').is_none_or(|n| n > 0)
+        || crate::shift::closing::done_shift_held(site)
 }
 
 fn active(site: &Site) -> bool {
@@ -158,7 +167,7 @@ fn regular_file(p: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     Some(
-        nightshift_infra::paths::resolved(path.parent()?)
+        crate::system::fs::resolved(path.parent()?)
             .ok()?
             .join(path.file_name()?),
     )
@@ -169,7 +178,7 @@ const LAUNCHERS: [&str; 2] = ["runtime/ns", "runtime/windows/ns.ps1"];
 
 /// Whether `word` is the path of one of the plugin's own launchers.
 fn is_launcher(word: &str, plugin: &Path) -> bool {
-    let Ok(plugin) = nightshift_infra::paths::resolved(plugin) else {
+    let Ok(plugin) = crate::system::fs::resolved(plugin) else {
         return false;
     };
     regular_file(word).is_some_and(|launcher| {
@@ -214,10 +223,10 @@ fn is_workspace(project: &str, workspace: &Path) -> bool {
     if !nightshift_domain::path_text::is_absolute(project) {
         return false;
     }
-    let Ok(own) = nightshift_infra::workspace::workspace_root(Path::new(project)) else {
+    let Ok(own) = crate::project::workspace::workspace_root(Path::new(project)) else {
         return false;
     };
-    nightshift_infra::paths::resolved(workspace).is_ok_and(|w| own == w)
+    crate::system::fs::resolved(workspace).is_ok_and(|w| own == w)
 }
 
 fn plan_room_message(host: &str, site: &Site) -> String {
@@ -334,7 +343,7 @@ fn repeated(hook: &Hook) -> Option<String> {
     if !pulse::owner_ok(&site, session) {
         return None;
     }
-    nightshift_infra::loop_guard::refuse(&site, hook.host, session, &hook.input.raw)
+    crate::host::loop_guard::refuse(&site, hook.host, session, &hook.input.raw)
 }
 
 pub fn run(hook: &Hook) -> u8 {
@@ -357,6 +366,16 @@ pub fn run(hook: &Hook) -> u8 {
     0
 }
 
+/// What the call runs, as it is safe to show: its command, or the tool's name.
+fn shown_call(hook: &Hook) -> String {
+    let input = &hook.input;
+    if shell_tool(hook.host, &input.tool) && !input.command.trim().is_empty() {
+        nightshift_domain::observed::describe(&input.command)
+    } else {
+        input.tool.clone()
+    }
+}
+
 /// The record and the pulse of a call that begins, so the time it runs is told from a session that
 /// sits still. A subagent's call is its own conversation's, and beats the pulse of the item it works.
 fn begun(hook: &Hook) {
@@ -375,8 +394,19 @@ fn begun(hook: &Hook) {
         ),
         None => pulse::begin(&site, who.session),
     };
-    if let Err(e) = beaten.and(open_calls::begin(&site, id, who)) {
+    if let Err(e) = beaten.and(open_calls::begin(&site, id, who, &shown_call(hook))) {
         eprintln!("nightshift: this call was not recorded: {e}");
+    }
+    if shell_tool(hook.host, &hook.input.tool) {
+        let run = subagent_work::agent_of(&site, who.agent).filter(|_| !who.agent.is_empty());
+        let run = run.map_or_else(|| site.clone(), |agent| site.for_shift(&agent));
+        let call = helpers::Call {
+            id,
+            command: &hook.input.command,
+        };
+        if let Err(e) = helpers::begun(&run, call) {
+            eprintln!("nightshift: the agent this command asks was not recorded: {e}");
+        }
     }
 }
 
@@ -395,11 +425,11 @@ fn decide(hook: &Hook) -> Answer {
     };
     // Reading the rules keeps their last good copy and parks a broken file's notice, as every
     // hook call does; each check below reads them for itself and refuses on a broken file.
-    if site.path("rules").is_some_and(|r| r.is_file()) {
-        let _ = nightshift_infra::rules_loader::load(
+    if site.path("rules").is_some_and(|r| r.holds_file()) {
+        let _ = crate::rules::rules_loader::load(
             &site,
-            nightshift_infra::rules_loader::Strictness::Lenient,
-            &nightshift_infra::decisions::ParkNotice,
+            crate::rules::rules_loader::Strictness::Lenient,
+            &crate::record::decisions::ParkNotice,
         );
     }
     let call = Call {
@@ -415,7 +445,7 @@ fn decide(hook: &Hook) -> Answer {
         super::note_copy(hook, &site);
     }
     let own = is_own(&call, &site);
-    let kind = nightshift_infra::state_dir::kind(&workspace);
+    let kind = crate::project::state_dir::kind(&workspace);
     if matches!(kind, StateKind::Malformed | StateKind::Future) {
         return if own || plan_room::holds(&site, call.session) {
             Answer::Deny(format!("BLOCKED: {}", refuse_message(kind)))
@@ -471,8 +501,8 @@ fn outside_shift(hook: &Hook, site: &Site) -> Answer {
     if !super::revival() {
         return Answer::Allow;
     }
-    let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
-    let generation = std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
+    let nonce = crate::system::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+    let generation = crate::system::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
     let owns = lease::load(site).is_some_and(|l| {
         l.host == hook.host
             && l.generation.to_string() == generation
@@ -484,8 +514,8 @@ fn outside_shift(hook: &Hook, site: &Site) -> Answer {
         site.path("punch-list"),
         site.path("ended"),
     );
-    if !armed.is_some_and(|a| a.is_file())
-        || !punch.is_some_and(|p| p.is_file())
+    if !armed.is_some_and(|a| a.holds_file())
+        || !punch.is_some_and(|p| p.holds_file())
         || ended.is_some_and(|e| is_plain_file(&e))
         || !owns
     {
@@ -532,6 +562,7 @@ fn runtime_owned(
 }
 
 const RECORDS_FOLDER_DENY: &str = "BLOCKED: where a project keeps its records is the owner's to change, and never while a shift works. Park the need in {lot} and keep working. ns records-folder on its own only says which folder is in use.";
+const STOPPED_DENY: &str = "BLOCKED: a stop-work order is in place for this shift, so nothing new starts. Only wrap-up runs: commit the work in hand as a wip: commit (git add, then git commit -m \"wip: ...\"), say in the item's receipt where it stands, and end your turn.";
 const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing. Any other ns command has its verb written out, not held in a variable.";
 
 /// The answer for one of the owner's two commands, which change the armed shift's rules or
@@ -546,7 +577,7 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
     let call = match owner_request::in_shell(c.cmd) {
         Shell::Other => return None,
         Shell::Forged => return Some(Answer::Deny(FORGED_DENY.into())),
-        Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
+        Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend, ns set-rule and ns profile-review change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
         // A waiting plan changes under the rules any other command runs under.
         Shell::Alone(call) if crate::verbs::changes_a_plan(&call) => return None,
         Shell::Alone(call) => call,
@@ -567,7 +598,7 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
     };
     if let Some(asked) = asked.filter(|a| !a.settled) {
         let input = &c.hook.input;
-        let own = nightshift_infra::rule_change::of_shift(site).selected_shift();
+        let own = crate::rules::rule_change::of_shift(site).selected_shift();
         let caller = proof::Caller {
             session: c.session,
             agent: &input.agent_id,
@@ -605,14 +636,14 @@ fn owner_command_elsewhere(c: &Call<'_>) -> Option<Answer> {
     if !owner_request::shell_like(c.tool) {
         return None;
     }
-    let mut said = nightshift_infra::hardhat::payload_texts(c.raw, c.hook.host);
+    let mut said = crate::host::hardhat::payload_texts(c.raw, c.hook.host);
     said.push(c.cmd.to_owned());
     let read: Vec<Shell> = said.iter().map(|t| owner_request::in_shell(t)).collect();
     if read.contains(&Shell::Forged) {
         return Some(Answer::Deny(FORGED_DENY.into()));
     }
     read.iter().any(|r| *r != Shell::Other).then(|| {
-        Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so an agent runs them only with the host's own shell tool, where the owner's request is checked. Nothing was changed.".into())
+        Answer::Deny("BLOCKED: ns extend, ns set-rule and ns profile-review change what the owner set for an armed shift, so an agent runs them only with the host's own shell tool, where the owner's request is checked. Nothing was changed.".into())
     })
 }
 
@@ -706,6 +737,9 @@ fn rules(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
     if let Some(denial) = owner_files_denial(c, site, guard) {
         return Answer::Deny(denial);
     }
+    if fence::site_paused(site) && !guard.restricted_allows(c.tool, c.raw, &c.scrubbed, "wrapup") {
+        return Answer::Deny(STOPPED_DENY.into());
+    }
     let deny_of = |tool: &str| {
         tool_rules
             .as_ref()
@@ -734,8 +768,8 @@ fn rules(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
 /// Why the tool rules cannot run: the rules file cannot be read, or its `toolDeny` is not a JSON
 /// object of string values.
 fn unreadable_tool_rules(site: &Site) -> String {
-    let why = match nightshift_infra::rules_check::check(site) {
-        nightshift_infra::rules_check::Check::Broken(why) => why,
+    let why = match crate::rules::rules_check::check(site) {
+        crate::rules::rules_check::Check::Broken(why) => why,
         _ => String::new(),
     };
     if why.is_empty() {
@@ -752,7 +786,7 @@ fn changes_records_folder(c: &Call<'_>) -> bool {
         return owner_request::changes_records_folder(&c.scrubbed);
     }
     owner_request::shell_like(c.tool)
-        && nightshift_infra::hardhat::payload_texts(c.raw, c.hook.host)
+        && crate::host::hardhat::payload_texts(c.raw, c.hook.host)
             .iter()
             .any(|text| owner_request::changes_records_folder(text))
 }

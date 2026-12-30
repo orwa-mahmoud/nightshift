@@ -108,8 +108,8 @@ export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDeta
         },
       },
       isAvailable: () => live,
-      run: async (args, _signal, onBehalf) => {
-        const change = onBehalf.agent === null ? extendShift : askToExtend;
+      run: async (args, _signal, _onBehalf, byPerson) => {
+        const change = byPerson ? extendShift : askToExtend;
         const answer = await change(projectId, shift.id, extendRequest(args));
         refresh();
         return answer;

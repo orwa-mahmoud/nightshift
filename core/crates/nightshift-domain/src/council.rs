@@ -12,7 +12,9 @@ mod words;
 
 use turns::in_turn_order;
 
-pub use settings::{context_of, Autonomy, Context, Editing, Pace, Settings, Verifying};
+pub use settings::{
+    context_key, context_of, Autonomy, Context, Editing, Pace, Settings, Verifying,
+};
 pub use turns::{batches, reached, target_of, Target};
 pub use words::{
     ask, closing, context_for, exchange, position, role, verify, Tools, POSITION_LINE,

@@ -3,7 +3,6 @@
 
 use crate::line_ends::{lines, still};
 use crate::path_text::is_plain_relative;
-use crate::punch::digest_bytes;
 
 /// What opens the marker, the first line of a copy.
 const OPENS: &str = "<!-- nightshift-template:";
@@ -33,7 +32,7 @@ impl Marker {
         Self {
             file: file.to_owned(),
             version: version.to_owned(),
-            digest: digest_bytes(plain(built_in).as_bytes()),
+            digest: crate::digest::sha256_hex(plain(built_in).as_bytes()),
         }
     }
 
@@ -67,7 +66,7 @@ impl Marker {
     fn was_made_from(&self, built_in: &str) -> bool {
         [plain(built_in).as_str(), built_in]
             .iter()
-            .any(|text| digest_bytes(text.as_bytes()) == self.digest)
+            .any(|text| crate::digest::sha256_hex(text.as_bytes()) == self.digest)
     }
 }
 

@@ -2,11 +2,16 @@
 
 use std::path::Path;
 
+use crate::checkout::checkouts;
+use crate::checkout::checkouts::Checkout;
+use crate::checkout::git;
+use crate::checkout::repositories;
+use crate::crew::integration;
+use crate::crew::integration::Reviewed;
+use crate::crew::reading;
+use crate::shift::shift_log;
 use nightshift_domain::agent_line;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
-use nightshift_infra::checkouts::Checkout;
-use nightshift_infra::integration::Reviewed;
-use nightshift_infra::{checkouts, git, integration, reading, repositories, shift_log};
 
 use super::{ok, unread, Work};
 use crate::verbs;
@@ -40,7 +45,7 @@ impl Work<'_> {
                 reviewed = Reviewed::As(reader);
             }
         }
-        if matches!(reviewed, Reviewed::As(_)) && !since.beside.is_empty() {
+        if reviewed.is_read() && !since.beside.is_empty() {
             println!(
                 "warn {name} has commits since its review, in files it did not read: {}; have them reviewed too if they belong to item {}",
                 since.beside.join("; "),
@@ -73,7 +78,7 @@ impl Work<'_> {
             }
         }
         let open = self.findings(&self.shift);
-        if asked {
+        if self.findings_hold() {
             wrong.extend(open);
         } else {
             for (why, _) in open {

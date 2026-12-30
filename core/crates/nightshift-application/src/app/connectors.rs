@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+pub use crate::crew::agent_process::{Control, Pipes};
+use crate::host::chat_wire::acp::Host;
 use nightshift_domain::attachment::Outgoing;
-use nightshift_domain::chat::{Answer, Event};
-pub use nightshift_infra::agent_process::{Control, Pipes};
-use nightshift_infra::chat_wire::acp::Host;
+use nightshift_domain::chat::{Answer, AskReason, Event};
 
 mod acp_agent;
 mod claude_agent;
@@ -78,8 +78,9 @@ pub struct Hooks {
     pub gone: Box<dyn Fn() + Send + Sync>,
     /// The agent exited: its code, `None` for a signal, and the end of what it printed on error.
     pub exit: Box<dyn Fn(Option<i32>, String) + Send + Sync>,
-    /// Ask the person; blocks until they answer.
-    pub ask: Box<dyn Fn(String, Value) -> Answer + Send + Sync>,
+    /// Ask the person, with the host's settings that make it ask when it names them; blocks until
+    /// they answer.
+    pub ask: Box<dyn Fn(String, Value, Option<AskReason>) -> Answer + Send + Sync>,
 }
 
 /// A running agent.
@@ -116,10 +117,10 @@ const WORKER_MARKS: [&str; 3] = [
 
 /// The variables that bind a process to the conversation or the shift it was started from.
 pub(super) fn session_marks() -> Vec<String> {
-    nightshift_infra::hosts::conversation_bindings()
+    crate::host::hosts::conversation_bindings()
         .into_iter()
         .chain(WORKER_MARKS.map(str::to_owned))
-        .chain([nightshift_infra::owner_request::CHAT_ENV.to_owned()])
+        .chain([crate::rules::owner_request::CHAT_ENV.to_owned()])
         .collect()
 }
 
@@ -134,7 +135,7 @@ pub fn system_spawner() -> Spawner {
             .into_iter()
             .filter(|name| !env.iter().any(|(k, _)| k == name))
             .collect();
-        nightshift_infra::agent_process::spawn(command, args, cwd, env, &unset)
+        crate::crew::agent_process::spawn(command, args, cwd, env, &unset)
     })
 }
 
@@ -364,6 +365,7 @@ mod tests {
 
     use super::{launch, Control, Hooks, Launch, Outgoing, Pipes, Spawner};
     use nightshift_domain::chat::{Answer, ContextReport, Event, State};
+    use nightshift_domain::scheduled::Access;
 
     /// A recorded agent: the test writes what it prints and reads what the connector sends it.
     struct Fake {
@@ -396,9 +398,47 @@ mod tests {
         hosts: Arc<Mutex<Vec<String>>>,
         exited: Arc<Mutex<bool>>,
         gone: Arc<Mutex<bool>>,
+        /// The reason each request put to the person came with.
+        reasons: Arc<Mutex<Vec<Option<super::AskReason>>>>,
     }
 
     impl Played {
+        fn requests(&self, method: &str) -> Vec<Value> {
+            let sent = self.sent.lock().unwrap();
+            sent.iter()
+                .filter(|m| m["method"] == method)
+                .cloned()
+                .collect()
+        }
+
+        fn reply(&self, id: u64) -> Option<Value> {
+            let sent = self.sent.lock().unwrap();
+            sent.iter()
+                .find(|m| m["id"] == id && m.get("method").is_none())
+                .cloned()
+        }
+
+        /// Codex's recorded turn, with its answer about the person's settings where it is asked.
+        fn print_codex_hello(&self) {
+            let recorded = include_str!("../../../../../app/fixtures/chat/codex-hello.jsonl");
+            let (thread, turn) =
+                recorded.split_at(recorded.find("{\"method\"").expect("a notification"));
+            self.print(thread);
+            self.told_access(1, &json!({}));
+            self.wait_for(|p| p.requests("turn/start").len() == 1);
+            self.print(turn);
+        }
+
+        /// Codex answers the `nth` question about its settings with `config`.
+        fn told_access(&self, nth: usize, config: &Value) {
+            self.wait_for(|p| p.requests("config/read").len() >= nth);
+            let id = self.requests("config/read")[nth - 1]["id"].clone();
+            self.print(&format!(
+                "{}\n",
+                json!({ "id": id, "result": { "config": config, "origins": {} } })
+            ));
+        }
+
         fn print(&self, lines: &str) {
             let mut out = self.fake.out.lock().unwrap();
             let w = out.as_mut().unwrap();
@@ -452,10 +492,7 @@ mod tests {
             wait_ms: 86_400_000,
             instructions: "Be helpful.".into(),
             instructions_file: std::env::temp_dir()
-                .join(format!(
-                    "ns-connector-{}",
-                    nightshift_infra::ids::random_id()
-                ))
+                .join(format!("ns-connector-{}", crate::record::ids::random_id()))
                 .join("s1.md"),
             env: vec![("CODEX_API_KEY".into(), "saved-key".into())],
             command: "agent-cli".into(),
@@ -504,12 +541,17 @@ mod tests {
         let (e, h, x) = (Arc::clone(&events), Arc::clone(&hosts), Arc::clone(&exited));
         let gone = Arc::new(Mutex::new(false));
         let lost = Arc::clone(&gone);
+        let reasons = Arc::new(Mutex::new(Vec::new()));
+        let asked_for = Arc::clone(&reasons);
         let hooks = Arc::new(Hooks {
             event: Box::new(move |ev| e.lock().unwrap().push(ev)),
             host_session: Box::new(move |id| h.lock().unwrap().push(id)),
             gone: Box::new(move || *lost.lock().unwrap() = true),
             exit: Box::new(move |_, _| *x.lock().unwrap() = true),
-            ask: Box::new(move |_, _| answer.clone()),
+            ask: Box::new(move |_, _, reason| {
+                asked_for.lock().unwrap().push(reason);
+                answer.clone()
+            }),
         });
         let agent = launch(host, &spawner, l, &hooks).unwrap();
         (
@@ -521,6 +563,7 @@ mod tests {
                 hosts,
                 exited,
                 gone,
+                reasons,
             },
             agent,
         )
@@ -614,15 +657,19 @@ mod tests {
         agent.send(&Outgoing::text(
             "Reply with exactly: hello from the recording",
         ));
-        p.print(include_str!(
-            "../../../../../app/fixtures/chat/codex-hello.jsonl"
-        ));
-        p.wait_for(|p| p.methods().len() >= 4);
+        p.print_codex_hello();
+        p.wait_for(|p| p.methods().len() >= 5);
         p.end();
         p.wait_for(|p| *p.exited.lock().unwrap());
         assert_eq!(
             p.methods(),
-            ["initialize", "initialized", "thread/start", "turn/start"]
+            [
+                "initialize",
+                "initialized",
+                "thread/start",
+                "config/read",
+                "turn/start"
+            ]
         );
         let sent = p.sent.lock().unwrap().clone();
         assert_eq!(
@@ -630,7 +677,7 @@ mod tests {
             "NIGHTSHIFT_MCP_TOKEN"
         );
         assert_eq!(
-            sent[3]["params"]["threadId"],
+            sent[4]["params"]["threadId"],
             "00000000-0000-7000-8000-000000000014"
         );
         assert!(!serde_json::to_string(&sent).unwrap().contains(&mcp_token()));
@@ -699,13 +746,8 @@ mod tests {
             json!({ "id": 1, "result": {} }),
             json!({ "id": 2, "result": { "thread": { "id": "t" } } })
         ));
-        p.wait_for(|p| {
-            p.sent
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|m| m["method"] == "turn/start")
-        });
+        p.told_access(1, &json!({}));
+        p.wait_for(|p| p.requests("turn/start").len() == 1);
         assert!(agent.compact());
         let asked = |p: &Played| {
             p.sent
@@ -737,21 +779,77 @@ mod tests {
         let approval = json!({ "id": 4, "method": "item/commandExecution/requestApproval", "params": { "command": "printf ping > ping.txt", "cwd": "/work/project" } });
         p.print(&format!(
             "{}\n{}\n{approval}\n",
-            json!({ "id": 1, "result": {} }),
+            json!({ "id": 1, "result": { "codexHome": "/home/me/.codex" } }),
             json!({ "id": 2, "result": { "thread": { "id": "t" } } })
         ));
-        p.wait_for(|p| {
-            p.sent
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|m| m.get("id") == Some(&json!(4)))
-        });
+        p.told_access(1, &json!({ "approval_policy": "on-request" }));
+        p.told_access(2, &json!({ "approval_policy": "on-request" }));
+        p.wait_for(|p| p.reply(4).is_some());
         assert!(p
             .sent
             .lock()
             .unwrap()
             .contains(&json!({ "id": 4, "result": { "decision": "accept" } })));
+        let reasons = p.reasons.lock().unwrap().clone();
+        let [Some(reason)] = reasons.as_slice() else {
+            panic!("the request says why it is made: {reasons:?}");
+        };
+        assert_eq!(reason.settings[0].name, "approval_policy");
+        assert_eq!(reason.settings[0].value.as_deref(), Some("on-request"));
+        assert_eq!(
+            reason.file,
+            Some(
+                PathBuf::from("/home/me/.codex")
+                    .join("config.toml")
+                    .display()
+                    .to_string()
+            )
+        );
+        p.end();
+    }
+
+    #[test]
+    fn codex_follows_the_access_the_person_gives_it_while_the_conversation_is_open() {
+        let full = json!({ "approval_policy": "never", "sandbox_mode": "danger-full-access" });
+        let lower = json!({ "approval_policy": "on-request", "sandbox_mode": "workspace-write" });
+        let (p, agent) = play("codex", options(), Answer::Deny("no".into()));
+        agent.send(&Outgoing::text("search the project"));
+        p.print(&format!(
+            "{}\n{}\n",
+            json!({ "id": 1, "result": {} }),
+            json!({ "id": 2, "result": { "thread": { "id": "t" } } })
+        ));
+        p.told_access(1, &lower);
+        p.wait_for(|p| p.requests("turn/start").len() == 1);
+        let first = p.requests("turn/start")[0]["params"].clone();
+        assert_eq!(first["approvalPolicy"], "untrusted");
+        assert_eq!(first["sandboxPolicy"]["type"], "workspaceWrite");
+        // The person gives full access in the middle of the turn: its next command goes ahead.
+        p.print(&format!(
+            "{}\n",
+            json!({ "id": 90, "method": "item/commandExecution/requestApproval", "params": { "command": "rg council" } })
+        ));
+        p.told_access(2, &full);
+        p.wait_for(|p| p.reply(90).is_some());
+        assert_eq!(p.reply(90).unwrap()["result"]["decision"], "accept");
+        assert!(p.reasons.lock().unwrap().is_empty(), "nobody was asked");
+        let end = json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "u", "status": "completed" } } });
+        p.print(&format!("{end}\n"));
+        // The next turn never asks, and one after the access is lowered asks again.
+        agent.send(&Outgoing::text("again"));
+        p.told_access(3, &full);
+        p.wait_for(|p| p.requests("turn/start").len() == 2);
+        let second = p.requests("turn/start")[1]["params"].clone();
+        assert_eq!(second["approvalPolicy"], "never");
+        assert_eq!(second["sandboxPolicy"]["type"], "dangerFullAccess");
+        p.print(&format!("{end}\n"));
+        agent.send(&Outgoing::text("and again"));
+        p.told_access(4, &lower);
+        p.wait_for(|p| p.requests("turn/start").len() == 3);
+        assert_eq!(
+            p.requests("turn/start")[2]["params"]["approvalPolicy"],
+            "untrusted"
+        );
         p.end();
     }
 
@@ -814,9 +912,7 @@ mod tests {
     fn codex_gets_an_image_as_a_local_image_it_reads_from_its_path() {
         let (p, agent) = play("codex", options(), Answer::Allow(None));
         agent.send(&with_image(None));
-        p.print(include_str!(
-            "../../../../../app/fixtures/chat/codex-hello.jsonl"
-        ));
+        p.print_codex_hello();
         p.wait_for(|p| p.methods().contains(&"turn/start".to_owned()));
         let turn = p
             .sent
@@ -910,6 +1006,8 @@ mod tests {
             json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "sess-pear" } })
         ));
         p.wait_for(|p| p.methods().contains(&"session/prompt".to_owned()));
+        let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
+        assert!(!args.iter().any(|a| a == "--trust"), "{args:?}");
         let prompt = p
             .sent
             .lock()
@@ -958,6 +1056,184 @@ mod tests {
             text: "I'll search for that exact term now.\n\npear".into()
         }));
         assert_eq!(*p.hosts.lock().unwrap(), ["sess-pear"]);
+        p.end();
+    }
+
+    /// The first message the app sent with `method`.
+    fn sent_as(p: &Played, method: &str) -> Value {
+        p.wait_for(|p| p.methods().contains(&method.to_owned()));
+        p.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == method)
+            .cloned()
+            .unwrap()
+    }
+
+    /// What the app answered to the program's request `id`.
+    fn answered(p: &Played, id: u64) -> Value {
+        p.wait_for(|p| {
+            p.sent
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|m| m.get("id") == Some(&json!(id)))
+        });
+        let sent = p.sent.lock().unwrap();
+        let answer = sent.iter().find(|m| m["id"] == id).unwrap();
+        answer["result"]["outcome"]["optionId"].clone()
+    }
+
+    /// Cursor asks as `id` whether its call `call` may read, naming `path` when it says one.
+    fn ask_to_read(p: &Played, id: u64, call: &str, path: Option<&str>) -> Value {
+        let mut tool = json!({
+            "toolCallId": call,
+            "title": "Read file",
+            "kind": "read",
+            "status": "pending"
+        });
+        if let Some(path) = path {
+            tool["rawInput"] = json!({ "path": path });
+        }
+        p.print(&format!(
+            "{}\n",
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "session/request_permission",
+                "params": {
+                    "sessionId": "sess-review",
+                    "toolCall": tool,
+                    "options": [
+                        { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
+                        { "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
+                    ]
+                }
+            })
+        ));
+        answered(p, id)
+    }
+
+    #[test]
+    fn a_cursor_reviewer_opens_in_ask_mode_without_the_apps_tools_and_reads_only_its_folders() {
+        let (p, agent) = play(
+            "cursor",
+            Launch {
+                cwd: PathBuf::from("/app/assistant"),
+                own_folder: true,
+                model: None,
+                read_dirs: vec![
+                    PathBuf::from("/app/attachments/s1"),
+                    PathBuf::from("/work/project"),
+                ],
+                unattended: Some(Access::Reviewer),
+                ..options()
+            },
+            Answer::Allow(None),
+        );
+        agent.send(&Outgoing::text("read the sheet"));
+        p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": 1 } })
+        ));
+        let opened = sent_as(&p, "session/new");
+        assert_eq!(opened["params"]["cwd"], "/app/attachments/s1");
+        assert_eq!(opened["params"]["mcpServers"], json!([]));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "sess-review" } })
+        ));
+        let mode = sent_as(&p, "session/set_mode");
+        assert_eq!(mode["params"]["modeId"], "ask");
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 3, "result": {} })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/prompt".to_owned()));
+        let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
+        assert!(args.windows(2).any(|pair| pair == ["--mode", "ask"]));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["--add-dir", "/work/project"]));
+        p.print(include_str!(
+            "../../../../../app/fixtures/chat/cursor-pear.jsonl"
+        ));
+        assert_eq!(answered(&p, 7), "reject-once");
+        let sheet = "/app/attachments/s1/texts.md";
+        assert_eq!(ask_to_read(&p, 8, "read_0", Some(sheet)), "allow-once");
+        // A request that names no file is refused, unless its call named one before.
+        assert_eq!(ask_to_read(&p, 9, "read_1", None), "reject-once");
+        p.print(&format!(
+            "{}\n",
+            json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {
+                    "sessionId": "sess-review",
+                    "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": "read_2",
+                        "title": "Read file",
+                        "kind": "read",
+                        "status": "pending",
+                        "rawInput": { "path": "/app/attachments/s1/texts.md" }
+                    }
+                }
+            })
+        ));
+        assert_eq!(ask_to_read(&p, 10, "read_2", None), "allow-once");
+        p.end();
+    }
+
+    #[test]
+    fn a_cursor_reviewer_stops_when_ask_mode_is_refused() {
+        let (p, agent) = play(
+            "cursor",
+            Launch {
+                cwd: PathBuf::from("/app/assistant"),
+                own_folder: true,
+                model: None,
+                read_dirs: vec![
+                    PathBuf::from("/app/attachments/s1"),
+                    PathBuf::from("/work/project"),
+                ],
+                unattended: Some(Access::Reviewer),
+                ..options()
+            },
+            Answer::Allow(None),
+        );
+        agent.send(&Outgoing::text("read the sheet"));
+        p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": 1 } })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/new".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "sess-review" } })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/set_mode".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 3, "error": { "code": -32602, "message": "unknown mode" } })
+        ));
+        p.wait_for(|p| {
+            *p.exited.lock().unwrap() || p.methods().contains(&"session/prompt".to_owned())
+        });
+        assert!(
+            !p.methods().contains(&"session/prompt".to_owned()),
+            "{:?}",
+            p.methods()
+        );
+        assert!(p
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| { matches!(e, Event::Error(text) if text.contains("could not read only")) }));
         p.end();
     }
 
@@ -1017,14 +1293,21 @@ mod tests {
     fn an_acp_agent_that_needs_the_person_first_says_so_and_ends_the_turn() {
         let signed_out = json!({ "code": -32000, "message": "Authentication required" });
         let untrusted = json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required: /work is not trusted.", "data": { "workspacePath": "/work" } });
+        let unnamed =
+            json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required" });
         let trust = Event::TrustNeeded {
             folder: "/work".into(),
             command: "cd \"/work\"\nagent".into(),
+        };
+        let trust_cwd = Event::TrustNeeded {
+            folder: "/work/project".into(),
+            command: "cd \"/work/project\"\nagent".into(),
         };
         for (host, error, wanted) in [
             ("cursor", &signed_out, Event::SignInNeeded),
             ("antigravity", &signed_out, Event::SignInNeeded),
             ("cursor", &untrusted, trust),
+            ("cursor", &unnamed, trust_cwd),
         ] {
             let l = Launch {
                 model: None,

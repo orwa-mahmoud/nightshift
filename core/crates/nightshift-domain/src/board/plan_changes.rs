@@ -1,7 +1,7 @@
 //! How a plan changed: the items added, removed and edited between two versions of it, and moving
 //! one item to another place.
 
-use super::{json, plan_records, BTreeMap, ItemState, PlanItem, Value};
+use super::{json, plan_records, BTreeMap, PlanItem, Value};
 use crate::{line_ends, plan_edit};
 
 /// How the plan changed between two of its texts.
@@ -106,7 +106,7 @@ pub fn changes(before: &str, after: &str) -> Vec<PlanChange> {
 pub fn move_item(plan: &str, named: &str, to: usize) -> Result<String, String> {
     let items = plan_records::plan("", plan, None).items;
     let open: Vec<usize> = (0..items.len())
-        .filter(|&n| items[n].state == ItemState::Open)
+        .filter(|&n| items[n].is_open_work())
         .collect();
     let moving = open
         .iter()

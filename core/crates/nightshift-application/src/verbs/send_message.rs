@@ -2,12 +2,13 @@
 //! `## Owner · <time>` in the shift's messages file, then print that file's path. Without `--text`
 //! the message is read from stdin. Exit 0 sent, 1 usage or refused.
 
+use crate::system::fs::OnDisk as _;
 use std::io::Read as _;
 use std::path::PathBuf;
 
-use nightshift_infra::messages::{self, Author};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::shift::messages::{self, Author};
 
 const USAGE: &str = include_str!("../../usage/send-message.txt");
 
@@ -68,7 +69,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(e) => return fail(&e.to_string()),
     };
     let ns = records_folder(&ws);
-    if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
+    if !ns.holds_folder() || ns.is_link() {
         return fail(&no_records(&ws));
     }
     let named = (!run.is_empty()).then_some(run);

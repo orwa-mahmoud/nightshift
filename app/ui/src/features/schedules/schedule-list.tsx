@@ -17,7 +17,7 @@ export const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleS
   return (
     <Stack gap="xs" data-testid="schedule-card">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <CardTitle fw={600} lineClamp={2}>
+        <CardTitle fw={600}>
           {schedule.name}
         </CardTitle>
         <ScheduleState schedule={schedule} />

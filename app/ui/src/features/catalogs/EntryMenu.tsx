@@ -6,7 +6,7 @@ import { hidingKey, hidingStep } from "@shared/catalogs/hiding";
 import { type CatalogPlace, scopeOf, scopesFor } from "@shared/catalogs/scopes";
 import { IconCopy, IconDots, IconEye, IconEyeOff, IconFolderSymlink, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import type { Ask } from "./change";
+import { type Ask, givesBack } from "./change";
 
 const ICON = 14;
 
@@ -55,7 +55,7 @@ export const EntryMenu = ({ place, catalog, entry, broken, busy, onAsk, onHide }
         })}
         {own !== null && (
           <Menu.Item color={REMOVES} leftSection={<IconTrash size={ICON} />} onClick={() => { onAsk({ kind: "deleteEntry", entry }); }}>
-            {t("entry.delete")}
+            {t(givesBack({ kind: "deleteEntry", entry }) ? "entry.giveBack" : "entry.delete")}
           </Menu.Item>
         )}
       </Menu.Dropdown>

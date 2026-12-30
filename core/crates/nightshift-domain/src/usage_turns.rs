@@ -3,6 +3,7 @@
 //! `covered` being `label@mark` entries joined by `;`, with `label@open` for the item a turn ended
 //! inside until that item's session closes.
 
+use crate::line_ends::each;
 use crate::shared_text::labels;
 
 /// A label or identity made safe to ride inside a covered list or a session-data field.
@@ -27,14 +28,10 @@ pub fn dec(text: &str) -> String {
         .replace("%25", "%")
 }
 
-fn records(text: &str) -> impl Iterator<Item = &str> {
-    text.split_terminator('\n')
-}
-
 /// How many records a file holds, a last line without its newline included.
 #[must_use]
 pub fn count(text: &str) -> usize {
-    records(text).count()
+    each(text).count()
 }
 
 fn cells(line: &str, at_least: usize) -> Vec<String> {
@@ -70,13 +67,13 @@ pub fn same_turn(a: &str, b: &str) -> bool {
 /// Whether the ledger already holds a turn.
 #[must_use]
 pub fn has_turn(ledger: &str, id: &str) -> bool {
-    records(ledger).any(|line| line.split('\t').next() == Some(id))
+    each(ledger).any(|line| line.split('\t').next() == Some(id))
 }
 
 /// The ledger with a known turn's reading replaced by `fields`.
 #[must_use]
 pub fn reread(ledger: &str, id: &str, fields: &str) -> String {
-    records(ledger)
+    each(ledger)
         .map(|line| {
             if line.split('\t').next() != Some(id) {
                 return line.to_owned();
@@ -91,7 +88,7 @@ pub fn reread(ledger: &str, id: &str, fields: &str) -> String {
 /// The covered list recorded for one turn, as the shell prints it.
 #[must_use]
 pub fn covered(ledger: &str, id: &str) -> String {
-    records(ledger)
+    each(ledger)
         .find(|line| line.split('\t').next() == Some(id))
         .map_or_default(|line| format!("{}\n", line.split('\t').nth(3).unwrap_or("")))
 }
@@ -102,7 +99,7 @@ pub fn covered(ledger: &str, id: &str) -> String {
 pub fn resolve(ledger: &str, label: &str, mark: &str) -> String {
     let open = format!("{}@open", enc(label));
     let entry = format!("{}@{mark}", enc(label));
-    records(ledger)
+    each(ledger)
         .map(|line| {
             let mut c = cells(line, 4);
             if c[3].is_empty() && below(&c[1], mark) {
@@ -126,7 +123,7 @@ pub fn resolve(ledger: &str, label: &str, mark: &str) -> String {
 pub fn turns_for(ledger: &str, label: &str, mark: &str) -> String {
     let entry = format!("{}@{mark}", enc(label));
     let mut out = String::new();
-    for line in records(ledger) {
+    for line in each(ledger) {
         let c = cells(line, 4);
         let parts: Vec<&str> = if c[3].is_empty() {
             Vec::new()
@@ -161,7 +158,7 @@ pub fn turn_start(previous: &str, id: &str, now: usize) -> (usize, String) {
         c.next().unwrap_or(""),
     );
     let from = if last == id { was } else { at };
-    let from = if !from.is_empty() && from.bytes().all(|b| b.is_ascii_digit()) {
+    let from = if crate::words::is_digits(from) {
         from.parse().unwrap_or(0)
     } else {
         0
@@ -173,7 +170,7 @@ pub fn turn_start(previous: &str, id: &str, now: usize) -> (usize, String) {
 /// The items ticked after mark `from`, one `label\tmark-number` per line.
 #[must_use]
 pub fn ticked_since(marks: &str, from: usize) -> String {
-    records(marks)
+    each(marks)
         .enumerate()
         .filter(|(n, line)| *n + 1 > from && line.split('\t').nth(3) == Some("tick"))
         .fold(String::new(), |out, (n, line)| {
@@ -209,7 +206,7 @@ pub fn span_fields(earlier: &str, later: &str, skip: &str, sources: &str) -> Str
 #[must_use]
 pub fn bound_source(table: &str, host: &str, source_kind: &str, id: &str) -> String {
     let (opened, keyed) = (format!("{id}#"), format!("{id}:"));
-    records(table)
+    each(table)
         .filter_map(|line| {
             let c = cells(line, 7);
             let matches = c[0] == id

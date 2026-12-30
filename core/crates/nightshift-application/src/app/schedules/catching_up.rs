@@ -8,7 +8,7 @@ use super::starts::{add_missed, finish_start, starts, Ending};
 use nightshift_domain::scheduled;
 use nightshift_domain::scheduled::Schedule;
 
-use super::{changed_at, listing, now, zone_of, Scheduler};
+use super::{changed_at, listing, zone_of, Scheduler};
 use crate::app::records::RecordError;
 
 impl Scheduler {
@@ -44,7 +44,7 @@ impl Scheduler {
             }
             let start = &run.id;
             let ending = Ending {
-                at: now(),
+                at: crate::system::clock::epoch_now(),
                 outcome: "stopped",
                 tokens: None,
             };
@@ -95,7 +95,13 @@ impl Scheduler {
         };
         // Every due time that was missed, none dropped, as one stretch from the first to the
         // last: a long closure is one record, not one file per minute.
-        let missed = scheduled::missed(s, &runs, changed_at(s), now(), zone.as_ref());
+        let missed = scheduled::missed(
+            s,
+            &runs,
+            changed_at(s),
+            crate::system::clock::epoch_now(),
+            zone.as_ref(),
+        );
         let Some((first, last)) = missed else {
             return;
         };

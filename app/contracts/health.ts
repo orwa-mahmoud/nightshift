@@ -16,6 +16,8 @@ export const HEALTH_PATHS = {
   problemReports: "/api/projects/:projectId/problem-reports",
   /** GET the worktrees the project's shifts left; POST a `WorktreeRemovalRequest` to remove one. */
   worktrees: "/api/projects/:projectId/worktrees-left",
+  /** GET a `RunningResponse`: what runs from the worktrees of the project's shifts. POST a `ProgramStop`: shut one program down. */
+  running: "/api/projects/:projectId/running",
   /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
   support: "/api/projects/:projectId/support-file",
   /** GET: what Cleaner would take, `?shift=` for one shift; POST a `CleanRequest`: take it. */
@@ -44,7 +46,7 @@ export const STORAGE_COLOURS = { none: "none", warn: "warn", alert: "alert" } as
 export type StorageColour = (typeof STORAGE_COLOURS)[keyof typeof STORAGE_COLOURS];
 
 /** Where the shift of a worktree stands, for the tip that names what clears it. */
-export const STORAGE_STANDING = { atWork: "atWork", open: "open", finished: "finished", archived: "archived" } as const;
+export const STORAGE_STANDING = { atWork: "atWork", open: "open", finished: "finished", archived: "archived", noShift: "noShift" } as const;
 export type StorageStanding = (typeof STORAGE_STANDING)[keyof typeof STORAGE_STANDING];
 
 /** Why Cleaner may take a leftover, or leaves it. */
@@ -61,12 +63,32 @@ export interface CleanReason {
   readonly keepDays?: number | null;
 }
 
+/** The room a removal gives back, in bytes: at least one figure and at most the other. They are the same where the disk can tell. */
+export interface Freed {
+  readonly least: number;
+  readonly most: number;
+}
+
+/** One part of a worktree that can be removed: its build output, or the rest of it. */
+export interface StoragePiece {
+  readonly path: string;
+  readonly build: boolean;
+}
+
+/** What comes back once every one of `pieces` has gone, beside what fewer of them give back: files that worktrees share go only with the last of them. */
+export interface StorageGives {
+  readonly pieces: readonly StoragePiece[];
+  readonly freed: Freed;
+}
+
 /** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
 export interface CleanCandidate extends CleanReason {
   readonly path: string;
   /** The layout key it is. */
   readonly key: string;
+  /** The room it takes. */
   readonly bytes: number;
+  readonly freed: Freed;
   /** The keys it is made from. */
   readonly depends: readonly string[];
 }
@@ -92,7 +114,7 @@ export interface CleanPass {
   readonly worktrees: readonly CleanWorktree[];
   /** Present files Cleaner never takes: records, settings and state. */
   readonly protected: { readonly files: number; readonly kinds: number };
-  readonly removed?: readonly { readonly path: string; readonly bytes: number }[];
+  readonly removed?: readonly { readonly path: string; readonly freed: Freed }[];
   readonly failed?: readonly { readonly path: string; readonly error: string }[];
   /** Candidates left because they changed between the look and the removal. */
   readonly changedSinceFound?: number;
@@ -108,7 +130,7 @@ export interface CleanDid {
   /** Whether it took what it found; a pass that only looked says what could go. */
   readonly removed: boolean;
   readonly files: number;
-  readonly bytes: number;
+  readonly freed: Freed;
   /** Leftovers left because they changed since they were found. */
   readonly changed: number;
   readonly failed: number;
@@ -262,12 +284,55 @@ export interface WorktreeRemovalRequest {
 
 export interface LeftWorktreesResponse {
   readonly worktrees: readonly LeftWorktree[];
+  /** What removing them gives back. */
+  readonly gives: readonly StorageGives[];
 }
 
 /** Whether the worktree went, the command's own words, and the ones there are now. */
 export interface WorktreeRemoval extends LeftWorktreesResponse {
   readonly removed: boolean;
   readonly said: string;
+}
+
+/** What runs from a worktree or holds it: a program somebody started there, an agent at work, a terminal that waits for a person, or another application. Only a program is shut down from the app. */
+export const RUNNING_KINDS = { program: "program", agent: "agent", terminal: "terminal", other: "other" } as const;
+export type RunningKind = (typeof RUNNING_KINDS)[keyof typeof RUNNING_KINDS];
+
+/** One address a program answers at. */
+export interface RunningAddress {
+  /** The host and port, as a person reads them. */
+  readonly at: string;
+  /** The page a browser opens there; null when none was found. */
+  readonly url: string | null;
+}
+
+/** One thing that runs from a worktree of a shift. */
+export interface Running {
+  /** Names this very process, and no later one. */
+  readonly id: string;
+  readonly kind: RunningKind;
+  readonly name: string;
+  /** The worktree's folder, as `LeftWorktree` names it. */
+  readonly worktree: string;
+  /** The shift the worktree was made for, when it is known. */
+  readonly shiftId: string | null;
+  readonly addresses: readonly RunningAddress[];
+}
+
+export interface RunningResponse {
+  readonly running: readonly Running[];
+}
+
+/** Shut a program down with everything it started: it is asked to close, or with `force` ended at once. */
+export interface ProgramStop {
+  readonly id: string;
+  readonly force?: boolean;
+}
+
+/** How it went, and what runs now. */
+export interface ProgramStopped extends RunningResponse {
+  /** The id of what still runs of it although it was asked to close; null once nothing does. */
+  readonly refused: string | null;
 }
 
 /** A support file that was saved. */
@@ -391,7 +456,9 @@ export interface RetentionCandidate {
   readonly reason: string;
   /** What a page words each sentence of `reason` from. */
   readonly reasonWords: readonly HealthWords[];
+  /** The room it takes. */
   readonly bytes: number;
+  readonly freed: Freed;
   readonly files: number;
   /** The absolute path of every file that goes with it. */
   readonly contents: readonly string[];
@@ -482,7 +549,7 @@ export interface RetentionApplyRequest {
 
 export interface RetentionApplied {
   /** Each approved candidate removed; `missing` when it was already gone, recorded as missing, not expired. */
-  readonly removed: readonly { readonly path: string; readonly bytes: number; readonly missing: boolean }[];
+  readonly removed: readonly { readonly path: string; readonly freed: Freed; readonly missing: boolean }[];
   /** Each approved candidate left: it changed, became unsafe or gained a reference since the preview. */
   readonly skipped: readonly RetentionSkipped[];
   readonly failed: readonly { readonly path: string; readonly error: string; readonly words: HealthWords }[];
@@ -548,6 +615,7 @@ export interface ProjectStorage {
   readonly alertAt: number;
   readonly parts: StorageParts | null;
   readonly trees: readonly StorageTree[];
+  readonly gives: readonly StorageGives[];
 }
 
 /** Clear the build output of the worktree at `path`; the worktree itself stays. */
@@ -560,7 +628,7 @@ export interface BuildCleared {
   /** Why nothing was removed; null when the clear ran. */
   readonly stays: WorktreeStays | null;
   /** The room it gave back. */
-  readonly bytes: number;
+  readonly freed: Freed;
   /** What stayed in the same folders, relative to the worktree. */
   readonly kept: readonly string[];
   /** What could not be removed, with why. */

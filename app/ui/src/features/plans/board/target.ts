@@ -1,6 +1,6 @@
 import type { Plan, PlanItem } from "@contracts/plans";
 import type { Choice } from "@shared/ui/choices";
-import { itemLabel } from "../item-title";
+import { itemLabel } from "@shared/items/item-title";
 
 /** What a proposal about a part of the plan can be about: its headings and its items, each once. */
 export interface PlanParts {

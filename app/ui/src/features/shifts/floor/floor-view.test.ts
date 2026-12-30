@@ -42,7 +42,7 @@ describe("what the floor shows from where its camera first stands", () => {
   const look = (agents: number, allowances: number, { width, height }: { readonly width: number; readonly height: number }): { readonly scene: Scene; readonly camera: Camera } => {
     const { events, seats, records } = crowdOf(agents, allowances);
     Object.defineProperties(container, { clientWidth: { value: width, configurable: true }, clientHeight: { value: height, configurable: true } });
-    const cast = castOf(events, seats.map((seat) => ({ ...seat, character: null })), { host: "claude", model: "claude-opus-5-5" });
+    const cast = castOf(events, seats.map((seat) => ({ ...seat, character: null })), { host: "claude", connection: null, model: "claude-opus-5-5" });
     const at = toldAt("20:40");
     const stage = stageAt(floorAt(TOLD_ITEMS, events, at), cast, at);
     const floor = new FloorScene(container, PALETTE, true, () => undefined);

@@ -1,6 +1,6 @@
 //! eslint's JSON report: each message as a row.
 
-use super::{as_number, cl, field, number_text, or, plural, row, BTreeSet, Stream, Value, NULL};
+use super::{as_number, cl, counted, field, number_text, or, row, BTreeSet, Stream, Value, NULL};
 
 /// An eslint message's severity number, `-1` when it names none.
 pub(super) fn eslint_severity(m: &Value) -> Result<f64, String> {
@@ -62,9 +62,9 @@ pub(super) fn eslint(doc: &Value) -> Result<Stream, String> {
     Ok(Stream {
         headline: format!(
             "eslint: {}, {} in {}",
-            plural(errors, "error"),
-            plural(warnings, "warning"),
-            plural(n, "file")
+            counted(errors, "error"),
+            counted(warnings, "warning"),
+            counted(n, "file")
         ),
         counts: vec![
             ("errors".into(), f64::from(errors)),

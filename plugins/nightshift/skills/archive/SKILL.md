@@ -43,7 +43,7 @@ where it goes; read it when a file puzzles you.
 
 **A finished shift**, every item done and clocked out, is filed whole and at once. First its open decisions
 move to `$NS/inbox/decisions/`, where `ns decide` still answers them, and its open snags to
-`$NS/inbox/snag-log.md`. Each names the shift it came from, and a reference stays in its old place. Then
+`$NS/inbox/snags/`. Each names the shift it came from, and a reference stays in its old place. Then
 the folder moves in one piece, notes and hidden files included, and the command prints where it is. When
 it says how much of that is raw data, tell the owner the size and that History Cleanup can offer it for
 removal. When
@@ -76,10 +76,10 @@ shift of the same name takes `-shift-2`.
 ## Worktrees
 
 Builders' worktrees leave during the shift, once merged. Filing tries the rest again, and removes the
-shift's own worktree once its branch is merged into the owner's checkout. A worktree goes whole, with the
-files Git ignores in it; what its agents wanted to keep is in the shift's `keep/` folder, which is filed with
-the shift. Branches always stay. A `kept` line names a worktree that stays and why: work that is not merged,
-changes not committed, a program at work in it, one whose agent was started before it was told that the folder
+shift's own worktree once a branch holds each of its commits, merged or not, no file is only there and no
+program runs from it. A Builder's worktree goes whole, with the files Git ignores in it; what the agents wanted
+to keep is in the shift's `keep/` folder, which is filed with the shift. Branches always stay. A `kept` line names a worktree that stays and why: work that is not merged,
+changes not committed, a private file Git ignores in the shift's own, a program at work in it, one whose agent was started before it was told that the folder
 goes, or `shift.autoRemoveMergedWorktrees` turned off, which keeps the shift's own worktree too. It ends with
 the room it takes. The worktree of a candidate its competition did not take goes here too, unless
 `disk.keepNotTaken` is `true`. Tell the owner what stayed, why and its size, with the merge command from the

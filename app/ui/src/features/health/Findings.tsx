@@ -7,18 +7,18 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
-import { ApiError } from "@shared/api/client";
 import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
 import { ReportProblem } from "@shared/chat/ReportProblem";
 import type { PlacedFinding } from "./health";
 import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, LEVEL_ORDER, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
-import { Fold } from "./parts";
-import { useFailureText } from "@shared/api/failure";
+import { Fold } from "@shared/ui/parts";
+import { useFailureText, saidBy } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
 import { Difference } from "@shared/templates/Difference";
+import { CopyLine } from "@shared/ui/CopyLine";
 import { Section } from "@shared/ui/Section";
 import { adviceText, foundText } from "./wording";
 
@@ -32,9 +32,13 @@ const COMPARED_VERB = "templates";
 const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: string; placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
   const { t, i18n } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
-  const { finding, shift } = placed;
+  const { finding, shifts } = placed;
+  const format = useFormat();
   const wording = { i18n, ns: NAMESPACES.health };
   const advice = adviceText(wording, finding);
+  const found = foundText(wording, finding);
+  /** A command the person runs themselves, on a line of its own that copies it. */
+  const toRun = finding.words.values.command;
   const command = finding.fix === null || finding.fix[0] === RESET_VERB ? null : commandOf(finding.fix);
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
@@ -46,15 +50,16 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
           <Badge size="sm" variant="default" tt="none">
             {t(`areas.${finding.area}`)}
           </Badge>
-          {shift !== null && (
-            <Text size="xs" c="dimmed">
-              {t("shift", { shift: leftToRight(shift) })}
+          {shifts.length > 0 && (
+            <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+              {t(shifts.length === 1 ? "shift" : "ofShifts", { shift: format.names(shifts.map((shift) => leftToRight(shift))) })}
             </Text>
           )}
         </Group>
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          <InlineText text={foundText(wording, finding)} />
+          <InlineText text={found} />
         </Text>
+        {typeof toRun === "string" && !found.includes(toRun) && <CopyLine value={toRun} />}
         {advice !== null && (
           <Spoiler maxHeight={LONG_TEXT_HEIGHT} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")} styles={{ control: { fontSize: "var(--mantine-font-size-xs)" } }}>
             <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
@@ -121,7 +126,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
     repair.mutate(fix);
   };
   const row = (placed: PlacedFinding, index: number) => (
-    <FindingRow key={`${placed.shift ?? ""}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { runFix(placed, fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
+    <FindingRow key={`${placed.shifts.join(" ")}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { runFix(placed, fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
   );
   const calm = counts.broken === 0 && counts.attention === 0;
   const findingSaid = ran === null ? "" : foundText(wording, ran.finding);
@@ -129,10 +134,6 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   const askFix = (said: string) => t("fixMessage", { finding: findingSaid, command: commandSaid, said });
   const english = i18n.getFixedT("en", NAMESPACES.health);
   const findingEnglish = ran === null ? "" : ran.finding.text;
-  const englishSaid = (cause: unknown): string => {
-    if (cause instanceof ApiError) return cause.detail ?? cause.message;
-    return cause instanceof Error ? cause.message : String(cause);
-  };
   const reportFix = (said: string) => ({
     happened: english("fixHappened", { finding: findingEnglish }),
     steps: english("fixSteps", { command: commandSaid }),
@@ -165,7 +166,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
           <Stack gap="xs">
             <Text size="sm">{t("failed")}</Text>
             <Text size="sm">{failure(repair.error)}</Text>
-            <AskAgentToFix projectId={health.projectId} message={askFix(failure(repair.error))} beside={<ReportProblem projectId={health.projectId} {...reportFix(englishSaid(repair.error))} />} />
+            <AskAgentToFix projectId={health.projectId} message={askFix(failure(repair.error))} beside={<ReportProblem projectId={health.projectId} {...reportFix(saidBy(repair.error))} />} />
           </Stack>
         </Alert>
       )}

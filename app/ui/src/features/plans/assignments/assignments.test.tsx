@@ -1,6 +1,6 @@
 import type { AgentModel } from "@contracts/agents";
 import type { Assignment, Plan, PlanAgent, PlanCompetition, PlanItem } from "@contracts/plans";
-import { ITEM_STATES } from "@contracts/plans";
+import { AGREEMENTS, ITEM_STATES } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -9,8 +9,10 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../../test/agents";
 import { characterOf, charactersOf } from "../../../../test/characters";
-import { NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../../test/fetch-stub";
-import { NO_PARTS, NO_ROLES, NO_WORK, NOTHING_LACKS, planAgent } from "../../../../test/plans";
+import { NO_CATALOGS, NO_LABELS, NO_PERMISSIONS, stubFetch } from "../../../../test/fetch-stub";
+import { openAgent, openLine, openEvery } from "../../../../test/item-lines";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_TEMPLATES, NO_WORK, planAgent } from "../../../../test/plans";
+import { settingsAnswer } from "../../../../test/rule-settings";
 import { renderWithProviders } from "../../../../test/render";
 import { PLAN_ACTIONS } from "../action-keys";
 import { PlanActions } from "../PlanActions";
@@ -21,7 +23,7 @@ const PDF = { source: "personal", key: "pdf" };
 const CHARTS = { source: "personal", key: "charts" };
 const own = <T,>(value: T) => ({ value, from: "assignment" as const });
 
-const item = (over: Partial<PlanItem> = {}): PlanItem => ({ id: "r1ad", number: 1, title: "Read the gauges.", body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
+const item = (over: Partial<PlanItem> = {}): PlanItem => ({ id: "r1ad", number: 1, title: "Read the gauges.", body: "", state: ITEM_STATES.open, builder: null, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
 const competitionOf = (over: Partial<PlanCompetition> = {}): PlanCompetition => ({ count: 2, pace: "together", groupSize: null, paceWords: "all at once", candidates: [null, null], judge: { person: false, coordinator: true, agents: [] }, strategy: "coordinator", unworkable: null, ...over });
 
 let plan: Plan;
@@ -40,10 +42,7 @@ const start = () => {
 /** The fields of one agent of the item, open. */
 const fieldsOf = async (name: string): Promise<HTMLElement> => {
   const card = await screen.findByTestId("plan-item");
-  await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
-  const row = within(card).getByRole("group", { name });
-  await userEvent.click(within(row).getByRole("button", { name: `Change: ${name}` }));
-  return row;
+  return openAgent(card, name);
 };
 const choose = async (row: HTMLElement, field: string, option: string) => {
   await userEvent.click(within(row).getByRole("combobox", { name: field }));
@@ -75,12 +74,15 @@ describe("who works on an item of a plan", () => {
       if (url.endsWith("/plans/tides/agents?host=codex&model=gpt-5")) return Response.json({ agents: askedAgents, misread: [] });
       if (url.endsWith("/start-options")) return Response.json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "", model: "", effort: "" }, changed: [] });
       if (url.endsWith("/work")) return Response.json({ work: NO_WORK });
+      if (url.endsWith("/contract-templates")) return Response.json(NO_TEMPLATES);
+      if (url.includes("/settings?")) return Response.json(settingsAnswer([]));
       if (url.startsWith("/api/councils")) return Response.json({ councils: [] });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: [] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/claude") return Response.json(agentOf("claude", ["opus", "haiku"], effortsOfClaude.length === 0 ? {} : { connections: [connectionOf("sign-in", { models: effortsOfClaude })] }));
       if (url === "/api/agents/codex") return Response.json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/agent-defaults")) return Response.json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
+      if (url.endsWith("/catalogs")) return Response.json(NO_CATALOGS);
       if (url.endsWith("/labels")) return Response.json(NO_LABELS);
       return Response.json({ plan });
     });
@@ -123,20 +125,43 @@ describe("who works on an item of a plan", () => {
 
   it("switches a skill for this assignment alone, and goes back to the character's own choices", async () => {
     const reviewer: Assignment = { host: "codex", model: "gpt-5", character: ADA, skills: [{ ...PDF, on: false }] };
-    plan = { ...plan, items: [item({ builder: { host: "claude", model: "opus", character: ADA }, review: reviewer })] };
+    plan = { ...plan, items: [item({ builder: { host: "claude", model: "opus", character: ADA }, review: [reviewer] })] };
     start();
     const row = await fieldsOf("Reviewer");
     await userEvent.click(await within(row).findByRole("button", { name: "Skills: 0 of 2 on" }));
     await userEvent.click(await within(row).findByRole("switch", { name: /charts/ }));
-    await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "reviewer", was: reviewer, to: { ...reviewer, skills: [{ ...PDF, on: false }, { ...CHARTS, on: true }] } }]); });
+    await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "reviewer", entry: 1, was: reviewer, to: { ...reviewer, skills: [{ ...PDF, on: false }, { ...CHARTS, on: true }] } }]); });
     const back = within(row).getByRole("button", { name: "Back to Ada's own choices" });
     await waitFor(() => { expect(back).toBeEnabled(); });
     await userEvent.click(back);
-    await waitFor(() => { expect(written()[1]).toEqual({ op: "agent", item: "r1ad", at: "reviewer", was: reviewer, to: { character: ADA } }); });
+    await waitFor(() => { expect(written()[1]).toEqual({ op: "agent", item: "r1ad", at: "reviewer", entry: 1, was: reviewer, to: { character: ADA } }); });
+  });
+
+  it("adds a second Reviewer to an item, says how they agree, and takes one off again", async () => {
+    const [codex, claude] = [{ host: "codex" }, { host: "claude", model: "opus" }];
+    plan = { ...plan, roles: { ...NO_ROLES, review: [codex, claude], reviewing: AGREEMENTS.everyone }, items: [item({ review: [codex, claude] }), item({ id: "d2aw", number: 2, title: "Draw." })] };
+    start();
+    const [first, second] = await screen.findAllByTestId("plan-item");
+    if (first === undefined || second === undefined) throw new Error("two items are expected");
+    await openLine(first, "Reviewers");
+    const own = within(first).getByRole("group", { name: "Reviewers" });
+    // The item says nothing of how they agree, so the plan's way holds.
+    expect(within(own).getByRole("radio", { name: "Everyone approves" })).toBeChecked();
+    await userEvent.click(within(own).getByRole("radio", { name: "Majority vote" }));
+    await waitFor(() => { expect(posts).toEqual([{ path: "items/r1ad/assignment", body: { reviewing: "majority" } }]); });
+    await userEvent.click(within(own).getByRole("button", { name: "Remove Reviewer 2" }));
+    await waitFor(() => { expect(written()).toContainEqual({ op: "agent", item: "r1ad", at: "reviewer", entry: 2, was: claude, to: null }); });
+
+    // An item that names nobody shows the plan's Reviewers, and can go without.
+    await openLine(second, "Reviewers");
+    const plans = within(second).getByTestId("plans-reviewers");
+    expect(plans).toHaveTextContent("Reviewer 2:claude · opus");
+    await userEvent.click(within(second).getByRole("button", { name: "No review" }));
+    await waitFor(() => { expect(written()).toContainEqual({ op: "agent", item: "d2aw", at: "reviewer", to: "none" }); });
   });
 
   it("names a character that is missing or retired before the start, each with a way out that keeps the rest of the line", async () => {
-    plan = { ...plan, team: { coordinator: { host: "claude", character: { id: "b2b2", name: "Bo" } }, builders: null, commits: { value: "builders", source: "built-in" } }, items: [item({ builder: { host: "codex", character: { id: "z9z9", name: "Zed" }, skills: [{ ...PDF, on: true }] } })] };
+    plan = { ...plan, team: { coordinator: { host: "claude", character: { id: "b2b2", name: "Bo" } }, onlyDirects: false, builders: null, commits: { value: "builders", source: "built-in" } }, items: [item({ builder: { host: "codex", character: { id: "z9z9", name: "Zed" }, skills: [{ ...PDF, on: true }] } })] };
     agents = [
       planAgent("coordinator", "claude", { problems: [{ kind: "retired-character", from: "assignment", character: { id: "b2b2", name: "Bo" } }] }),
       planAgent("builder", "codex", { item: 1, problems: [{ kind: "unknown-character", from: "assignment", character: { id: "z9z9", name: "Zed" } }] }),
@@ -155,13 +180,13 @@ describe("who works on an item of a plan", () => {
 
   it("says once what every item misses by the plan's own line, and switches a lost skill off there", async () => {
     const problems: PlanAgent["problems"] = [{ kind: "missing-skill", from: "character", skill: PDF }];
-    plan = { ...plan, roles: { ...NO_ROLES, review: { host: "codex", character: ADA } }, items: [item(), item({ id: "d2aw", number: 2, title: "Draw." })] };
+    plan = { ...plan, roles: { ...NO_ROLES, review: [{ host: "codex", character: ADA }], reviewing: null, reviewRounds: null, reviewMessage: null }, items: [item(), item({ id: "d2aw", number: 2, title: "Draw." })] };
     agents = [1, 2].map((number) => planAgent("reviewer", "codex", { item: number, host: { value: "codex", from: "plan" }, character: { value: ADA, from: "plan" }, problems }));
     start();
     const only = await screen.findByTestId("plan-problem");
     await waitFor(() => { expect(only).toHaveTextContent("Every item, Reviewer"); });
     await userEvent.click(within(only).getByRole("button", { name: /^Switch the skill off/ }));
-    await waitFor(() => { expect(posts).toEqual([{ path: "edits", body: { op: "agent", at: "reviewer", was: { host: "codex", character: ADA }, to: { host: "codex", character: ADA, skills: [{ ...PDF, on: false }] } } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ path: "edits", body: { op: "agent", at: "reviewer", entry: 1, was: { host: "codex", character: ADA }, to: { host: "codex", character: ADA, skills: [{ ...PDF, on: false }] } } }]); });
   });
 
   it("flags a model its agent no longer offers", async () => {
@@ -175,13 +200,25 @@ describe("who works on an item of a plan", () => {
     plan = { ...plan, items: [item({ competition: competitionOf() })] };
     start();
     const card = await screen.findByTestId("plan-item");
-    await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
+    await openLine(card, "Several compete");
     const judges = within(card).getByTestId("judges");
-    await userEvent.click(within(judges).getByRole("combobox", { name: "How the winner is chosen" }));
-    expect(await screen.findByRole("option", { name: "Majority vote" })).toHaveAttribute("data-combobox-disabled", "true");
-    await userEvent.keyboard("{Escape}");
+    expect(within(judges).getByRole("radio", { name: "Majority vote" })).toBeDisabled();
     await choose(judges, "Add a Judge", "codex · gpt-5");
     await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "judge", to: { host: "codex", model: "gpt-5" } }]); });
+  });
+
+  it("makes an item a competition from the item itself, and shows its Judges and how they decide", async () => {
+    start();
+    const card = await screen.findByTestId("plan-item");
+    await userEvent.click(within(card).getByRole("button", { name: /^Add Several compete/ }));
+    await waitFor(() => { expect(written()).toEqual([{ op: "competition", item: "r1ad", count: 2 }]); });
+    expect(within(card).getByTestId("competition")).toBeVisible();
+  });
+
+  it("chooses the Reviewer of every item above the items", async () => {
+    start();
+    await choose(await openEvery("Reviewers"), "Agent and model of Reviewer", "codex · gpt-5");
+    await waitFor(() => { expect(written()).toEqual([{ op: "agent", at: "reviewer", to: { host: "codex", model: "gpt-5" } }]); });
   });
 
   it("asks before a competition that ends takes the agents it names out of the plan", async () => {
@@ -189,8 +226,8 @@ describe("who works on an item of a plan", () => {
     plan = { ...plan, items: [item({ competition: competitionOf({ judge, candidates: [{ host: "claude" }, null] }) })] };
     start();
     const card = await screen.findByTestId("plan-item");
-    await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
-    await choose(card, "How it is built", "Once");
+    await openLine(card, "Several compete");
+    await userEvent.click(within(card).getByRole("radio", { name: "One Builder" }));
     const asked = await screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
     expect(asked).toHaveTextContent(/Builder of candidate 1: .* and Judge 1: /);
     expect(posts).toEqual([]);
@@ -205,7 +242,7 @@ describe("who works on an item of a plan", () => {
     const second = await fieldsOf("Judge 2");
     await choose(second, "Character of Judge 2", "Ada");
     const judges = screen.getByTestId("judges");
-    await choose(judges, "How the winner is chosen", "Ranked voting");
+    await userEvent.click(within(judges).getByRole("radio", { name: "Ranked voting" }));
     const candidate = screen.getByRole("group", { name: "Builder of candidate 2" });
     await userEvent.click(within(candidate).getByRole("button", { name: /^Change/ }));
     await choose(candidate, "Agent and model of Builder of candidate 2", "codex · gpt-5");
@@ -242,7 +279,7 @@ describe("who works on an item of a plan", () => {
   });
 
   it("asks who would work as the start is asked for, so the window says what the start does", async () => {
-    plan = { ...plan, assigned: { ...plan.assigned, builder: 1 }, team: { coordinator: { host: "claude", model: "opus" }, builders: null, commits: { value: "builders", source: "built-in" } } };
+    plan = { ...plan, assigned: { ...plan.assigned, builder: 1 }, team: { coordinator: { host: "claude", model: "opus" }, onlyDirects: false, builders: null, commits: { value: "builders", source: "built-in" } } };
     agents = [planAgent("coordinator", "claude", { model: own("opus") })];
     askedAgents = [planAgent("coordinator", "codex", { model: { value: "gpt-5", from: "command" }, problems: [{ kind: "no-plugin", from: "command", host: "codex", why: "codex has no Nightshift plugin" }] })];
     start();
@@ -261,10 +298,10 @@ describe("who works on an item of a plan", () => {
     await waitFor(async () => { expect((await catalog.execute(clickCall(PLAN_ACTIONS.work, { projectId: "p1", planKey: "tides" }))).result).toMatchObject({ models: { codex: [{ model: "gpt-5" }] } }); });
     const named = { projectId: "p1", planKey: "tides", item: "r1ad" };
     await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, builder: "codex model gpt-5" }));
-    await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, review: { host: "claude", character: "k3x9" } }));
+    await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, review: [{ host: "claude", character: "k3x9" }], reviewing: null, reviewRounds: null, reviewMessage: null }));
     expect(written()).toEqual([
       { builder: { host: "codex", model: "gpt-5", character: ADA, skills: [{ ...PDF, on: false }] } },
-      { review: { host: "claude", character: ADA } },
+      { review: [{ host: "claude", character: ADA }], reviewing: null, reviewRounds: null, reviewMessage: null },
     ]);
     expect((await catalog.execute(clickCall(PLAN_ACTIONS.assign, { ...named, builder: { character: "nope" } }))).detail).toContain("Ada");
   });
@@ -272,9 +309,9 @@ describe("who works on an item of a plan", () => {
   it("narrows an item to some of the project's repositories, and back to all of them", async () => {
     plan = { ...plan, repositories: ["api", "web"], items: [item()] };
     start();
-    const works = await screen.findByTestId("item-repositories");
+    const works = await screen.findByTestId("plan-item");
     expect(works).toHaveTextContent("every repository");
-    await userEvent.click(within(works).getByRole("button", { name: /^Change/ }));
+    await userEvent.click(within(works).getByRole("button", { name: /^Change: Works in/ }));
     await userEvent.click(within(works).getByRole("checkbox", { name: "web" }));
     await waitFor(() => { expect(written()).toEqual([{ op: "repositories", item: "r1ad", names: ["api"] }]); });
   });

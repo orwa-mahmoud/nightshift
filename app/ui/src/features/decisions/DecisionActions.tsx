@@ -65,7 +65,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         projectArgument: "projectId",
         arguments: { type: "object", properties: { projectId: projectIdField(), decisionId: DECISION, ...FIELDS, newPlan: NEW_PLAN_ARGUMENT, change: { type: "boolean", description: "true gives an answered decision another answer; the earlier one stays in its record. Only when the person asks to change it." } }, required: ["projectId", "decisionId", "answer"], additionalProperties: false },
       },
-      run: async (args, signal, onBehalf) => {
+      run: async (args, signal, onBehalf, byPerson) => {
         const projectId = requiredTextArgument(args, "projectId");
         const decisionId = requiredTextArgument(args, "decisionId");
         const key = `${projectId}-${decisionId}`;
@@ -78,7 +78,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         }
         try {
           if (fields.priority !== null) await setLabels(projectId, decisionId, { priority: fields.priority });
-          const result = await answerDecision(projectId, decisionId, fields.answer, fields.note, fields.plan, args.change === true, fields.correction === "draft");
+          const result = await answerDecision(projectId, decisionId, { answer: fields.answer, note: fields.note, plan: fields.plan, change: args.change === true, draft: fields.correction === "draft", byPerson });
           const walk = walkNow();
           if (walk?.order.includes(key) !== true) return result;
           const decisions = await readDecisions(client, walk.projectId);

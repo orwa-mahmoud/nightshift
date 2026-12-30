@@ -79,7 +79,26 @@
     "hooksAgain": "Check again",
     "hooksInstall": "Set it up on the Agents page",
     "schedule": "Schedule",
-    "noItems": "This plan has no items yet. Add what to build first."
+    "noItems": "This plan has no items yet. Add what to build first.",
+    "profile": {
+      "label": "Profile",
+      "ask": "This plan has none. Choose one for its shift, or start without.",
+      "choose": "Choose",
+      "none": "No profile",
+      "noneSays": "The shift takes the project's settings, and Nightshift's own where the project says nothing.",
+      "stands": "Set on this plan already, so it stays: {{parts}}"
+    }
+  },
+  "heldProfile": {
+    "copied": {
+      "plan": "Copied from \"{{profile}}\" when it was chosen. A later change to that profile does not reach this plan.",
+      "shift": "Copied from \"{{profile}}\" when it was chosen. A later change to that profile does not reach this shift."
+    },
+    "named": {
+      "plan": "Follows the profile \"{{profile}}\", so a change to it reaches this plan. Choose the profile again to keep a copy.",
+      "shift": "Follows the profile \"{{profile}}\", so a change to it reaches this shift."
+    },
+    "change": "Change what it holds"
   },
   "saved": "Saved",
   "openOfTotal": "{{open}} open of {{total}} items",
@@ -90,23 +109,28 @@
   "contractEmpty": "This plan has no contract text.",
   "contractOpening": "Opening",
   "read": "Read the plan here",
+  "talk": {
+    "label": "With one agent",
+    "about": "It reads the plan and the project, asks what is unclear and changes the plan with you.",
+    "message": "Open the plan room with the plan skill for the plan \"{{name}}\" ({{key}}). Read the plan and the project, tell me in a few lines what is unclear or missing, then ask me what I want to change and shape it with me."
+  },
   "council": {
     "label": "Planning council",
-    "intro": "Plan this with any number of models together. You decide.",
+    "intro": "Ask several models about this plan together. They answer, reply to each other, and you decide.",
     "none": "No council has worked on this plan yet.",
     "listFailed": "The councils of this project could not be read.",
-    "busy": "Round going on",
+    "busy": "Answering",
     "discussion": "Discussion",
-    "followsCouncil": "As the council",
     "start": {
       "label": "Start a council",
       "title": "Start a planning council",
-      "hint": "Pick each participant's agent, connection and model. One agent can seat as many participants as you like. Labels and groups are optional: a message to a group reaches everyone in it. Participants can join or leave later.",
+      "hint": "Each participant is an agent with its own model. You ask, they answer and reply to each other, and you decide. You can add or remove participants later.",
       "addSeat": "Add a participant",
       "removeSeat": "Remove participant {{index}}",
       "go": "Start the council",
       "seatName": "participant {{index}}",
-      "pickEach": "Pick an agent for each participant first."
+      "pickEach": "Pick an agent for each participant first.",
+      "seatTitle": "Participant {{index}}"
     },
     "seat": {
       "model": "Agent and model",
@@ -116,161 +140,180 @@
       "effortOf": "Effort of {{name}}",
       "default": "Default",
       "effortInModel": "Set in the model",
-      "label": "Label",
-      "labelOf": "Label of {{name}}",
-      "labelPlaceholder": "Optional",
+      "label": "Name",
+      "labelOf": "Name of {{name}}",
+      "labelPlaceholder": "A neutral name",
       "groups": "Groups",
       "groupsOf": "Groups of {{name}}",
-      "context": "Is told",
-      "contextOf": "What {{name}} is told",
+      "context": "What it reads from the others",
+      "contextOf": "What {{name}} reads from the others",
       "character": "Character",
       "characterOf": "Character of {{name}}",
-      "groupsPlaceholder": "Type a name",
+      "groupsPlaceholder": "In no group. Type a name",
       "groupsNone": "No group yet. Type a name to make one.",
       "newGroup": "New group: {{name}}",
       "groupLeft": "\"{{name}}\" was not added. Type it again, then pick a group from the list or the line that makes a new one.",
-      "noCharacters": "No characters yet. Make one on the Characters page."
+      "noCharacters": "No characters yet. Make one on the Characters page.",
+      "labelHint": "Shown on its answers. Write @ and this name to reach it alone.",
+      "groupsHint": "Put several participants under one name, such as reviewers. Then @reviewers reaches all of them at once.",
+      "contextHint": "Before its turn it gets what is new since its last one. Your questions and decisions always come along.",
+      "asCouncil": "Same as the council",
+      "asCouncilNow": "Same as the council ({{what}})",
+      "characterHint": "The role and skills it answers with.",
+      "noCharacter": "As the project says",
+      "more": "More options",
+      "moreOf": "more options of {{name}}",
+      "moreHint": "Groups, what it reads from the others, and its character",
+      "moreHintPlain": "Groups, and what it reads from the others"
     },
     "settings": {
-      "label": "Council settings",
-      "councilDefault": "Council default",
+      "label": "How the council works",
       "notSet": "Not set",
-      "context": "What participants are told",
-      "contextHint": "Each participant can have its own.",
+      "context": "What each one reads from the others",
+      "contextHint": "Before each turn. A participant can have its own choice.",
       "contexts": {
-        "changes": "What changed since its last turn",
-        "transcript": "Everything said, word for word"
+        "changes": "Latest answers",
+        "transcript": "Every answer, word for word"
       },
-      "autonomy": "Autonomy",
-      "autonomyHint": "How far the participants go before they come back to you.",
+      "autonomy": "How long they discuss",
+      "autonomyHint": "What happens after your question, before they come back to you.",
       "autonomies": {
-        "manual": "Manual: you direct every exchange",
-        "collaborative": "Collaborative: they exchange once, then bring decisions to you",
-        "autonomous": "Autonomous: they review and correct until no position changes"
+        "manual": "They answer, then wait for you",
+        "collaborative": "They answer, then reply to each other once",
+        "autonomous": "They keep replying until nobody changes its answer"
       },
-      "independentFirst": "Independent first answers",
+      "independentFirst": "First answers are given alone",
       "independentFirstHint": "Nobody sees another's first answer before giving its own.",
-      "pace": "Pace",
-      "paceHint": "How many answer at once.",
+      "pace": "How many answer at a time",
+      "paceHint": "Together is quickest. One after another is lightest on this computer.",
       "paces": {
-        "together": "Everyone asked, together",
+        "together": "Everyone at once",
         "groups": "One group at a time",
         "sequential": "One after another"
       },
       "capacity": "This computer has {{cpus}} processors.",
       "nothingRunning": "No agent conversation of the app is running now.",
       "running": "Running now: {{running}}.",
-      "ownerDecides": "Decisions that stay yours",
-      "ownerDecidesHint": "In your own words. The participants bring these to you.",
+      "ownerDecides": "Decisions only you make",
+      "ownerDecidesHint": "In your own words. They bring these to you instead of settling them.",
       "ownerDecidesPlaceholder": "Add a decision and press Enter",
-      "editing": "Who edits the plan",
+      "editing": "Who changes the plan",
       "editings": {
         "one": "One participant",
-        "named": "The participants named",
+        "named": "The ones I pick",
         "owner": "Only you",
-        "all": "Everyone"
+        "all": "Every participant"
       },
-      "editor": "The participant who edits",
+      "editor": "Which one",
       "firstParticipant": "The first participant",
-      "editors": "Editors",
-      "verifying": "Who reads an edit back",
+      "editors": "Who may change it",
+      "verifying": "Who checks a change to the plan",
       "verifyings": {
         "off": "Nobody",
-        "others": "A number of participants other than the editor",
-        "named": "The participants named"
+        "others": "Other participants",
+        "named": "The ones I pick"
       },
-      "verifierCount": "How many participants",
-      "verifiers": "Verifiers",
-      "warnAtTokens": "Warn at tokens",
-      "warnAtTokensHint": "A warning when a participant's usage reaches this. Empty warns never.",
-      "budgetTokens": "Budget in tokens",
-      "budgetTokensHint": "A participant that reaches this takes no more turns. Empty sets no budget.",
-      "turns": "Order of turns",
-      "ownOrder": "Use the council's own order",
+      "verifierCount": "How many of them",
+      "verifiers": "Who checks it",
+      "warnAtTokens": "Warn me at (tokens)",
+      "warnAtTokensHint": "Once a participant has used this many. Empty: no warning.",
+      "budgetTokens": "Stop a participant at (tokens)",
+      "budgetTokensHint": "It answers no more once it has used this many. Empty: no limit.",
+      "turns": "Order",
+      "ownOrder": "Reset the order",
       "earlier": "Move {{label}} earlier",
       "later": "Move {{label}} later",
-      "changed": "Changed: {{number}}",
-      "namedLater": "You can name participants here once the council has started.",
+      "namedLater": "You can pick participants by name once the council has started.",
       "atLeastOne": "Pick at least one. Until you do, the setting stays as it was.",
-      "whoLeft": "{{label}} (left)"
+      "whoLeft": "{{label}} (left)",
+      "parts": {
+        "talk": "The discussion",
+        "plan": "Decisions and changes to the plan",
+        "limits": "Limits for each participant"
+      },
+      "editingHint": "The others only propose changes.",
+      "verifyingHint": "They read the changed plan and say what is missing or contradicts.",
+      "turnsHint": "Who answers first when they go one after another, and who is asked first to check a change."
     },
     "actions": {
-      "ask": "Ask",
-      "challenge": "Challenge this",
-      "verify": "Verify independently",
-      "compare": "Compare answers",
-      "apply": "Apply to the plan"
+      "ask": "Answer",
+      "challenge": "Find problems",
+      "verify": "Check the facts",
+      "compare": "Compare the answers",
+      "apply": "Change the plan"
     },
     "composer": {
-      "label": "Message to the council",
-      "hint": "Write @all, @label or @group to address someone, or pick recipients below. Nobody named or picked reaches everyone.",
+      "label": "Your message",
+      "hint": "It goes to everyone, unless you write @ and a name or choose who below.",
       "to": "To",
-      "toAll": "Everyone, or as the @names say",
+      "toAll": "Everyone",
       "participants": "Participants",
       "groups": "Groups",
-      "stop": "Stop the round",
-      "busy": "A round is going on. Send again when it ends, or stop it.",
+      "stop": "Stop them",
+      "busy": "They are still answering. Send when they are done, or stop them.",
       "writeFirst": "Write a message first.",
       "nobody": "Nobody is in this council. Add a participant first.",
-      "noEditor": "This reaches nobody who edits the plan, so it cannot be applied. Choose who edits it in the settings below."
+      "noEditor": "Nobody this goes to may change the plan. Choose who changes it under \"How the council works\".",
+      "want": "What should they do with it?",
+      "send": "Send"
     },
     "participants": {
       "label": "Participants",
-      "edits": "Edits the plan",
+      "edits": "Changes the plan",
       "states": {
-        "idle": "Waiting",
+        "idle": "Ready",
         "answering": "Answering",
-        "stopped": "At its budget",
+        "stopped": "At its limit",
         "left": "Left"
       },
       "noUsage": "No usage reported yet",
       "usage": "{{tokens}} tokens used",
-      "labelOf": "Label of {{label}}",
+      "labelOf": "Name of {{label}}",
       "groupsOf": "Groups of {{label}}",
-      "contextOf": "What {{label}} is told",
-      "open": "Open its conversation",
-      "leave": "Take out",
-      "leaveOf": "Take {{label}} out of the council",
+      "contextOf": "What {{label}} reads from the others",
+      "open": "Open its chat",
+      "leave": "Remove",
+      "leaveOf": "Remove {{label}} from the council",
       "add": "Add to the council",
       "newSeat": "the new participant",
       "characterOf": "Character of {{label}}",
       "inGroups": "Groups: {{groups}}",
-      "told": "Is told: {{what}}",
-      "leaveTitle": "Take {{label}} out of the council?",
-      "leaveBody": "It takes no more turns and cannot come back. What it said stays in the discussion.",
-      "labelNeeded": "A participant needs a name."
+      "leaveTitle": "Remove {{label}} from the council?",
+      "leaveBody": "It answers no more and cannot come back. What it said stays in the discussion.",
+      "labelNeeded": "A participant needs a name.",
+      "reads": "Reads: {{what}}"
     },
     "entries": {
-      "none": "Nothing said yet. Ask the council below.",
+      "none": "Nothing said yet. Write your first question below.",
       "owner": "You",
       "everyone": "everyone",
-      "asked": "{{by}} asked question {{question}} of {{to}}",
-      "answeredAlone": "{{participant}} answered question {{question}} on its own",
-      "answered": "{{participant}} answered question {{question}} after the others",
-      "changed": "Changed its position",
-      "kept": "Kept its position",
-      "edited": "{{participant}} edited the plan",
-      "editRefused": "{{participant}}'s edit was refused: it was made on an older version of the plan",
-      "editRefusedHint": "The plan changed after it was read. The participant reads it again before editing.",
-      "verified": "{{participant}} verified the plan",
+      "asked": "Question {{question}}: {{by}} asked {{to}}",
+      "answeredAlone": "{{participant}}: first answer",
+      "answered": "{{participant}}: reply to the others",
+      "changed": "Changed its answer",
+      "kept": "Kept its answer",
+      "edited": "{{participant}} changed the plan",
+      "editRefused": "{{participant}}'s change was not saved: the plan had changed in the meantime",
+      "editRefusedHint": "It has to read the plan again before it changes it.",
+      "verified": "{{participant}} checked the changed plan",
       "decided": "{{by}} decided question {{question}}",
-      "stopped": "{{by}} stopped the round",
+      "stopped": "{{by}} stopped the discussion",
       "joined": "{{participant}} joined the council",
       "left": "{{participant}} left the council",
       "warning": "{{participant}} has used {{tokens}} tokens, past your warning",
-      "budget": "{{participant}} reached its budget at {{tokens}} tokens and takes no more turns",
+      "budget": "{{participant}} reached its limit at {{tokens}} tokens and answers no more",
       "unanswered": "{{participant}} gave no answer",
       "unansweredHint": "Its turn ended without one. Its conversation shows what happened."
     },
     "decide": {
-      "label": "Decide",
+      "label": "Write my decision",
       "text": "Your decision on question {{question}}",
-      "hint": "Recorded on the plan's record with every participant's position.",
-      "go": "Record the decision",
+      "hint": "Saved on the plan's record, with every participant's answer.",
+      "go": "Save my decision",
       "cancel": "Cancel"
     },
     "problems": {
-      "busy": "A round is going on in this council. Wait for it to end, or stop it.",
+      "busy": "They are still answering. Wait until they are done, or stop them.",
       "refused": "The council refused that: {{detail}}"
     },
     "delete": {
@@ -281,10 +324,17 @@
       "title": "Delete \"{{title}}\"?",
       "titleMany": "Delete {{number}} councils?",
       "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone.",
-      "stopFirst": "Stop the round in it before you delete it."
+      "stopFirst": "It is still answering. Stop it before you delete it."
     },
     "planGone": "The plan \"{{title}}\" no longer waits: it was started, moved or deleted. The discussion stays, and decisions can no longer go on the plan's record.",
-    "gone": "This project has no planning council under this address. It may have been deleted."
+    "gone": "This project has no planning council under this address. It may have been deleted.",
+    "actionsAbout": {
+      "ask": "They answer your question or request.",
+      "challenge": "They look for what is wrong, missing or not proven.",
+      "verify": "Each one checks it alone against the plan and the project's files.",
+      "compare": "They say where the answers agree and differ, and which one is right.",
+      "apply": "The participant who changes the plan writes in what was agreed."
+    }
   },
   "board": {
     "label": "Proposal board",
@@ -473,6 +523,7 @@
     "choose": {
       "title": "Start a new plan",
       "profile": "Profile",
+      "profileAbout": "How its shift works: its checks, its receipts and what it may do.",
       "contract": "Plan contract",
       "items": "Plan item template",
       "missing": "This profile names a template that is not in the catalog, so the plan takes another.",
@@ -480,6 +531,11 @@
     },
     "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
     "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile.",
+    "pickedSkills": "The shift works with skills I chose: pass them to ns plan-new as --skills '{{words}}', and write the same words on the line of every Builder the plan names.",
+    "skills": {
+      "ask": "Any specific skills for this shift?",
+      "about": "Its agent can use them while it works. Leave it empty for none."
+    },
     "agent": {
       "title": "Plan it with an agent",
       "about": "Say what you want to build. It reads the project, asks what it needs to know and writes the plan with you.",
@@ -493,17 +549,45 @@
     },
     "find": {
       "title": "Let an agent find the work",
-      "about": "It looks through the ready shifts for what suits this project and puts together a shift for the hours you give it. It shows you the shift before starting it.",
-      "ownProfile": "What is chosen above is for a plan: this shift takes the project's own profile.",
-      "sought": "What it looks for",
-      "anything": "Anything that helps",
-      "quality": "Quality only",
+      "about": "Give it the hours. It picks work that suits this project and shows you the shift before it starts.",
+      "sought": "What should it work on?",
+      "choice": {
+        "anything": {
+          "name": "Let the agent choose",
+          "about": "It picks any kind of work that suits the project: features, design, speed, docs or quality."
+        },
+        "quality": {
+          "name": "Quality only",
+          "about": "It cleans up what is there: tests, lint, coverage, dead code, docs, dependencies and security. It adds no features."
+        },
+        "ready": {
+          "name": "Ready shifts I pick",
+          "about": "Choose one or more jobs yourself, such as a coverage hunt or an accessibility repair."
+        }
+      },
+      "ready": "Ready shifts",
+      "search": "Search the ready shifts",
+      "unread": "The ready shifts could not be read.",
       "hours": "For how many hours",
+      "untilDone": "Leave it empty to work until everything is done.",
       "go": "Find the work",
       "message": {
-        "anything": "Use the Nightshift Hunt skill to improve this project. Hours: {{hours}}. Show me the shift before you start it.",
-        "quality": "Use the Nightshift Quality skill to clear this project's quality debt. Hours: {{hours}}. Show me the shift before you start it."
+        "anything": "Use the Nightshift Hunt skill to improve this project.",
+        "quality": "Use the Nightshift Quality skill to clear this project's quality debt.",
+        "ready": "Use the Nightshift Hunt skill to compose a shift for this project from these catalog entries: {{keys}}.",
+        "hours": "Hours: {{hours}}.",
+        "profile": "Its profile is {{profile}}: once the shift has its folder, and before it starts, run ns set-rule plan.profile {{profile}} --scope shift for it.",
+        "skills": "The shift works with skills I chose. Before it starts, write them under `## Shift`, on its `- Main:` line and on the line of every Builder it names, in these words: `{{words}}`.",
+        "show": "Show me the shift before you start it."
       }
+    },
+    "brings": {
+      "shiftOnly": "This profile sets nothing on the plan, and applies to its shift.",
+      "skills": "Its skills come with it: {{skills}}. Those you choose are added to them.",
+      "answers": "It answers these, so they are not asked: {{answers}}. You can still change them.",
+      "brainstorming": "brainstorming",
+      "evidence": "evidence",
+      "review": "the review of each item"
     }
   },
   "pick": {
@@ -527,6 +611,8 @@
     "verify": "How it is checked",
     "evidence": "What shows it",
     "commit": "Commit message",
+    "touches": "Files it touches",
+    "budget": "Budget",
     "heading": "Heading",
     "text": "Text",
     "commands": "Commands",
@@ -536,12 +622,15 @@
       "verify": "What must hold before it counts as done: a command, or a look at the screen.",
       "evidence": "What a reader can look at, such as a screenshot. Optional.",
       "commit": "Optional.",
+      "touches": "Paths with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time.",
+      "budget": "The most this item may use. Leave everything empty to go by the project's own. Its tokens leave out the text an agent keeps and reads again, so they are far fewer than the total on a receipt.",
       "commands": "One command on each line, as you would type it.",
-      "emptied": "Saved with no text, the section is taken out of the contract."
+      "receipt": "The form its receipt takes. Empty: the one the project uses."
     },
     "headingTaken": "The plan already has a section called {{heading}}. Change that one, or write another heading.",
     "ownHeading": "No line can start with \"# \" or \"## \", since that opens another section. Start a heading inside this one with \"### \".",
-    "commandMark": "A command cannot hold the mark {{mark}}. Write it without."
+    "commandMark": "A command cannot hold the mark {{mark}}. Write it without.",
+    "receipt": "Receipt"
   },
   "lacks": {
     "label": "Plan recommendations",
@@ -628,11 +717,17 @@
         "off": "Nothing is pushed, except where an item says to."
       }
     },
+    "bugs": {
+      "label": "Fix bugs found on the way",
+      "says": {
+        "on": "The agent fixes every bug it finds and notes the fix.",
+        "off": "The agent fixes only bugs in the shift's own work. Any other is noted and stays open for you."
+      }
+    },
     "countNeeded": "Enter a whole number, {{min}} or more.",
     "countWithin": "Enter a whole number from {{min}} to {{max}}."
   },
   "team": {
-    "label": "Who works on what",
     "main": {
       "says": {
         "none": "You choose the agent when you start the plan. It runs the plan and hands items out.",
@@ -649,8 +744,10 @@
       "says": {
         "contract": "The Coordinator works alone, unless the contract allows Builders.",
         "none": "The Coordinator works every item itself.",
-        "some": "The Coordinator works too. Builders beside it at the same time, at most: {{number}}."
-      }
+        "some": "Builders working at the same time, at most: {{number}}."
+      },
+      "upTo": "Up to {{number}} at once",
+      "ask": "How many Builders"
     },
     "models": {
       "label": "Who the Builders are",
@@ -661,7 +758,8 @@
     },
     "every": {
       "label": "For every item",
-      "hint": "An item that names its own replaces these."
+      "hint": "These hold for the whole plan. An item can name its own agents instead.",
+      "builder": "The same Builder for all"
     },
     "commits": {
       "label": "Who commits the Builders' work",
@@ -671,9 +769,22 @@
         "builders": "Each Builder commits on its own branch as it works.",
         "coordinator": "Builders leave their edits. The Coordinator reviews them and commits them on the same branches."
       }
+    },
+    "review": {
+      "says": "A Reviewer reads each finished item before it counts as done. Without one, no other agent reads it."
+    },
+    "directs": {
+      "label": "What the Coordinator does",
+      "both": "Directs and works items too",
+      "only": "Only directs",
+      "says": {
+        "both": "It hands out items and works others itself.",
+        "only": "It builds nothing itself, and waits while its Builders work."
+      }
     }
   },
   "order": {
+    "title": "How the items are worked",
     "together": {
       "label": "At the same time",
       "why": "They touch different files and wait for nothing."
@@ -688,7 +799,8 @@
     },
     "unclear": {
       "label": "Not enough to tell",
-      "why": "No file is named, so they may touch the same ones."
+      "why": "No file is named, so they may touch the same ones.",
+      "name": "Name the files of item {{item}}"
     }
   },
   "earlier": {
@@ -729,6 +841,7 @@
       "any-builder": "Builder for any item, {{number}}",
       "builder": "Builder",
       "reviewer": "Reviewer",
+      "oneReviewer": "Reviewer {{number}}",
       "candidate": "Builder of candidate {{number}}",
       "judge": "Judge {{number}}",
       "fallback": "Stand-in {{number}}"
@@ -757,6 +870,7 @@
     "reset": "Back to {{character}}'s own choices",
     "skills": {
       "label": "Skills: {{on}} of {{total}} on",
+      "none": "Skills: none",
       "count_one": "{{count}} skill",
       "count_other": "{{count}} skills",
       "use": "{{skill}} from {{source}}, for {{name}}",
@@ -799,12 +913,15 @@
     "troubled": "Something is in the way before a start",
     "fallbackWhen": "They take over, in this order, when the Builder gets stuck, fails or runs out of usage.",
     "noCharacters": "You have no characters yet. Make one on the Characters page.",
-    "charactersUnread": "Your characters could not be read. Try again in a moment."
+    "charactersUnread": "Your characters could not be read. Try again in a moment.",
+    "change": "Change who works",
+    "nobodyReviews": "Nobody",
+    "noOne": "No one in particular"
   },
   "competition": {
     "label": "How it is built",
-    "once": "Once",
-    "compared": "As a competition",
+    "once": "One Builder",
+    "compared": "Several compete",
     "onceSays": "One Builder makes it.",
     "comparedSays": "Several Builders each make a candidate, and the best one is taken.",
     "count": "How many candidates",
@@ -824,13 +941,16 @@
     "strategy": {
       "label": "How the winner is chosen",
       "coordinator": {
-        "name": "Coordinator decides"
+        "name": "Coordinator decides",
+        "says": "It compares the candidates and picks one. Judges only recommend."
       },
       "majority": {
-        "name": "Majority vote"
+        "name": "Majority vote",
+        "says": "Each Judge picks one candidate. More than half of the Judges must agree."
       },
       "ranked": {
-        "name": "Ranked voting"
+        "name": "Ranked voting",
+        "says": "Each Judge puts the candidates in order. The weakest drops out until one has more than half."
       }
     },
     "votesNeedJudges": "A vote needs a Judge.",
@@ -875,7 +995,8 @@
         "coordinator": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and decides.",
         "person": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and recommends one to you."
       }
-    }
+    },
+    "compete": "Let several Builders compete"
   },
   "repositories": {
     "label": "Works in",
@@ -915,9 +1036,8 @@
   },
   "views": {
     "items": "Items",
-    "team": "Who works",
-    "settings": "Checks and settings",
     "contract": "Contract",
+    "settings": "Settings",
     "council": "Plan together"
   },
   "rules": {
@@ -950,6 +1070,7 @@
         "profile": "From the profile"
       }
     },
+    "fromProfile": "From the profile {{profile}}",
     "differs": "Differs from the project",
     "projectSays": "The project's: {{value}}",
     "defaultSays": "Built-in: {{value}}",
@@ -989,6 +1110,10 @@
         "push": {
           "name": "Push the commits",
           "hint": "On: commits are pushed as they are made, never with force. Off: only where an item says so."
+        },
+        "fixBugs": {
+          "name": "Fix bugs found on the way",
+          "hint": "On: every bug found is fixed and noted. Off: a bug outside the shift's own work is only noted, for you."
         },
         "toolingPolicy": {
           "name": "Missing tools",
@@ -1215,6 +1340,10 @@
         "warn": {
           "name": "Warn about unsigned actions",
           "hint": "Notes each one without refusing it."
+        },
+        "confirmedOnly": {
+          "name": "Trust only keys you compared",
+          "hint": "A teammate's key counts only after you compared its fingerprint with them. Off: the first key seen for a person counts."
         }
       },
       "receipts": {
@@ -1292,6 +1421,12 @@
       "receiptsAutoCommit": {
         "name": "Commit the receipts",
         "hint": "For a receipts folder with a Git history of its own."
+      },
+      "conversations": {
+        "recordDecisions": {
+          "name": "Record decisions made in conversations",
+          "hint": "The agent writes down what you decide, and work you put off as a draft."
+        }
       },
       "handoff": {
         "enabled": {
@@ -1714,6 +1849,24 @@
           "name": "Edge cases: template under its older name",
           "hint": "Read while the newer setting of this catalog is empty."
         }
+      },
+      "takeOutSecrets": {
+        "name": "Take out passwords and keys",
+        "hint": "In the records a running shift shares. Nightshift looks for common ones and can miss some, and it can take out harmless text that looks like one. Check what goes in before you push."
+      },
+      "useOwnSecretList": {
+        "name": "Use Nightshift's own list",
+        "hint": "Off: only your own patterns are looked for."
+      },
+      "alsoTakeOutSecrets": {
+        "name": "Also take out",
+        "hint": "Your own patterns, such as ACME-[0-9]{12}.",
+        "empty": "No pattern of your own."
+      },
+      "neverTakeOutSecrets": {
+        "name": "Never take out",
+        "hint": "Patterns for text that stays, although it looks like a password or key.",
+        "empty": "Nothing is kept by a pattern."
       }
     },
     "groups": {
@@ -1774,7 +1927,6 @@
       "host-grant": "As the agent grants",
       "host-default": "The agent's own"
     },
-    "more": "More settings",
     "ended": "This shift has ended. These settings were in force, and they no longer change.",
     "profileDecides": "The project's profile decides this. Pick another profile to change it.",
     "profileAdds": "The project's profile adds {{value}}. A shift follows both.",
@@ -1836,7 +1988,15 @@
       },
       "pickPath": "Choose it on the disk: {{name}}"
     },
-    "shown": "Settings"
+    "shown": "Settings",
+    "changedHere": {
+      "plan": "Changed on this plan",
+      "shift": "Changed for this shift"
+    },
+    "first": "Changed most often",
+    "rest": "Everything else, by subject",
+    "changed_one": "{{count}} changed",
+    "changed_other": "{{count}} changed"
   },
   "historyRules": {
     "title": "The rules in use",
@@ -1898,6 +2058,142 @@
       "profile": "The profile {{profile}} does not allow: {{names}}",
       "project": "The project does not allow: {{names}}",
       "built-in": "Not allowed, because nothing says otherwise: {{names}}"
+    }
+  },
+  "reviewers": {
+    "label": "Reviewers",
+    "add": "Add another Reviewer",
+    "addOwn": "Choose Reviewers for this item",
+    "fromPlan": "As the plan says for every item. Choosing one replaces them for this item.",
+    "agree": {
+      "label": "How they agree",
+      "unknown": "“{{words}}” names no way for the Reviewers to agree. Choose one.",
+      "coordinator": {
+        "name": "Coordinator decides",
+        "says": "Every finding is fixed, or the Coordinator leaves it with a reason."
+      },
+      "majority": {
+        "name": "Majority vote",
+        "says": "More than half of the Reviewers must approve."
+      },
+      "everyone": {
+        "name": "Everyone approves",
+        "says": "Every Reviewer must approve."
+      }
+    },
+    "limits": {
+      "label": "Rounds of review",
+      "says": "Left empty, a fix is reviewed again as often as it takes.",
+      "fromPlan": "As the plan says for every item. A change here is for this item alone.",
+      "soft": "Ask to wrap up after round",
+      "softSays": "Later reviews are told to keep to what matters.",
+      "hard": "Stop reviewing after round",
+      "hardSays": "No further review starts, and the Coordinator settles what is still open.",
+      "message": "What a late review is told",
+      "messageSays": "Left empty, it is told not to be strict, to name only real findings, and to say how to fix each one.",
+      "wrong": "Type a whole number, 1 or more.",
+      "order": "The review has to be asked to wrap up at least one round before it stops.",
+      "unknown": "“{{words}}” sets no limit that can be read. Type the numbers again.",
+      "softWords": "asked to wrap up after round {{number}}",
+      "hardWords": "no review after round {{number}}"
+    }
+  },
+  "item": {
+    "addParts": "What the item can still be given",
+    "add": "Add {{part}}",
+    "addAndAssign": "Add and choose who works",
+    "receiptInUse": "The one in use",
+    "evidence": {
+      "kinds": "Kinds of evidence",
+      "pick": "Pick what to collect",
+      "unread": "The kinds of evidence could not be read.",
+      "words": "In your own words"
+    },
+    "budget": {
+      "soft": "Soft limit",
+      "softSays": "The agent is asked to wrap up.",
+      "hard": "Hard limit",
+      "hardSays": "The item stops there.",
+      "timeOf": "{{limit}}: working time",
+      "tokensOf": "{{limit}}: tokens",
+      "noTime": "No time limit",
+      "noTokens": "No token limit",
+      "minutes": "minutes",
+      "tokens": "tokens",
+      "amount": "{{tokens}} tokens",
+      "softWords": "wrap up after {{limit}}",
+      "hardWords": "stop at {{limit}}",
+      "unread": "“{{words}}” is no budget that can be read. Set it again.",
+      "order": "The soft limit cannot be above the hard one."
+    },
+    "fromPlan": "as the plan says",
+    "place": {
+      "label": "Place",
+      "last": "Last",
+      "before": "Before “{{title}}”"
+    }
+  },
+  "section": {
+    "about": "The rules every item of this plan follows. The shift reads them before it starts.",
+    "preview": "How it will read",
+    "previewEmpty": "Nothing written yet.",
+    "empty": "Nothing is written in this section.",
+    "renamesRead": "The shift finds this section by its heading. Under another one it no longer reads it.",
+    "reads": {
+      "gates": "The shift runs these checks",
+      "settings": "The shift takes settings from this"
+    },
+    "delete": "Delete",
+    "deleteTitle": "Delete the section {{heading}}?",
+    "loses": {
+      "rules": "Its rules no longer bind the shift. The other sections stay as they are.",
+      "gates": "The shift then runs no checks of this plan before it closes an item. The other sections stay as they are.",
+      "settings": "What this section says about who works and how is gone, and the shift goes by the project's settings. The other sections stay as they are."
+    }
+  },
+  "skills": {
+    "label": "Skills",
+    "about": "Instructions the shift's agents can use while they work. The Coordinator has them, and uses each when the work calls for it. A Builder's own skills are set where the Builder is chosen.",
+    "fromProfile": "From the profile {{profile}}",
+    "fromCharacter": "From the character {{character}}",
+    "added": "Added on this plan",
+    "none": "No skills are used.",
+    "notUsed": "Not used on this plan",
+    "putBack": "Put back",
+    "putBackOf": "Use {{key}} on this plan again",
+    "using": "Skills: {{skills}}"
+  },
+  "profileReview": {
+    "title": "What changes with “{{profile}}”",
+    "intro": "These still use the copy they took before the profile changed. Tick where it should apply. The rest stays as it is.",
+    "asProject": "As the project has it",
+    "becomes": "becomes",
+    "kept": "Stays as it was set by hand: {{names}}",
+    "apply": "Apply",
+    "applyTo_one": "Apply to {{count}}",
+    "applyTo_other": "Apply to {{count}}",
+    "open": "Review",
+    "old": "{{what}} use the old version.",
+    "planChanged": "The profile “{{profile}}” has changed since this plan took it.",
+    "kinds": {
+      "plan": {
+        "name": "Waiting plans",
+        "note": "They have not started yet.",
+        "count_one": "{{count}} plan",
+        "count_other": "{{count}} plans"
+      },
+      "running": {
+        "name": "Running shifts",
+        "note": "Their agents are told of what you apply.",
+        "count_one": "{{count}} running shift",
+        "count_other": "{{count}} running shifts"
+      },
+      "paused": {
+        "name": "Paused shifts",
+        "note": "They go on with it once they are started again.",
+        "count_one": "{{count}} paused shift",
+        "count_other": "{{count}} paused shifts"
+      }
     }
   }
 }

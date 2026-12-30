@@ -2,19 +2,24 @@
 //! verdict, and the Coordinator's reason for a finding it lets stand. Each is kept on the review's
 //! own page and told to the timeline.
 
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
+use crate::crew::competition;
+use crate::crew::reading;
+use crate::crew::review_record;
+use crate::crew::review_steps::{Said, Steps};
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::receipt::receipts;
+use crate::shift::punch_file;
+use crate::system::clock::{local_now, Precision};
+use crate::system::lock::LONG_WAIT;
 use nightshift_domain::fits;
 use nightshift_domain::punch;
-use nightshift_domain::review_page::{self, Settled, Verdict};
+use nightshift_domain::review_page::{self, Settled, Turn, Verdict};
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::lock::LONG_WAIT;
-use nightshift_infra::review_steps::{Said, Steps};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{competition, punch_file, reading, receipts, review_record};
 
 pub(super) const FINDING: &str = "finding";
 pub(super) const FINISH: &str = "finish";
@@ -149,7 +154,7 @@ fn open(a: &Args) -> Result<Review, u8> {
         })?;
     let base = receipts::base(&site, &found.label, Some(&found.id));
     let reviews = reading::reviews(&site, &shift, &a.item);
-    let held = |n: &u32| review_record::file(&site, &base, *n).is_file();
+    let held = |n: &u32| review_record::file(&site, &base, *n).holds_file();
     let none = |said: &str| {
         let made = reviews.iter().filter(|n| held(n));
         super::refuse(
@@ -186,12 +191,16 @@ impl Review {
         }
     }
 
+    fn turn(&self, number: u32) -> Turn {
+        review_record::page(&self.site, &self.base, number).turn_of(number)
+    }
+
     fn tell(&self, step: Step, serious: Option<bool>) {
         self.steps().tell(
             step,
             Said {
                 by: &self.reviewer,
-                round: Some(self.number),
+                round: Some(self.turn(self.number).round),
                 serious,
                 ..Said::default()
             },
@@ -227,14 +236,16 @@ impl Review {
         Ok(())
     }
 
-    /// Settle the findings of earlier reviews whose work this one read changed. Answers the ones
+    /// Settle the findings of earlier rounds whose work this one read changed. Answers the ones
     /// that stay open, because nothing changed since.
     fn settle_earlier(&self) -> Result<Vec<String>, u8> {
         let read = |n| reading::of_review(&self.site, &self.shift, &self.item, n);
         let now = read(self.number);
+        let round = self.turn(self.number).round;
         let mut left = Vec::new();
-        for earlier in
-            (1..self.number).filter(|n| review_record::file(&self.site, &self.base, *n).is_file())
+        for earlier in (1..self.number)
+            .filter(|n| review_record::file(&self.site, &self.base, *n).holds_file())
+            .filter(|n| self.turn(*n).round < round)
         {
             let page = review_record::page(&self.site, &self.base, earlier);
             let fixed = !reading::same_work(&read(earlier), &now);

@@ -137,9 +137,9 @@ and gets it or learns it is not offered; it holds no host name and no host's wir
 
 | To add | Put it in | Registered by |
 | --- | --- | --- |
-| What differs as data: the CLI and its probe arguments, payload fields, tool names, reply templates, how a model and an effort are spelled, the API key variable, the plugin's install commands | `plugins/nightshift/hosts/<host>.conf`; `hosts/README.md` lists every field | one line in `shipped()` in `core/crates/nightshift-infra/src/host_adapter.rs` |
+| What differs as data: the CLI and its probe arguments, payload fields, tool names, reply templates, how a model and an effort are spelled, the API key variable, the plugin's install commands | `plugins/nightshift/hosts/<host>.conf`; `hosts/README.md` lists every field | one line in `shipped()` in `core/crates/nightshift-application/src/host/host_adapter.rs` |
 | What differs as behaviour at hook time and on the command line: where the host keeps its Nightshift copies, whether it runs their hooks, how it lists models, a headless agent's command line, usage readings, limit resets | a `HostAdapter` beside the others in `host_adapter.rs`; every method has a default, so implement only what the host does differently | the same line |
-| A conversation with the app | a connector in `core/crates/nightshift-application/src/app/connectors.rs`, on the wire format in `core/crates/nightshift-infra/src/chat_wire/`; reuse a protocol module another host already speaks | `connectors::shipped()` |
+| A conversation with the app | a connector in `core/crates/nightshift-application/src/app/connectors.rs`, on the wire format in `core/crates/nightshift-application/src/host/chat_wire/`; reuse a protocol module another host already speaks | `connectors::shipped()` |
 | Supervision of an unattended shift | a watchman adapter in `core/crates/nightshift-application/src/watchman/<host>.rs` | `watchman::shipped()` |
 | The host's own plugin and hook manifests | `plugins/nightshift/` | the host's marketplace |
 

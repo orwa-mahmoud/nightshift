@@ -62,7 +62,7 @@ pub fn table(text: &str) -> String {
     let mut head: Option<String> = None;
     let mut values: HashMap<String, String> = HashMap::new();
     for raw in text.split_terminator('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if old.skips(line) {
             continue;
         }

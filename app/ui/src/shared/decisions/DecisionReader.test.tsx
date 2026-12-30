@@ -77,6 +77,30 @@ describe("an answered decision", () => {
   });
 });
 
+describe("a decision made in a conversation", () => {
+  it("says when it was decided and why, and opens the conversation it was made in", async () => {
+    stubFetch(() => Response.json({ agents: [{ host: "claude", title: "Claude Code", ways: ["claude --resume 52e433fe"] }] }));
+    const made: ProjectDecision = {
+      ...DECISION,
+      made: true,
+      shift: "",
+      item: "",
+      state: DECISION_STATES.answered,
+      answer: "Keep them in Postgres.",
+      answeredAt: DECISION.created,
+      text: "**Why:** One store to back up.\n\n**Conversation:** `ns conversation 52e433fe`\n\n## Answer\n\nanswered by mina\n\nKeep them in Postgres.",
+    };
+    renderWithProviders(<MemoryRouter><DecisionView decision={made} onAnswered={() => undefined} /></MemoryRouter>);
+    const view = screen.getByTestId("decision-view");
+    expect(view).toHaveTextContent("Decided");
+    expect(view).not.toHaveTextContent("Parked");
+    expect(view).toHaveTextContent("One store to back up.");
+    expect(view).toHaveTextContent("Keep them in Postgres.");
+    fireEvent.click(screen.getByRole("button", { name: "How to open the conversation" }));
+    expect(await screen.findByText("claude --resume 52e433fe")).toBeInTheDocument();
+  });
+});
+
 describe("a decision sent to a plan as a follow-up", () => {
   it.each(["../../plans/word-tools/items/01-show-a-tie-a1b2.md", "../../plans/word-tools/punch-list.md#a1b2", "../../../../staging/plans/word-tools.md"])("opens the plan its answer put the question in, linked as %s", (written) => {
     const followUp: ProjectDecision = {

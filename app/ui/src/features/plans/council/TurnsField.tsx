@@ -14,10 +14,15 @@ export const TurnsField = ({ participants, turns, onChange }: Readonly<{ partici
   const ordered = inTurnOrder(participants, turns);
   return (
     <Stack gap={4} data-testid="council-turns">
-      <Group justify="space-between">
-        <Text size="sm" fw={500}>
-          {t("council.settings.turns")}
-        </Text>
+      <Group justify="space-between" align="flex-start" wrap="nowrap">
+        <Stack gap={0} style={{ flex: 1 }}>
+          <Text size="sm" fw={500}>
+            {t("council.settings.turns")}
+          </Text>
+          <Text size="xs" c="dimmed">
+            {t("council.settings.turnsHint")}
+          </Text>
+        </Stack>
         <Button size="compact-xs" variant="subtle" disabled={turns.length === 0} onClick={() => { onChange({ turns: [] }); }}>
           {t("council.settings.ownOrder")}
         </Button>

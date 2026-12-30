@@ -168,13 +168,71 @@ fn taken_back(rest: &'static [&'static str]) {
         "{text}"
     );
     assert!(
-        text.contains("refuse worktree shift night works without a worktree of its own"),
+        text.contains("refuse worktree the agent has no worktree"),
         "{text}"
     );
     assert!(
         !f.project.join(".nightshift/shifts/night/agents").exists(),
         "{text}"
     );
+}
+
+/// A shift that works in the checkout itself hands out items too: the agent has a worktree of its
+/// own from the checkout's commit, and its work is merged back into the checkout.
+#[test]
+fn a_shift_in_the_checkout_starts_an_agent_in_a_worktree_and_takes_its_work_back() {
+    let f = Fixture::new("start-agent-checkout");
+    site(&f);
+    let git = |dir: &std::path::Path, args: &[&str]| crate::reading::git(dir, args);
+    let commit = |dir: &std::path::Path, name: &str| {
+        std::fs::write(dir.join(name), "x\n").expect("a file");
+        git(dir, &["add", "-A"]);
+        git(
+            dir,
+            &[
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.com",
+                "commit",
+                "-qm",
+                name,
+            ],
+        )
+    };
+    commit(&f.project, "first.txt");
+    f.file(
+        "shifts/night/runtime/shift-policy.json",
+        r#"{"schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"start-defaults","verificationLevel":"none","toolingPolicy":"auto-add","shift":{"hours":null,"isolation":"none"}}"#,
+    );
+    let (said, _, code) = ns_with(
+        &f,
+        &["start-agent", "--item", "aa11", "--custom", "echoer"],
+        &[],
+    );
+    assert_eq!(code, 0, "{said}");
+    let shift = f
+        .project
+        .join(".nightshift/shifts/night/agents/builder-aa11/runtime");
+    crate::reading::ended(&shift);
+    let record =
+        crate::support::read_record(shift.join("shift-worktree")).expect("the worktree's record");
+    let field = |name: &str| {
+        record
+            .lines()
+            .find_map(|l| l.strip_prefix(name))
+            .expect("the field")
+            .to_owned()
+    };
+    let (worktree, branch) = (std::path::PathBuf::from(field("path=")), field("branch="));
+    assert_eq!(branch, "main-builder-aa11");
+    assert!(worktree.join("first.txt").is_file());
+    commit(&worktree, "built.txt");
+    assert!(!f.project.join("built.txt").exists());
+
+    let (said, _, code) = ns_with(&f, &["integrate", "--item", "aa11"], &[]);
+    assert_eq!(code, 0, "{said}");
+    assert!(f.project.join("built.txt").is_file(), "{said}");
 }
 
 #[test]

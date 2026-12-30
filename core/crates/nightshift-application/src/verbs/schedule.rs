@@ -9,16 +9,19 @@
 mod checks;
 mod written;
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Command, Run as _, Stdio};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::project::work_mode::WorkMode;
+use crate::project::workspace::{records_folder, records_name, workspace_root};
+use crate::rules::prefs;
+use crate::rules::rule_change;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::site::Site;
-use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::workspace::{records_folder, records_name, workspace_root};
-use nightshift_infra::{hosts, prefs, rule_change};
 
 use super::schedule_path::{entry_path, EntryPath};
 use checks::preflight;
@@ -72,7 +75,7 @@ fn fail(message: &str) -> u8 {
 
 fn parse(args: &[String]) -> Result<Args, u8> {
     let mut a = Args {
-        project: std::env::current_dir().unwrap_or_default(),
+        project: crate::system::env::current_dir().unwrap_or_default(),
         at: String::new(),
         agent: String::new(),
         access: String::new(),
@@ -137,7 +140,7 @@ struct Entry {
 }
 
 fn home() -> PathBuf {
-    nightshift_infra::paths::home().unwrap_or_default()
+    crate::project::paths::home().unwrap_or_default()
 }
 
 /// The scheduler `--target` names, or the system's own when it names none.
@@ -202,7 +205,7 @@ fn scheduled_agent(a: &Args, site: &Site) -> Result<(String, String), u8> {
 }
 
 fn entry(a: &Args) -> Result<Entry, u8> {
-    let host = nightshift_infra::paths::resolved(&a.project)
+    let host = crate::system::fs::resolved(&a.project)
         .map_err(|_| fail(&format!("cannot cd to {}", a.project.display())))?;
     let project = workspace_of(&host)?;
     let site = Site::open(&project, super::named_shift())
@@ -220,10 +223,13 @@ fn entry(a: &Args) -> Result<Entry, u8> {
     let (agent, note) = scheduled_agent(a, &site)?;
     let os = os_for(&a.target)?;
     let label = format!("com.nightshift.{id}");
-    let systemd_dir = nightshift_infra::registrations::systemd_folder();
+    let systemd_dir = crate::host::registrations::systemd_folder();
     let unit = format!("nightshift-{id}");
     Ok(Entry {
-        path: entry_path(&std::env::var_os("PATH").unwrap_or_default(), &agent),
+        path: entry_path(
+            &crate::system::env::var_os("PATH").unwrap_or_default(),
+            &agent,
+        ),
         plist: home().join(format!("Library/LaunchAgents/{label}.plist")),
         service: systemd_dir.join(format!("{unit}.service")),
         timer: systemd_dir.join(format!("{unit}.timer")),
@@ -246,14 +252,14 @@ fn entry(a: &Args) -> Result<Entry, u8> {
 /// The workspace `host` names, itself or through its link, once it holds readable records.
 fn workspace_of(host: &Path) -> Result<PathBuf, u8> {
     let project = workspace_root(host).map_err(|e| fail(&e.to_string()))?;
-    if !records_folder(&project).is_dir() {
+    if !records_folder(&project).holds_folder() {
         return Err(fail(&format!(
             "no {} at {} — run Setup first (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex)",
             records_name(&project),
             project.display()
         )));
     }
-    let kind = nightshift_infra::state_dir::kind(&project);
+    let kind = crate::project::state_dir::kind(&project);
     if matches!(kind, StateKind::Malformed | StateKind::Future) {
         return Err(fail(&refuse_message(kind)));
     }
@@ -372,8 +378,8 @@ impl Entry {
 
     fn registered(&self) -> bool {
         match self.os {
-            Os::Launchd => self.plist.is_file() || !self.os_lines().is_empty(),
-            Os::Systemd => self.service.is_file() || self.timer.is_file(),
+            Os::Launchd => self.plist.holds_file() || !self.os_lines().is_empty(),
+            Os::Systemd => self.service.holds_file() || self.timer.holds_file(),
             Os::Cron => !self.os_lines().is_empty(),
             Os::TaskScheduler => super::schedule_tasks::state(&self.task).is_some(),
         }
@@ -412,14 +418,14 @@ impl Entry {
         let mut found = Vec::new();
         match self.os {
             Os::Launchd => {
-                if self.plist.is_file() {
+                if self.plist.holds_file() {
                     found.push(("plist:    ", self.plist.display().to_string()));
                 }
                 found.extend(self.os_lines().into_iter().map(|l| ("launchd:  ", l)));
             }
             Os::Systemd => {
                 for (label, f) in [("service:  ", &self.service), ("timer:    ", &self.timer)] {
-                    if f.is_file() {
+                    if f.holds_file() {
                         found.push((label, f.display().to_string()));
                     }
                 }
@@ -441,7 +447,7 @@ impl Entry {
     fn open(&self, key: &str, counter: fn(&str) -> usize) -> usize {
         self.site
             .path(key)
-            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+            .and_then(|p| crate::shift::punch_file::read(&p).ok())
             .map_or(0, |t| counter(&t))
     }
 
@@ -452,7 +458,7 @@ impl Entry {
 
 /// Why a scheduled start would refuse over the work mode or its receipts folder.
 fn receipts_refusal(site: &Site) -> Option<&'static str> {
-    let Some(mode) = nightshift_infra::work_target::work_mode(site) else {
+    let Some(mode) = crate::checkout::work_target::work_mode(site) else {
         return Some("work-mode is malformed");
     };
     let unset = site
@@ -460,17 +466,16 @@ fn receipts_refusal(site: &Site) -> Option<&'static str> {
         .and_then(|p| fs::metadata(p).ok())
         .is_none_or(|m| m.len() == 0);
     if unset
-        && nightshift_infra::work_mode::propose(site.workspace()).ok() == Some(WorkMode::Artifact)
+        && crate::project::work_mode::propose(site.workspace()).ok() == Some(WorkMode::Artifact)
     {
         return Some("work mode is unset; Setup would propose artifact - a scheduled start will refuse to arm");
     }
-    if mode == WorkMode::Workspace && nightshift_infra::repositories::selected(site).is_err() {
+    if mode == WorkMode::Workspace && crate::checkout::repositories::selected(site).is_err() {
         return Some("the workspace's repositories cannot be used as they are chosen; ns doctor names what is wrong - a scheduled start will refuse to arm");
     }
     if mode == WorkMode::Artifact {
-        let dir = nightshift_infra::receipts::dir(site);
-        if fs::symlink_metadata(&dir).is_ok() && !nightshift_infra::state_dir::is_plain_folder(&dir)
-        {
+        let dir = crate::receipt::receipts::dir(site);
+        if dir.is_named() && !crate::project::state_dir::is_plain_folder(&dir) {
             return Some("artifact receipts path is not a usable directory - a scheduled start will refuse to arm");
         }
     }
@@ -546,7 +551,7 @@ fn parked_work(
     if n > 0 {
         out.push(orders(n));
     }
-    let n = nightshift_infra::drafts::waiting(&e.site).drafts;
+    let n = crate::planning::drafts::waiting(&e.site).drafts;
     if n > 0 {
         out.push(drafts(n));
     }
@@ -600,7 +605,7 @@ fn generate(e: &Entry, at: &str) -> u8 {
     if let Some(why) = receipts_refusal(&e.site) {
         return fail(why);
     }
-    if nightshift_infra::work_target::work_target(&e.site).is_err() {
+    if crate::checkout::work_target::work_target(&e.site).is_err() {
         return fail("work target could not be resolved - a scheduled start will refuse to arm");
     }
     if e.open_items() == 0 {
@@ -662,7 +667,7 @@ fn generate(e: &Entry, at: &str) -> u8 {
             println!("The task starts only in the current user session. StartWhenAvailable catches a missed time after login, but Nightshift does not wake or power on the machine.");
         }
     }
-    let program = std::env::current_exe().unwrap_or_default();
+    let program = crate::system::env::current_exe().unwrap_or_default();
     println!(
         "\nCheck what is registered: {} schedule --project {} --list",
         shell_quote(&program.display().to_string()),

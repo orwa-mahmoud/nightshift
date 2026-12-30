@@ -1,0 +1,22 @@
+ns ask-agent — ask another agent one short question and print its answer.
+
+  ns ask-agent --host HOST [--connection ID] [--model NAME] [--effort LEVEL] [--item ID]
+               [--project DIR] "QUESTION" [-- CLI-arg...]
+
+For a second opinion, a fact to look up or a page to read, without giving anybody an item. The agent
+starts with none of this conversation, so the question says all it needs. It works in the folder the
+command runs in and only reads there: Claude Code, Codex and Cursor (Grok Build) are started so that
+they change nothing; Antigravity has no such start and follows its own permissions. QUESTION is one argument, or - to read it
+from the input.
+
+--host is one of ns hosts. What you leave out of --connection, --model and --effort is the host's own.
+What follows -- goes to its command line as it stands. Cursor refuses a folder the person has not
+trusted; the message says how to trust it once they agree.
+
+On a shift the agent is on record while it works, as a helper: who, what it was asked, how long, how it
+ended, and its tokens where its program tells them. --item says which item it is about; without it the
+item the question names, else none. Outside a shift nothing is kept. The command waits for the
+answer: run it in the background when it may take long.
+
+Prints: the answer alone
+Exit: 0 answered · 1 no answer, with what the agent said · 2 usage

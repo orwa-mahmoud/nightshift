@@ -281,10 +281,10 @@ describe("records over HTTP", () => {
     const before = await planOf("mixed");
     expect(before.items.map((item) => item.id)).toEqual(["aa11", null, "cc33", null]);
     expect(shape(before)).toEqual([
-      [1, "Read the list.", "ticked", { host: "claude", model: "opus" }, null, []],
+      [1, "Read the list.", "ticked", { host: "claude", model: "opus" }, [], []],
       [2, "Read the list.", "open", null, "none", []],
-      [3, "Name the file.", "stopped", null, null, []],
-      [4, "Read the list.", "open", null, null, [{ host: "codex" }, { host: "cursor", model: "grok" }]],
+      [3, "Name the file.", "stopped", null, [], []],
+      [4, "Read the list.", "open", null, [], [{ host: "codex" }, { host: "cursor", model: "grok" }]],
     ]);
     expect(await readList(state("plans/mixed"))).toBe(MIXED);
 
@@ -355,6 +355,9 @@ describe("records over HTTP", () => {
     expect(options.branch).toBe("shift/2026-12-06-a-local-ui");
     expect(options.branches).toEqual(["main", "shift/2026-12-06-a-local-ui", "shift/retry-the-export"]);
     expect(options.settings).toEqual(["jules", "mina"]);
-    expect(options.coordinator).toEqual({ host: expect.any(String) as string, model: expect.any(String) as string, effort: expect.any(String) as string });
+    expect(options.coordinator).toEqual({ host: expect.any(String) as string, connection: "", model: expect.any(String) as string, effort: expect.any(String) as string });
+    expect(options.asksProfile).toBe(true);
+    expect(options.profile).toBeNull();
+    expect(options.profiles.some((entry) => entry.key === "recommended")).toBe(true);
   });
 });

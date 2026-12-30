@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatCalendarDate, formatDateTime, formatDuration, formatMemory, formatNames, formatNumber, formatShortDateTime, parseRecordTime } from "./format";
+import { formatBytes, formatCalendarDate, formatDateTime, formatDuration, formatExactDuration, formatMemory, formatNames, formatNumber, formatShortDateTime, parseRecordTime } from "./format";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 
@@ -21,6 +21,10 @@ describe("formats", () => {
     expect(formatDateTime("ru", "2026-12-06T04:31:00Z")).toMatch(/дек/);
     // One a person wrote by hand is shown as it is, and takes no page down.
     expect(formatDateTime("en", "last spring")).toBe("last spring");
+  });
+
+  it("says a limit a person set to the second", () => {
+    expect([90, 3600, 5445, 45].map((seconds) => formatExactDuration("en", seconds * 1000))).toEqual(["1 min 30 sec", "1 hr 0 min", "1 hr 30 min 45 sec", "45 sec"]);
   });
 
   it("leaves the year out of a short moment only while it is this year's", () => {

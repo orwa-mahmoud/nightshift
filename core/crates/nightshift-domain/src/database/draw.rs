@@ -3,8 +3,9 @@
 
 use std::fmt::Write as _;
 
-use super::layout::{self, height, num, Branch, Layout, Look, Net, BOX, HEAD, ROW};
+use super::layout::{self, height, Branch, Layout, Look, Net, BOX, HEAD, ROW};
 use super::{Column, Database, Table};
+use crate::words::signed;
 use crate::xml_text::escape;
 
 const EDGE: i64 = 20;
@@ -180,7 +181,7 @@ fn row(out: &mut String, table_state: &str, c: &Column, x: i64, y: i64) {
         "<text x=\"{}\" y=\"{}\" class=\"t\" text-anchor=\"end\">{}</text>\n",
         x + BOX - 10,
         y + 15,
-        escape(&cut(&right, room(num(left.chars().count()))))
+        escape(&cut(&right, room(signed(left.chars().count()))))
     );
 }
 
@@ -311,7 +312,7 @@ fn legend(dbs: &[&Database], y: i64) -> (String, i64) {
             "<text x=\"{x}\" y=\"{}\" class=\"l\">{words}</text>\n",
             y + 4
         );
-        *x += num(words.chars().count()) * 7 + 22;
+        *x += signed(words.chars().count()) * 7 + 22;
     };
     for (state, column, colour, word) in [
         ("new", "added", NEW, "＋ added"),

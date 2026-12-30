@@ -63,7 +63,7 @@ impl Door for SessionDoor {
     }
 
     fn ask(&self, tool: &str, input: &Value) -> Option<Value> {
-        Some(self.chat.ask(&self.id, tool, input.clone()).to_json())
+        Some(self.chat.ask(&self.id, tool, input.clone(), None).to_json())
     }
 
     fn own_tools(&self) -> Vec<Value> {

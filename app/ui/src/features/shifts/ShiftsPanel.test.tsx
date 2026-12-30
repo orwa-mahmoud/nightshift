@@ -29,7 +29,7 @@ const SHIFT: ShiftSummary = {
   closed: 0,
   openItemId: null,
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
-  models: [{ host: "claude", model: "claude-opus-5-5" }],
+  models: [{ host: "claude", connection: null, model: "claude-opus-5-5" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null,
 };
 
@@ -40,7 +40,7 @@ const BUILDER: ShiftSummary = {
   parentId: "tidy-logs",
   itemId: "t1dy",
   title: "Drop empty log lines.",
-  models: [{ host: "cursor", model: "composer-2" }],
+  models: [{ host: "cursor", connection: null, model: "composer-2" }],
 };
 
 const REVIEW: ShiftSummary = { ...BUILDER, id: "tidy-logs-review-t1dy", role: AGENT_ROLES.reviewer, title: "Review the dropped lines." };

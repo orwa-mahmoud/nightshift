@@ -39,6 +39,23 @@ pub fn clean(path: &Path) {
     }
 }
 
+/// State one setting of the shift `shift` among its own, as its page does: a change of the project's
+/// settings does not reach a shift that has started.
+pub fn shift_rule(f: &Fixture, shift: &str, path: &[&str], value: serde_json::Value) {
+    let name = format!("shifts/{shift}/rules.json");
+    let mut own: serde_json::Value = read_record(f.project.join(".nightshift").join(&name))
+        .map_or_else(
+            |_| serde_json::json!({}),
+            |text| serde_json::from_str(&text).expect("the shift's own settings read"),
+        );
+    let mut at = &mut own;
+    for part in path {
+        at = &mut at[*part];
+    }
+    *at = value;
+    f.file(&name, &own.to_string());
+}
+
 /// A path as text inside a JSON string: the backslashes of a Windows path escaped.
 #[must_use]
 pub fn json_path(path: &Path) -> String {
@@ -115,8 +132,10 @@ pub fn native_only(path: &Path) -> bool {
         || path.ends_with("/usage/first-written.tsv")
         || path.ends_with("/usage/last-written")
         || path.contains("/runtime/owner-requests/")
+        || path.contains("/runtime/sign-asks/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.ends_with(".config/nightshift/hooks-seen")
+        || path.contains(".config/nightshift/ready-made/")
         || path.contains(".local/share/nightshift/sessions/")
 }
 
@@ -294,9 +313,10 @@ pub fn sleeper() -> std::process::Child {
 /// a test started, and what that started, may write there until its last one is gone.
 #[cfg(unix)]
 pub fn end_all_in(project: &Path) {
-    use nightshift_infra::process::{commands, signal, Signal};
+    use nightshift_application::system::process::{commands, signal, Signal};
 
-    let project = nightshift_infra::paths::resolved(project).expect("the folder resolves");
+    let project =
+        nightshift_application::system::fs::resolved(project).expect("the folder resolves");
     let named = project.display().to_string();
     let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
     loop {
@@ -331,7 +351,7 @@ pub const RECORDED_DATE: &str = "2026-12-12";
 #[must_use]
 pub fn today() -> String {
     git_identity();
-    nightshift_infra::clock::today()
+    nightshift_application::system::clock::today()
 }
 
 /// `text` with today, in the recorded zone, read as the recording day, on both sides of a
@@ -361,7 +381,7 @@ fn host_ancestor(text: &str) -> String {
 /// and state folder, wherever the repository itself lives: `~/.cache/nightshift-contract`.
 #[must_use]
 pub fn lasting_base() -> PathBuf {
-    nightshift_infra::paths::home()
+    nightshift_application::project::paths::home()
         .unwrap_or_else(std::env::temp_dir)
         .join(".cache/nightshift-contract")
 }
@@ -474,12 +494,14 @@ pub fn symlink(target: &Path, link: &Path) {
 /// Where Windows PowerShell keeps its list of every module's commands.
 const POWERSHELL_LIST: &str = "PSModuleAnalysisCachePath";
 
-/// Give every git the tests run one global config of their own: a test identity and no system
+/// Ready the test's process: connect the program's adapters, and give every git the tests run one
+/// global config of their own: a test identity and no system
 /// config, so no repository a test makes carries the machine's or the person's name. A
 /// repository's own identity, where a test sets one, still wins.
 pub fn git_identity() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+        nightshift_application::connect(nightshift_infra::adapters());
         let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gitconfig");
         std::env::set_var("GIT_CONFIG_GLOBAL", &config);
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
@@ -511,8 +533,8 @@ impl Fixture {
             std::env::temp_dir().join(format!("ns-contract-{}-{n}-{name}", std::process::id()));
         clean(&project);
         fs::create_dir_all(project.join(".nightshift")).expect("the fixture folder is created");
-        let project =
-            nightshift_infra::paths::resolved(&project).expect("the fixture folder resolves");
+        let project = nightshift_application::system::fs::resolved(&project)
+            .expect("the fixture folder resolves");
         Self { project }
     }
 
@@ -686,6 +708,40 @@ pub fn without_conversation_ids(command: &mut Command) {
     }
 }
 
+/// Runs the core, with `stdin` when the test gives one.
+fn run_core(command: &mut Command, stdin: Option<&[u8]>) -> crate::recorded::Ran {
+    use std::io::Write as _;
+    // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,
+    // on any machine, unless a test names its own.
+    if !command
+        .get_envs()
+        .any(|(k, _)| k == std::ffi::OsStr::new("TZ"))
+    {
+        command.env("TZ", RECORDED_ZONE);
+    }
+    command
+        .stdin(if stdin.is_some() {
+            std::process::Stdio::piped()
+        } else {
+            std::process::Stdio::null()
+        })
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = command.spawn().expect("the command runs");
+    if let Some(input) = stdin {
+        let written = child.stdin.take().expect("stdin is piped").write_all(input);
+        // A command that refuses before reading its input closes the pipe; that is its answer.
+        if let Err(e) = written {
+            assert!(
+                e.kind() == std::io::ErrorKind::BrokenPipe,
+                "the input is written: {e}"
+            );
+        }
+    }
+    let out = child.wait_with_output().expect("the command ends");
+    crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))
+}
+
 pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
     git_identity();
     without_worker_marks(&mut command);
@@ -693,45 +749,50 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
     if cfg!(windows) {
         windows_fixture_folders(&mut command);
     }
+    let stopping = command.get_args().any(|arg| {
+        arg == std::ffi::OsStr::new("stop-shift") || arg == std::ffi::OsStr::new("reset-shift")
+    });
+    let project = command.get_current_dir().map(Path::to_path_buf);
     let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
-        use std::io::Write as _;
-        // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,
-        // on any machine, unless a test names its own.
-        if !command
-            .get_envs()
-            .any(|(k, _)| k == std::ffi::OsStr::new("TZ"))
-        {
-            command.env("TZ", RECORDED_ZONE);
-        }
-        command
-            .stdin(if stdin.is_some() {
-                std::process::Stdio::piped()
-            } else {
-                std::process::Stdio::null()
-            })
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
-        let mut child = command.spawn().expect("the command runs");
-        if let Some(input) = stdin {
-            let written = child.stdin.take().expect("stdin is piped").write_all(input);
-            // A command that refuses before reading its input closes the pipe; that is its answer.
-            if let Err(e) = written {
-                assert!(
-                    e.kind() == std::io::ErrorKind::BrokenPipe,
-                    "the input is written: {e}"
-                );
-            }
-        }
-        let out = child.wait_with_output().expect("the command ends");
-        crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))
+        run_core(&mut command, stdin)
     } else {
         crate::recorded::shell_with_input(&mut command, stdin)
     };
+    if stopping {
+        if let Some(project) = project.as_deref() {
+            wait_stop_settled(project);
+        }
+    }
     (
         dated(&spelled(&ran.stdout_text())),
         dated(&spelled(&ran.stderr_text())),
         ran.code().unwrap_or(-1),
     )
+}
+
+/// After Stop, the item's figures close in a process of their own: wait until it has ended.
+pub fn wait_stop_settled(project: &Path) {
+    let name = project
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .expect("a project has a name");
+    let settling = || {
+        nightshift_application::system::process::commands().is_some_and(|rows| {
+            rows.iter().any(|(_, command)| {
+                command.contains(nightshift_application::shift::gate_usage::SETTLE_STOP)
+                    && command.contains(&name)
+            })
+        })
+    };
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while settling() {
+        assert!(
+            std::time::Instant::now() < limit,
+            "the stopped shift's figures were still being read in {}",
+            project.display()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 /// Run `verb` with `args` both ways and require the same answer.
@@ -796,6 +857,15 @@ pub fn plan_identity_read_as_one(text: &str) -> String {
     regex::Regex::new(r"(?m)^id=[0-9a-f]+$")
         .expect("compiles")
         .replace_all(&undated, "id=<plan-id>")
+        .into_owned()
+}
+
+/// `text` with the random id of each snag file it names read as `<id>`, so two runs that each gave a
+/// snag its file compare.
+pub fn snag_ids_read_as_one(text: &str) -> String {
+    regex::Regex::new(r"(snags/[a-z0-9-]*?-)[a-z][a-z0-9]{3}\.md")
+        .expect("compiles")
+        .replace_all(text, "$1<id>.md")
         .into_owned()
 }
 
@@ -952,6 +1022,70 @@ pub fn native_hook(fixture: &Fixture, call: &HookCall<'_>) -> (String, String, i
     hook_command(native, fixture, call)
 }
 
+/// Start `call` through `ns hook` without waiting, with its payload already written.
+pub fn start_native_hook(fixture: &Fixture, call: &HookCall<'_>) -> std::process::Child {
+    use std::io::Write as _;
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native
+        .args(["hook", call.host, call.hook])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    native
+        .current_dir(&fixture.project)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("NIGHTSHIFT_REVIVAL")
+        .env_remove("NIGHTSHIFT_LEASE_NONCE")
+        .env_remove("NIGHTSHIFT_LEASE_GENERATION")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CURSOR_PROJECT_DIR")
+        .env_remove("CLAUDE_PLUGIN_ROOT")
+        .envs((call.env)(&fixture.project));
+    isolate(&mut native, fixture);
+    git_identity();
+    without_worker_marks(&mut native);
+    without_conversation_ids(&mut native);
+    if cfg!(windows) {
+        windows_fixture_folders(&mut native);
+    }
+    if !native
+        .get_envs()
+        .any(|(k, _)| k == std::ffi::OsStr::new("TZ"))
+    {
+        native.env("TZ", RECORDED_ZONE);
+    }
+    native
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let payload = call
+        .payload
+        .replace("<project>", &json_path(&fixture.project));
+    let mut child = native.spawn().expect("the command runs");
+    let written = child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(payload.as_bytes());
+    if let Err(e) = written {
+        assert!(
+            e.kind() == std::io::ErrorKind::BrokenPipe,
+            "the input is written: {e}"
+        );
+    }
+    child
+}
+
+/// Wait for a hook started by [`start_native_hook`]: its reply, its errors and its exit code.
+pub fn finish_native_hook(child: std::process::Child) -> (String, String, i32) {
+    let out = child.wait_with_output().expect("the command ends");
+    let ran = crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1));
+    (
+        dated(&spelled(&ran.stdout_text())),
+        dated(&spelled(&ran.stderr_text())),
+        ran.code().unwrap_or(-1),
+    )
+}
+
 /// Build twin fixtures, run `call` through `hooks/run.sh` in one and through `ns hook` in the
 /// other, and require the same reply and the same files, each fixture's path read as
 /// `<project>` and every text passed through `normal`.
@@ -974,7 +1108,7 @@ pub fn compare_hook(
     native
         .args(["hook", call.host, call.hook])
         .env("NIGHTSHIFT_PLUGIN_ROOT", &plugin);
-    let plugin_text = nightshift_infra::paths::resolved(&plugin)
+    let plugin_text = nightshift_application::system::fs::resolved(&plugin)
         .expect("the plugin resolves")
         .display()
         .to_string();
@@ -994,6 +1128,7 @@ pub fn compare_hook(
         hook_command(native, &native_fixture, call),
         &native_fixture.project,
     );
+    wait_stop_settled(&native_fixture.project);
     assert_eq!(
         actual, expected,
         "ns hook {} {} answers as the shell does ({name})",
@@ -1189,9 +1324,15 @@ pub fn native(fixture: &Fixture, verb: &str, args: &[&str]) -> (String, String, 
     run(command, fixture, None)
 }
 
+/// Give what a test computes in its own process the plugin folder of the repository.
+pub fn name_plugin() {
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+}
+
 /// The plugin folder of the repository, resolved.
 pub fn plugin_root() -> PathBuf {
-    nightshift_infra::paths::resolved(
+    git_identity();
+    nightshift_application::system::fs::resolved(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
     )
     .expect("the plugin resolves")
@@ -1236,7 +1377,7 @@ pub fn lib_shell_on(site: &Fixture, call: &str, args: &[&str]) -> String {
 pub fn agent_at_work(site: &Fixture) -> std::process::Child {
     let sleeper = sleeper();
     let pid = sleeper.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
+    let start = nightshift_application::system::process::start_time(&pid);
     site.file(
         "shifts/night/agents/builder-bb22/runtime/agent",
         "parent=night\nitem=bb22\n",

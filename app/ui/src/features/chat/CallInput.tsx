@@ -1,5 +1,6 @@
 import { NAMESPACES } from "@core/constants";
 import { Code, Stack, Text } from "@mantine/core";
+import { isRecord } from "@shared/catalog/arguments";
 import { withKeys } from "@shared/ui/keys";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +13,7 @@ const ON_ONE_LINE = 60;
 
 /** A call's fields; none for an input that has no names. */
 export const fieldsOf = (input: unknown): Readonly<Record<string, unknown>> | null =>
-  typeof input === "object" && input !== null && !Array.isArray(input) ? { ...input } : null;
+  isRecord(input) ? { ...input } : null;
 
 /** The folder a command runs in, as the agents name it. */
 const FOLDER_FIELD = "cwd";

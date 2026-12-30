@@ -3,7 +3,6 @@
 
 use chrono::{Datelike, LocalResult, NaiveDate, Offset, TimeZone, Timelike};
 use chrono_tz::{Tz, TZ_VARIANTS};
-use nightshift_domain::fits::{alike, ZONE};
 use nightshift_domain::scheduled::{Wall, Zone};
 
 /// How far before a skipped time to read the offset the clocks had before they jumped.
@@ -70,24 +69,16 @@ impl<Z: TimeZone> Zone for Clock<Z> {
     }
 }
 
-/// Checks that the database knows the zone `name`.
-///
-/// # Errors
-/// It does not, and the zones like it.
-pub fn check(name: &str) -> Result<(), String> {
-    if name.parse::<Tz>().is_ok() {
-        Ok(())
-    } else {
-        let zones: Vec<&str> = TZ_VARIANTS.iter().map(|zone| zone.name()).collect();
-        Err(ZONE.refusal(name, alike(name, &zones, '/')))
-    }
+/// The name of every zone the database knows.
+pub(crate) fn names() -> Vec<&'static str> {
+    TZ_VARIANTS.iter().map(|zone| zone.name()).collect()
 }
 
 /// The zone `name` names, or the computer's own zone without one.
 ///
 /// # Errors
 /// The name is not a zone the database knows.
-pub fn zone(name: Option<&str>) -> Result<Box<dyn Zone>, String> {
+pub(crate) fn zone(name: Option<&str>) -> Result<Box<dyn Zone>, String> {
     match name {
         None => Ok(Box::new(Clock(chrono::Local))),
         Some(n) => n
@@ -101,7 +92,7 @@ pub fn zone(name: Option<&str>) -> Result<Box<dyn Zone>, String> {
 mod tests {
     use nightshift_domain::scheduled::Wall;
 
-    use super::{check, zone};
+    use super::zone;
 
     #[test]
     fn a_skipped_time_happens_past_the_jump_and_a_named_zone_reads_its_offset() {
@@ -134,20 +125,5 @@ mod tests {
         });
         assert_eq!(at, 1_796_095_800);
         assert!(zone(Some("Mars/Olympus")).is_err());
-    }
-
-    #[test]
-    fn an_unknown_zone_is_refused_with_the_ones_like_it() {
-        assert_eq!(check("Asia/Dubai"), Ok(()));
-        for (said, like) in [
-            ("asia/dubai", "Asia/Dubai"),
-            ("Europe/Dubai", "Asia/Dubai"),
-            ("Europe/Munich", "Europe/Berlin"),
-        ] {
-            let why = check(said).expect_err("no zone has that name");
-            assert!(why.contains(like), "{said}: {why}");
-        }
-        let why = check("Mars/Olympus").expect_err("no zone has that name");
-        assert!(why.contains("region/city"), "{why}");
     }
 }

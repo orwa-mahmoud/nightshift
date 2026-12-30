@@ -1,8 +1,9 @@
 //! The rules a shift reads: the rules file, the tool selection, member settings, and the watch
 //! settings and prompts.
 
-use nightshift_infra::scaffold::RULES_TEMPLATE;
-use nightshift_infra::shift_log;
+use crate::project::scaffold::RULES_TEMPLATE;
+use crate::shift::shift_log;
+use crate::system::fs::OnDisk as _;
 
 use super::{exists_or_link, fs, records, rules_check, Check, Main, Verdicts};
 
@@ -11,7 +12,7 @@ pub(super) const ASK_TOOLS: [&str; 3] = ["AskUserQuestion", "request_user_input"
 
 impl Main<'_> {
     pub(super) fn log(&self, line: &str) {
-        if let Err(e) = nightshift_infra::shift_log::append(&self.site, line) {
+        if let Err(e) = crate::shift::shift_log::append(&self.site, line) {
             eprintln!("start-preflight: the shift log was not written: {e}");
         }
     }
@@ -26,7 +27,7 @@ impl Main<'_> {
             }
             Check::Broken(reason) => {
                 // The rules are not at fault where this system can check no pattern in them.
-                if let Some(why) = nightshift_infra::elevation::unchecked() {
+                if let Some(why) = crate::rules::elevation::unchecked() {
                     v.refuse(&format!("rules {why}"));
                     v.repair("give this command a temporary folder it can write in, and grep on its PATH, then run it again");
                 } else {
@@ -81,8 +82,8 @@ impl Main<'_> {
     /// onto that list and not onto a list in a narrower file, which would replace it whole; with
     /// no list stated, the narrowest file that states the host's entry, else the team's file.
     pub(super) fn tool_lists(&self, v: &mut Verdicts) {
-        use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
-        use nightshift_infra::tool_selection::{self, Flaw};
+        use crate::crew::tool_selection::{self, Flaw};
+        use crate::rules::rules_loader::{load_read_only, NoNotice, Strictness};
         // `rules_readable` has just read them strictly, and refused them if they did not read.
         let Ok(rules) = load_read_only(&self.site, Strictness::Strict, &NoNotice) else {
             return;
@@ -98,7 +99,7 @@ impl Main<'_> {
                 short.host
             ));
             let stating = |name: &str| {
-                nightshift_infra::rule_change::stating(&self.site, name)
+                crate::rules::rule_change::stating(&self.site, name)
                     .ok()
                     .flatten()
             };
@@ -134,7 +135,7 @@ impl Main<'_> {
 
     /// The member settings the shift selected, checked again: the file may have changed in Git.
     pub(super) fn member_settings(&self, v: &mut Verdicts) {
-        let Some(record) = self.site.path("member-settings").filter(|p| p.is_file()) else {
+        let Some(record) = self.site.path("member-settings").filter(|p| p.holds_file()) else {
             return;
         };
         let name = records::first_line(&record).unwrap_or_default();
@@ -154,7 +155,7 @@ impl Main<'_> {
 
     /// Names each entry of the rules file the shift cannot use.
     fn unusable_settings(&self, v: &mut Verdicts) {
-        match nightshift_infra::rule_change::unusable(&self.site) {
+        match crate::rules::rule_change::unusable(&self.site) {
             Ok(lines) => {
                 for line in lines {
                     v.warn(&format!("rules {line}"));
@@ -169,7 +170,7 @@ impl Main<'_> {
         let minutes = rules_check::rule(
             &self.site,
             "watchMinutes",
-            std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
+            crate::system::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
         );
         if !minutes.bytes().all(|b| b.is_ascii_digit()) {
             v.refuse(&format!(

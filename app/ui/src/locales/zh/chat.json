@@ -4,7 +4,9 @@
   "dragAnywhere": "可拖到任意位置",
   "fullScreen": "全屏",
   "exitFullScreen": "退出全屏",
-  "closePanel": "关闭面板",
+  "collapsePanel": "收起对话，对话会继续",
+  "movePanel": "拖动可移动。方向键移动它，按住 Shift 则调整大小。",
+  "openChats": "打开的对话",
   "allSessions": "全部对话",
   "newAssistant": "新对话",
   "sessions": "对话",
@@ -13,7 +15,9 @@
     "plan": "说说你想在这个项目里完成什么。智能体会和你一起规划并写出计划；运行计划之前，不会构建任何内容。",
     "shift": "智能体逐个条目运行这个项目的计划，并为每个条目留下回执。",
     "review": "智能体会阅读这个项目中已结束的班次，告诉你哪些可靠、哪些有问题。",
-    "setup": "智能体会在这个项目中设置 Nightshift，并向你询问所需的信息。"
+    "setup": "智能体会在这个项目中设置 Nightshift，并向你询问所需的信息。",
+    "audit": "代理阅读告知各代理的内容，并指出哪些重复、矛盾或已过时。",
+    "untrack": "代理会列出要移出 Git 的文件及原因，在您同意后再移出。文件仍保留在您的电脑上。"
   },
   "noSessionsTitle": "想聊点什么？",
   "noSessions": "开始一段对话，之后可以在这里继续。",
@@ -38,7 +42,9 @@
     "plan": "计划",
     "shift": "班次",
     "review": "审阅",
-    "setup": "设置"
+    "setup": "设置",
+    "audit": "文本审阅",
+    "untrack": "将文件移出 Git"
   },
   "state": {
     "starting": "正在启动",
@@ -53,6 +59,10 @@
     "deny": "拒绝",
     "answer": "回答",
     "covers": "{{agent}} 请求它自己的权限，用于文件和命令",
+    "reason": "{{agent}} 会询问，因为它自己的设置低于完全访问权限。要让它无需询问即可运行，请在 {{file}} 中设置以下内容，从下一条命令起生效。",
+    "reasonHeld": "{{agent}} 会询问，因为管理员将它的设置保持在完全访问权限以下。完全访问权限为：",
+    "nowSet": "（当前为 {{value}}）",
+    "notSet": "（当前未设置）",
     "runsIn": "运行于",
     "skip": "不回答",
     "answerEach": "请回答每个问题后再发送，或选择不回答。",

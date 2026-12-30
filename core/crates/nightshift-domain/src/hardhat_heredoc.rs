@@ -5,26 +5,26 @@
 
 use std::sync::LazyLock;
 
+use crate::words::pattern;
 use regex::Regex;
 
 /// What a data body is replaced with.
 pub const BODY: &str = "NIGHTSHIFT_HEREDOC_BODY";
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("a fixed pattern compiles")
-}
-
-static QUOTED_SINGLE: LazyLock<Regex> = LazyLock::new(|| re(r"^.*<<-?[[:space:]]*'([^']*)'.*$"));
-static QUOTED_DOUBLE: LazyLock<Regex> = LazyLock::new(|| re(r#"^.*<<-?[[:space:]]*"([^"]*)".*$"#));
+static QUOTED_SINGLE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^.*<<-?[[:space:]]*'([^']*)'.*$"));
+static QUOTED_DOUBLE: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r#"^.*<<-?[[:space:]]*"([^"]*)".*$"#));
 static UNQUOTED: LazyLock<Regex> =
-    LazyLock::new(|| re(r"^.*<<-?[[:space:]]*([A-Za-z_][A-Za-z0-9_]*).*$"));
+    LazyLock::new(|| pattern(r"^.*<<-?[[:space:]]*([A-Za-z_][A-Za-z0-9_]*).*$"));
 /// A substitution that prints a heredoc, up to its body: the delimiter as it is quoted, or plain.
 static CAT_HEREDOC: LazyLock<Regex> = LazyLock::new(|| {
-    re(
+    pattern(
         r#"^\$\([[:space:]]*cat[[:blank:]]+<<-?[[:blank:]]*(?:'([^'\n]+)'|"([^"\n]+)"|([A-Za-z_][A-Za-z0-9_]*))[[:blank:]]*\n"#,
     )
 });
-static SUBSTITUTION_END: LazyLock<Regex> = LazyLock::new(|| re(r#"^[[:space:]]*\)[[:space:]]*""#));
+static SUBSTITUTION_END: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r#"^[[:space:]]*\)[[:space:]]*""#));
 
 /// The lines of `text` as `read` gives them: split on line feeds, a last line without one kept.
 fn lines(text: &str) -> Vec<&str> {

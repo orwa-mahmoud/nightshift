@@ -129,6 +129,7 @@ pub fn act(change: &Change) -> &'static str {
             _ => "set",
         },
         Change::Rule { .. } => "set",
+        Change::Profile { .. } => "apply",
     }
 }
 
@@ -241,8 +242,12 @@ impl Forms<'_> {
                 self.row(&format!("cat.{}", category(rule)?))
             }
             ("rule", Some((Change::Rule { rule, .. }, _))) => Some(literal(rule)),
+            ("rule", Some((Change::Profile { profile, .. }, _))) => Some(literal(profile)),
             ("value", Some((Change::Rule { value, .. }, _))) => {
                 value.as_deref().filter(|v| one_word(v)).map(literal)
+            }
+            ("value", Some((Change::Profile { profile, .. }, _))) => {
+                one_word(profile).then(|| literal(profile))
             }
             ("shift", Some((change, _))) => change.shift().map(literal),
             ("scope" | "target", Some((change, place))) => {
@@ -308,6 +313,7 @@ fn requests(change: &Change, place: &Place) -> Vec<Regex> {
             _,
         ) => (&["extend"], Some("extend.here")),
         (Change::Extend { .. }, _) => (&["until"], Some("until.here")),
+        (Change::Profile { .. }, _) => (&["apply"], None),
         (_, "allow") => (&["allow", "set"], None),
         (_, "deny") => (&["deny", "set"], None),
         _ => (&["set"], None),
@@ -334,6 +340,7 @@ pub fn asks_for(message: &str, change: &Change, place: &Place) -> bool {
             act(change) != "set" || value.as_ref().is_some_and(|v| message.contains(v))
         }
         Change::Extend { .. } => true,
+        Change::Profile { profile, .. } => message.contains(profile),
     };
     let message = plain(message);
     exact && requests(change, place).iter().any(|f| f.is_match(&message))
@@ -387,7 +394,7 @@ pub fn answers(message: &str, act: &str) -> Option<bool> {
 #[must_use]
 pub fn may_matter(message: &str) -> bool {
     let message = plain(message);
-    let shapes = ["allow", "deny", "set", "extend", "until", "yes"];
+    let shapes = ["allow", "deny", "set", "apply", "extend", "until", "yes"];
     LANGUAGES.iter().any(|language| {
         let forms = Forms {
             language,
@@ -469,7 +476,22 @@ pub fn puts(written: &str, question: &str) -> bool {
     let (written, question) = (bare(written), bare(question));
     !question.is_empty()
         && written.ends_with(&question)
-        && !written.replace(&question, "").contains(['?', '？', '؟'])
+        && !written.replace(&question, "").split_whitespace().any(asks)
+}
+
+/// Whether the word asks something: a question mark inside a link's address asks nothing.
+fn asks(word: &str) -> bool {
+    let mut rest = word;
+    while let Some(at) = rest.find(['?', '？', '؟']) {
+        let before = &word[..word.len() - rest.len() + at];
+        let mark = rest[at..].chars().next().map_or(1, char::len_utf8);
+        rest = &rest[at + mark..];
+        let in_address = before.contains('/') && rest.starts_with(|c: char| c.is_alphanumeric());
+        if !in_address {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -504,6 +526,13 @@ mod tests {
                 (Change::Extend { later, shift }, Some(moment))
             }
             [to @ ("allow" | "deny"), of, ..] => (rule(format!("elevation.{of}.policy"), to), None),
+            ["apply", profile] => (
+                Change::Profile {
+                    profile: profile.to_owned(),
+                    shift,
+                },
+                None,
+            ),
             [name, value, ..] => (rule(name.to_owned(), value), None),
             _ => panic!("{name}"),
         }
@@ -521,7 +550,7 @@ mod tests {
     }
 
     /// Every change the tables name, and more near them.
-    const CHANGES: [&str; 24] = [
+    const CHANGES: [&str; 25] = [
         "allow sudo",
         "allow sudo project",
         "deny sudo",
@@ -546,6 +575,7 @@ mod tests {
         "until 10:30",
         "stallMax 4",
         "stallMax 4 project",
+        "apply kept",
     ];
 
     /// Whole messages that ask for one change, which each names.
@@ -560,6 +590,7 @@ mod tests {
         ("block sudo", "deny sudo"),
         ("set elevation.sudo.policy to allow", "allow sudo"),
         ("set stallMax to 4", "stallMax 4"),
+        ("apply the profile kept", "apply kept"),
         ("set stallMax to 4 for this project", "stallMax 4 project"),
         ("extend by two hours", "2 hours"),
         ("two more hours", "2 hours"),
@@ -740,7 +771,7 @@ mod tests {
         "",
     ];
 
-    const ACTS: [&str; 4] = ["allow", "deny", "extend", "set"];
+    const ACTS: [&str; 5] = ["allow", "deny", "extend", "set", "apply"];
 
     #[test]
     fn a_whole_message_that_asks_for_a_change_asks_for_that_one_alone() {
@@ -928,12 +959,11 @@ mod tests {
                     settled: false,
                 };
                 let asked = question_to_answer(&proposal, language);
-                for part in [
-                    change.rule(),
-                    change.shift().unwrap_or(""),
-                    "\"then\"",
-                    "\"now\"",
-                ] {
+                let mut parts = vec![change.rule(), change.shift().unwrap_or("")];
+                if !matches!(change, Change::Profile { .. }) {
+                    parts.extend(["\"then\"", "\"now\""]);
+                }
+                for part in parts {
                     assert!(asked.contains(part), "{language} {name}: {asked}");
                 }
                 assert!(!asked.contains(['{', '}']), "{asked}");
@@ -950,6 +980,7 @@ mod tests {
     fn a_question_is_put_when_it_is_the_last_and_the_only_one() {
         let question = "Allow sudo until the shift night ends? Answer \"yes\" or \"no\".";
         for put in [
+            format!("Recorded: [Prices](/projects/p1?tab=decisions&at=x). {question}"),
             question.to_owned(),
             format!("Item 3 is done.\n\n**{question}**\n"),
             format!("{question}\n{question}"),
@@ -957,6 +988,7 @@ mod tests {
             assert!(puts(&put, question), "{put}");
         }
         for other in [
+            format!("Is it in [the list](/projects/p1?tab=x)? {question}"),
             String::new(),
             "Allow sudo? Answer \"yes\" or \"no\".".to_owned(),
             format!("{question} Shall I run the tests too?"),

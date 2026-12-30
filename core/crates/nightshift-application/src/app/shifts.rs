@@ -10,8 +10,18 @@ mod past;
 mod reviewed;
 mod telling;
 
+use crate::record::snags;
 use std::path::{Path, PathBuf};
 
+use crate::at_once;
+use crate::planning::plan_choice;
+use crate::project::site::Site;
+use crate::project::workspace::records_folder;
+use crate::record::record_files;
+use crate::rules::settings_view::Place;
+use crate::shift::gate_usage::InHand;
+use crate::shift::leaving::Staying;
+use crate::system::process::Processes;
 pub use branch::{branch, diff, Branch, Diff, NoDiff};
 pub use carried::{carried, Carried};
 use nightshift_domain::fits::SHIFT;
@@ -20,20 +30,15 @@ use nightshift_domain::leaving::Why;
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
+use nightshift_domain::session_spend::{self, RanOn};
 use nightshift_domain::shift_records::{
-    self as records, AgentRole, Sender, Session, SessionTime, ShiftItem, ShiftState, Tokens,
+    self as records, AgentRole, Sender, SessionTime, ShiftItem, ShiftState, Tokens,
 };
 use nightshift_domain::shift_review as review;
-use nightshift_infra::gate_usage::InHand;
-use nightshift_infra::plan_choice;
-use nightshift_infra::process::Processes;
-use nightshift_infra::record_files;
-use nightshift_infra::settings_view::Place;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::records_folder;
 pub use pages::{clip, clip_type, image, image_type, receipt, receipt_file, ClipSent};
 pub use reviewed::{
-    agent_reviews, competitions, reviews, AgentReview, Competitor, ItemCompetition, ItemReview,
+    agent_reviews, competitions, review_rounds, reviews, AgentReview, Competitor, ItemCompetition,
+    ItemReview, ReviewRounds,
 };
 use serde_json::{json, Value};
 use telling::tell_now;
@@ -92,6 +97,8 @@ pub struct SnagEntry {
     pub disposition: Option<String>,
     /// The day it was found, as `YYYY-MM-DD`; empty when the log gives none.
     pub day: String,
+    /// The file that holds it, relative to the project: its own, or the log.
+    pub path: String,
 }
 
 /// A shift's snag log.
@@ -138,6 +145,8 @@ pub struct Shift {
     pub gone: Option<Why>,
     /// When its work stopped, while it is armed and neither it nor an agent of it works.
     pub idle_since: Option<i64>,
+    /// Who still works on it although it was told to stop, an agent by its id.
+    pub stopping: Vec<Staying>,
     /// The ids of the items somebody works on now, in list order.
     pub in_hand: Vec<String>,
     /// How many subagents work inside its sessions now that no record names.
@@ -152,7 +161,7 @@ pub struct Shift {
     pub messages: Option<Thread>,
     pub shift_log: Option<Log>,
     pub tokens: Tokens,
-    pub models: Vec<records::Model>,
+    pub models: Vec<RanOn>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
     /// When the first session its receipts record began.
@@ -199,7 +208,7 @@ impl Shift {
         match self.state {
             ShiftState::NotArmed if worked && self.count(ItemState::Open) == 0 => ShiftState::Ended,
             ShiftState::NotArmed if worked => ShiftState::Stopped,
-            ShiftState::Stopped if worked && self.is_ticked_off() => ShiftState::Ended,
+            ShiftState::Stopped if self.is_ticked_off() => ShiftState::Ended,
             state => state,
         }
     }
@@ -233,7 +242,7 @@ impl Shift {
 #[must_use]
 pub fn punch_text(project: &Path, shift: &Shift) -> Option<String> {
     let file = project.join(shift.punch_list.as_ref()?);
-    nightshift_infra::punch_file::read(&file)
+    crate::shift::punch_file::read(&file)
         .map_err(|e| {
             eprintln!(
                 "ns ui: the punch list {} could not be read: {e:?}",
@@ -253,7 +262,7 @@ pub fn item_parts(project: &Path, shift: &Shift) -> Vec<String> {
         let Some(file) = plan_choice::shift_item_template_file(&site, &shift.dir)? else {
             return Ok(Vec::new());
         };
-        let text = std::fs::read_to_string(&file)
+        let text = crate::system::fs::read_to_string(&file)
             .map_err(|e| format!("{} could not be read: {e:?}", file.display()))?;
         Ok(plan_edit::template_own_parts(&text))
     };
@@ -278,12 +287,78 @@ struct Identity {
     live_name: String,
 }
 
+/// Where the first layout kept the snag log, in the folder it was filed in.
+const FIRST_SNAG_LOG: &str = "snag-log.md";
+
+/// The snag log of the shift `who` in `dir`; `None` when it keeps none.
+fn snags_in(
+    table: &LayoutTable,
+    project: &Path,
+    dir: &Path,
+    who: &Identity,
+) -> Result<Option<Snags>, RecordError> {
+    let mut file = in_folder(table, dir, "snag-log")?;
+    let mut log = snags::text(&file).map_err(|e| unreadable(&file, &e))?;
+    if log.is_none() && who.archive.is_some() {
+        // A folder filed before the inbox existed keeps its snag log beside its list.
+        file = dir.join(FIRST_SNAG_LOG);
+        log = snags::text(&file).map_err(|e| unreadable(&file, &e))?;
+    }
+    let Some(log) = log else {
+        return Ok(None);
+    };
+    let entries = snags::logged(&who.live_name, &file)
+        .map_err(|e| unreadable(&file, &e))?
+        .into_iter()
+        .map(|one| SnagEntry {
+            text: one.finding.text,
+            title: one.finding.finding.title,
+            evidence: one.finding.finding.evidence,
+            disposition: one.finding.disposition,
+            day: one.finding.finding.day,
+            path: relative(project, &one.file),
+        })
+        .collect();
+    Ok(Some(Snags {
+        path: relative(project, &file),
+        entries,
+        filed: records::snags(&log).1,
+    }))
+}
+
+/// The sessions of a shift and its agents, read once for all of them.
+struct Sessions<'a> {
+    times: Vec<records::Session>,
+    lines: Vec<(&'a str, session_spend::Spend)>,
+}
+
+impl<'a> Sessions<'a> {
+    fn read(lines: Vec<&'a str>) -> Self {
+        Self {
+            times: records::sessions(&lines),
+            lines: lines
+                .into_iter()
+                .filter_map(|line| Some((line, session_spend::parse(line)?)))
+                .collect(),
+        }
+    }
+
+    /// The lines of the shift or the agent called `name`.
+    fn of(&self, name: &str) -> Vec<&'a str> {
+        self.lines
+            .iter()
+            .filter(|(_, session)| session.is_of(name))
+            .map(|(line, _)| *line)
+            .collect()
+    }
+}
+
 fn load(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
     who: Identity,
-    sessions: &[Session],
+    worked: &Sessions,
 ) -> Result<Shift, RecordError> {
     let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
     let receipts = receipts_of(table, project, dir)?;
@@ -295,14 +370,14 @@ fn load(
     // The list read as one text holds its items in the order of their files.
     for (item, file) in items
         .iter_mut()
-        .zip(nightshift_infra::punch_file::item_files(&punch_file))
+        .zip(crate::shift::punch_file::item_files(&punch_file))
     {
         item.path = Some(relative(project, &file));
     }
     let receipt_links = receipt_links(table, dir, &who.live_name, &receipts, &mut items)?;
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
-    let (tokens, mut models) = records::segments(segments.as_deref());
+    let (_, mut models) = records::segments(segments.as_deref());
     if models.is_empty() {
         models = records::worker_model(text(&at("worker-result")?)?.as_deref());
     }
@@ -310,24 +385,7 @@ fn load(
         let file = at(key)?;
         Ok(text(&file)?.map(|t| (t, relative(project, &file))))
     };
-    let snags = read_with_path("snag-log")?.map(|(t, path)| {
-        let (_, filed) = records::snags(&t);
-        let entries = nightshift_domain::finding::logged(&who.live_name, &t)
-            .into_iter()
-            .map(|one| SnagEntry {
-                text: one.text,
-                title: one.finding.title,
-                evidence: one.finding.evidence,
-                disposition: one.disposition,
-                day: one.finding.day,
-            })
-            .collect();
-        Snags {
-            path,
-            entries,
-            filed,
-        }
-    });
+    let snags = snags_in(table, project, dir, &who)?;
     let messages = read_with_path("messages")?.map(|(t, path)| Thread {
         path,
         messages: records::messages(&t),
@@ -342,11 +400,20 @@ fn load(
         armed: present(&at("armed")?)?,
     };
     let state = records::shift_state(markers, who.archive.is_some(), records::work_left(&items));
+    let own = worked.of(&who.live_name);
     let worked = match who.role {
-        Role::Shift => SessionTime::by_shift(sessions),
-        Role::Agent(_) => SessionTime::by_agent(sessions, &who.live_name),
+        Role::Shift => SessionTime::by_shift(&worked.times),
+        Role::Agent(_) => SessionTime::by_agent(&worked.times, &who.live_name),
     };
-    let last_work = last_work_in(table, dir)?.or(worked.last);
+    let kept: Vec<String> = segments.into_iter().collect();
+    let tokens = session_spend::whole(&kept, &own);
+    let recorded = last_work_in(table, dir)?;
+    // A finished shift also worked up to where its last session ends, whatever closed it.
+    let last_work = if state == ShiftState::Ended {
+        recorded.max(worked.last)
+    } else {
+        recorded.or(worked.last)
+    };
     Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
@@ -361,6 +428,7 @@ fn load(
         state,
         evidence_missing: Vec::new(),
         gone: None,
+        stopping: Vec::new(),
         idle_since: None,
         in_hand: Vec::new(),
         subagents: 0,
@@ -372,7 +440,7 @@ fn load(
         messages,
         shift_log,
         tokens,
-        models,
+        models: RanOn::of(models, &own),
         working_seconds: worked.working,
         paused_seconds: worked.paused,
         first_session: worked.first,
@@ -389,10 +457,9 @@ fn shift_and_agents(
     dir: &Path,
     name: &str,
     filed: Option<&Filed>,
-    out: &mut Vec<Shift>,
-) -> Result<(), RecordError> {
+) -> Result<Vec<Shift>, RecordError> {
     if !records::is_shift_name(name) {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let archive = filed.map(|f| f.archive.as_str());
     let (called, filed_on, ordered_on) = match filed {
@@ -402,7 +469,11 @@ fn shift_and_agents(
     let id = records::listed_shift_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
     let receipts = receipts_of(table, project, dir)?;
-    let sessions = records::sessions(receipts.iter().map(|(_, _, text)| text.as_str()));
+    let lines: Vec<String> = receipts
+        .iter()
+        .map(|(_, _, text)| nightshift_domain::receipt_sessions::session_data(text))
+        .collect();
+    let worked = Sessions::read(lines.iter().flat_map(|data| data.lines()).collect());
     let who = Identity {
         id: id.clone(),
         archive: archive.map(str::to_owned),
@@ -413,7 +484,7 @@ fn shift_and_agents(
         item_id: None,
         live_name: called.clone(),
     };
-    let mut shift = load(table, project, dir, who, &sessions)?;
+    let mut shift = load(table, project, dir, who, &worked)?;
     let mut its_agents = Vec::new();
     for (role, item, folder) in agents_of(dir)? {
         let live_name = records::agent_name(&called, role, &item);
@@ -427,13 +498,13 @@ fn shift_and_agents(
             item_id: Some(item),
             live_name,
         };
-        let agent = load(table, project, &folder, who, &sessions)?;
+        let agent = load(table, project, &folder, who, &worked)?;
         shift.last_work = shift.last_work.max(agent.last_work);
         its_agents.push(agent);
     }
-    out.push(shift);
+    let mut out = vec![shift];
     out.append(&mut its_agents);
-    Ok(())
+    Ok(out)
 }
 
 /// Every shift of the project at `project`, live then filed, each agent titled by its item and
@@ -466,27 +537,24 @@ fn those(
     if !record_files::is_folder(&root).map_err(|e| unreadable(&root, &e))? {
         return Ok(out);
     }
-    let live = root.join(shared(&table, "shifts")?);
-    for name in record_files::entries(&live)
+    let live = root.join(shared(table, "shifts")?);
+    let mut folders: Vec<(PathBuf, String, Option<Filed>)> = record_files::entries(&live)
         .map_err(|e| unreadable(&live, &e))?
         .0
         .into_iter()
         .filter(|name| wanted(&records::listed_shift_id(None, name)))
-    {
-        shift_and_agents(&table, project, &live.join(&name), &name, None, &mut out)?;
-    }
-    for filed in filed_shifts(&table, project)?
-        .into_iter()
-        .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
-    {
-        shift_and_agents(
-            &table,
-            project,
-            &filed.dir,
-            &filed.name,
-            Some(&filed),
-            &mut out,
-        )?;
+        .map(|name| (live.join(&name), name, None))
+        .collect();
+    folders.extend(
+        filed_shifts(table, project)?
+            .into_iter()
+            .filter(|f| wanted(&records::listed_shift_id(Some(&f.archive), &f.name)))
+            .map(|f| (f.dir.clone(), f.name.clone(), Some(f))),
+    );
+    for read in at_once::each(&folders, |(dir, name, filed)| {
+        shift_and_agents(table, project, dir, name, filed.as_ref())
+    }) {
+        out.append(&mut read?);
     }
     let titles: Vec<(String, String)> = out
         .iter()
@@ -538,7 +606,7 @@ pub fn no_shift(all: &[Shift], name: &str) -> String {
 /// # Errors
 /// No such shift, or its records cannot be read.
 pub fn one(project: &Path, id: &str) -> Result<(Shift, Vec<Shift>), RecordError> {
-    let id = &current_id(&layout()?, project, id)?;
+    let id = &current_id(layout()?, project, id)?;
     // An agent's id opens with its shift's.
     let holds = |shift: &str| {
         id.strip_prefix(shift)
@@ -595,23 +663,23 @@ fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecis
 /// The shift's records cannot be read.
 pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordError> {
     let table = layout()?;
-    let punch = list_text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
+    let punch = list_text(&in_folder(table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = site_of(project, shift)?;
-    let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
+    let Some(checks) = crate::host::pulse::checks::checks_of(&site, &punch) else {
         return Ok(None);
     };
     // With no check named there is no cadence to tell, except that none was asked for.
     if gates.is_empty() && checks != nightshift_domain::shift_choices::Checks::Never {
         return Ok(None);
     }
-    let events = nightshift_domain::events::merge(&event_streams(&table, &shift.dir)?).events;
+    let events = nightshift_domain::events::merge(&event_streams(table, &shift.dir)?).events;
     let ticked: Vec<String> = nightshift_domain::punch::items(&punch)
         .into_iter()
         .filter(|i| i.state == ItemState::Ticked)
         .map(|i| i.label)
         .collect();
-    let now = nightshift_infra::clock::epoch_now();
+    let now = crate::system::clock::epoch_now();
     // The first thing the log says happened: a background start records none of its own.
     let started = events.iter().map(|e| e.at).min().unwrap_or(now);
     let at =
@@ -632,9 +700,9 @@ pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordEr
 pub fn armed_marker(project: &Path, name: &str) -> Result<PathBuf, RecordError> {
     let table = layout()?;
     let dir = records_folder(project)
-        .join(shared(&table, "shifts")?)
+        .join(shared(table, "shifts")?)
         .join(name);
-    in_folder(&table, &dir, "armed")
+    in_folder(table, &dir, "armed")
 }
 
 /// The live `shift` where its own records are.
@@ -667,10 +735,16 @@ pub fn settings_place(project: &Path, shift_id: &str) -> Result<Place, RecordErr
     if let Some(parent) = shift.parent_id.take() {
         shift = one(project, &parent)?.0;
     }
-    let over = shift.archive.is_some() || shift.state == ShiftState::Ended;
+    let over = shift.archive.is_some() || shift.standing() == ShiftState::Ended;
     Ok(if over {
         Place::Over(shift.dir)
     } else {
         Place::Shift(shift.live_name)
     })
+}
+
+/// The profile the shift holds, as its page reads it; null when it named none.
+#[must_use]
+pub fn held_profile(project: &Path, shift: &Shift) -> serde_json::Value {
+    crate::app::plans::profile_json(project, &shift.dir)
 }

@@ -10,8 +10,8 @@ import { UpdateList } from "@shared/updates/UpdateList";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { UpdatePill } from "./UpdatePill";
 
-const CLAUDE = { host: "claude", title: "Claude Code", version: "0.55.0", updatable: true };
-const CURSOR = { host: "cursor", title: "Cursor", version: "0.54.0", updatable: false };
+const CLAUDE = { host: "claude", connection: null, title: "Claude Code", version: "0.55.0", updatable: true };
+const CURSOR = { host: "cursor", connection: null, title: "Cursor", version: "0.54.0", updatable: false };
 const BEHIND: UpdatesReport = { ...UP_TO_DATE, screens: { version: "1.0.0", ready: "1.1.0" }, plugin: { newest: "0.57.0", old: [CLAUDE, CURSOR] } };
 
 let report: UpdatesReport;

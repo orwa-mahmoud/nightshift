@@ -1,9 +1,19 @@
 .figures {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--mantine-spacing-sm);
+  column-gap: var(--mantine-spacing-sm);
   margin: 0;
+}
+
+/* The label, the figure and its note stand level with those of the figure beside it. */
+.figure {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+
+  &:nth-child(n + 3) { margin-block-start: var(--mantine-spacing-sm); }
+
+  & > dt { align-self: end; }
 }
 
 .value { font-variant-numeric: tabular-nums; }

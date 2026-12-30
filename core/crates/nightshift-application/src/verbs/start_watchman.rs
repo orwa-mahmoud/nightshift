@@ -2,18 +2,25 @@
 //! Exit 0 armed, a live watchman already watches the site or the owner turned it off, 1 usage or
 //! resolve, 2 did not arm.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Child, Command, Run as _, Stdio};
 use std::fmt::{Display, Write as _};
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use crate::crew::worker::{connection, CONNECTION_ENV};
+use crate::crew::worker_block;
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::project::workspace;
+use crate::record::record_files;
+use crate::record::said::{Said, Value, Words};
+use crate::shift::control;
+use crate::shift::watchman_start::{holder, live_for_project, penned, turned_off, unseen};
+use crate::system::clock;
+use crate::system::process;
 use nightshift_domain::put;
-use nightshift_infra::said::{Said, Value, Words};
-use nightshift_infra::site::Site;
-use nightshift_infra::watchman_start::{holder, live_for_project, penned, turned_off, unseen};
-use nightshift_infra::worker::{connection, CONNECTION_ENV};
-use nightshift_infra::{clock, control, hosts, process, record_files, worker_block, workspace};
 
 const USAGE: &str = include_str!("../../usage/start-watchman.txt");
 
@@ -129,7 +136,7 @@ fn fail(message: &str, code: u8) -> u8 {
 
 /// This copy's plugin folder.
 fn plugin_root() -> PathBuf {
-    nightshift_infra::plugin::root().unwrap_or_default()
+    crate::installed::plugin::root().unwrap_or_default()
 }
 
 /// What the watchman said since this launch, quoted in a refusal.
@@ -173,7 +180,7 @@ pub(crate) fn why_not_armed(said: &str) -> String {
 /// # Errors
 /// Why it did not arm, in one line.
 pub(crate) fn arm(site: &Site, host: &str) -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("{SAYS}{e}"))?;
+    let exe = crate::system::env::current_exe().map_err(|e| format!("{SAYS}{e}"))?;
     let out = Command::new(exe)
         .args(["start-watchman", "--project"])
         .arg(site.workspace())
@@ -185,7 +192,7 @@ pub(crate) fn arm(site: &Site, host: &str) -> Result<String, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("{SAYS}{e}"))?;
-    let said = nightshift_infra::process::all_it_said(&out);
+    let said = crate::system::process::all_it_said(&out);
     if out.status.success() {
         Ok(said.lines().last().unwrap_or_default().to_owned())
     } else {
@@ -196,8 +203,8 @@ pub(crate) fn arm(site: &Site, host: &str) -> Result<String, String> {
 /// What the watchman's environment gains so a worker it revives runs on the connection the shift
 /// was started on; nothing when the caller set one, or the shift names none.
 fn connection_env(site: &Site, host: &str) -> Result<Vec<(String, String)>, String> {
-    let given = std::env::var_os(CONNECTION_ENV).is_some_and(|c| !c.is_empty());
-    std::env::remove_var(CONNECTION_ENV);
+    let given = crate::system::env::var_os(CONNECTION_ENV).is_some_and(|c| !c.is_empty());
+    crate::system::env::remove_var(CONNECTION_ENV);
     match connection(site, host).filter(|_| !given) {
         Some(named) => crate::app::agents::environment_for(host, Some(&named)),
         None => Ok(Vec::new()),
@@ -213,7 +220,7 @@ fn at_work(site: &Site, pidfile: &Path, run: &str) -> Option<String> {
             return Some(pid);
         }
         live_for_project(site.workspace(), run)?;
-        std::thread::sleep(Duration::from_millis(100));
+        crate::system::clock::sleep(Duration::from_millis(100));
     }
     live_for_project(site.workspace(), run)
 }
@@ -292,10 +299,10 @@ pub fn run(args: &[String]) -> u8 {
             1,
         )
     };
-    if !workspace::records_folder(&ws).is_dir() {
+    if !workspace::records_folder(&ws).holds_folder() {
         return no_records();
     }
-    let Some(core) = nightshift_infra::plugin::core_exe(&root) else {
+    let Some(core) = crate::installed::plugin::core_exe(&root) else {
         return fail(&CORE_MISSING.says(&[&root.display()]), 1);
     };
     let Ok(mut site) = Site::open(&ws, named) else {
@@ -357,7 +364,7 @@ fn wait_until_armed(
 ) -> Result<Option<String>, u8> {
     for _ in 0..150 {
         let named = control::pidfile(pidfile).is_some_and(|[pid, ..]| pid == id);
-        if named && nightshift_infra::watchman_start::armed_since(log, log_from) {
+        if named && crate::shift::watchman_start::armed_since(log, log_from) {
             return Ok(None);
         }
         if let Ok(Some(status)) = child.try_wait() {
@@ -370,7 +377,7 @@ fn wait_until_armed(
                 .map_or_else(|| "signal".to_owned(), |c| c.to_string());
             return Err(did_not_arm(&EXITED.says(&[&code]), output, output_from));
         }
-        std::thread::sleep(Duration::from_millis(100));
+        crate::system::clock::sleep(Duration::from_millis(100));
     }
     if !id
         .parse()
@@ -418,15 +425,15 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         // The workers it revives and their hooks read the shift from here.
         env.push(("NIGHTSHIFT_SHIFT", run));
         // Whoever it revives is the Coordinator again.
-        env.push((nightshift_infra::resources::INDEX, "0"));
+        env.push((crate::crew::resources::INDEX, "0"));
     }
-    let log_from = fs::metadata(&log).map_or(0, |m| m.len());
+    let log_from = crate::system::fs::length(&log);
     let line = format!(
         "{} · start-watchman: launching the {host} watchman for {}\n",
         clock::local_now(clock::Precision::Second),
         ws.display()
     );
-    if let Err(e) = nightshift_infra::write::append(&output, &line) {
+    if let Err(e) = crate::system::write::append(&output, &line) {
         return fail(&NOT_WRITTEN.says(&[&output.display(), &e]), 2);
     }
     let output_from = record_files::shown(&output).lines().count();
@@ -443,8 +450,8 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     }
     argv.extend(extra.iter().cloned());
     // The watchman is told its host by name; a worker it revives may run on another one.
-    std::env::remove_var(hosts::HOST_ENV);
-    let dir = std::env::current_dir().unwrap_or_else(|_| ws.to_path_buf());
+    crate::system::env::remove_var(hosts::HOST_ENV);
+    let dir = crate::system::env::current_dir().unwrap_or_else(|_| ws.to_path_buf());
     let mut child = match process::detach(&dir, Some(&output), &argv, &env) {
         Ok(c) => c,
         Err(e) => return did_not_arm(&NOT_STARTED.says(&[&e]), &output, output_from),

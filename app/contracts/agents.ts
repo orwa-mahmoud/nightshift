@@ -80,6 +80,19 @@ export interface AgentModel {
   readonly carriedEffort: string | null;
 }
 
+/** A second sign-in of one agent, with the agent's settings and its Nightshift copy in a folder of its own. */
+export interface AgentAccount {
+  readonly signedIn: SignInState;
+  /** When the sign-in ends, as the CLI gives it; null when it names no date. */
+  readonly signedInUntil: string | null;
+  readonly signingIn: AgentSignIn;
+  /** What a person runs in a terminal to sign this account in; null when the agent has no such command. */
+  readonly signInCommand: string | null;
+  /** What stands before a command of the agent in a terminal for it to run as this account. */
+  readonly terminalPrefix: string;
+  readonly plugin: AgentPlugin;
+}
+
 /** One way an agent reaches a provider. */
 export interface AgentConnection {
   readonly id: string;
@@ -96,6 +109,8 @@ export interface AgentConnection {
   readonly models: readonly AgentModel[];
   readonly origin: Origin;
   readonly entry: ConnectionEntry;
+  /** How it stands when it is an account of its own beside the agent's sign-in; null for every other connection. */
+  readonly account: AgentAccount | null;
   /** What came back when this connection was last tried; null when it was not. */
   readonly lastTry: AgentTry | null;
 }
@@ -108,6 +123,8 @@ export interface AgentCapabilities {
   readonly shift: boolean;
   /** A scheduled entry the plugin registers with the operating system. */
   readonly schedule: boolean;
+  /** More than one sign-in, each an account with a name; false for an agent that keeps one sign-in for the whole computer. */
+  readonly accounts: boolean;
   readonly signInProbe: boolean;
   readonly apiKey: boolean;
   readonly pluginInstall: boolean;
@@ -194,6 +211,8 @@ export interface AgentsOverview {
   readonly hosts: readonly string[];
   /** Each agent's name as a person reads it, by host. */
   readonly titles: Readonly<Record<string, string>>;
+  /** What the person calls each connection they named, by its text, `host/connection`. */
+  readonly labels: Readonly<Record<string, string>>;
   /** The ids of each agent's connections that were added before, by host: known before the agent answers. */
   readonly remembered: Readonly<Record<string, readonly string[]>>;
   /** False when the operating system has no keychain the app can use; keys are then refused. */
@@ -211,6 +230,8 @@ export interface ConnectionSettings {
   readonly label?: string | null;
   readonly keyVariable?: string | null;
   readonly environment?: Readonly<Record<string, string>>;
+  /** True for an account: the agent signs in by itself, in a settings folder of its own, so it takes no key and no settings. */
+  readonly account?: boolean;
   /** The connection's key, which goes into the keychain and comes back in no answer. */
   readonly key?: string;
 }
@@ -236,6 +257,8 @@ export const AGENT_REFUSALS = {
   config: "config",
   pluginInstall: "plugin-install-unsupported",
   unknownConnection: "unknown-connection",
+  /** The agent keeps one sign-in for the whole computer. */
+  oneAccount: "one-account",
   /** The connection names no variable for a key to travel in. */
   noKeyVariable: "connection-takes-no-key",
   noKeychain: "no-keychain",
@@ -261,8 +284,9 @@ export const AGENT_PATHS = {
   key: (host: string) => `/api/agents/${encodeURIComponent(host)}/key`,
   /** POST a seat's connection, model and effort: one tiny request, on the person's yes; answers with the agent as it then stands. */
   try: (host: string) => `/api/agents/${encodeURIComponent(host)}/try`,
-  /** POST: start the agent's own sign-in, which opens the browser; answers at once with the agent, whose `signingIn` says how it goes. */
+  /** POST: start the agent's own sign-in, or that of the account `connection` names, which opens the browser; answers at once with the agent, whose `signingIn` says how it goes. */
   signIn: (host: string) => `/api/agents/${encodeURIComponent(host)}/sign-in`,
+  /** POST: install or update the plugin in the agent, or in the account `connection` names. */
   plugin: (host: string) => `/api/agents/${encodeURIComponent(host)}/plugin`,
   defaultConnection: (host: string) => `/api/agents/${encodeURIComponent(host)}/default-connection`,
   /** PUT writes one, DELETE takes it off, and POST adds the agent's own sign-in. */

@@ -4,6 +4,7 @@
     "dir": "ltr",
     "script": "chinese"
   },
+  "upTo": "最多 {{size}}",
   "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
     "unauthorized": "这个浏览器还没有登录 Nightshift。",
@@ -11,7 +12,7 @@
     "forbidden-host": "应用只响应来自这台电脑本机地址的请求。",
     "not-found": "页面不存在。",
     "internal": "应用出了问题。详情见运行它的终端。",
-    "network": "应用没有响应。请确认它仍在终端里运行。",
+    "network": "请求没有送达应用。请重试。",
     "invalid-settings": "设置没有保存，因为应用不接受这个值。请选择或输入其他值。",
     "unsupported-image": "请使用 WebP、PNG 或 JPEG 图片。",
     "image-too-large": "这张图片太大。请使用小于 15 MB 的图片。",
@@ -23,6 +24,7 @@
     "ns-refused": "Nightshift 拒绝了该更改。",
     "shift-action-failed": "Nightshift 没有执行。原因见运行应用的终端。",
     "shift-file-open": "未归档：此班次有文件正在其他程序中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
+    "shift-program-stays": "未归档：已请求一个程序关闭，但它仍在运行。没有移动任何内容。请关闭它，或选择保留文件夹，然后再次归档。",
     "folder-untrusted": "智能体只在你信任的文件夹中工作，而这个项目的文件夹还没有被信任。请在开始计划时信任它。",
     "decision-answered": "这个决定已先采用了另一个回答。",
     "plan-changed": "计划的这一部分在打开后已被更改。",
@@ -32,6 +34,7 @@
     "skill-name-needed": "这个技能需要另一个短名称：你已有同名的技能，或它自己的名称无法使用。",
     "not-a-skill": "其中没有技能。技能的 SKILL.md 以一个标头开头，写明它的名称和用途。",
     "attachments-refused": "消息没有发出，因为有附件无法随它发送。有问题的附件都已标出：请移除它，或把文件放回原处后重新发送。",
+    "file-changed": "打开后文件发生了更改，因此你的更改未保存。请复制你的文本，然后重新读取文件。",
     "update-failed": "无法安装新界面，因此保留现有界面。原因见运行应用的终端。",
     "invalid-branch": "这个分支名称不可用，因此什么都没有开始。请另选一个，或让智能体决定。",
     "plan-not-saved": "计划未保存，因为无法写入其文件。请确认项目文件夹可写且有空间，然后重试。",
@@ -43,6 +46,7 @@
     "backHome": "返回项目"
   },
   "fileOpenIn": "未归档：此班次有文件正在 {{program}} 中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
+  "programStays": "未归档：已请求 {{program}} 关闭，但它仍在运行。没有移动任何内容。请在运行列表中关闭它，或选择保留文件夹，然后再次归档。",
   "tableTools": {
     "search": "搜索",
     "sort": "排序",
@@ -95,11 +99,13 @@
     "projects": "项目",
     "settings": "设置",
     "decisions": "决定",
+    "findings": "发现项",
     "usage": "用量",
     "agents": "智能体",
     "characters": "角色",
     "delegations": "委托",
     "attestation": "签名",
+    "memories": "已保存的记忆",
     "schedules": "定时任务",
     "health": "健康状况",
     "catalogs": "目录"
@@ -115,7 +121,8 @@
       "usage": "用量",
       "health": "健康状况",
       "archive": "归档",
-      "settings": "设置"
+      "settings": "设置",
+      "catalogs": "目录"
     },
     "missing": "这个项目不在你的项目列表里。"
   },
@@ -268,7 +275,18 @@
     "agents_other": "{{count}} 个智能体",
     "has": "电脑共有 {{amount}}",
     "unread": "无法读取",
-    "openSetting": "打开设置"
+    "openSetting": "打开设置",
+    "atMost": "最多 {{amount}}",
+    "limits": {
+      "atMost": "最多",
+      "inPart": "仅部分时间可读取",
+      "recordsOnly": "仅记录"
+    },
+    "why": {
+      "atMost": "多个程序共享的内存在每个程序中都计算了一次，因此班次的实际占用低于此值。",
+      "inPart": "内存并非一直能够读取，因此可能漏掉了更高的时刻。",
+      "recordsOnly": "这个班次在项目自己的文件夹中工作，因此只计算了它的记录。"
+    }
   },
   "unsaved": {
     "title": "不保存就关闭？",
@@ -320,5 +338,10 @@
     "alt": "图",
     "open": "以完整大小打开图",
     "failed": "无法绘制这张图，因此显示它的文本。"
+  },
+  "openCount_other": "{{count}} 项未处理",
+  "unsigned": {
+    "title": "已保存，但未签名",
+    "body": "你的操作有效，只是缺少你的签名。"
   }
 }

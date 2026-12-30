@@ -5,23 +5,28 @@
 //! with the host's own commands. Exit 0 done or nothing to do, 1 usage, 2 refused, 3 the owner
 //! must choose, 4 something meant for the archive is still where it was.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Command, Run as _, Stdio};
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use super::archive_final::{Whole, HELD, INCOMPLETE};
 use super::repair_leftovers::{find, Kind, Leftover};
 use super::repair_older::{self, Older};
+use crate::filing::archive_journal::{self, Journal};
+use crate::filing::shift_folder::{self, Filing, Pair};
+use crate::planning::drafts;
+use crate::project::site::Site;
+use crate::project::state_dir::{is_plain_file, is_plain_folder};
+use crate::project::workspace::workspace_root;
+use crate::shift::lease;
+use crate::shift::unfinished;
+use crate::system::clock;
+use crate::system::write;
 use nightshift_domain::layout::UNNAMED_SHIFT;
 use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
-use nightshift_infra::archive_journal::{self, Journal};
-use nightshift_infra::shift_folder::{self, Filing, Pair};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{clock, drafts, lease, unfinished, write};
 
 use crate::app::shifts;
 
@@ -142,7 +147,7 @@ fn reconcile(filing: &Filing<'_>) -> Reconciled {
         r.live += counted;
         match filing.pair(&rel) {
             Pair::Same => r.same += counted,
-            Pair::Differs => r.differ.push(nightshift_infra::paths::shown(&rel)),
+            Pair::Differs => r.differ.push(crate::project::paths::shown(&rel)),
             Pair::Missing | Pair::Mergeable | Pair::Earlier => {}
         }
     }
@@ -153,14 +158,14 @@ fn reconcile(filing: &Filing<'_>) -> Reconciled {
 /// A stop-work order ends nothing for a shift that is being filed whole: it stays in the folder
 /// until the next Start, and that shift has none.
 fn live_writer(site: &Site, whole: bool) -> Option<String> {
-    if site.path("armed").is_some_and(|p| p.exists()) {
+    if site.path("armed").is_some_and(|p| p.is_there()) {
         return Some("its shift is armed".to_owned());
     }
-    if !whole && site.path("stop").is_some_and(|p| p.exists()) {
+    if !whole && site.path("stop").is_some_and(|p| p.is_there()) {
         return Some("a stop-work order stands on it".to_owned());
     }
     lease::load(site)
-        .filter(nightshift_infra::fence::lease_pid_live)
+        .filter(crate::shift::fence::lease_pid_live)
         .map(|l| format!("process {} still holds its lease", l.pid))
 }
 
@@ -176,7 +181,7 @@ enum Rerun {
 /// Run the same archive again, with what it was first asked: it files what is left, and keeps
 /// both sides of a record that differs.
 fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
-    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = crate::system::env::current_exe().unwrap_or_default();
     let mut cmd = Command::new(exe);
     cmd.args(["archive-receipts", "--project"]).arg(ws);
     if !j.date.is_empty() {
@@ -197,7 +202,7 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
         Ok(done) => done,
         Err(e) => return Rerun::Failed(format!("it could not start: {e}")),
     };
-    let said = nightshift_infra::process::all_it_said(&done);
+    let said = crate::system::process::all_it_said(&done);
     if done.status.success() && archive_journal::of(site, &j.run).is_none() {
         return Rerun::Finished;
     }
@@ -250,7 +255,7 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<Told, 
         leftover: j.leftover,
         close: &j.close,
     };
-    if !j.run.is_empty() && !run_dir.is_dir() {
+    if !j.run.is_empty() && !run_dir.holds_folder() {
         return already_filed(site, j, (named, &dest), (&whole, check));
     }
     let writer = live_writer(&own, j.whole);
@@ -339,7 +344,7 @@ fn merge_unnamed(site: &Site, filing: &Filing<'_>, j: &Journal) -> Rerun {
     // Its records were written with no shift named, so what they leave open is nobody's to carry.
     let records: Vec<&str> = [CONTRACT_FILE, ONE_FILE_LIST, "inbox"]
         .into_iter()
-        .filter(|name| filing.live.join(name).exists())
+        .filter(|name| filing.live.join(name).is_there())
         .collect();
     if !records.is_empty() {
         return Rerun::Incomplete(format!(
@@ -649,7 +654,7 @@ fn record_path(site: &Site, given: &str) -> Result<PathBuf, Stop> {
     let mut at = state.to_path_buf();
     for part in inside.components() {
         at.push(part);
-        if fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink()) {
+        if at.is_link() {
             return Err(refuse(
                 format!("record {} is a link", at.display()),
                 "repair the file it points at by hand",
@@ -668,7 +673,7 @@ fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
     let places = [(site.workspace(), ""), (site.state().root(), "./")];
     let Some((at, rel)) = places.into_iter().find_map(|(dir, from)| {
         let rel = file.strip_prefix(dir).ok()?;
-        let named = nightshift_infra::paths::shown(rel);
+        let named = crate::project::paths::shown(rel);
         Some((dir, format!("{from}{named}")))
     }) else {
         return Vec::new();
@@ -685,7 +690,7 @@ fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
             found.push((source, text));
         }
     };
-    let commit = nightshift_infra::git::printed(at, &["log", "-n", "1", "--format=%H", "--", &rel])
+    let commit = crate::checkout::git::printed(at, &["log", "-n", "1", "--format=%H", "--", &rel])
         .and_then(|b| String::from_utf8(b).ok())
         .map(|h| h.trim().to_owned())
         .filter(|h| !h.is_empty());
@@ -693,12 +698,12 @@ fn surviving(site: &Site, file: &Path) -> Vec<(String, String)> {
         let short: String = commit.chars().take(8).collect();
         take(
             format!("commit {short}"),
-            nightshift_infra::git::printed(at, &["show", &format!("{commit}:{rel}")]),
+            crate::checkout::git::printed(at, &["show", &format!("{commit}:{rel}")]),
         );
     }
     take(
         "what Git has staged".to_owned(),
-        nightshift_infra::git::printed(at, &["show", &format!(":{rel}")]),
+        crate::checkout::git::printed(at, &["show", &format!(":{rel}")]),
     );
     found
 }
@@ -729,7 +734,7 @@ fn record(a: &Args) -> Result<String, Stop> {
     // What is there is kept first, byte for byte, before anything else is written.
     if let Some(bytes) = bytes.as_ref().filter(|b| !b.is_empty()) {
         let kept = PathBuf::from(format!("{}.damaged-{}", file.display(), clock::epoch_now()));
-        if fs::symlink_metadata(&kept).is_ok() {
+        if kept.is_named() {
             return Err(refuse(
                 format!("record {} is already there", kept.display()),
                 "run this again in a moment",
@@ -826,16 +831,19 @@ fn hooks(a: &Args) -> Result<String, Stop> {
     if a.host.is_empty() {
         return Err(Stop::Usage("hooks needs --host".into()));
     }
-    match crate::app::agents::install_plugin(&a.host) {
+    let (mut host, mut connection) = (String::new(), String::new());
+    super::take_place(&a.host, &mut host, &mut connection);
+    let account = serde_json::json!({ "connection": connection });
+    match crate::app::agents::install_plugin(&host, &account) {
         Ok(agent) => {
-            let hooks = agent["plugin"]["hooks"]
-                .as_str()
-                .unwrap_or("unknown")
-                .to_owned();
-            let hint = agent["plugin"]["hooksHint"]
-                .as_str()
-                .unwrap_or("")
-                .to_owned();
+            let of_account = agent["connections"]
+                .as_array()
+                .and_then(|all| all.iter().find(|c| c["id"] == account["connection"]))
+                .map(|c| &c["account"]["plugin"])
+                .filter(|plugin| plugin.is_object());
+            let plugin = of_account.unwrap_or(&agent["plugin"]);
+            let hooks = plugin["hooks"].as_str().unwrap_or("unknown").to_owned();
+            let hint = plugin["hooksHint"].as_str().unwrap_or("").to_owned();
             let mut out = format!(
                 "ok hooks the plugin is installed for {}; its hooks read {hooks}\n",
                 a.host

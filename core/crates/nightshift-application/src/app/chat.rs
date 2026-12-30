@@ -19,6 +19,7 @@ mod rewind;
 mod scheduled;
 mod sending;
 mod stopping;
+mod told;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,6 +27,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
+use crate::system::app_store::{AppStore, Lazy};
 pub use doors::{OpenDoor, SessionDoor};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;
@@ -33,8 +35,8 @@ use nightshift_domain::character::{self, Applied, Book, Scope};
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
 use nightshift_domain::chosen_skills::{self, Chosen};
 use nightshift_domain::delegation::AskBefore;
+use nightshift_domain::scheduled::Access;
 use nightshift_domain::skill::SkillRef;
-use nightshift_infra::app_store::{AppStore, Lazy};
 pub use scheduled::{scheduled_message, ChatPrompts};
 use serde_json::{json, Value};
 
@@ -205,6 +207,7 @@ struct Pending {
     reply: Sender<Answer>,
     tool: String,
     input: Value,
+    reason: Option<nightshift_domain::chat::AskReason>,
 }
 
 struct Live {
@@ -237,6 +240,8 @@ struct Live {
 impl Live {
     /// The conversation as it is kept, before any agent works in it.
     fn new(stored: Stored, token: String) -> Self {
+        // A reviewer only reads, so whatever it asks for is refused.
+        let unattended = (stored.summary.purpose == Purpose::Audit).then_some(Access::Reviewer);
         Self {
             stored,
             token,
@@ -250,7 +255,7 @@ impl Live {
             elsewhere: None,
             wrote_meanwhile: false,
             thread: Thread::default(),
-            unattended: None,
+            unattended,
         }
     }
 }
@@ -382,12 +387,8 @@ pub trait SessionTools: Send + Sync {
     ) -> Option<Result<Value, String>>;
 }
 
-fn now() -> String {
-    nightshift_infra::clock::utc_millis()
-}
-
 fn token() -> Result<String, ChatError> {
-    nightshift_infra::ids::secret(TOKEN_BYTES)
+    crate::record::ids::secret(TOKEN_BYTES)
         .map(|b| nightshift_domain::base64::encode_url(&b))
         .map_err(ChatError::Store)
 }
@@ -408,7 +409,7 @@ const ASSISTANT_FOLDER: &str = "assistant";
 /// the person's home for the assistant.
 fn folder_for(project: Option<&str>) -> Option<(String, Option<String>)> {
     match project {
-        None => nightshift_infra::paths::home().map(|h| (h.display().to_string(), None)),
+        None => crate::project::paths::home().map(|h| (h.display().to_string(), None)),
         Some(id) => projects::by_id(id)
             .ok()
             .flatten()
@@ -422,7 +423,7 @@ impl Chat {
     /// trust a folder of theirs for a question about their projects.
     fn own_folder(&self) -> Result<String, ChatError> {
         let folder = self.folder.join(ASSISTANT_FOLDER);
-        std::fs::create_dir_all(&folder).map_err(|e| {
+        crate::system::fs::create_dir_all(&folder).map_err(|e| {
             ChatError::Store(format!(
                 "the assistant's folder {} could not be made: {e}",
                 folder.display()
@@ -458,7 +459,7 @@ impl Chat {
         chat.bridge.answers_to(Arc::downgrade(&answered));
         let idle = Arc::downgrade(&chat);
         std::thread::spawn(move || loop {
-            std::thread::sleep(IDLE_LOOK);
+            crate::system::clock::sleep(IDLE_LOOK);
             let Some(chat) = idle.upgrade() else { return };
             chat.stop_idle();
             chat.look_at_left_open();
@@ -516,7 +517,7 @@ impl Chat {
     /// # Errors
     /// The store or the person's settings cannot be read.
     pub fn load(&self) -> Result<(), ChatError> {
-        let records = self.with_store(AppStore::sessions)?;
+        let records = self.with_store(|store| store.sessions())?;
         let asks = super::settings::ask_before(&self.person_settings()?);
         let mut sessions = self.lock();
         for (id, text) in records {
@@ -549,7 +550,7 @@ impl Chat {
     /// The agents a chat can run on.
     #[must_use]
     pub fn hosts() -> Vec<&'static str> {
-        nightshift_infra::hosts::names()
+        crate::host::hosts::names()
             .into_iter()
             .filter(|host| crate::host_registry::chat(host).is_some())
             .collect()
@@ -636,7 +637,11 @@ impl Chat {
         if moved {
             self.append(
                 id,
-                &domain::host_change_line(&current.host, &seat.host, &now()),
+                &domain::host_change_line(
+                    &current.host,
+                    &seat.host,
+                    &crate::system::clock::utc_millis(),
+                ),
             )?;
         }
         let another_provider = moved || seat.connection != current.connection;
@@ -658,7 +663,12 @@ impl Chat {
             l.stored.clone()
         };
         self.save(&stored)?;
-        self.publish(&stored.summary, &Event::State(State::Idle), None, &now());
+        self.publish(
+            &stored.summary,
+            &Event::State(State::Idle),
+            None,
+            &crate::system::clock::utc_millis(),
+        );
         // The thread says what moved, each part on its own line.
         let was = |v: &Option<String>| v.clone().unwrap_or_default();
         let parts = [
@@ -685,7 +695,7 @@ impl Chat {
     /// The settings cannot be read, or are not JSON.
     pub(crate) fn person_settings(&self) -> Result<Value, ChatError> {
         let stored =
-            self.with_store(|store| store.preference(nightshift_infra::app_store::SETTINGS))?;
+            self.with_store(|store| store.preference(crate::system::app_store::SETTINGS))?;
         let parsed = stored
             .map(|text| {
                 serde_json::from_str::<Value>(&text)
@@ -730,11 +740,25 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use std::sync::Arc;
 
+    use serde_json::{json, Value};
+
+    use nightshift_domain::agent_identity::Seat;
     use nightshift_domain::delegation::AskBefore;
 
-    use super::{Purpose, Summary};
+    use super::{Chat, Event, Purpose, Summary};
+    use crate::app::catalog::{Bridge, Sink};
+    use crate::app::connectors::Spawner;
+
+    struct Quiet;
+
+    impl Sink for Quiet {
+        fn publish(&self, _: &Value) {}
+        fn listeners(&self) -> usize {
+            0
+        }
+    }
 
     #[test]
     fn a_session_kept_by_an_earlier_app_is_still_bound_to_its_shift() {
@@ -748,5 +772,55 @@ mod tests {
         let written =
             Summary::from_json(&read.to_json(), AskBefore::Writes).expect("it reads again");
         assert_eq!(written.shift_id, read.shift_id);
+    }
+
+    #[test]
+    fn a_cursor_exit_for_an_untrusted_folder_is_kept_in_the_transcript() {
+        let folder =
+            std::env::temp_dir().join(format!("ns-chat-trust-{}", crate::record::ids::random_id()));
+        std::fs::create_dir_all(&folder).expect("the app folder");
+        let sink: Arc<dyn Sink> = Arc::new(Quiet);
+        let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+        let spawner: Spawner = Arc::new(|_, _, _, _| Err("this test starts no agent".into()));
+        let chat = Chat::new(
+            sink,
+            bridge,
+            spawner,
+            folder.clone(),
+            "http://127.0.0.1:1".into(),
+        );
+        let session = chat
+            .start(
+                &Seat::legacy("cursor", None, None),
+                Purpose::Assistant,
+                None,
+            )
+            .expect("the session starts");
+        chat.record(
+            &session.id,
+            &Event::Message {
+                assistant: false,
+                text: "hello".into(),
+            },
+        );
+        let (launched, cwd) = {
+            let live = chat.lock();
+            let live = live.get(&session.id).expect("the session is live");
+            (live.thread.launch, live.stored.cwd.clone())
+        };
+        chat.exited(&session.id, launched, Some(1), "Workspace Trust Required");
+        let transcript = chat.transcript(&session.id).expect("the transcript");
+        assert!(
+            transcript.contains("needs the folder trusted"),
+            "{transcript}"
+        );
+        assert!(
+            transcript.contains(&format!("cd \"{cwd}\"; agent")),
+            "{transcript}"
+        );
+        assert!(!transcript.contains("the turn failed"), "{transcript}");
+        // The open store keeps its file on Windows.
+        drop(chat);
+        std::fs::remove_dir_all(&folder).expect("the app folder is removed");
     }
 }

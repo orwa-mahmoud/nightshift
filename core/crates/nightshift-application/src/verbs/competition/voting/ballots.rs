@@ -1,10 +1,10 @@
 //! The Judges' ballots: who speaks for a Judge, what a ballot must hold, and taking one.
 
+use crate::crew::judging;
+use crate::system::clock::{local_now, Precision};
 use nightshift_domain::judging::{listed, Ballot, Candidates, Judging, Reason, Vote};
 use nightshift_domain::judging_words::read_examined;
 use nightshift_domain::shift_records::AgentRole;
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::judging;
 
 use super::{asking, Round};
 use crate::verbs::competition::{lock, planned, refuse, usage, Args, Item, Stop};
@@ -53,11 +53,11 @@ fn voter(a: &Args, it: &Item) -> Result<(usize, bool), Stop> {
 /// Refuses the Coordinator's word for Judge `judge` while that Judge can still give its own, or
 /// when it has.
 pub(super) fn speaks_for(a: &Args, it: &Item, judging: &Judging, judge: usize) -> Result<(), Stop> {
-    let agents = nightshift_infra::competition::agents(&it.site, &it.shift, &a.item, true);
+    let agents = crate::crew::competition::agents(&it.site, &it.shift, &a.item, true);
     let running = judging::at_work(&it.site, &it.shift, &a.item);
     let agent = agents.iter().find(|j| j.number as usize == judge);
     if running.contains(&judge)
-        || agent.is_some_and(|j| nightshift_infra::agents::busy(&it.site, &j.agent))
+        || agent.is_some_and(|j| crate::crew::agents::busy(&it.site, &j.agent))
     {
         return Err(refuse(
             format!("ballot Judge {judge} is at work and gives its own"),

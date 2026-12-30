@@ -2,9 +2,12 @@
 //! `runtime/ns` launcher runs it, so a change the app asks for is written by the same code a
 //! person's `ns` would run.
 
+use crate::system::process::Command;
 use std::path::Path;
-use std::process::Command;
+use std::sync::LazyLock;
 use std::time::Duration;
+
+use regex::Regex;
 
 use super::plugin::{self, Installed, NoCopy, Runtime};
 use crate::dispatch::ARGS_ON_INPUT;
@@ -13,13 +16,14 @@ use crate::dispatch::ARGS_ON_INPUT;
 const VERB_TIMEOUT: Duration = Duration::from_secs(60);
 /// The verbs whose time grows with the project: a start runs its checks and makes its worktree, and
 /// the others move, copy or delete its records and worktrees.
-const LONG_VERBS: [&str; 6] = [
+const LONG_VERBS: [&str; 7] = [
     "start-shift",
     crate::verbs::archive_receipts::VERB,
     "clean",
     "migrate-state",
     "release-worktrees",
     "retain-history",
+    crate::verbs::delete_shift::VERB,
 ];
 /// How long one of [`LONG_VERBS`] may run: stopped part way, it leaves its work half done.
 const LONG_VERB_TIMEOUT: Duration = Duration::from_hours(1);
@@ -86,20 +90,21 @@ fn launch(
     cmd.args(["dispatch", ARGS_ON_INPUT]).current_dir(project);
     let input = serde_json::json!(args).to_string().into_bytes();
     // No conversation's project, session or shift rides into a verb: every call names its own.
-    for name in nightshift_infra::hosts::conversation_bindings() {
+    for name in crate::host::hosts::conversation_bindings() {
         cmd.env_remove(name);
     }
+    cmd.env_remove(crate::rules::owner_request::CHAT_ENV);
     cmd.env("NIGHTSHIFT_PLUGIN_ROOT", &installed.root);
     // The app's own environment names the host it was opened from, or none.
     if let Some(host) = host {
-        cmd.env(nightshift_infra::hosts::HOST_ENV, host);
+        cmd.env(crate::host::hosts::HOST_ENV, host);
     }
     for (k, v) in env {
         cmd.env(k, v);
     }
     let verb = args.first().map_or("", String::as_str);
     let limit = time_for(verb);
-    let done = nightshift_infra::process::run_bounded_on(cmd, Some(input), limit, OUTPUT_LIMIT)
+    let done = crate::system::process::run_bounded_on(cmd, Some(input), limit, OUTPUT_LIMIT)
         .map_err(|e| {
             eprintln!(
                 "ns ui: ns {verb} could not start in {}: {e}",
@@ -150,26 +155,45 @@ fn refusal_words(ran: &Ran) -> String {
         .join("\n")
 }
 
+/// `words` as a sentence of its own; `None` for no words.
+#[must_use]
+pub fn sentence(words: &str) -> Option<String> {
+    let mut letters = words.trim().trim_end_matches('.').chars();
+    letters
+        .next()
+        .map(|first| format!("{}{}.", first.to_uppercase(), letters.as_str()))
+}
+
+/// The option a repair names for who types the command, as in ` (--branch)`.
+static OPTION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r" \(--[a-z-]+\)").expect("the pattern is a constant"));
+
 /// A refused verb's reason and repair as a person reads them, without the words that mark and sort
-/// each verdict; `None` when it printed no verdict. A repair that is only for who types the command
-/// is left out.
+/// each verdict; `None` when it printed no verdict. What is only for who types the command is left
+/// out: a repair of the command line, and the option another one names.
 #[must_use]
 pub fn reason(said: &str) -> Option<String> {
-    let after = |mark: &str| said.lines().find_map(|line| line.strip_prefix(mark));
-    let sentence = |words: &str| {
-        let mut letters = words.trim().trim_end_matches('.').chars();
-        letters
-            .next()
-            .map(|first| format!("{}{}.", first.to_uppercase(), letters.as_str()))
-    };
-    // A refusal opens with its topic, as in `refuse worker <why>`.
-    let why = after("refuse ")?.split_once(' ')?.1;
-    let repair = after("repair ").filter(|r| {
-        !crate::verbs::CLI_REPAIRS
-            .iter()
-            .any(|only| r.starts_with(only))
-    });
-    let parts = [sentence(why), repair.and_then(sentence)];
+    let mut lines = said.lines();
+    // A refusal opens with its topic, as in `refuse worker <why>`, and its own repair follows it:
+    // one before it is of a warning, and one after the next refusal is of that.
+    let why = lines
+        .find_map(|line| line.strip_prefix("refuse "))?
+        .split_once(' ')?
+        .1;
+    let repair = lines
+        .take_while(|line| !line.starts_with("refuse "))
+        .find_map(|line| line.strip_prefix("repair "))
+        .filter(|r| {
+            !crate::verbs::CLI_REPAIRS
+                .iter()
+                .any(|only| r.starts_with(only))
+        })
+        .map(|r| {
+            OPTION
+                .replace_all(r, "")
+                .replace("run this again", "try again")
+        });
+    let parts = [sentence(why), repair.as_deref().and_then(sentence)];
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -198,8 +222,21 @@ pub fn run_accepted_for(
     env: &[(String, String)],
     accept: impl Fn(i32) -> bool,
 ) -> Result<String, VerbError> {
-    let ran = launch(&plugin::found_for(host)?, Some(host), project, args, env)?;
+    let ran = ran_for(host, project, args, env)?;
     accepted(project, args, ran, accept)
+}
+
+/// [`run`] for `host`, through the copy that serves it, answering whatever the verb printed.
+///
+/// # Errors
+/// No plugin copy that serves the host is installed, or the verb could not start or ran past its time.
+pub fn ran_for(
+    host: &str,
+    project: &Path,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<Ran, VerbError> {
+    launch(&plugin::found_for(host)?, Some(host), project, args, env)
 }
 
 /// [`run_accepted`] on `shift`, through the copy that serves the host it runs on. A
@@ -214,9 +251,9 @@ pub fn run_accepted_on(
     args: &[String],
     accept: impl Fn(i32) -> bool,
 ) -> Result<String, VerbError> {
-    let served = nightshift_infra::site::Site::open(project, None)
+    let served = crate::project::site::Site::open(project, None)
         .ok()
-        .and_then(|site| nightshift_infra::shift_records::recorded_host(&site.for_shift(shift)))
+        .and_then(|site| crate::shift::shift_records::recorded_host(&site.for_shift(shift)))
         .filter(|host| matches!(plugin::runtime_for(host), Runtime::Usable(copy) if copy.unsupported().is_none()));
     match served {
         Some(host) => run_accepted_for(&host, project, args, &[], accept),
@@ -224,8 +261,28 @@ pub fn run_accepted_on(
     }
 }
 
+/// [`run_accepted_on`] with `env` added, answering whatever the verb printed.
+///
+/// # Errors
+/// As [`run_accepted_on`].
+pub fn ran_on(
+    shift: &str,
+    project: &Path,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<Ran, VerbError> {
+    let served = crate::project::site::Site::open(project, None)
+        .ok()
+        .and_then(|site| crate::shift::shift_records::recorded_host(&site.for_shift(shift)))
+        .filter(|host| matches!(plugin::runtime_for(host), Runtime::Usable(copy) if copy.unsupported().is_none()));
+    match served {
+        Some(host) => ran_for(&host, project, args, env),
+        None => run(project, args, env),
+    }
+}
+
 /// A verb's output when `accept` takes its exit code, else its refusal, logged.
-fn accepted(
+pub(crate) fn accepted(
     project: &Path,
     args: &[String],
     ran: Ran,
@@ -270,7 +327,15 @@ mod tests {
         let said = "explain permissions A prompt could freeze the night.\nrefuse worker codex's own Nightshift copy cannot run a shift\nrepair update Nightshift in codex, then run this again\nrefuse preflight the run was not started\nrepair fix what the preflight named";
         assert_eq!(
             reason(said).as_deref(),
-            Some("Codex's own Nightshift copy cannot run a shift. Update Nightshift in codex, then run this again.")
+            Some("Codex's own Nightshift copy cannot run a shift. Update Nightshift in codex, then try again.")
+        );
+        let said = "warn recovery changes are not committed\nrepair commit them first\nrefuse worker the agent ended\nrefuse preflight the run was not started\nrepair fix it";
+        assert_eq!(reason(said).as_deref(), Some("The agent ended."));
+        let said =
+            "refuse branch it is taken\nrepair choose another (--branch), then run this again";
+        assert_eq!(
+            reason(said).as_deref(),
+            Some("It is taken. Choose another, then try again.")
         );
         assert_eq!(reason("thread panicked at src/lib.rs"), None);
         // What only a command line can do is not told in the app.

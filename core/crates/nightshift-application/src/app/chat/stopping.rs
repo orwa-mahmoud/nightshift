@@ -71,7 +71,8 @@ impl Chat {
                 .filter(|(_, l)| {
                     l.pending.is_empty()
                         && l.stored.summary.state == State::Idle
-                        && l.idle_since.is_some_and(|t| t.elapsed() >= after)
+                        && l.idle_since
+                            .is_some_and(|t| crate::system::clock::since(t) >= after)
                 })
                 .filter_map(|(id, l)| {
                     let a = l.agent.clone()?;

@@ -12,6 +12,9 @@ export interface Posture {
   readonly lean: number;
 }
 
+/** A posture of the left arm, the right one and the back. */
+export const posture = (left: Swing, right: Swing, lean = 0): Posture => ({ arms: [left, right], lean });
+
 /** How a head is held, in turns about its own neck. */
 export interface Gaze {
   readonly nod: number;

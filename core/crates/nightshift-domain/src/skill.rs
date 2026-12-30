@@ -157,6 +157,15 @@ fn value_of(f: &Field) -> String {
     joined
 }
 
+/// What the header `text` opens with says for `key`, as text; `None` when it has no header or no such
+/// field.
+#[must_use]
+pub fn header_field(text: &str, key: &str) -> Option<String> {
+    let (lines, _) = split(text)?;
+    let all = fields(&lines);
+    all.iter().find(|f| f.key == key).map(value_of)
+}
+
 impl Package {
     /// Whether the header marks the skill as `internal`: a part of a larger tool, which skill
     /// installers leave out of what they offer.

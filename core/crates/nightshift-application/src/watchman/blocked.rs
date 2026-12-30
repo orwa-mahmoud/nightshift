@@ -4,8 +4,9 @@
 //! that stands still is left, and then the watchman's pid file goes with the decision, so the
 //! owner's next turn finds no watchman and brings one back.
 
-use nightshift_infra::worker_block::{self, Standing};
-use nightshift_infra::{shift_records, watchman_start};
+use crate::crew::worker_block::{self, Standing};
+use crate::shift::shift_records;
+use crate::shift::watchman_start;
 
 use super::host::WatchHost;
 use super::watched::Watch;
@@ -39,7 +40,7 @@ pub(super) fn look(w: &Watch, h: &dyn WatchHost) -> Block {
         Standing::AgentsAtWork(_) => Block::Holds,
         Standing::Blocked(nonce) => {
             let host = shift_records::session_host(&w.site);
-            let limited = nightshift_infra::host_adapter::for_host(&host)
+            let limited = crate::host::host_adapter::for_host(&host)
                 .is_some_and(|a| a.limit_turn_ended(&w.limit_record(h), false));
             if limited {
                 return lift(&nonce);

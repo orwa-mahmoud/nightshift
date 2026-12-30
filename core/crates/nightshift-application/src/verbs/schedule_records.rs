@@ -11,21 +11,22 @@ mod schedule_commands;
 mod start;
 mod start_commands;
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::planning::schedule_starts;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::{records_folder, records_name, workspace_root};
+use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::fits::{titled, SCHEDULE};
 use nightshift_domain::schedule::{
     self as rules, date_ok, id_ok, opt_line, plain, print_line, utc_ok, whole,
 };
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_domain::{record, scheduled};
-use nightshift_infra::lock::{PidLock, SHORT_WAIT};
-use nightshift_infra::schedule_starts;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{records_folder, records_name, workspace_root};
 use start_commands::START_FIELDS;
 
 const COMMANDS: [&str; 7] = ["add", "list", "show", "change", "pause", "resume", "remove"];
@@ -273,10 +274,6 @@ fn body(file: &Path) -> String {
     record::body(&text).trim_end_matches('\n').to_owned()
 }
 
-fn plain_dir(dir: &Path) -> bool {
-    dir.is_dir() && !dir.is_symlink()
-}
-
 /// The entries of `dir` a glob would list, sorted by name.
 fn entries(dir: &Path) -> Vec<PathBuf> {
     // A glob leaves dot-files out; so do these.
@@ -297,7 +294,7 @@ fn person_dir() -> Result<PathBuf, String> {
 
 /// The records in `dir`, in name order; none when the folder is absent or a link.
 fn records(dir: &Path) -> Vec<PathBuf> {
-    if !plain_dir(dir) {
+    if !crate::project::state_dir::is_plain_folder(dir) {
         return Vec::new();
     }
     let mut all = entries(dir);
@@ -316,7 +313,7 @@ fn listed(dir: &Path, title: &str) -> Vec<(String, String)> {
 
 /// The schedule file in `dir` that carries `id`.
 fn find_in(dir: &Path, id: &str) -> Option<PathBuf> {
-    if !plain_dir(dir) {
+    if !crate::project::state_dir::is_plain_folder(dir) {
         return None;
     }
     let suffix = format!("-{id}.md");
@@ -330,15 +327,15 @@ fn find_in(dir: &Path, id: &str) -> Option<PathBuf> {
 
 /// Write `text` over `dest`; a link is not replaced.
 fn write_atomic(dest: &Path, text: &str) -> Out<()> {
-    if dest.is_symlink() {
+    if dest.is_link() {
         return Err(format!("refusing to replace a link: {}", dest.display()));
     }
-    nightshift_infra::write::replace(dest, text)
+    crate::system::write::replace(dest, text)
         .map_err(|e| format!("cannot write {}: {e}", dest.display()))
 }
 
 fn utc_now() -> String {
-    nightshift_infra::clock::utc_moment()
+    crate::system::clock::utc_moment()
 }
 
 /// A field, the test its value passes when it has one, and what to say when it fails.
@@ -359,8 +356,8 @@ impl Ctx {
             .flags
             .project
             .clone()
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-        let host = nightshift_infra::paths::resolved(&given)
+            .unwrap_or_else(|| crate::system::env::current_dir().unwrap_or_default());
+        let host = crate::system::fs::resolved(&given)
             .map_err(|_| format!("cannot cd to {}", given.display()))?;
         let ws = workspace_root(&host).map_err(|e| e.to_string())?;
         self.ws = Some(ws.clone());
@@ -374,8 +371,8 @@ impl Ctx {
         }
         let ws = self.workspace()?;
         let ns = records_folder(&ws);
-        let dir = if ns.is_dir() {
-            let kind = nightshift_infra::state_dir::kind(&ws);
+        let dir = if ns.holds_folder() {
+            let kind = crate::project::state_dir::kind(&ws);
             if matches!(kind, StateKind::Malformed | StateKind::Future) {
                 return Err(refuse_message(kind));
             }
@@ -407,7 +404,7 @@ impl Ctx {
 
     fn lock(&mut self, dir: &Path) -> Out<()> {
         fs::create_dir_all(dir).map_err(|_| format!("cannot create {}", dir.display()))?;
-        if dir.is_symlink() {
+        if dir.is_link() {
             return Err(format!("schedules directory is a link: {}", dir.display()));
         }
         self.lock = Some(
@@ -481,7 +478,7 @@ impl Ctx {
 
     fn new_id(dir: &Path, taken: impl Fn(&Path, &str) -> bool) -> Option<String> {
         (0..64)
-            .map(|_| nightshift_infra::ids::random_id())
+            .map(|_| crate::record::ids::random_id())
             .find(|id| id_ok(id) && !taken(dir, id))
     }
 

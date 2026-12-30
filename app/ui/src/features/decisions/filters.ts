@@ -1,4 +1,4 @@
-import { DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionState } from "@contracts/plans";
+import { DECIDED_BY, type DecidedBy, DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionState } from "@contracts/plans";
 import { useCallback, useMemo } from "react";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 
@@ -7,6 +7,9 @@ export const ALL_STATES = "all";
 export type StateChoice = DecisionState | typeof ALL_STATES;
 
 export const STATE_CHOICES: readonly StateChoice[] = [DECISION_STATES.open, ALL_STATES, DECISION_STATES.answered, DECISION_STATES.approved, DECISION_STATES.rejected, DECISION_STATES.followUp, DECISION_STATES.later, DECISION_STATES.ignored];
+
+/** Whose decisions the list shows: everybody's, a person's own, or those an agent made. */
+export const MAKERS = ["", DECIDED_BY.person, DECIDED_BY.agent] as const;
 
 /** What the list can be grouped by; none is one list. */
 export const GROUPS = ["none", "project", "shift", "state"] as const;
@@ -35,6 +38,7 @@ export const FILTER_PARAMS = {
   shift: "shift",
   item: "item",
   by: "by",
+  decidedBy: "decided",
   priorities: "priority",
   tags: "tags",
   parkedFrom: "parkedFrom",
@@ -57,6 +61,8 @@ export interface DecisionFilters {
   readonly shift: string;
   readonly item: string;
   readonly by: string;
+  /** The person's own decisions, or those an agent made; empty for both. */
+  readonly decidedBy: DecidedBy | "";
   /** The priorities and the tags asked for, as keys between commas; the mark for "not set" among them. */
   readonly priorities: string;
   readonly tags: string;
@@ -78,6 +84,7 @@ export const DEFAULT_FILTERS: DecisionFilters = {
   shift: "",
   item: "",
   by: "",
+  decidedBy: "",
   priorities: "",
   tags: "",
   parkedFrom: "",
@@ -100,7 +107,7 @@ export const WIDER = {
 /** The choices that shape the list and leave nothing out of it, which Clear keeps. */
 const SHAPES: ReadonlySet<string> = new Set([FILTER_PARAMS.sort, FILTER_PARAMS.order, FILTER_PARAMS.group, FILTER_PARAMS.view]);
 
-const oneOf = <T extends string>(choices: readonly T[], value: string | null, fallback: T): T => (choices as readonly string[]).includes(value ?? "") ? (value as T) : fallback;
+const oneOf = <T extends string>(choices: readonly T[], value: string | null, fallback: T): T => choices.find((choice) => choice === value) ?? fallback;
 
 const sortIn = (params: URLSearchParams): Sort => oneOf(SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort);
 
@@ -114,6 +121,7 @@ const read = (params: URLSearchParams): DecisionFilters => {
     shift: params.get(FILTER_PARAMS.shift) ?? params.get(FORMER_SHIFT_PARAM) ?? "",
     item: text("item"),
     by: text("by"),
+    decidedBy: oneOf(MAKERS, params.get(FILTER_PARAMS.decidedBy), DEFAULT_FILTERS.decidedBy),
     priorities: text("priorities"),
     tags: text("tags"),
     parkedFrom: text("parkedFrom"),
@@ -170,13 +178,13 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
 
 /** Whether words, or a filter other than the state, leave decisions out of the state shown. */
 export const leavesSomeOut = (filters: DecisionFilters): boolean =>
-  [filters.words, filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].some((value) => value !== "");
+  [filters.words, filters.project, filters.shift, filters.item, filters.by, filters.decidedBy, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].some((value) => value !== "");
 
 /** The decisions request the filters ask one project for: real decisions only, notices are read apart. The page sorts the answers. */
 export const decisionQuery = (filters: DecisionFilters): string => {
   const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" });
   if (filters.state !== ALL_STATES) query.set(DECISION_QUERY.state, filters.state);
-  for (const name of ["shift", "item", "by", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
+  for (const name of ["shift", "item", "by", "decidedBy", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
     if (filters[name] !== "") query.set(DECISION_QUERY[name], filters[name]);
   }
   return query.toString();

@@ -3,3 +3,6 @@ export const sameList = (left: readonly string[], right: readonly string[]): boo
 
 /** `ids` with `id` in it, last, when `on`, else without it. */
 export const toggled = (ids: readonly string[], id: string, on: boolean): string[] => (on ? [...ids.filter((candidate) => candidate !== id), id] : ids.filter((candidate) => candidate !== id));
+
+/** Whether two plain values say the same, field by field. */
+export const sameValue = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right);

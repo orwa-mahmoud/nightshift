@@ -50,7 +50,7 @@ pub fn classify(marker: Option<Option<&str>>) -> StateKind {
         .filter(|c| *c != '\r')
         .collect();
     let lines = text.split_terminator('\n').count();
-    let digits = !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit());
+    let digits = crate::words::is_digits(&raw);
     if !digits || (raw.len() > 1 && raw.starts_with('0')) || raw.len() > 8 || lines > 1 {
         return StateKind::Malformed;
     }

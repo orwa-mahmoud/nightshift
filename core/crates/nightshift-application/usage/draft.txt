@@ -31,8 +31,9 @@ plan    adds each draft named, in that order, to the plan NAME as an item of its
 drop    closes a draft and keeps its file, with the reason.
 already-done, not-needed
         close a draft made of an archived shift's unfinished item, on that shift: the draft moves into
-        the shift's folder, and the shift's item says how it was closed. A draft that came from no
-        archived shift is refused, and so is one that is still an open item of a plan.
+        the shift's folder, the shift's item says how it was closed, and the home page shows that. A
+        draft that came from no archived shift is refused, and so is one that is still an open item of
+        a plan.
 reopen  puts a planned or dropped one back on the list. One that is still an open item of the plan
         that took it is refused: take the item out of the plan first.
 

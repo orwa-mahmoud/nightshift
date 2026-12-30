@@ -5,41 +5,8 @@ use std::collections::BTreeMap;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::{failed, AppStore};
-
-/// One event of a conversation as the store keeps it: its number in the conversation, the turn
-/// it belongs to, when it happened and the event itself as JSON.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KeptEvent {
-    pub seq: i64,
-    pub turn: i64,
-    pub at: String,
-    pub json: String,
-}
-
-/// One message waiting in a conversation's line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Queued {
-    pub id: String,
-    pub text: String,
-    /// `waiting`, `sending` while it is being handed to the agent, or `uncertain` when the app
-    /// cannot tell whether the agent received it.
-    pub state: String,
-    /// The turn it was sent as, while it is being sent or after; zero while it waits.
-    pub turn: i64,
-    /// The attachments it carries, by id, in order.
-    pub attachments: Vec<String>,
-}
-
-/// A conversation's line of waiting messages, in order.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Line {
-    /// Goes up with every change, so a change made from an older view can be told.
-    pub revision: i64,
-    /// `each` sends one message a turn; `together` sends all that wait as one turn.
-    pub mode: String,
-    pub messages: Vec<Queued>,
-}
+use super::{failed, SqliteStore};
+use nightshift_domain::ports::app_store::{KeptEvent, Line, Queued};
 
 fn insert_event(conn: &Connection, session: &str, event: &KeptEvent) -> rusqlite::Result<()> {
     conn.execute(
@@ -49,12 +16,8 @@ fn insert_event(conn: &Connection, session: &str, event: &KeptEvent) -> rusqlite
     .map(|_| ())
 }
 
-impl AppStore {
-    /// Every conversation's record, by id.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn sessions(&self) -> Result<Vec<(String, String)>, String> {
+impl SqliteStore {
+    pub(super) fn sessions(&self) -> Result<Vec<(String, String)>, String> {
         let read = failed(&self.file, "read the conversations");
         let mut rows = self
             .conn
@@ -66,11 +29,7 @@ impl AppStore {
         found.collect::<Result<Vec<_>, _>>().map_err(&read)
     }
 
-    /// Keep a conversation's record.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_session(&self, id: &str, record: &str) -> Result<(), String> {
+    pub(super) fn put_session(&self, id: &str, record: &str) -> Result<(), String> {
         self.back_up()?;
         self.conn
             .execute(
@@ -82,13 +41,7 @@ impl AppStore {
             .map_err(failed(&self.file, "keep a conversation"))
     }
 
-    /// Forget a conversation: its record, its history, its events, its waiting messages, its
-    /// attachments' records and the character chosen for it, all or none. The attachments' files
-    /// are the caller's to remove.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn remove_session(&self, id: &str) -> Result<(), String> {
+    pub(super) fn remove_session(&self, id: &str) -> Result<(), String> {
         self.back_up()?;
         let write = failed(&self.file, "forget a conversation");
         let tx = self.conn.unchecked_transaction().map_err(&write)?;
@@ -109,11 +62,7 @@ impl AppStore {
         tx.commit().map_err(&write)
     }
 
-    /// Add `text` to the end of a conversation's history.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn append_transcript(&self, session: &str, text: &str) -> Result<(), String> {
+    pub(super) fn append_transcript(&self, session: &str, text: &str) -> Result<(), String> {
         self.back_up()?;
         self.conn
             .execute(
@@ -124,22 +73,13 @@ impl AppStore {
             .map_err(failed(&self.file, "keep a conversation's history"))
     }
 
-    /// Keep one event of a conversation under its number. An event already kept under that
-    /// number stays as it is, so the same event written twice is kept once.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn append_event(&self, session: &str, event: &KeptEvent) -> Result<(), String> {
+    pub(super) fn append_event(&self, session: &str, event: &KeptEvent) -> Result<(), String> {
         self.back_up()?;
         insert_event(&self.conn, session, event)
             .map_err(failed(&self.file, "keep a conversation's event"))
     }
 
-    /// Take a conversation's turn for `app`; `false`, with nothing changed, while another holds it.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn take_turn(&self, session: &str, app: &str) -> Result<bool, String> {
+    pub(super) fn take_turn(&self, session: &str, app: &str) -> Result<bool, String> {
         self.back_up()?;
         self.conn
             .execute(
@@ -152,12 +92,7 @@ impl AppStore {
             .map_err(failed(&self.file, "note who runs a conversation's turn"))
     }
 
-    /// End the turn `app` holds in a conversation, and keep `end` as its last event, in one step;
-    /// `false`, with nothing changed, when `app` does not hold it.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn end_turn(
+    pub(super) fn end_turn(
         &self,
         session: &str,
         app: &str,
@@ -179,12 +114,7 @@ impl AppStore {
         Ok(held > 0)
     }
 
-    /// The app that holds each conversation's turn, by conversation, as the roll of agents names
-    /// an app; empty for a turn an earlier version of the app left, which did not say.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn held_turns(&self) -> Result<BTreeMap<String, String>, String> {
+    pub(super) fn held_turns(&self) -> Result<BTreeMap<String, String>, String> {
         let read = failed(&self.file, "read who runs the conversations' turns");
         let mut rows = self
             .conn
@@ -196,11 +126,7 @@ impl AppStore {
         held.collect::<Result<_, _>>().map_err(&read)
     }
 
-    /// A conversation's events after number `after`, in order; all of them from zero.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn events(&self, session: &str, after: i64) -> Result<Vec<KeptEvent>, String> {
+    pub(super) fn events(&self, session: &str, after: i64) -> Result<Vec<KeptEvent>, String> {
         let read = failed(&self.file, "read a conversation's events");
         let mut rows = self
             .conn
@@ -219,11 +145,7 @@ impl AppStore {
         found.collect::<Result<Vec<_>, _>>().map_err(&read)
     }
 
-    /// The number and the turn of the last event a conversation keeps; zeros for one with none.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn last_event(&self, session: &str) -> Result<(i64, i64), String> {
+    pub(super) fn last_event(&self, session: &str) -> Result<(i64, i64), String> {
         self.conn
             .query_row(
                 "SELECT seq, turn FROM chat_events WHERE session = ?1 ORDER BY seq DESC LIMIT 1",
@@ -235,11 +157,7 @@ impl AppStore {
             .map_err(failed(&self.file, "read a conversation's last event"))
     }
 
-    /// The number of the last event each conversation keeps; none for one with no events.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn last_events(&self) -> Result<BTreeMap<String, i64>, String> {
+    pub(super) fn last_events(&self) -> Result<BTreeMap<String, i64>, String> {
         let read = failed(&self.file, "read the conversations' last events");
         let mut rows = self
             .conn
@@ -254,12 +172,7 @@ impl AppStore {
         last.collect::<Result<_, _>>().map_err(&read)
     }
 
-    /// When the last event each conversation keeps came, as it was stamped; none for one with no
-    /// events.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn last_times(&self) -> Result<BTreeMap<String, String>, String> {
+    pub(super) fn last_times(&self) -> Result<BTreeMap<String, String>, String> {
         let read = failed(&self.file, "read when the conversations last changed");
         let mut rows = self
             .conn
@@ -274,11 +187,7 @@ impl AppStore {
         last.collect::<Result<_, _>>().map_err(&read)
     }
 
-    /// A conversation's line of waiting messages; empty, at revision zero, for one with none.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn line(&self, session: &str) -> Result<Line, String> {
+    pub(super) fn line(&self, session: &str) -> Result<Line, String> {
         let read = failed(&self.file, "read a conversation's waiting messages");
         let (revision, mode) = self
             .conn
@@ -330,11 +239,7 @@ impl AppStore {
         })
     }
 
-    /// Replace a conversation's line with `line`, as one change: all of it is kept or none.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_line(&self, session: &str, line: &Line) -> Result<(), String> {
+    pub(super) fn put_line(&self, session: &str, line: &Line) -> Result<(), String> {
         self.back_up()?;
         let write = failed(&self.file, "keep a conversation's waiting messages");
         let tx = self.conn.unchecked_transaction().map_err(&write)?;
@@ -368,11 +273,11 @@ impl AppStore {
         tx.commit().map_err(&write)
     }
 
-    /// The last event of `kind` a conversation keeps, as JSON; `None` when it keeps none.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn last_event_of(&self, session: &str, kind: &str) -> Result<Option<String>, String> {
+    pub(super) fn last_event_of(
+        &self,
+        session: &str,
+        kind: &str,
+    ) -> Result<Option<String>, String> {
         self.conn
             .query_row(
                 "SELECT event FROM chat_events WHERE session = ?1 AND json_extract(event, '$.kind') = ?2
@@ -384,12 +289,7 @@ impl AppStore {
             .map_err(failed(&self.file, "read a conversation's last event of a kind"))
     }
 
-    /// Every kept event of `kind` whose `field` is `value`, in any conversation, each with its
-    /// conversation, oldest first.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn events_naming(
+    pub(super) fn events_naming(
         &self,
         kind: &str,
         field: &str,
@@ -422,11 +322,12 @@ impl AppStore {
         all
     }
 
-    /// Keep an attachment's record, by its id, as one of `session`'s.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn put_attachment(&self, session: &str, id: &str, record: &str) -> Result<(), String> {
+    pub(super) fn put_attachment(
+        &self,
+        session: &str,
+        id: &str,
+        record: &str,
+    ) -> Result<(), String> {
         self.back_up()?;
         self.conn
             .execute(
@@ -438,11 +339,7 @@ impl AppStore {
             .map_err(failed(&self.file, "keep an attachment"))
     }
 
-    /// An attachment's session and record, by its id; `None` for one the store does not hold.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn attachment(&self, id: &str) -> Result<Option<(String, String)>, String> {
+    pub(super) fn attachment(&self, id: &str) -> Result<Option<(String, String)>, String> {
         self.conn
             .query_row(
                 "SELECT session, record FROM chat_attachments WHERE id = ?1",
@@ -453,11 +350,7 @@ impl AppStore {
             .map_err(failed(&self.file, "read an attachment"))
     }
 
-    /// Forget an attachment's record. Its file is the caller's to remove.
-    ///
-    /// # Errors
-    /// The store cannot be written.
-    pub fn remove_attachment(&self, id: &str) -> Result<(), String> {
+    pub(super) fn remove_attachment(&self, id: &str) -> Result<(), String> {
         self.back_up()?;
         self.conn
             .execute("DELETE FROM chat_attachments WHERE id = ?1", [id])
@@ -465,11 +358,7 @@ impl AppStore {
             .map_err(failed(&self.file, "forget an attachment"))
     }
 
-    /// A conversation's whole history, in the order it was written; empty for one with none.
-    ///
-    /// # Errors
-    /// The store cannot be read.
-    pub fn transcript(&self, session: &str) -> Result<String, String> {
+    pub(super) fn transcript(&self, session: &str) -> Result<String, String> {
         let read = failed(&self.file, "read a conversation's history");
         let mut rows = self
             .conn

@@ -1,18 +1,26 @@
 //! The shift one watchman watches: its records, its log, and the agent's processes.
 
+use crate::system::fs::OnDisk as _;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::crew::worker::last_words;
+use crate::host::hosts;
+use crate::host::prompt::Prompt;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::shift::idle;
+use crate::shift::lease;
+use crate::shift::punch_file;
+use crate::shift::revival::{Child, Revival, LOOK};
+use crate::shift::shift_log;
+use crate::shift::shift_records;
+use crate::shift::watch;
+use crate::shift::watch::Growth;
+use crate::system::process;
+use crate::system::process::Alive;
 use nightshift_domain::outage;
-use nightshift_infra::process::Alive;
-use nightshift_infra::prompt::Prompt;
-use nightshift_infra::revival::{Child, Revival, LOOK};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::watch::Growth;
-use nightshift_infra::worker::last_words;
-use nightshift_infra::{hosts, idle, lease, process, punch_file, shift_log, shift_records, watch};
 
 use super::host::{Spawned, WatchHost};
 use super::pace::slept;
@@ -65,7 +73,7 @@ pub struct Watch {
 }
 
 pub(super) fn touch(p: &Path) {
-    if let Err(e) = std::fs::write(p, "") {
+    if let Err(e) = crate::system::fs::write(p, "") {
         eprintln!("nightshift: {} was not written: {e}", p.display());
     }
 }
@@ -74,7 +82,7 @@ pub(super) fn touch(p: &Path) {
 pub fn detail(line: &str) {
     eprintln!(
         "{} · {line}",
-        nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Second)
+        crate::system::clock::local_now(crate::system::clock::Precision::Second)
     );
 }
 
@@ -85,11 +93,11 @@ impl Watch {
 
     /// Tell the owner `message`: a notice in the shift, and their own notify command.
     pub fn tell_owner(&self, message: &str) {
-        nightshift_infra::watch::park_minute(&self.site, message);
+        crate::shift::watch::park_minute(&self.site, message);
         if self.notify.is_empty() {
             return;
         }
-        if let Some(wrong) = nightshift_infra::notify::ring(&self.notify, message) {
+        if let Some(wrong) = crate::shift::notify::ring(&self.notify, message) {
             self.log(&format!("watchman: {wrong}"));
         }
     }
@@ -152,10 +160,10 @@ impl Watch {
             .path("worker-output")
             .map_or_default(|p| p.display().to_string());
         let look = LOOK.as_secs();
-        let mut looked = nightshift_infra::clock::epoch_now();
+        let mut looked = crate::system::clock::epoch_now();
         let mut spell = idle::Spell::default();
-        nightshift_infra::revival::run_child(&self.site, r, &mut |pid| {
-            let now = nightshift_infra::clock::epoch_now();
+        crate::shift::revival::run_child(&self.site, r, &mut |pid| {
+            let now = crate::system::clock::epoch_now();
             let before = std::mem::replace(&mut looked, now);
             seen();
             slept(self, look, before, now);
@@ -170,7 +178,9 @@ impl Watch {
     }
 
     pub(super) fn begin_try(&self) {
-        let output = self.path("worker-output").and_then(|p| p.metadata().ok());
+        let output = self
+            .path("worker-output")
+            .and_then(|p| crate::system::fs::metadata(p).ok());
         *self.last_try.borrow_mut() = Try {
             unstarted: String::new(),
             output_from: output.map_or(0, |m| m.len()),
@@ -214,7 +224,7 @@ impl Watch {
     }
 
     pub(super) fn exists(&self, key: &str) -> bool {
-        self.path(key).is_some_and(|p| p.is_file())
+        self.path(key).is_some_and(|p| p.holds_file())
     }
 
     pub fn open_boxes(&self) -> Option<usize> {
@@ -227,12 +237,12 @@ impl Watch {
     }
 
     pub(super) fn all_done(&self) -> bool {
-        nightshift_infra::closing::shift_done(&self.site)
+        crate::shift::closing::shift_done(&self.site)
     }
 
     pub(super) fn deadline_passed(&self) -> bool {
-        nightshift_infra::deadline::in_force(&self.site)
-            .is_some_and(|t| nightshift_infra::clock::epoch_now() >= t)
+        crate::shift::deadline::in_force(&self.site)
+            .is_some_and(|t| crate::system::clock::epoch_now() >= t)
     }
 
     /// The recorded conversation's process: its pid and start time.
@@ -258,7 +268,7 @@ impl Watch {
 
     /// Whether the lease's own process is alive.
     pub fn lease_pid_live(&self) -> bool {
-        lease::load(&self.site).is_some_and(|l| nightshift_infra::fence::lease_pid_live(&l))
+        lease::load(&self.site).is_some_and(|l| crate::shift::fence::lease_pid_live(&l))
     }
 
     /// A pulse since this watch began, or one too recent to call stale.
@@ -275,7 +285,7 @@ impl Watch {
             pids.extend(pid.parse::<u32>().ok());
         }
         if let Some(l) = lease::load(&self.site) {
-            if nightshift_infra::fence::lease_pid_live(&l) && l.pid != pid {
+            if crate::shift::fence::lease_pid_live(&l) && l.pid != pid {
                 pids.extend(l.pid.parse::<u32>().ok());
             }
         }
@@ -286,13 +296,13 @@ impl Watch {
     /// tries: the next one would be refused the same.
     pub fn refuse_scope(&mut self, scope: &str) {
         self.recovery_refused = true;
-        let refusal = nightshift_infra::recovery::refusal(scope).unwrap_or_default();
+        let refusal = crate::shift::recovery::refusal(scope).unwrap_or_default();
         self.tell(&format!(
             "watchman: {refusal}. Recovery cannot restore this configured scope."
         ));
         self.tell(&format!(
             "watchman: the work is untouched. {}",
-            nightshift_infra::recovery::repair(&self.site, scope)
+            crate::shift::recovery::repair(&self.site, scope)
         ));
         self.did_not_start(&refusal);
         self.note("recovery-scope-unavailable", "");
@@ -301,7 +311,7 @@ impl Watch {
     /// Let the pid file go, when it is this watchman's.
     pub(super) fn let_go(&self) {
         if watch::holds(&self.pidfile) {
-            if let Err(e) = std::fs::remove_file(&self.pidfile) {
+            if let Err(e) = crate::system::fs::remove_file(&self.pidfile) {
                 eprintln!(
                     "nightshift: {} was not removed: {e}",
                     self.pidfile.display()
@@ -312,7 +322,7 @@ impl Watch {
 
     /// Refresh the work-target link a revival starts in.
     pub fn link_work_target(&self) {
-        if let Err(e) = nightshift_infra::setup::ensure_work_target_link(&self.site) {
+        if let Err(e) = crate::project::setup::ensure_work_target_link(&self.site) {
             eprintln!("nightshift: the work-target link was not refreshed: {e}");
         }
     }

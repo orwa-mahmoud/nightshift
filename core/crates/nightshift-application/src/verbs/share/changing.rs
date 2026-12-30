@@ -1,16 +1,16 @@
 //! Changing what Git shares, and taking unshared records out of the index.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::record::shared_records;
+use crate::record::shared_records::{Fixed, Holding, Seeming};
+use crate::record::sharing as git_sharing;
 use nightshift_domain::sharing;
 use nightshift_domain::sharing::{Category, Choice, Choices};
-use nightshift_infra::shared_records;
-use nightshift_infra::shared_records::Holding;
-use nightshift_infra::sharing as git_sharing;
 use serde_json::{json, Value};
 
 use super::instructions::{keep_known, own_instructions};
-use super::state::{hidden, naming, Project};
+use super::state::{hidden, naming, secrets, Project};
 
 /// The first rules of a records folder, over what its ignore file says already: everything is private
 /// but the kinds of record Git sees now, which `choices` then share.
@@ -100,12 +100,14 @@ pub(in crate::verbs) fn change(
     } else {
         git_sharing::left_out_by(&p.repo)?
     };
-    let named = shared_records::holding(&p.site, seen)?;
+    let named = shared_records::holding(&p.site, seen.iter().copied())?;
+    let seemed = shared_records::seeming(&p.site, seen.iter().copied())?;
     let unexpected = if apply {
         write_rules(p, &after_text, shares)?
     } else {
         Vec::new()
     };
+    let offer = apply && !sharing_now.is_empty() && offer_signing()?;
     Ok(json!({
         "managedBefore": before_block,
         "managedAfter": after_block,
@@ -117,13 +119,56 @@ pub(in crate::verbs) fn change(
         "leftOutBy": left_out.map(|by| json!({ "file": by.file, "line": by.line })),
         "sensitive": sensitive,
         "naming": naming(&named),
+        "secrets": secrets(&seemed),
+        "secretProblem": shared_records::secret_problem(&p.site),
         "applied": apply,
+        "offerSigning": offer,
     }))
 }
 
+/// Whether this apply should offer signing once: the offer has not been made, and signing is off.
+fn offer_signing() -> Result<bool, String> {
+    if crate::project::person::signing_on() {
+        return Ok(false);
+    }
+    let Some(folder) = crate::project::paths::user_folder() else {
+        return Ok(false);
+    };
+    let setting = crate::project::person::read(&folder)?;
+    if setting.share_offer != crate::project::person::OFFER_UNSET {
+        return Ok(false);
+    }
+    crate::project::person::change_signing(
+        &folder,
+        &crate::project::person::SignPatch {
+            share_offer: Some(crate::project::person::OFFER_OFFERED.to_owned()),
+            ..crate::project::person::SignPatch::default()
+        },
+    )?;
+    Ok(true)
+}
+
+/// Keep that the person said no to signing after Share through Git.
+///
+/// # Errors
+/// There is no user folder, or the setting cannot be written.
+pub(in crate::verbs) fn decline_offer() -> Result<Value, String> {
+    let folder = crate::project::paths::user_folder()
+        .ok_or_else(|| "there is no user folder to keep that choice in".to_owned())?;
+    crate::project::person::change_signing(
+        &folder,
+        &crate::project::person::SignPatch {
+            share_offer: Some(crate::project::person::OFFER_DECLINED.to_owned()),
+            ..crate::project::person::SignPatch::default()
+        },
+    )?;
+    Ok(json!({ "shareOffer": crate::project::person::OFFER_DECLINED, "offerSigning": false }))
+}
+
 /// What writing the records `asked` names (files, or folders for all they hold) without this
-/// computer's paths and conversation ids would do, or did with `apply`, as the contract's
-/// `CleaningAnswer`. A record of a named folder that is not to be written again is left.
+/// computer's paths and conversation ids, and without a password, key or token, would do, or did
+/// with `apply`, as the contract's `CleaningAnswer`. A record of a named folder that is not to be
+/// written again is left.
 ///
 /// # Errors
 /// A path named that is not a record, or one that is not to be written again; or a record that
@@ -149,14 +194,54 @@ pub(in crate::verbs) fn clean(p: &Project, asked: &[String], apply: bool) -> Res
         }
         alone.insert(rel);
     }
-    let (left, cleaning): (Vec<Holding>, Vec<Holding>) = shared_records::holding(&p.site, files)?
-        .into_iter()
-        .partition(|f| f.fixed.is_some() && !alone.contains(&f.path));
-    shared_records::check(&cleaning)?;
+    let named = shared_records::holding(&p.site, files.iter().copied())?;
+    let seemed = shared_records::seeming(&p.site, files.iter().copied())?;
+    let mut union: BTreeMap<String, Option<Fixed>> = BTreeMap::new();
+    for file in &named {
+        union.insert(file.path.clone(), file.fixed);
+    }
+    for file in &seemed {
+        union.entry(file.path.clone()).or_insert(file.fixed);
+    }
+    let mut left_paths = BTreeSet::new();
+    let mut cleaning_paths = Vec::new();
+    for (path, fixed) in union {
+        if fixed.is_some() && !alone.contains(&path) {
+            left_paths.insert(path);
+        } else {
+            cleaning_paths.push(path);
+        }
+    }
+    shared_records::check(&p.site, &cleaning_paths)?;
     if apply {
         let known = own_instructions(p)?;
-        shared_records::clean(&p.site, &cleaning)?;
+        shared_records::clean(&p.site, &cleaning_paths)?;
         keep_known(p, known)?;
     }
-    Ok(json!({ "cleaning": naming(&cleaning), "left": naming(&left), "applied": apply }))
+    let cleaning: Vec<Holding> = named
+        .iter()
+        .filter(|f| cleaning_paths.iter().any(|path| path == &f.path))
+        .cloned()
+        .collect();
+    let left: Vec<Holding> = named
+        .into_iter()
+        .filter(|f| left_paths.contains(&f.path))
+        .collect();
+    let secrets_cleaning: Vec<Seeming> = seemed
+        .iter()
+        .filter(|f| cleaning_paths.iter().any(|path| path == &f.path))
+        .cloned()
+        .collect();
+    let left_secrets: Vec<Seeming> = seemed
+        .into_iter()
+        .filter(|f| left_paths.contains(&f.path))
+        .collect();
+    Ok(json!({
+        "cleaning": naming(&cleaning),
+        "left": naming(&left),
+        "secrets": secrets(&secrets_cleaning),
+        "leftSecrets": secrets(&left_secrets),
+        "secretProblem": shared_records::secret_problem(&p.site),
+        "applied": apply,
+    }))
 }

@@ -6,8 +6,9 @@
 //! wrote, and checks the index again afterwards. Nothing here stages, untracks, commits, pushes or
 //! touches a remote. Shared rules, plans and catalogs that others
 //! changed since the person's last start are listed, and a start names them. A record that names this
-//! computer, by a path of it or a conversation's id, is listed, and written without it only by
-//! `--clean`.
+//! computer, by a path of it or a conversation's id, is listed, and so is one whose text seems to hold
+//! a password, key or token, with the kind and the line and never the value. `--clean` writes the
+//! named records without those.
 
 mod changing;
 mod instructions;
@@ -15,11 +16,11 @@ mod state;
 
 use std::path::PathBuf;
 
+use crate::record::sharing as git_sharing;
 use nightshift_domain::sharing::Category;
-use nightshift_infra::sharing as git_sharing;
 use serde_json::Value;
 
-pub(super) use changing::{change, clean};
+pub(super) use changing::{change, clean, decline_offer};
 pub use instructions::{changed_by_others, followed_changes};
 pub(super) use state::{state, Project};
 
@@ -72,10 +73,15 @@ fn print_state(v: &Value) {
     for r in list("reconstructable") {
         println!("reconstructable {}", s(&r));
     }
+    for r in list("own") {
+        println!("own {}", s(&r));
+    }
     for x in list("sensitive") {
         println!("sensitive {} {}", s(&x["kind"]), s(&x["path"]));
     }
     print_naming("names", &v["naming"]);
+    print_secrets("secrets", &v["secrets"]);
+    print_secret_problem(v);
     for x in list("pulled") {
         let was = x["before"].as_str().unwrap_or("none");
         println!(
@@ -110,12 +116,50 @@ fn print_naming(word: &str, records: &Value) {
     }
 }
 
+/// One line for each record whose text seems to hold a password, key or token: the kind and the
+/// line, never the value, and why it is not one `--clean` writes again.
+fn print_secrets(word: &str, records: &Value) {
+    for x in records.as_array().into_iter().flatten() {
+        let finds: Vec<String> = x["finds"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|one| {
+                format!(
+                    "a {} on line {}",
+                    one["kind"].as_str().unwrap_or_default(),
+                    one["line"].as_u64().unwrap_or_default()
+                )
+            })
+            .collect();
+        let fixed = x["fixed"]
+            .as_str()
+            .map_or_default(|why| format!(" ({why}, never cleaned)"));
+        println!(
+            "{word} {}: {}{fixed}",
+            x["path"].as_str().unwrap_or_default(),
+            finds.join(" and ")
+        );
+    }
+}
+
+/// Why a pattern of the owner's cannot be read, when sharing still lists by Nightshift's own list.
+fn print_secret_problem(v: &Value) {
+    if let Some(why) = v["secretProblem"].as_str() {
+        println!("{why}");
+    }
+}
+
 fn print_clean(v: &Value) {
     let applied = v["applied"] == true;
-    print_naming(if applied { "cleaned" } else { "cleans" }, &v["cleaning"]);
+    let wrote = if applied { "cleaned" } else { "cleans" };
+    print_naming(wrote, &v["cleaning"]);
+    print_secrets(wrote, &v["secrets"]);
     print_naming("leaves", &v["left"]);
+    print_secrets("leaves", &v["leftSecrets"]);
+    print_secret_problem(v);
     if applied {
-        println!("applied paths and conversation ids of this computer were written out of these records; nothing was staged");
+        println!("applied paths and conversation ids of this computer, and passwords, keys and tokens, were written out of these records; nothing was staged");
     } else {
         println!("preview nothing was changed: --apply writes these records");
     }
@@ -162,13 +206,18 @@ fn print_change(v: &Value, ignore_file: &str) {
         println!("explain the line {line} in {file} leaves the whole storage location out of Git: once your choice is applied, take that line out to share these");
     }
     print_naming("names", &v["naming"]);
+    print_secrets("secrets", &v["secrets"]);
+    print_secret_problem(v);
     if !list("stillTracked").is_empty() || !list("unexpected").is_empty() {
-        println!("explain ignoring a tracked file does not withdraw it: Git keeps the copies already committed, and the file stays tracked until you untrack it yourself");
+        println!("explain ignoring a tracked file does not withdraw it: Git keeps the copies already committed. To take them out of Git, ask the agent to follow Nightshift's page for taking files out of Git");
     }
     if v["applied"] == true {
         println!("applied {ignore_file}: only Nightshift's own lines changed; nothing was staged");
     } else {
         println!("preview nothing was changed: --apply writes Nightshift's block");
+    }
+    if v["offerSigning"] == true {
+        println!("offerSigning");
     }
 }
 
@@ -181,15 +230,24 @@ struct Asked {
     apply: bool,
     /// The paths `--clean` names, when it was asked.
     clean: Option<Vec<String>>,
+    /// `--offer declined`, when the person said no to signing after Share through Git.
+    offer: Option<String>,
 }
 
 impl Asked {
     /// Why what was asked does not go together, when it does not.
     fn conflict(&self) -> Option<&'static str> {
         match &self.clean {
+            Some(_) if self.offer.is_some() => Some("--offer takes no --clean"),
             Some(_) if !self.set.is_empty() => Some("--clean takes no --set"),
             Some(paths) if paths.is_empty() => Some("--clean needs the files or folders to clean"),
-            None if self.apply && self.set.is_empty() => {
+            None if self.offer.is_some() && (!self.set.is_empty() || self.apply) => {
+                Some("--offer takes no --set and no --apply")
+            }
+            None if self.offer.as_deref().is_some_and(|o| o != "declined") => {
+                Some("--offer takes declined")
+            }
+            None if self.apply && self.set.is_empty() && self.offer.is_none() => {
                 Some("--apply needs a --set or a --clean to carry out")
             }
             _ => None,
@@ -212,6 +270,13 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             }
             "--json" => asked.json = true,
             "--apply" => asked.apply = true,
+            "--offer" => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(fail("--offer needs declined", 2));
+                };
+                asked.offer = Some(v.clone());
+                i += 1;
+            }
             "--clean" => {
                 asked.clean.get_or_insert_default();
             }
@@ -267,13 +332,25 @@ fn note_absent(p: &Project, set: &[(String, String)]) {
 }
 
 /// `ns share [--project DIR] [--json] [--set <target>=<choice>]... [--apply] |
-/// --clean PATH... [--apply]`.
+/// --clean PATH... [--apply] | --offer declined`.
 /// Exit: 0 done · 1 refused · 2 usage.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
         Ok(a) => a,
         Err(code) => return code,
     };
+    if asked.offer.is_some() {
+        let v = match decline_offer() {
+            Ok(v) => v,
+            Err(e) => return fail(&e, 1),
+        };
+        if asked.json {
+            println!("{v}");
+        } else {
+            println!("shareOffer declined");
+        }
+        return 0;
+    }
     let project = asked.project.clone().unwrap_or_else(super::default_project);
     let p = match Project::open(&project) {
         Ok(p) => p,

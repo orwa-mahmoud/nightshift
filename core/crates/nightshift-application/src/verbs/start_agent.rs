@@ -9,23 +9,37 @@ mod records;
 mod seat;
 mod worktrees;
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::checkout::checkouts;
+use crate::checkout::git;
+use crate::checkout::work_target::Worktree;
+use crate::checkout::worktree_release;
+use crate::crew::agents;
+use crate::crew::cast;
+use crate::crew::own_work;
+use crate::crew::resources;
+use crate::crew::review_rounds::Next;
+use crate::crew::review_steps;
+use crate::crew::worker;
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::project::workspace;
+use crate::receipt::receipts;
+use crate::rules::policy_write;
+use crate::shift::shift_log;
+use crate::shift::shift_records;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
-use nightshift_domain::punch::{items, no_open_item, ItemState};
+use nightshift_domain::item_closing;
+use nightshift_domain::punch::{self, items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
-use nightshift_infra::git;
-use nightshift_infra::site::Site;
-use nightshift_infra::work_target::Worktree;
-use nightshift_infra::{
-    agents, cast, checkouts, hosts, own_work, policy_write, receipts, resources, review_steps,
-    shift_log, shift_records, worker, workspace, worktree_release,
-};
 
 use launching::{arm_usage, declare, finish, host_program, launch};
 use options::{check_choice, parse, retry, take_named, usage_error, Opts};
@@ -47,6 +61,8 @@ struct Agent<'a> {
     role: AgentRole,
     /// The checkouts a Reviewer or a Judge reads; none for a Builder.
     reads: Vec<Read>,
+    /// Which review it makes; `None` for any other role.
+    next: Option<Next>,
     /// The name of its item's receipt.
     receipt: String,
     /// Who commits its work, as the plan says.
@@ -120,14 +136,14 @@ impl Agent<'_> {
     fn take_back_worktrees(&self) {
         for w in self.own() {
             let co = w.checkout.as_path();
-            if w.path != self.site.workspace() && w.path != co && w.path.exists() {
+            if w.path != self.site.workspace() && w.path != co && w.path.is_there() {
                 if !made_since(&w.path, self.began) {
                     // It was found, not made, and nobody looked at what it holds.
                     continue;
                 }
                 remove_worktree(co, &w.path);
             }
-            if co.is_dir() && !w.base.is_empty() {
+            if co.holds_folder() && !w.base.is_empty() {
                 drop_branch(co, &w.branch, &w.base);
             }
         }
@@ -152,7 +168,7 @@ impl Agent<'_> {
         }
         let folder = checkouts::folder(&self.site);
         self.take_back_worktrees();
-        if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+        if let Some(folder) = folder.filter(|dir| dir.holds_folder()) {
             checkouts::clear_folder(&folder);
         }
         self.drop_page();
@@ -180,7 +196,10 @@ impl Agent<'_> {
             item: &self.o.item,
         };
         match self.role {
-            AgentRole::Review(number) => steps.asked(&self.name, number, &self.reads),
+            AgentRole::Review(number) => {
+                let round = self.next.map_or(number, |next| next.turn.round);
+                steps.asked(&self.name, (number, round), &self.reads);
+            }
             AgentRole::Builder | AgentRole::Candidate(_) => steps.taken_up(&self.name),
             AgentRole::Judge(_) => {}
         }
@@ -197,7 +216,7 @@ impl Agent<'_> {
     fn spent(&self) -> bool {
         !self.role.reads_only()
             && !self.same_subagent()
-            && nightshift_infra::state_dir::is_plain_folder(&self.dir)
+            && crate::project::state_dir::is_plain_folder(&self.dir)
             && !self.site.is_live()
             && !self.own().iter().any(own_work::any)
     }
@@ -205,7 +224,7 @@ impl Agent<'_> {
     /// Take away the worktrees of an agent that ended with no work, each looked at once more. Answers
     /// why one stays; what it holds is then gone on from.
     fn clear_spent(&self) -> Result<(), String> {
-        for w in self.own().iter().filter(|w| w.path.exists()) {
+        for w in self.own().iter().filter(|w| w.path.is_there()) {
             if w.path != self.site.workspace() && w.path != w.checkout {
                 worktree_release::clear_spent(w)?;
             }
@@ -253,10 +272,10 @@ impl Agent<'_> {
     /// puts it there: going on in it would leave that commit behind.
     fn astray(&self) -> Option<(String, String)> {
         self.own().iter().find_map(|w| {
-            let head = nightshift_infra::git::head(&w.path)?;
+            let head = crate::checkout::git::head(&w.path)?;
             let side = own_work::sides(w, None).ok()?.into_iter().find(|s| {
                 s.commit == head
-                    && nightshift_infra::git::branch(&w.path).as_ref() != Some(&w.branch)
+                    && crate::checkout::git::branch(&w.path).as_ref() != Some(&w.branch)
             })?;
             Some((
                 format!(
@@ -273,11 +292,7 @@ impl Agent<'_> {
 
     /// The agent, model and effort it runs on, as a `Builder:` line writes them.
     fn seat_words(&self) -> String {
-        nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
-            host: self.o.host.clone(),
-            model: self.model.clone(),
-            effort: self.effort.clone(),
-        })
+        seat::named(self.o, &self.model, &self.effort).text()
     }
 
     /// Who it is: the custom agent, or the host with its model and effort.
@@ -328,7 +343,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
         super::refuse(&what, Some(&repair))
     })?;
     let ns = workspace::records_folder(&ws);
-    if !nightshift_infra::state_dir::is_plain_folder(&ns) {
+    if !crate::project::state_dir::is_plain_folder(&ns) {
         return Err(super::refuse(
             &format!("workspace {}", workspace::no_records(&ws)),
             Some("run Setup in the project first"),
@@ -367,7 +382,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
         ));
     }
     worktree_release::ours(&site).map_err(|(why, repair)| super::refuse(&why, Some(&repair)))?;
-    if site.path("stop").is_some_and(|s| s.exists()) {
+    if site.path("stop").is_some_and(|s| s.is_there()) {
         return Err(super::refuse(
             &format!("stop shift {parent} has a stop-work order, so it starts no agent"),
             Some("start the shift again first"),
@@ -414,7 +429,7 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
             allowed.at_once
         ));
     }
-    let log = nightshift_infra::shift_log::text(&h.parent);
+    let log = crate::shift::shift_log::text(&h.parent);
     if agents::dropped_out(&log, &h.name) {
         return Ok(());
     }
@@ -431,12 +446,7 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
         })
         .count();
     if count(same) >= wanted {
-        let seat =
-            nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
-                host: h.o.host.clone(),
-                model: h.model.clone(),
-                effort: String::new(),
-            });
+        let seat = Seat::legacy(&h.o.host, Some(&h.model), None).text();
         return full(&format!("{same} of {wanted} on {seat} are at work"));
     }
     Ok(())
@@ -481,25 +491,28 @@ type Launched = Option<(String, String)>;
 fn hand_out<'a>(
     o: &'a Opts,
     parent: Site,
-    label: String,
+    (label, receipt, reviewer): (String, String, usize),
     settled: &seat::Settled,
     custom: Option<&worker::Custom>,
     list: &str,
 ) -> Result<Option<(Agent<'a>, Launched)>, u8> {
     let parent_run = parent.selected_shift().unwrap_or_default();
-    let receipt = receipts::base(&parent, &label, Some(&o.item));
     // Held from what is read and who is at work to the record that says so, so two starts never
     // take the same work to write and to read.
     let held = super::hold_records(&parent, LOCK_TRIES)?;
-    let (role, reads) = if o.reads_only() {
-        reader::plan(&parent, &parent_run, &o.item, &receipt, o.role()).map_err(|why| {
-            super::refuse(
-                &format!("reading {why}"),
-                Some("bring back or commit what it names, then run this again"),
-            )
-        })?
+    let reader::Plan { role, reads, next } = if o.reads_only() {
+        reader::plan(
+            &parent,
+            (&parent_run, &o.item),
+            &receipt,
+            (o.role(), reviewer),
+        )?
     } else {
-        (o.role(), Vec::new())
+        reader::Plan {
+            role: o.role(),
+            reads: Vec::new(),
+            next: None,
+        }
     };
     let name = agent_name(&parent_run, role, &o.item);
     if !nightshift_domain::layout::shift_name_ok(&name) {
@@ -530,6 +543,7 @@ fn hand_out<'a>(
             .join(format!("{}-{}", role.word(), o.item)),
         role,
         reads,
+        next,
         receipt,
         commits: Commits::of(list),
         index,
@@ -542,7 +556,7 @@ fn hand_out<'a>(
         effort: o.effort.clone(),
         acts: settled.acts.clone(),
         place: settled.words.clone(),
-        began: SystemTime::now(),
+        began: crate::system::clock::now(),
     };
     room_for(&h, list)?;
     // Asked before the agent's records change.
@@ -576,25 +590,73 @@ fn named_list(parent: &Site) -> Result<String, u8> {
             Some("see why the punch list cannot be written, then run this again"),
         )
     })?;
-    Ok(nightshift_infra::punch_file::text(parent))
+    Ok(crate::shift::punch_file::text(parent))
+}
+
+/// Work on the connection the agent of `parent` runs on from here on: what its worker's environment
+/// gains. A subagent runs where its session does, and an agent that names no connection on its
+/// host's default one, as its host finds it.
+fn takes_on(parent: &Site, o: &mut Opts) -> Result<Vec<(String, String)>, u8> {
+    if !o.custom.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !o.subagent.is_empty() {
+        o.connection = shift_records::coordinator_seat(parent)
+            .and_then(|seat| seat.connection)
+            .unwrap_or_default();
+        return Ok(Vec::new());
+    }
+    super::take_on(&o.host, &mut o.connection).map_err(|why| {
+        super::refuse(
+            &format!("worker {why}"),
+            Some("name another connection with --host, then run this again"),
+        )
+    })
+}
+
+/// The agent the rules define as `name`; `None` when no name is given.
+fn defined(parent: &Site, name: &str) -> Result<Option<worker::Custom>, u8> {
+    if name.is_empty() {
+        return Ok(None);
+    }
+    worker::custom_load(parent, name).map(Some).map_err(|e| {
+        let why = cast::no_agent(parent, name).unwrap_or(e);
+        super::refuse(
+            &format!("worker {why}"),
+            Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"),
+        )
+    })
 }
 
 fn start(mut o: Opts) -> Result<(), u8> {
     let parent = parent_site(&o)?;
     take_named(&parent, &mut o)?;
     let list = named_list(&parent)?;
-    let Some(label) = items(&list)
-        .into_iter()
-        .find(|i| i.state == ItemState::Open && i.id == o.item)
-        .map(|i| i.label)
-    else {
-        return Err(super::refuse(
-            &format!("item {}", no_open_item(&list, &o.item)),
-            Some("pass the id of an open item"),
-        ));
+    let listed = items(&list);
+    let named = listed.iter().enumerate().find(|(_, i)| i.id == o.item);
+    let label = match named {
+        Some((nth, item)) if punch::item_is_open_work(&list, nth, item) => item.label.clone(),
+        Some((nth, item)) if item.state == ItemState::Open && punch::item_is_closed(&list, nth) => {
+            return Err(super::refuse(
+                &item_closing::closed_without_work(&item.label),
+                Some(item_closing::LEAVE_CLOSED),
+            ));
+        }
+        _ => {
+            return Err(super::refuse(
+                &format!("item {}", no_open_item(&list, &o.item)),
+                Some("pass the id of an open item"),
+            ));
+        }
     };
     let names_model = !o.model.is_empty() || !o.effort.is_empty();
-    let settled = seat::settle(&parent, &mut o)?;
+    let receipt = receipts::base(&parent, &label, Some(&o.item));
+    let reviewer = if o.review {
+        reader::turn(&parent, &o.item, &receipt)
+    } else {
+        1
+    };
+    let settled = seat::settle(&parent, &mut o, (&receipt, reviewer))?;
     if o.custom.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&format!(
             "the plan names nobody for this agent. {}",
@@ -606,16 +668,17 @@ fn start(mut o: Opts) -> Result<(), u8> {
         super::check_model(&o.host, &o.model, &o.effort)
             .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
     }
+    let connection = takes_on(&parent, &mut o)?;
     let o = &o;
-    let custom = if o.custom.is_empty() {
-        None
-    } else {
-        Some(worker::custom_load(&parent, &o.custom).map_err(|e| {
-            let why = cast::no_agent(&parent, &o.custom).unwrap_or(e);
-            super::refuse(&format!("worker {why}"), Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"))
-        })?)
-    };
-    let given = hand_out(o, parent, label, &settled, custom.as_ref(), &list)?;
+    let custom = defined(&parent, &o.custom)?;
+    let given = hand_out(
+        o,
+        parent,
+        (label, receipt, reviewer),
+        &settled,
+        custom.as_ref(),
+        &list,
+    )?;
     let Some((h, launched)) = given else {
         return Ok(());
     };
@@ -658,7 +721,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
         return declare(&h, &work);
     };
     let before = h.holds();
-    let pid = launch(&h, custom.as_ref(), &work, &scope, &program)?;
+    let pid = launch(&h, custom.as_ref(), &work, (&scope, &program), &connection)?;
     finish(&h, custom.is_some(), pid, &work, &before)
 }
 

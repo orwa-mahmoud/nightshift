@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { SectionsEditor } from "@shared/catalogs/SectionsEditor";
 import { useSections } from "@shared/catalogs/use-sections";
-import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
+import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { Difference } from "@shared/templates/Difference";
 import { ChangedSince } from "@shared/ui/ChangedSince";
@@ -19,9 +19,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExtraHistoryRules } from "./ExtraHistoryRules";
 import { useHistoryRules, useHistoryRulesChange } from "./history-rules";
-
-/** The rules are wrapped in their file; read here, their lines flow as paragraphs. */
-const PROSE: BlockContext = { softBreaks: true };
 
 /** What a reset does to the person's file: it is deleted, it stays, or there is none to read. */
 const resetOf = (copy: HistoryRulesCopy): "gone" | "stays" | "missing" => {

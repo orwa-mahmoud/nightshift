@@ -2,11 +2,12 @@
 //! is found on its own, whatever each agent has installed: an agent's CLI is installed or not
 //! whether or not a runtime is.
 
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
+use crate::record::said::said;
+use crate::record::said::Said;
 use nightshift_domain::agent_facts::version_at_least;
-use nightshift_infra::said;
-use nightshift_infra::said::Said;
 
 use super::contract::{text, value};
 
@@ -99,7 +100,7 @@ impl Installed {
     /// no host and answers any.
     #[must_use]
     pub fn owner(&self) -> Option<String> {
-        Some(nightshift_infra::hosts::installing_host(&self.root)).filter(|owner| owner != "any")
+        Some(crate::host::hosts::installing_host(&self.root)).filter(|owner| owner != "any")
     }
 
     fn serves(&self, host: &str) -> bool {
@@ -122,14 +123,14 @@ pub enum Runtime {
 }
 
 fn version_of(root: &std::path::Path, host: Option<&str>) -> Option<String> {
-    let version = nightshift_infra::plugin::version(root, host);
+    let version = crate::installed::plugin::version(root, host);
     (version != "unknown").then_some(version)
 }
 
 /// The copy at `root` as a runtime: usable with its launcher and a core, else why not.
 fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
-    if !root.join("runtime/ns").is_file() {
-        let why = if root.join("skills").is_dir() {
+    if !root.join("runtime/ns").holds_file() {
+        let why = if root.join("skills").holds_folder() {
             said!(
                 "copySkillsOnly",
                 "{path} holds Nightshift's skills and no runtime, so it can read no record and steer no shift: install the full plugin.",
@@ -144,12 +145,12 @@ fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
         };
         return Runtime::Unusable { source, root, why };
     }
-    let Some(core) = own_core.or_else(|| nightshift_infra::plugin::core_exe(&root)) else {
+    let Some(core) = own_core.or_else(|| crate::installed::plugin::core_exe(&root)) else {
         let why = said!(
             "copyNoCore",
             "The Nightshift runtime at {path} has no core for this computer: install it with {command}",
             path = root.display(),
-            command = nightshift_infra::core_release::install_command(&root)
+            command = crate::installed::core_release::install_command(&root)
         );
         return Runtime::Unusable { source, root, why };
     };
@@ -168,11 +169,11 @@ fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
 /// The copy this executable was packaged with: the nearest folder above it that holds the
 /// plugin's skills. This executable is that copy's core.
 fn packaged() -> Option<Runtime> {
-    let exe = std::env::current_exe().ok()?;
+    let exe = crate::system::env::current_exe().ok()?;
     let root = exe
         .ancestors()
         .skip(1)
-        .find(|dir| dir.join("skills/nightshift/SKILL.md").is_file())?
+        .find(|dir| dir.join("skills/nightshift/SKILL.md").holds_file())?
         .to_path_buf();
     Some(at(Source::Packaged, root, Some(exe)))
 }
@@ -182,7 +183,9 @@ fn packaged() -> Option<Runtime> {
 /// the newest usable copy a registered host installed.
 #[must_use]
 pub fn runtime() -> Runtime {
-    if let Some(root) = std::env::var_os("NIGHTSHIFT_PLUGIN_ROOT").filter(|v| !v.is_empty()) {
+    if let Some(root) =
+        crate::system::env::var_os("NIGHTSHIFT_PLUGIN_ROOT").filter(|v| !v.is_empty())
+    {
         return at(Source::Environment, PathBuf::from(root), None);
     }
     if let Some(found) = packaged() {
@@ -192,8 +195,8 @@ pub fn runtime() -> Runtime {
     }
     let mut best: Option<Installed> = None;
     let mut broken: Option<Runtime> = None;
-    for host in nightshift_infra::hosts::names() {
-        let Some(root) = nightshift_infra::installs::integration(host)
+    for host in crate::host::hosts::names() {
+        let Some(root) = crate::installed::installs::integration(host)
             .root()
             .map(std::path::Path::to_path_buf)
         else {
@@ -228,11 +231,11 @@ pub fn runtime_for(host: &str) -> Runtime {
         Runtime::Usable(copy) if !copy.serves(host) => {}
         _ => return found,
     }
-    let own = nightshift_infra::hosts::names()
+    let own = crate::host::hosts::names()
         .into_iter()
         .find(|name| *name == host)
         .and_then(|name| {
-            let root = nightshift_infra::installs::integration(name)
+            let root = crate::installed::installs::integration(name)
                 .root()?
                 .to_path_buf();
             Some(at(Source::Host(name), root, None))
@@ -292,9 +295,9 @@ fn serves_another(copy: &Installed, host: &str) -> Said {
 /// sessions; the copy the app itself runs is not one of them.
 #[must_use]
 pub fn integrations() -> Vec<&'static str> {
-    nightshift_infra::hosts::names()
+    crate::host::hosts::names()
         .into_iter()
-        .filter(|host| nightshift_infra::installs::current(host).is_some())
+        .filter(|host| crate::installed::installs::current(host).is_some())
         .collect()
 }
 
@@ -302,12 +305,12 @@ pub fn integrations() -> Vec<&'static str> {
 /// the native core.
 #[must_use]
 pub fn unusable_integrations() -> Vec<&'static str> {
-    nightshift_infra::hosts::names()
+    crate::host::hosts::names()
         .into_iter()
         .filter(|host| {
             matches!(
-                nightshift_infra::installs::integration(host),
-                nightshift_infra::installs::Integration::Unusable { .. }
+                crate::installed::installs::integration(host),
+                crate::installed::installs::Integration::Unusable { .. }
             )
         })
         .collect()

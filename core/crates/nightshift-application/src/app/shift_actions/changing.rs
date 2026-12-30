@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
+use crate::project::site::Site;
+use crate::rules::owner_request;
+use crate::rules::owner_request::InApp;
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::owner_request;
-use nightshift_infra::owner_request::InApp;
-use nightshift_infra::site::Site;
 use serde_json::Value;
 
 use super::{args, object, Invalid};
@@ -21,7 +21,7 @@ pub fn deadline(project: &Path, shift: &Shift) -> Option<i64> {
         return None;
     }
     let site = Site::open(project, None).ok()?.for_shift(&shift.live_name);
-    nightshift_infra::fence::deadline_file(&site)
+    crate::shift::fence::deadline_file(&site)
 }
 
 /// A later deadline for a shift, as a request's body asks for it: `hours` to add, or `until` as a
@@ -37,9 +37,7 @@ pub fn parse_extend(body: &Value) -> Result<Vec<String>, Invalid> {
             .filter(|n| *n > 0)
             .map(|n| vec!["--hours".to_owned(), n.to_string()])
             .ok_or(Invalid("hours".into())),
-        (None, Some(Value::String(until)))
-            if nightshift_infra::clock::parse_moment(until).is_ok() =>
-        {
+        (None, Some(Value::String(until))) if crate::system::clock::parse_moment(until).is_ok() => {
             Ok(vec!["--until".to_owned(), until.clone()])
         }
         _ => Err(Invalid("until".into())),

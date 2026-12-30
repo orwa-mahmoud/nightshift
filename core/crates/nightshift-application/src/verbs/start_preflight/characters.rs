@@ -1,11 +1,11 @@
 //! The characters the punch list gives the shift's agents: looked at before arming, and taken into
 //! the shift as it starts, so a later edit or a source that goes away changes nothing it does.
 
+use crate::crew::cast;
+use crate::project::site::Site;
+use crate::rules::verdicts::Verdicts;
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::shift_cast::COORDINATOR_WORKS;
-use nightshift_infra::cast;
-use nightshift_infra::site::Site;
-use nightshift_infra::verdicts::Verdicts;
 
 use crate::casting::{self, Casting, Seen};
 
@@ -13,7 +13,7 @@ use crate::casting::{self, Casting, Seen};
 fn shaped(site: &Site) -> Result<Vec<Seen>, String> {
     let text = site
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .unwrap_or_default();
     let (mut seen, _) = casting::all(site, None, &text, None)?;
     seen.retain(|s| cast::shapes_its_agent(&s.place));
@@ -55,7 +55,7 @@ const AS_NOBODY: &str = "as no character";
 
 /// Who the log last said the Coordinator works as.
 fn coordinator_said(site: &Site) -> Option<String> {
-    let log = nightshift_infra::shift_log::text(site);
+    let log = crate::shift::shift_log::text(site);
     log.lines().rev().find_map(|l| {
         let (_, message) = l.split_once(" · ")?;
         message.strip_prefix(COORDINATOR_WORKS).map(str::to_owned)
@@ -66,7 +66,7 @@ fn coordinator_said(site: &Site) -> Option<String> {
 /// it who worked when.
 fn say_coordinator(site: &Site, acts: &str) {
     if coordinator_said(site).as_deref() != Some(acts) {
-        nightshift_infra::shift_log::note(site, &format!("{COORDINATOR_WORKS}{acts}"));
+        crate::shift::shift_log::note(site, &format!("{COORDINATOR_WORKS}{acts}"));
     }
 }
 
@@ -89,7 +89,7 @@ pub fn keep(site: &Site, v: &mut Verdicts) {
             Ok(notes) => {
                 for note in notes {
                     v.warn(&format!("character-kept {note}"));
-                    nightshift_infra::shift_log::note_once(site, &note);
+                    crate::shift::shift_log::note_once(site, &note);
                 }
             }
             Err(why) if is_coordinator => {

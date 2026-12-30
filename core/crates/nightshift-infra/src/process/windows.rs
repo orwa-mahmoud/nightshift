@@ -7,8 +7,10 @@ use std::fmt::Write as _;
 use std::os::windows::process::CommandExt as _;
 use std::process::{Command, Stdio};
 
-use super::table::{program, Row};
-use super::{powershell_literal as literal, Alive, Signal};
+use nightshift_domain::ports::processes::{Alive, Inside, Listener, Listing, Row, Signal};
+use nightshift_domain::ports::programs::{self, powershell_literal as literal, Given, EXIT_STATUS};
+
+use super::table::program;
 
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -16,17 +18,28 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const ROW: &str =
     "ForEach-Object { \"{0}`t{1}\" -f $_.ProcessId, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
 
-/// Nothing: Windows does not tell which folder another process works in. The folder has to be
-/// one that can be read.
-pub fn inside(folder: &std::path::Path) -> Result<Vec<super::Inside>, String> {
-    std::fs::read_dir(folder)
-        .map(|_| Vec::new())
-        .map_err(|e| format!("{} cannot be read: {e}", folder.display()))
+/// Nothing: Windows does not tell which folder another process works in. Each folder has to be one
+/// that can be read.
+pub fn inside(folders: &[std::path::PathBuf]) -> Result<Vec<(usize, Inside)>, String> {
+    for folder in folders {
+        std::fs::read_dir(folder)
+            .map_err(|e| format!("{} cannot be read: {e}", folder.display()))?;
+    }
+    Ok(Vec::new())
 }
 
-fn powershell(script: &str) -> Command {
-    let mut cmd = super::windows_powershell_command();
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+/// None, as [`inside`] names no process to ask about.
+pub fn listeners(_pids: &[u32]) -> Vec<Listener> {
+    Vec::new()
+}
+
+/// Runs Windows PowerShell without the module path of the PowerShell that started this process:
+/// PowerShell 7 puts its own modules on `PSModulePath`, and Windows PowerShell then fails to load
+/// the ones it ships.
+fn powershell(script: &str) -> programs::Command {
+    let mut cmd = programs::Command::new(super::windows_powershell());
+    cmd.env_remove("PSModulePath")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script]);
     cmd
 }
 
@@ -56,7 +69,9 @@ fn cim(filter: &str) -> Option<Vec<Cim>> {
     let script = format!(
         "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ([wmisearcher]\"SELECT ProcessId, CommandLine FROM Win32_Process{select}\").Get() | {ROW}"
     );
-    let out = match powershell(&script).stdin(Stdio::null()).output() {
+    let out = match super::adapter::system_command(&mut powershell(&script))
+        .and_then(|mut asks| asks.stdin(Stdio::null()).output())
+    {
         Ok(out) => out,
         Err(e) => {
             told(&format!("PowerShell could not start: {e}"));
@@ -102,7 +117,7 @@ pub fn start_time(pid: &str) -> String {
 }
 
 /// None: Windows tells about each without starting a program.
-pub fn listing() -> super::Listing {
+pub fn listing() -> Listing {
     None
 }
 
@@ -158,10 +173,17 @@ pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
         let found = all.iter().find(|p| p.pid == pid)?;
         let reused = started(found.parent)
             .zip(started(pid))
-            .is_some_and(|(parent, child)| parent > child + super::table::AGE_SLACK);
+            .is_some_and(|(parent, child)| {
+                parent > child + nightshift_domain::ports::processes::AGE_SLACK
+            });
         let parent = if reused { 0 } else { found.parent };
         Some((parent, program(&found.exe)))
     }
+}
+
+/// The memory the process `pid` holds for itself, in bytes.
+pub fn own_memory(pid: u32) -> Option<u64> {
+    native::own_memory(pid)
 }
 
 pub fn table() -> Option<Vec<Row>> {
@@ -174,6 +196,7 @@ pub fn table() -> Option<Vec<Row>> {
                 Some(Row {
                     pid: p.pid,
                     parent: p.parent,
+                    group: None,
                     cpu: counted.cpu,
                     memory: counted.memory,
                     age: counted.started.map(|at| now - at),
@@ -186,6 +209,11 @@ pub fn table() -> Option<Vec<Row>> {
 
 pub fn commands() -> Option<Vec<(u32, String)>> {
     cim("").map(|rows| rows.into_iter().map(|r| (r.pid, r.command)).collect())
+}
+
+/// This system tells no program of another's environment.
+pub fn variables(_: &[u32], _: &[&str]) -> Vec<(u32, String, String)> {
+    Vec::new()
 }
 
 fn taskkill(args: &[&str]) -> bool {
@@ -228,7 +256,7 @@ pub fn system_name() -> String {
 
 /// `program` as Windows finds it on `PATH`, `.cmd` launchers included; as given otherwise.
 pub fn detached(program: &str, args: &[String]) -> Command {
-    let found = crate::hosts::on_path(program);
+    let found = super::on_path(program);
     let mut cmd = Command::new(
         found
             .as_deref()
@@ -314,7 +342,7 @@ pub fn after(pid: u32, argv: &[String]) -> (String, Vec<String>) {
     )
 }
 
-pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> Vec<String> {
+pub fn supervised(run: &[String], given: Given<'_>, then: &[String]) -> Vec<String> {
     let mut script = String::new();
     for name in given.unset {
         nightshift_domain::put!(
@@ -353,7 +381,7 @@ pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> V
         .iter()
         .enumerate()
         .map(|(i, w)| {
-            if w == super::EXIT_STATUS {
+            if w == EXIT_STATUS {
                 "$rc".to_owned()
             } else if i == 0 {
                 literal(w)
@@ -375,7 +403,7 @@ pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> V
     ]
 }
 
-pub fn owner_command(text: &str, _args: &[&str], merged: bool) -> Command {
+pub fn owner_command(text: &str, _args: &[&str], merged: bool) -> programs::Command {
     if merged {
         powershell(&format!("& {{ {text} }} 2>&1"))
     } else {

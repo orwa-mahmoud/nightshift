@@ -207,6 +207,7 @@ mod tests {
 
     #[test]
     fn a_browser_calls_with_its_session_and_loads_files_with_its_pass() {
+        nightshift_application::connect(nightshift_infra::adapters());
         let sign_ins = SignIns::default();
         let code = sign_in::code(KEY, 4100).expect("a code");
         let browser = sign_ins

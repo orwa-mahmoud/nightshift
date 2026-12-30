@@ -25,11 +25,7 @@ pub fn hex(key: &[u8], message: &[u8]) -> String {
         .chain_update(pad(OUTER))
         .chain_update(inner)
         .finalize();
-    outer
-        .iter()
-        .flat_map(|b| [b >> 4, b & 0xf])
-        .filter_map(|digit| char::from_digit(u32::from(digit), 16))
-        .collect()
+    crate::digest::hex(&outer)
 }
 
 #[cfg(test)]

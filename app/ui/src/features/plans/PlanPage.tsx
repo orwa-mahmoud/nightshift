@@ -12,28 +12,30 @@ import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { useShown } from "@shared/hooks/use-shown";
 import { useSteady } from "@shared/hooks/use-steady";
-import { useViewParam } from "@shared/hooks/use-view-param";
-import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconUsers } from "@tabler/icons-react";
+import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay } from "@tabler/icons-react";
 import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { usePlan, usePlanAgents, usePlanWork } from "./api";
+import { OldCopies } from "@shared/profiles/OldCopies";
 import { PlanView } from "@shared/records/PlanView";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 
 import { PlanInHandProvider } from "./assignments/context";
+import { agentPartOf } from "./assignments/ItemAgents";
 import { PlanProblems, type ProblemPlace, usePlanProblems } from "./assignments/PlanProblems";
 import { planSeatOf } from "./assignments/start-seat";
-import { ContractEditor } from "./ContractEditor";
+import { ContractEditor } from "./contract/ContractEditor";
+import { EVERY_PARTS, everyPartOf } from "./every-parts";
+import { EveryItem } from "./EveryItem";
 import { ManagePlan } from "./ManagePlan";
 import { PlanGone } from "./PlanGone";
 import { type Picked, PlanItems } from "./PlanItems";
-import { ProjectDefaults } from "./ProjectDefaults";
 import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { StartDialog } from "./StartDialog";
 import { PlanSettings } from "./PlanSettings";
@@ -41,6 +43,8 @@ import { useSetDefaultAction } from "./use-default-seat";
 import { usePlanChoices } from "./use-plan-choices";
 import { usePlanStart } from "./use-plan-start";
 import { StartedUnwatched } from "./StartedUnwatched";
+import { TalkItThrough } from "./TalkItThrough";
+import { TABS, usePlanView, VIEWS } from "./views";
 import { WhoWorks } from "./WhoWorks";
 
 /** What stands in the way of who the plan names, above everything else it says; nothing when nothing does. */
@@ -54,16 +58,11 @@ const ProblemsSection = ({ misread, onPick }: Readonly<{ misread: readonly Misre
   );
 };
 
-/** The parts of a plan's page, in the order a person needs them: the work, who does it, how the shift runs, its contract, and planning it together. */
-const VIEWS = { items: "items", team: "team", settings: "settings", contract: "contract", council: "council" } as const;
-type View = (typeof VIEWS)[keyof typeof VIEWS];
 const VIEW_ICON = 14;
-const VIEW_ICONS: Readonly<Record<View, ReactNode>> = {
+const VIEW_ICONS: Readonly<Record<(typeof TABS)[number], ReactNode>> = {
   [VIEWS.items]: <IconListCheck size={VIEW_ICON} />,
-  [VIEWS.team]: <IconUsers size={VIEW_ICON} />,
   [VIEWS.settings]: <IconAdjustments size={VIEW_ICON} />,
   [VIEWS.contract]: <IconFileText size={VIEW_ICON} />,
-  [VIEWS.council]: <IconMessages size={VIEW_ICON} />,
 };
 
 const NO_SUGGESTIONS: readonly WorkSuggestion[] = [];
@@ -98,21 +97,20 @@ const OnePlan = () => {
   const inHand = useSteady(shown === undefined ? null : { projectId, plan: shown, agents: assigned.data?.agents, choices: roleChoices });
   const start = usePlanStart({ projectId, planKey, plan: shown, planSeat, startSeats: startChoices.map((choice) => choice.value) });
   useSetDefaultAction(projectId, defaultSeats);
-  /** What a click on the list of what is missing opens: an item's part, or the gates. */
+  /** What a click on the list of what is missing opens: an item's part, or a line that holds for every item. */
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [editingGates, setEditingGates] = useState(false);
-  const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
+  const [view, show] = usePlanView();
   const pick = (place: PlanPart) => {
-    show("gates" in place ? VIEWS.settings : VIEWS.items);
-    if ("gates" in place) setEditingGates(true);
-    else setPicked((before) => ({ place, ask: (before?.ask ?? 0) + 1 }));
+    show(VIEWS.items);
+    setPicked((before) => ({ place, ask: (before?.ask ?? 0) + 1 }));
   };
-  /** Shows where a problem is settled: on its item, or with who works the whole plan. */
+  const openGates = useCallback(() => { setPicked((before) => ({ place: { every: EVERY_PARTS.gates }, ask: (before?.ask ?? 0) + 1 })); }, []);
+  /** Shows where a problem is settled: on its item, or above the items for the whole plan. */
   const pickLine = (line: ProblemPlace) => {
     setStarting(false);
     if ("repositories" in line) pick({ item: line.repositories, part: "repositories" });
-    else if ("item" in line && line.item !== null) pick({ item: line.item, part: "roles" });
-    else show(VIEWS.team);
+    else if ("item" in line && line.item !== null) pick({ item: line.item, part: agentPartOf(line.place) });
+    else pick({ every: everyPartOf(line.place) });
   };
 
   const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
@@ -168,29 +166,27 @@ const OnePlan = () => {
           />
           <InPageBar slot="primary">
             <Group gap="xs" wrap="nowrap">
+              <SecondLink label={t("views.council")} icon={<IconMessages size={16} />} to={`?${new URLSearchParams({ part: VIEWS.council }).toString()}`} />
               <SecondLink label={t("start.schedule")} icon={<IconCalendarTime size={16} />} to={schedulePlanPath(projectId, plan.data.plan.name)} />
               <PrimaryButton label={t("start.label")} icon={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }} />
             </Group>
           </InPageBar>
           {assigned.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void assigned.refetch() }} />}
           <ProblemsSection misread={assigned.data?.misread ?? []} onPick={pickLine} />
-          <ViewSwitch label={plan.data.plan.name} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: VIEW_ICONS[value] }))} />
+          {plan.data.plan.profileChanged === true && plan.data.plan.profile != null && <OldCopies projectId={projectId} profile={plan.data.plan.profile} ofPlan />}
+          <ViewSwitch label={plan.data.plan.name} value={view} onChange={show} options={TABS.map((value) => ({ value, label: t(`views.${value}`), icon: VIEW_ICONS[value] }))} />
           <Part shown={view === VIEWS.items}>
-            <PlanItems picked={picked} suggestions={work.data?.work.suggestions ?? NO_SUGGESTIONS} />
-            <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
-          </Part>
-          <Part shown={view === VIEWS.team}>
-            <Section title={t("team.label")}>
+            <EveryItem picked={picked !== null && "every" in picked.place ? { part: picked.place.every, ask: picked.ask } : null} />
+            <PlanItems picked={picked} suggestions={work.data?.work.suggestions ?? NO_SUGGESTIONS} onGates={openGates} />
+            <Section title={t("order.title")}>
               <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
-                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} />}
+                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} onNameFiles={(item) => { pick({ item, part: "touches" }); }} />}
               </QueryState>
             </Section>
-            <Section title={t("defaults.label")}>
-              <ProjectDefaults projectId={projectId} choices={roleChoices} />
-            </Section>
+            <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
           </Part>
           <Part shown={view === VIEWS.settings}>
-            <PlanSettings projectId={projectId} planKey={planKey} plan={plan.data.plan} editingGates={editingGates} onEditGates={setEditingGates} />
+            <PlanSettings projectId={projectId} planKey={planKey} held={plan.data.plan.profile ?? null} choices={roleChoices} />
           </Part>
           <Part shown={view === VIEWS.contract}>
             <Section title={t("contract")}>
@@ -198,6 +194,7 @@ const OnePlan = () => {
             </Section>
           </Part>
           <Part shown={view === VIEWS.council}>
+            <TalkItThrough projectId={projectId} plan={plan.data.plan} />
             <CouncilsSection projectId={projectId} planKey={planKey} />
             <BoardSection projectId={projectId} planKey={planKey} />
           </Part>

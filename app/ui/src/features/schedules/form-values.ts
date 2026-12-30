@@ -1,6 +1,7 @@
 import { seatOf } from "@contracts/agents";
 import { type Cadence, SCHEDULE_ACCESS, type ScheduleAccess, type ScheduleSummary } from "@contracts/schedules";
 import { dayKey } from "@core/format";
+import { clockTime } from "@core/time";
 import type { SeatParts } from "@shared/agents/use-seat-offer";
 import { type CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
 import { isTimed, problemsOf, type ScheduleDraft, type ScheduleProblems } from "./problems";
@@ -50,7 +51,7 @@ export type ChangeValues = (change: Partial<ScheduleValues>) => void;
 /** The next day on which the clock reaches `time`: today while it is still to come, else tomorrow. */
 const nextDayAt = (time: string): string => {
   const now = new Date();
-  const isPast = time <= `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const isPast = time <= clockTime(now);
   return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (isPast ? 1 : 0)));
 };
 

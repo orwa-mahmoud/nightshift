@@ -1,6 +1,8 @@
 /** An agent whose copy of the Nightshift plugin is older than the newest one known. */
 export interface OldCopy {
   readonly host: string;
+  /** The account whose settings hold the copy; null for the agent's own. */
+  readonly connection: string | null;
   /** The agent's name as a person reads it. */
   readonly title: string;
   readonly version: string;

@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
+use crate::project::workspace::records_folder;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::scheduled::Schedule;
-use nightshift_infra::workspace::records_folder;
 use serde_json::Value;
 
 use super::{ScheduleError, ID_MAX};
@@ -32,7 +32,7 @@ impl Place {
         let name = schedules_folder()?;
         match (&self.project, self.person) {
             (Some(project), false) => Ok(records_folder(project).join(name)),
-            _ => nightshift_infra::paths::user_folder()
+            _ => crate::project::paths::user_folder()
                 .map(|f| f.join(name))
                 .ok_or_else(|| {
                     ScheduleError::Unreadable(
@@ -45,7 +45,7 @@ impl Place {
 
 /// Where the layout keeps a schedules folder; the person's folder keeps the same name.
 fn schedules_folder() -> Result<String, ScheduleError> {
-    let table = nightshift_infra::layout_table()
+    let table = crate::project::tables::layout_table()
         .map_err(|e| ScheduleError::Unreadable(format!("the layout table: {e:?}")))?;
     table
         .path_at(LAYOUT_VERSION, "schedules")

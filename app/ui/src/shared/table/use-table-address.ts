@@ -1,5 +1,6 @@
 import type { UrlStateAdapter } from "@adapttable/mantine";
 import type { SortDirection } from "@adapttable/react/features";
+import { Listeners } from "@core/listeners";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useLayoutEffect, useState } from "react";
 import { reversed, SORT_ASCENDING, SORT_DESCENDING } from "./row-order";
@@ -17,8 +18,7 @@ const tableAddress = (first: string) => {
   let sent: string[] = [];
   /** The way to the router; none once the table has left the page, whose address is no longer its own to write. */
   let send: ((search: string, isStep: boolean) => void) | null = null;
-  const listeners = new Set<() => void>();
-  const tell = () => { for (const listener of listeners) listener(); };
+  const listeners = new Listeners();
   const adapter: UrlStateAdapter = {
     getSearch: () => now,
     setSearch: (search, options) => {
@@ -27,12 +27,9 @@ const tableAddress = (first: string) => {
       now = next;
       sent.push(next);
       send(next, options?.push === true);
-      tell();
+      listeners.tell();
     },
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe: listeners.subscribe,
   };
   return {
     adapter,
@@ -47,7 +44,7 @@ const tableAddress = (first: string) => {
       sent = [];
       if (search === now) return;
       now = search;
-      tell();
+      listeners.tell();
     },
   };
 };

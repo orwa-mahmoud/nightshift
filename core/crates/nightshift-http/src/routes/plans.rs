@@ -8,20 +8,25 @@ use nightshift_application::app::contract::{error, path_match, status, text, val
 use nightshift_application::app::plans::{self, Managed, PlansError};
 use nightshift_application::app::{plan_agents, plan_edits};
 use nightshift_application::app::{projects, shifts, who_works};
+use nightshift_application::crew::cast;
 use nightshift_application::host_registry;
+use nightshift_application::rules::rule_change::StatedBy;
+use nightshift_application::rules::settings_view::{By, Choosing, Place, Row};
+use nightshift_application::system::record_index::{Query, Sort};
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment_places::{self, Assigned, Written};
+use nightshift_domain::budget::{self, Budget, Limit};
 use nightshift_domain::competition::{Pace, Plan as Competition};
+use nightshift_domain::evidence;
 use nightshift_domain::plan_edit;
-use nightshift_domain::plan_records::{self, Decision, HostSeat, Plan, RoleSeat};
+use nightshift_domain::plan_records::{self, Decision, Plan};
 use nightshift_domain::repositories;
+use nightshift_domain::review_limits::Limits;
+use nightshift_domain::reviewers::Agreement;
 use nightshift_domain::rule_effect::{Names, Need};
 use nightshift_domain::rule_schema::Field;
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
-use nightshift_infra::cast;
-use nightshift_infra::record_index::{Query, Sort};
-use nightshift_infra::rule_change::StatedBy;
-use nightshift_infra::settings_view::{By, Choosing, Place, Row};
 
 use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
@@ -69,8 +74,11 @@ pub(super) fn project(id: &str) -> Result<PathBuf, Answer> {
     }
 }
 
-pub(super) fn seat_json(s: &HostSeat) -> Value {
+pub(super) fn seat_json(s: &Seat) -> Value {
     let mut out = json!({ "host": s.host });
+    if let Some(c) = &s.connection {
+        out["connection"] = json!(c);
+    }
     if let Some(m) = &s.model {
         out["model"] = json!(m);
     }
@@ -87,8 +95,79 @@ fn roles_json(said: &Written, reads: &Reads) -> Value {
     let none = value("REVIEW_CHOICES", "none");
     json!({
         "builder": reads(&said.builder, false),
-        "review": if said.review == none { json!(none) } else { reads(&said.review, false) },
+        "review": if said.is_unreviewed() {
+            json!(none)
+        } else {
+            said.review.iter().map(|words| reads(words, false)).collect()
+        },
+        "reviewing": match Agreement::parse(&said.reviewing) {
+            _ if said.reviewing.is_empty() => Value::Null,
+            Ok(way) => json!(way.key()),
+            Err(why) => json!({ "unread": { "words": said.reviewing, "why": why.to_string() } }),
+        },
+        "reviewRounds": match Limits::parse(&said.review_rounds) {
+            _ if said.review_rounds.is_empty() => Value::Null,
+            Ok(limits) => limits_json(limits),
+            Err(why) => json!({ "unread": { "words": said.review_rounds, "why": why.to_string() } }),
+        },
+        "reviewMessage": Some(&said.review_message).filter(|words| !words.is_empty()),
         "fallback": said.fallback.iter().map(|words| reads(words, true)).collect::<Vec<_>>(),
+    })
+}
+
+/// The most rounds of review.
+pub(super) fn limits_json(limits: Limits) -> Value {
+    json!({ "soft": limits.soft, "hard": limits.hard })
+}
+
+/// One limit of a budget.
+fn budget_limit_json(limit: Limit) -> Value {
+    json!({ "seconds": limit.seconds, "tokens": limit.tokens })
+}
+
+/// An item's budget as numbers, unread words, or null when it has none.
+fn item_limits_json(budget: Option<&str>) -> Value {
+    let Some(said) = budget.filter(|said| !said.is_empty()) else {
+        return Value::Null;
+    };
+    match budget::parse(said) {
+        Ok(Budget { soft, hard }) => json!({
+            "soft": budget_limit_json(soft),
+            "hard": budget_limit_json(hard),
+        }),
+        Err(why) => json!({ "unread": { "words": said, "why": why.to_string() } }),
+    }
+}
+
+/// The Evidence line by its parts; null when the item has none.
+fn item_shows_json(evidence: Option<&str>) -> Value {
+    evidence.map_or(Value::Null, |said| {
+        let shows = evidence::shows(said);
+        json!({ "kinds": shows.kinds, "words": shows.words })
+    })
+}
+
+/// The parts of one item the form writes, as a plan's page and a shift's page both read them.
+#[must_use]
+pub(super) fn item_form_json(
+    body: &[String],
+    receipt: &str,
+    priority: &Value,
+    revision: &str,
+) -> Value {
+    let parts = plan_edit::parts(body);
+    json!({
+        "what": parts.what,
+        "verify": parts.verify,
+        "evidence": parts.evidence,
+        "shows": item_shows_json(parts.evidence.as_deref()),
+        "commit": parts.commit,
+        "touches": parts.touches,
+        "budget": parts.budget,
+        "limits": item_limits_json(parts.budget.as_deref()),
+        "receipt": (!receipt.is_empty()).then_some(receipt),
+        "revision": revision,
+        "priority": priority,
     })
 }
 
@@ -124,7 +203,7 @@ fn competition_json(c: &Competition, reads: &Reads) -> Value {
 
 /// Whether a word names an agent in the project, a custom worker included.
 fn known_in(project: &Path) -> impl Fn(&str) -> bool {
-    let site = nightshift_infra::site::Site::open(project, None).ok();
+    let site = nightshift_application::project::site::Site::open(project, None).ok();
     move |name| site.as_ref().is_some_and(|site| cast::known(site, name))
 }
 
@@ -178,36 +257,45 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "assigned": assigned_json(&all),
         "repositories": &repositories,
         "path": plans::plan_path(project, &p.key).ok(),
+        "opening": extras.as_ref().map_or_else(|| json!({ "heading": "", "text": "", "revision": "" }), |e| e.opening.clone()),
         "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
         "itemFields": extras.as_ref().map_or_else(Vec::new, |e| e.item_fields.clone()),
         "shift": extras.as_ref().map(|e| e.shift.clone()),
-        "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "builders": null, "commits": { "value": "builders", "source": "built-in" } }), |e| e.team.clone()),
+        "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "onlyDirects": false, "builders": null, "commits": { "value": "builders", "source": "built-in" } }), |e| e.team.clone()),
+        "profile": plans::held_profile(project, &p.key).unwrap_or(Value::Null),
+        "profileChanged": plans::profile_changed(project, &p.key),
         "name": p.name,
         "created": p.created,
         "updated": p.updated,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
         "roles": roles_json(&Written::by_plan(p), &reads),
-        "items": p.items.iter().map(|i| (i, roles_json(&Written::by_item(i), &reads), plan_edit::parts(&i.body))).map(|(i, roles, parts)| json!({
+        "items": p.items.iter().map(|i| (i, roles_json(&Written::by_item(i), &reads))).map(|(i, roles)| {
+            let mut item = json!({
             "id": i.id,
             "number": i.number,
             "title": i.title,
             "body": plan_edit::body_text(&i.body),
-            "what": parts.what,
-            "verify": parts.verify,
-            "evidence": parts.evidence,
-            "commit": parts.commit,
-            "revision": written(&i.id),
-            "priority": priority(&i.priority),
             "state": item_state(i.state),
             "builder": roles["builder"],
             "review": roles["review"],
+            "reviewing": roles["reviewing"],
+            "reviewRounds": roles["reviewRounds"],
+            "reviewMessage": roles["reviewMessage"],
             "fallback": roles["fallback"],
             "competition": i.competition.as_ref().map(|c| competition_json(c, &reads)),
             "repositories": repositories::named(&i.body),
             "assigned": assigned(i.number),
-        })).collect::<Vec<_>>(),
+            });
+            if let (Value::Object(into), Value::Object(form)) = (
+                &mut item,
+                item_form_json(&i.body, &i.receipt, &json!(priority(&i.priority)), &written(&i.id)),
+            ) {
+                into.extend(form);
+            }
+            item
+        }).collect::<Vec<_>>(),
         "record": p.record,
     })
 }
@@ -220,16 +308,23 @@ fn decision_json(d: &Decision) -> Value {
         "text": d.text, "path": d.path, "receipt": d.receipt,
         "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),
         "followUp": d.follow_up,
+        "made": d.came.is_made(),
         "shiftFinished": d.shift_stands == nightshift_domain::plan_records::ShiftStands::Finished,
         "priority": (!d.priority.is_empty()).then_some(&d.priority),
         "tags": d.tags,
+        "decidedBy": (!d.decided_by.is_empty()).then_some(&d.decided_by),
+        "how": (!d.how.is_empty()).then_some(&d.how),
+        "recordedBy": (!d.recorded_by.is_empty()).then_some(&d.recorded_by),
+        "forPerson": (!d.for_person.is_empty()).then_some(&d.for_person),
+        "confirmedBy": (!d.confirmed_by.is_empty()).then_some(&d.confirmed_by),
     })
 }
 
 /// The decisions a request's address asks for: `state` (several, comma-separated), `kind`
 /// (`decision` or `notice`), `shift`, `item`, `by`, `parkedFrom`, `parkedTo`, `answeredFrom`,
-/// `answeredTo` (days), `q` (words), `sort` and `order` (`asc` or `desc`). `None` for a value no
-/// decision can have, so a mistyped filter is refused instead of answering with nothing.
+/// `answeredTo` (days), `q` (words), `decidedBy` (`person` or `agent`), `sort` and `order`
+/// (`asc` or `desc`). `None` for a value no decision can have, so a mistyped filter is refused
+/// instead of answering with nothing.
 fn decision_query(url: &str) -> Option<Query> {
     use nightshift_domain::decision::State;
     use nightshift_domain::url_text::query_value;
@@ -257,6 +352,13 @@ fn decision_query(url: &str) -> Option<Query> {
         "notice" => Some(true),
         _ => return None,
     };
+    let decided_by = text("decidedBy");
+    if !decided_by.is_empty()
+        && decided_by != nightshift_domain::decision::PERSON
+        && decided_by != nightshift_domain::decision::AGENT
+    {
+        return None;
+    }
     let sort = match text("sort").as_str() {
         "" => Sort::default(),
         named => Sort::named(named)?,
@@ -272,6 +374,7 @@ fn decision_query(url: &str) -> Option<Query> {
         shift: text("shift"),
         item: text("item"),
         by: text("by"),
+        decided_by,
         parked_from: day("parkedFrom")?,
         parked_to: day("parkedTo")?,
         answered_from: day("answeredFrom")?,
@@ -282,8 +385,21 @@ fn decision_query(url: &str) -> Option<Query> {
     })
 }
 
-fn role_seat_json(s: &RoleSeat) -> Value {
-    json!({ "host": s[0], "model": s[1], "effort": s[2] })
+fn role_seat_json(s: &Seat) -> Value {
+    let said = |part: &Option<String>| part.clone().unwrap_or_default();
+    json!({
+        "host": s.host,
+        "connection": said(&s.connection),
+        "model": said(&s.model),
+        "effort": said(&s.effort),
+    })
+}
+
+fn named_profile_json(profile: &plans::NamedProfile) -> Value {
+    json!({
+        "key": profile.key,
+        "title": profile.title,
+    })
 }
 
 fn start_options_json(o: &plans::StartOptions) -> Value {
@@ -293,6 +409,9 @@ fn start_options_json(o: &plans::StartOptions) -> Value {
         "settings": o.settings,
         "coordinator": role_seat_json(&o.coordinator),
         "changed": o.changed,
+        "asksProfile": o.asks_profile,
+        "profile": o.profile.as_ref().map(named_profile_json),
+        "profiles": o.profiles.iter().map(named_profile_json).collect::<Vec<_>>(),
     })
 }
 
@@ -417,6 +536,7 @@ fn setting_json(r: &Row) -> Value {
         "description": r.leaf.description,
         "value": r.value,
         "source": r.source.key(),
+        "from": r.from,
         "project": r.project,
         "builtIn": r.built_in,
         "differs": r.differs(),
@@ -492,7 +612,17 @@ fn settings(call: &Call, p: &Path) -> Answer {
         Ok(change) => change,
         Err(a) => return a,
     };
-    plans::settings(p, &place, change.as_ref()).map_or_else(
+    let profile = nightshift_domain::url_text::query_value(call.url, text("PERMISSIONS_PROFILE"))
+        .filter(|v| !v.is_empty());
+    let choosing = Choosing {
+        profile: if change.is_none() {
+            profile.as_deref()
+        } else {
+            None
+        },
+        settings: None,
+    };
+    plans::settings_as(p, &place, change.as_ref(), choosing).map_or_else(
         |e| failed("reading or changing the settings", e),
         |view| {
             ok(&json!({
@@ -511,6 +641,22 @@ fn with(id: &str, work: &dyn Fn(PathBuf) -> Answer) -> Answer {
         Ok(p) => work(p),
         Err(a) => a,
     }
+}
+
+/// Give the decision `id` the answer the call carries.
+fn decide_answer(call: &Call, project: &Path, id: &str) -> Answer {
+    with_body(call, |b| {
+        plans::answer(project, id, &b, call.by_person).map_or_else(
+            |e| failed("answering a decision", e),
+            |(d, warning)| {
+                let mut body = json!({ "decision": decision_json(&d) });
+                if let Some(w) = warning {
+                    body["warning"] = json!(w);
+                }
+                ok(&body)
+            },
+        )
+    })
 }
 
 fn answer_for(call: &Call, path: &str) -> Option<Answer> {
@@ -534,14 +680,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         return Some(with(&h[0], &|p| decisions_answer(call, &p)));
     }
     if let (true, Some(h)) = (post, at("decision")) {
-        return Some(with(&h[0], &|p| {
-            with_body(call, |b| {
-                plans::answer(&p, &h[1], &b).map_or_else(
-                    |e| failed("answering a decision", e),
-                    |d| ok(&json!({ "decision": decision_json(&d) })),
-                )
-            })
-        }));
+        return Some(with(&h[0], &|p| decide_answer(call, &p, &h[1])));
     }
     if let (true, Some(h)) = (post, at("decisionLabels")) {
         return Some(with(&h[0], &|p| {
@@ -586,6 +725,9 @@ fn work_route(call: &Call, path: &str) -> Option<Answer> {
             )
         }));
     }
+    if let Some(h) = at("planProfile") {
+        return Some(with(&h[0], &|p| profile_answer(call, &p, &h[1])));
+    }
     if let (true, Some(h)) = (post, at("planEdit")) {
         return Some(with(&h[0], &|p| edit_answer(call, &p, &h[0], &h[1])));
     }
@@ -600,6 +742,23 @@ fn work_route(call: &Call, path: &str) -> Option<Answer> {
         }));
     }
     None
+}
+
+/// The profile a waiting plan holds, or that after a change to it.
+fn profile_answer(call: &Call, p: &Path, key: &str) -> Answer {
+    let said = |r: Result<Value, PlansError>| {
+        r.map_or_else(
+            |e| failed("reading or changing the plan's profile", e),
+            |profile| ok(&json!({ "profile": profile })),
+        )
+    };
+    if call.method == "GET" {
+        return said(plans::held_profile(p, key));
+    }
+    if call.method == "POST" {
+        return with_body(call, |b| said(plans::change_held_profile(p, key, &b)));
+    }
+    Answer::error(status("badRequest"), error("invalidRequest"), None)
 }
 
 /// Who could work on what in a plan, or that after a change to what is suggested.
@@ -617,13 +776,14 @@ fn work_answer(call: &Call, p: &Path, id: &str, key: &str) -> Answer {
 }
 
 /// The agent a start is asked to run on, as a request's address names it.
-fn asked_seat(url: &str) -> Option<HostSeat> {
+fn asked_seat(url: &str) -> Option<Seat> {
     let part = |key: &str| {
         nightshift_domain::url_text::query_value(url, value("PLAN_AGENTS_QUERY", key))
             .filter(|v| !v.is_empty())
     };
-    Some(HostSeat {
+    Some(Seat {
         host: part("host")?,
+        connection: part("connection"),
         model: part("model"),
         effort: part("effort"),
     })

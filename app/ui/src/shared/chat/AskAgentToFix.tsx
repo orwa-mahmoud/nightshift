@@ -22,7 +22,7 @@ export const CommandDetails = ({ said, startsOpen }: Readonly<{ said: string; st
       }}
     >
       <summary>{t(open ? "hideDetails" : "showDetails")}</summary>
-      <Code block dir="ltr" mt="xs" aria-label={t("said")}>
+      <Code block dir="ltr" mt="xs" aria-label={t("said")} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {said}
       </Code>
     </details>

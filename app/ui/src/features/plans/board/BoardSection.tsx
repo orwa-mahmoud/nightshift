@@ -47,8 +47,8 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
   const { t } = useTranslation(NAMESPACES.plans);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const workflow = usePendingCall("board.workflow");
-  /** A dispatch runs on the agent's default connection, on an agent that works unattended. */
-  const choices = useModelChoices({ needs: "shift", role: MODEL_ROLES.coordinator, projectId });
+  /** A dispatch runs on an agent that works unattended, on any of its connections. */
+  const choices = useModelChoices({ connections: true, needs: "shift", role: MODEL_ROLES.coordinator, projectId });
   const parts = plan.data === undefined ? null : partsOf(plan.data.plan);
   useBoardActions(board, change, choices.map((choice) => choice.value), parts);
   const shown = onBoard(board);

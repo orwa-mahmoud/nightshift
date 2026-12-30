@@ -2,21 +2,18 @@
 //! on the command line. A person's own key signs only after they confirm in a terminal; an agent
 //! signs with its session's granted key, never the person's.
 
-use std::io::{BufRead as _, IsTerminal as _};
-
 use serde_json::Value;
 
 use crate::attestation::{
     self as ops, ActionRequest, AttestError, Checked, Context, GrantRequest, Presence, Signer,
 };
-use crate::ports::SshKeygen;
+use crate::crew::cast;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::record::attestation::Vault;
 use nightshift_domain::attestation::{Agent, Character, Role};
 use nightshift_domain::fits::AGENT;
 use nightshift_domain::person::Actor;
-use nightshift_infra::attestation::Vault;
-use nightshift_infra::cast;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 const VERIFY_USAGE: &str = include_str!("../../usage/verify.txt");
 const SIGN_USAGE: &str = include_str!("../../usage/sign.txt");
@@ -28,9 +25,6 @@ const DONE: u8 = 0;
 const FAILED: u8 = 1;
 const REFUSED: u8 = 2;
 const RULE_UNMET: u8 = 3;
-
-/// The words a person types to confirm in a terminal.
-const CONFIRM_WORD: &str = "yes";
 
 /// The arguments of one call: `--name value` options, bare flags and positional words.
 #[derive(Default)]
@@ -114,7 +108,7 @@ fn site(args: &Args) -> Result<Site, String> {
     let project = args
         .one("project")
         .map_or_else(super::default_project, std::path::PathBuf::from);
-    let host = nightshift_infra::paths::resolved(&project)
+    let host = crate::system::fs::resolved(&project)
         .map_err(|_| format!("cannot cd to {}", project.display()))?;
     let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
     Site::open(&workspace, None).map_err(|e| format!("the layout table cannot be read: {e}"))
@@ -130,13 +124,11 @@ fn with_context(verb: &str, args: &Args, work: impl FnOnce(&Context<'_>) -> u8) 
         Ok(v) => v,
         Err(e) => return fail(verb, FAILED, &e),
     };
-    let signatures = SshKeygen(&vault);
     let ctx = Context {
         site: &site,
         vault: &vault,
-        signatures: &signatures,
         writer: ops::writer(),
-        clock: &nightshift_infra::clock::utc_moment,
+        clock: &crate::system::clock::utc_moment,
     };
     work(&ctx)
 }
@@ -144,13 +136,7 @@ fn with_context(verb: &str, args: &Args, work: impl FnOnce(&Context<'_>) -> u8) 
 /// The person's confirmation in a terminal; `None` when no terminal is there to ask, as for an
 /// agent's call.
 fn confirm(what: &str) -> Option<Presence> {
-    if !std::io::stdin().is_terminal() {
-        return None;
-    }
-    eprint!("{what}\nType {CONFIRM_WORD} to sign with your key: ");
-    let mut answer = String::new();
-    std::io::stdin().lock().read_line(&mut answer).ok()?;
-    (answer.trim() == CONFIRM_WORD).then_some(Presence::Confirmed)
+    ops::confirm_in_terminal(what)
 }
 
 fn present(verb: &str, what: &str) -> Result<Presence, u8> {
@@ -244,6 +230,8 @@ fn key_line(k: &Value) -> String {
         "revoked"
     } else if k["trustedByMe"].as_bool() == Some(true) {
         "trusted-by-me"
+    } else if k["firstSeen"].as_bool() == Some(true) && k["trusted"].as_bool() == Some(true) {
+        "known"
     } else {
         "listed"
     };
@@ -321,7 +309,7 @@ fn request(args: &Args) -> Result<ActionRequest, String> {
         if args.flag("--unsigned") {
             None
         } else {
-            nightshift_infra::owner_request::app_conversation()
+            crate::rules::owner_request::app_conversation()
         }
     });
     let agent = match (session, args.one("host")) {

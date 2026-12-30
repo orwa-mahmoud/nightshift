@@ -2,7 +2,7 @@
 //! one, each review has a record of its own and reads the work as it stands, nobody writes while
 //! one reads, and one that stops, fails or starts again leaves what it read as it was.
 
-use nightshift_infra::paths::shown;
+use nightshift_application::project::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

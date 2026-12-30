@@ -5,9 +5,9 @@
 use std::path::Path;
 use std::process::Command;
 
+use nightshift_application::project::site::Site;
 use nightshift_domain::ask::{self, Card, CardState, OnTimeout};
 use nightshift_domain::record;
-use nightshift_infra::site::Site;
 
 use crate::support::{execute, Fixture};
 
@@ -39,7 +39,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
 
 /// Park one decision and return its file and id.
 fn parked(f: &Fixture, site: &Site, title: &str) -> (std::path::PathBuf, String) {
-    nightshift_infra::decisions::park(
+    nightshift_application::record::decisions::park(
         site,
         &format!("- {title} · Default: the first one. · Either would do."),
     )
@@ -83,7 +83,7 @@ fn owner_messages(f: &Fixture) -> Vec<String> {
 }
 
 fn tick(site: &Site) -> String {
-    nightshift_infra::pulse::notices_for(site, "s1", "claude")
+    nightshift_application::host::pulse::notices_for(site, "s1", "claude")
 }
 
 #[test]
@@ -205,11 +205,12 @@ fn a_card_opens_once_and_its_time_runs_out_once_each_rule_its_own_way() {
             &format!("{{\"mode\": \"ask\", \"waitMinutes\": 7, \"onTimeout\": \"{rule}\"}}"),
         );
         f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+        let before = nightshift_application::system::clock::epoch_now();
         let (file, id) = parked(&f, &site, "Which store?");
         let card = Card::of(&read(&file)).expect("the decision carries its card");
-        let now = nightshift_infra::clock::epoch_now();
+        let now = nightshift_application::system::clock::epoch_now();
         assert!(
-            (now + 7 * 60 - 5..=now + 7 * 60).contains(&card.until),
+            (before + 7 * 60..=now + 7 * 60).contains(&card.until),
             "{rule}: {}",
             card.until
         );
@@ -342,8 +343,9 @@ fn an_answer_in_a_terminal_reaches_the_shift_and_one_the_shift_records_is_not_se
         .args([told.as_str(), "approve", "--by", "Ana"])
         .env("HOME", &f.project)
         .env("XDG_CONFIG_HOME", f.project.join(".config"));
-    for host in nightshift_infra::hosts::names() {
-        let names = nightshift_infra::hosts::field(host, "SESSION_ENV").unwrap_or_default();
+    for host in nightshift_application::host::hosts::names() {
+        let names =
+            nightshift_application::host::hosts::field(host, "SESSION_ENV").unwrap_or_default();
         for name in names.split_whitespace() {
             own.env(name, "s1");
         }
@@ -360,7 +362,10 @@ fn an_answer_after_the_default_shipped_is_one_follow_up() {
     let site = site_with(&f, "{\"mode\": \"ask\", \"onTimeout\": \"default\"}");
     let (file, id) = parked(&f, &site, "Which store?");
     // The answer races the deadline and loses by a second, before the shift was even told.
-    until(&file, nightshift_infra::clock::epoch_now() - 1);
+    until(
+        &file,
+        nightshift_application::system::clock::epoch_now() - 1,
+    );
     let late = [
         "decide",
         id.as_str(),
@@ -399,7 +404,10 @@ fn a_late_answer_to_a_deferred_or_waiting_decision_answers_it() {
         );
         f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
         let (file, id) = parked(&f, &site, "Which store?");
-        until(&file, nightshift_infra::clock::epoch_now() - 60);
+        until(
+            &file,
+            nightshift_application::system::clock::epoch_now() - 60,
+        );
         assert!(
             !tick(&site).is_empty(),
             "{rule}: the shift is told its time ran out"

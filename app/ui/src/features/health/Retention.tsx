@@ -8,8 +8,8 @@ import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { bytesOf } from "./clean";
-import { Fold, Part, type Where } from "./parts";
+import { freedBy } from "@shared/freed";
+import { Fold, Part, type Where } from "@shared/ui/parts";
 import { useRetentionPreview } from "./retention-api";
 import { useClick } from "@shared/catalog/use-click";
 import { APPLY_KEY, EXPORT_KEY, RESTORE_KEY, useRetentionActions } from "./use-retention-actions";
@@ -66,7 +66,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
               )}
               <Part title={t("retention.candidates")}>
                 <Text size="sm" data-testid="retention-summary">
-                  {candidates.length === 0 ? t("retention.nothing") : t("retention.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
+                  {candidates.length === 0 ? t("retention.nothing") : t("retention.summary", { count: candidates.length, size: format.freed(freedBy(candidates)) })}
                 </Text>
                 {candidates.length > 0 && (
                   <Text size="sm" c="dimmed">
@@ -93,7 +93,9 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
                   </Group>
                 )}
               </Part>
-              <StorageView preview={preview.data} />
+              <Fold title={t("retention.storage")}>
+                <StorageView preview={preview.data} />
+              </Fold>
               <Fold title={t("retention.rules")}>
                 <PoliciesView preview={preview.data} />
                 <KeptView preview={preview.data} where={where} />
@@ -127,7 +129,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
           </Part>
         </Fold>
       </Stack>
-      <ConfirmDialog opened={confirming} title={t("retention.confirmTitle", { count: approved.length, size: format.bytes(bytesOf(approved)) })} body={
+      <ConfirmDialog opened={confirming} title={t("retention.confirmTitle", { count: approved.length, size: format.freed(freedBy(approved)) })} body={
         <Stack gap="sm">
           <Text size="sm">{t("retention.confirmBody")}</Text>
           {unrecoverable > 0 && (

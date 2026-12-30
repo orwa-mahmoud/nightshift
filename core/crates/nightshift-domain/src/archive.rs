@@ -93,7 +93,7 @@ impl Relocation<'_> {
         }
         let filed = crate::layout::filed_rel(&rel);
         if self.moved.contains(filed) {
-            let inside = crate::migrate::relative(&self.dir, filed);
+            let inside = crate::path_text::relative(&self.dir, filed);
             return if inside == path {
                 target.to_owned()
             } else {
@@ -144,6 +144,66 @@ pub fn links(text: &str, mut repoint: impl FnMut(&str) -> String) -> String {
     out
 }
 
+/// Stands where the target of a link that goes stood, until the link becomes its words. No page a
+/// person or an agent writes holds it.
+const GONE: &str = "\u{0}";
+
+/// `line` with each link that ends in `mark` turned into its own words.
+fn without_marked(line: &str, mark: &str) -> String {
+    let mut line = line.to_owned();
+    while let Some(close) = line.find(mark) {
+        line.replace_range(close..close + mark.len(), "");
+        if let Some(open) = opening(&line[..close]) {
+            let from = open - usize::from(line[..open].ends_with('!'));
+            line.replace_range(from..=open, "");
+        }
+    }
+    line
+}
+
+/// The text with every link whose target is `gone` turned into its own words, and every other one as
+/// written. `None` when it has no such link.
+#[must_use]
+pub fn unlinked(text: &str, mut gone: impl FnMut(&str) -> bool) -> Option<String> {
+    let mut any = false;
+    let marked = links(text, |target| {
+        let goes = gone(target);
+        any |= goes;
+        if goes { GONE } else { target }.to_owned()
+    });
+    if !any {
+        return None;
+    }
+    let mark = format!("]({GONE})");
+    let mut out = String::new();
+    for line in marked.lines() {
+        // A definition's own line is the link; nothing is left of it.
+        if reference(line).is_some_and(|(_, target, _)| target == GONE) {
+            continue;
+        }
+        out.push_str(&without_marked(line, &mark));
+        out.push('\n');
+    }
+    if !text.ends_with('\n') {
+        out.pop();
+    }
+    Some(out)
+}
+
+/// Where the words of the link that ends `before` open, brackets within them paired.
+fn opening(before: &str) -> Option<usize> {
+    let mut within = 0_usize;
+    for (at, c) in before.char_indices().rev() {
+        match c {
+            ']' => within += 1,
+            '[' if within == 0 => return Some(at),
+            '[' => within -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 fn line_links(line: &str, repoint: &mut impl FnMut(&str) -> String) -> String {
     let b = line.as_bytes();
     let mut out = String::new();
@@ -192,9 +252,9 @@ fn reference(line: &str) -> Option<(String, &str, &str)> {
 /// the lines under it, its Default and Rollback lines included.
 #[must_use]
 pub fn missing_blocks(filed: &str, chunk: &str) -> String {
-    let have = filed.split_terminator('\n').fold("\n".to_owned(), |h, l| {
-        h + l.strip_suffix('\r').unwrap_or(l) + "\n"
-    });
+    let have = filed
+        .split_terminator('\n')
+        .fold("\n".to_owned(), |h, l| h + crate::line_ends::bare(l) + "\n");
     let mut out = String::new();
     let mut buf = String::new();
     let flush = |buf: &mut String, out: &mut String| {
@@ -209,7 +269,7 @@ pub fn missing_blocks(filed: &str, chunk: &str) -> String {
         buf.clear();
     };
     for raw in chunk.split_terminator('\n') {
-        let l = raw.strip_suffix('\r').unwrap_or(raw);
+        let l = crate::line_ends::bare(raw);
         if !buf.is_empty() && crate::decision::is_marker(l) {
             buf.push_str(l);
             buf.push('\n');
@@ -233,7 +293,7 @@ pub fn drop_ticked(text: &str) -> String {
     let (mut out, mut blanks) = (String::new(), String::new());
     let (mut items, mut done, mut drop) = (false, false, false);
     for raw in text.split_terminator('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         let push = |out: &mut String, s: &str| {
             out.push_str(s);
             out.push('\n');
@@ -279,7 +339,7 @@ pub fn drop_ticked(text: &str) -> String {
 pub fn review_head(text: &str) -> String {
     let (mut head, mut blanks) = (String::new(), String::new());
     for raw in text.split_terminator('\n') {
-        let l = raw.strip_suffix('\r').unwrap_or(raw);
+        let l = crate::line_ends::bare(raw);
         if l.starts_with("---") && l[3..].chars().all(|c| c == ' ') {
             return format!("{head}{blanks}{raw}\n");
         }
@@ -471,7 +531,30 @@ fn link_target_end(b: &[u8], i: usize) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{links, relative_links};
+    use super::{links, relative_links, unlinked};
+
+    #[test]
+    fn a_link_to_what_goes_becomes_its_words_and_nothing_else_changes() {
+        let gone = |to: &str| to == "gone.md";
+        for (text, now) in [
+            ("See [the night](gone.md).\n", "See the night.\n"),
+            (
+                "[a [nested] word](gone.md) and [b](kept.md)",
+                "a [nested] word and [b](kept.md)",
+            ),
+            ("[![shot](shot.png)](gone.md)\n", "![shot](shot.png)\n"),
+            ("![shot](gone.md)\n", "shot\n"),
+            (
+                "- a\n[n]: gone.md\n- `call[0]()` and call[0]() [c](gone.md)\n",
+                "- a\n- `call[0]()` and call[0]() c\n",
+            ),
+        ] {
+            assert_eq!(unlinked(text, gone).as_deref(), Some(now), "{text}");
+        }
+        for text in ["call[0]()", "[b](kept.md)", "```\n[a](gone.md)\n```\n"] {
+            assert_eq!(unlinked(text, gone), None, "{text}");
+        }
+    }
 
     #[test]
     fn a_link_quoted_in_a_code_block_is_text_whatever_the_block_holds() {

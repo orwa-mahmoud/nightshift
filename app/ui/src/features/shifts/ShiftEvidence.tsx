@@ -8,12 +8,12 @@ import { EvidenceGallery } from "@shared/records/EvidenceGallery";
 import { EvidenceViewer } from "@shared/records/EvidenceViewer";
 import { MARKDOWN_FILE } from "@shared/records/paths";
 import { useReceiptLabel } from "@shared/records/receipt-label";
-import { formOf, sortedEvidence } from "@shared/records/receipt-parts";
+import { sortedEvidence } from "@shared/records/receipt-parts";
 import { RecordFileLink } from "@shared/records/RecordFileLink";
 import { PathText } from "@shared/ui/PathText";
 import { Section } from "@shared/ui/Section";
 import { useMemo, useState } from "react";
-import { type EvidenceGroup, evidenceGroups, type EvidenceItem } from "./shift-evidence";
+import { type EvidenceGroup, evidenceGroups, type EvidenceItem, filesOf } from "./shift-evidence";
 
 interface ShownGroup extends EvidenceGroup {
   readonly title: string;
@@ -25,7 +25,7 @@ interface ShownGroup extends EvidenceGroup {
 
 /** A group's pictures and clips as the viewer steps through them, and its other files. */
 const shownOf = (group: EvidenceGroup, title: string): ShownGroup => {
-  const kept = group.files.flatMap(({ name, inReceipts }) => (inReceipts === null ? [] : [{ form: formOf(inReceipts), label: name, path: inReceipts }]));
+  const kept = filesOf(group);
   const sorted = sortedEvidence(kept);
   const undrawn = new Set(sorted.files.map((file) => file.path));
   return {

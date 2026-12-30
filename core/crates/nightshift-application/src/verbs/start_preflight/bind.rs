@@ -2,10 +2,15 @@
 //! the session, and a host whose recorded identity decides how a revival resumes checks it. A
 //! refused bind takes back what this start armed.
 
-use nightshift_infra::fence::{self, Occupant};
-use nightshift_infra::site::Site;
-use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::{control, hosts, lease, shift_log, shift_records};
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::rules::verdicts::Verdicts;
+use crate::shift::control;
+use crate::shift::fence::{self, Occupant};
+use crate::shift::lease;
+use crate::shift::shift_log;
+use crate::shift::shift_records;
+use crate::system::fs::OnDisk as _;
 
 use super::Opts;
 
@@ -20,7 +25,7 @@ fn log(site: &Site, line: &str) {
 
 fn remove(path: Option<std::path::PathBuf>) {
     let Some(path) = path else { return };
-    if let Err(e) = std::fs::remove_file(&path) {
+    if let Err(e) = crate::system::fs::remove_file(&path) {
         if e.kind() != std::io::ErrorKind::NotFound {
             eprintln!("start-preflight: {} was not removed: {e}", path.display());
         }
@@ -67,7 +72,7 @@ fn check_identity(host: &str, sid: &str, v: &mut Verdicts) -> bool {
 
 /// Whether this process belongs to the worker the lease was issued to.
 fn its_worker(site: &Site) -> bool {
-    let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+    let nonce = crate::system::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
     !nonce.is_empty() && lease::load(site).is_some_and(|l| l.nonce == nonce)
 }
 
@@ -81,7 +86,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         v.repair(&by.gives_way(site));
         return 1;
     }
-    let there = |key| site.path(key).is_some_and(|p| p.is_file());
+    let there = |key| site.path(key).is_some_and(|p| p.holds_file());
     if !there("armed") {
         v.refuse("armed this shift is not armed, so there is no start to bind");
         v.repair("run Start again from its preflight");

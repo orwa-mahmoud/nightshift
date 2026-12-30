@@ -86,7 +86,7 @@ const runColumnsOf = <Run extends ScheduleStart>(t: SchedulesT, format: Format, 
     accessor: (run) => <RunOutcome run={run} />,
   },
   { key: "took", align: "end", header: t("starts.took"), sortable: true, sortValue: tookSeconds, accessor: lineCell((run) => format.duration(tookSeconds(run))) },
-  { key: "tokens", align: "end", header: t("starts.tokens"), sortable: true, sortValue: (run) => run.tokens, accessor: (run) => format.number(run.tokens) },
+  { key: "tokens", align: "end", header: t("starts.tokens"), sortable: true, sortValue: (run) => run.tokens, accessor: (run) => format.compact(run.tokens) },
   { key: "link", header: t("starts.link"), accessor: (run) => <RunLink run={run} projectId={projectOf(run)} onLeave={onLeave} /> },
 ];
 
@@ -124,7 +124,7 @@ const RunCard = ({ run, where }: Readonly<{ run: ScheduleRun; where: string }>) 
   return (
     <Stack gap="xs" data-testid="schedule-run">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <CardTitle fw={600} lineClamp={2}>
+        <CardTitle fw={600}>
           {run.schedule.name}
         </CardTitle>
         <RunOutcome run={run} />

@@ -2,6 +2,7 @@
 //! where it has an effect, the choices it counts together with, what its paths name, and the
 //! settings people change most. The screens, `ns set-rule` and an agent's change all answer from it.
 
+use crate::closest::last;
 use serde_json::Value;
 
 /// How far a setting reaches.
@@ -32,6 +33,7 @@ const REACH: &[(&str, Reach)] = &[
     ("agents.coordinator", Reach::Project),
     ("agents.coordinator.fallback", Reach::Shift),
     ("agents.coordinator.waitMinutes", Reach::Shift),
+    ("alsoTakeOutSecrets", Reach::Shift),
     ("archive", Reach::Shift),
     ("archive.historyTemplatePath", Reach::Project),
     // Every filed shift is looked for under the one folder.
@@ -43,6 +45,8 @@ const REACH: &[(&str, Reach)] = &[
     ("clockOutReminder", Reach::Shift),
     ("clockOutReminderLimit", Reach::Shift),
     ("clockOutReminderMode", Reach::Shift),
+    // Said to a conversation outside any plan or shift.
+    ("conversations", Reach::Project),
     ("disk", Reach::Project),
     ("edgeCases", Reach::Project),
     ("elevation", Reach::Shift),
@@ -55,6 +59,7 @@ const REACH: &[(&str, Reach)] = &[
     ("longUnitWarnMinutes", Reach::Shift),
     ("loopGuard", Reach::Shift),
     ("neverCommitPatterns", Reach::Shift),
+    ("neverTakeOutSecrets", Reach::Shift),
     ("notifyCommand", Reach::Shift),
     // What the plan took from the catalogs; its profile stays a choice.
     ("plan", Reach::Start),
@@ -80,7 +85,9 @@ const REACH: &[(&str, Reach)] = &[
     ("signing", Reach::Project),
     ("stallMax", Reach::Shift),
     ("stallWarnEvery", Reach::Shift),
+    ("takeOutSecrets", Reach::Shift),
     ("toolDeny", Reach::Shift),
+    ("useOwnSecretList", Reach::Shift),
     ("watchAfterUsageLimit", Reach::Shift),
     ("watchAgent", Reach::Shift),
     ("watchLimitMaxWaitHours", Reach::Shift),
@@ -258,6 +265,9 @@ pub fn needs(name: &str) -> Vec<Need> {
         | "handoff.sections"
         | "handoff.templatePath" => vec![Need::only("handoff.enabled", [true.into()])],
         "schedule.accessNote" => vec![Need::only("schedule.codexAccess", ["project".into()])],
+        "useOwnSecretList" | "alsoTakeOutSecrets" | "neverTakeOutSecrets" => {
+            vec![Need::only("takeOutSecrets", [true.into()])]
+        }
         _ => Vec::new(),
     }
 }
@@ -289,11 +299,6 @@ impl Names {
             Self::File => "file",
         }
     }
-}
-
-/// The last word of a setting's name.
-fn last(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
 }
 
 /// What the setting `name`, or each entry of its list, names on the disk; `None` for what is no path.
@@ -375,6 +380,7 @@ pub fn first(at: At) -> &'static [&'static str] {
             "shift.verificationProfile",
             "shift.commit",
             "shift.push",
+            "shift.fixBugs",
             "plan.profile",
             "watchAfterUsageLimit",
             "shift.prepare",
@@ -385,6 +391,7 @@ pub fn first(at: At) -> &'static [&'static str] {
             "shift.hours",
             "shift.commit",
             "shift.push",
+            "shift.fixBugs",
             "plan.profile",
             "watchAfterUsageLimit",
             "shift.isolation",
@@ -394,6 +401,7 @@ pub fn first(at: At) -> &'static [&'static str] {
             "shift.verificationProfile",
             "shift.commit",
             "shift.push",
+            "shift.fixBugs",
             "plan.profile",
             "watchAfterUsageLimit",
         ],

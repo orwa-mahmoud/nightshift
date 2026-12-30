@@ -1,3 +1,4 @@
+import { useHostName } from "@shared/agents/use-host-name";
 import { NAMESPACES } from "@core/constants";
 import { formatDuration } from "@core/format";
 import { MINUTE_MS } from "@core/time";
@@ -15,7 +16,7 @@ const isNamed = (window: string): window is (typeof WINDOWS)[number] => (WINDOWS
 /** The words of the scenes at the desks and of the allowances, the same on the boards and in the lists. */
 export const useSceneWords = (): SceneWords => {
   const { t, i18n } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const { language } = i18n;
   return useMemo(() => {
     const windowName = (window: string): string => {
@@ -28,8 +29,8 @@ export const useSceneWords = (): SceneWords => {
       judge: (number) => t("floor.roles.judge", { lane: number }),
       ballot: (status, strategy) => t(`floor.competition.standing.${GIVEN[strategy]}.${status}`),
       say: ({ fact, values }) => t(`floor.competition.${fact}`, values),
-      allowance: (host, number) => [tAgents(`hosts.${host}`, { defaultValue: host }), number === null ? "" : String(number)].join(" ").trim(),
+      allowance: (place, number) => [hostName(place), number === null ? "" : String(number)].join(" ").trim(),
       window: (limit, window) => (limit === "" ? windowName(window) : `${limit} · ${windowName(window)}`),
     };
-  }, [t, tAgents, language]);
+  }, [t, hostName, language]);
 };

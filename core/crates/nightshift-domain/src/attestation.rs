@@ -21,6 +21,60 @@ pub const VERSION: i64 = 1;
 pub const DISPUTE: &str = "action.dispute";
 /// How a target names another action: a dispute's target.
 pub const ACTION_TARGET: &str = "action:";
+/// How a target names a decision.
+pub const DECISION_TARGET: &str = "decision:";
+/// Answers to decisions.
+pub const DECISION_APPROVE: &str = "decision.approve";
+pub const DECISION_REJECT: &str = "decision.reject";
+pub const DECISION_ANSWER: &str = "decision.answer";
+pub const DECISION_FOLLOW_UP: &str = "decision.follow-up";
+pub const DECISION_LATER: &str = "decision.later";
+pub const DECISION_IGNORE: &str = "decision.ignore";
+pub const DECISION_RECORD: &str = "decision.record";
+/// What an outcome ends with when an agent signed that it recorded it for the person.
+const FOR_PERSON: &str = "; recorded for the person";
+
+/// `outcome` as an agent signs it for the person who decided it.
+#[must_use]
+pub fn for_person(outcome: &str) -> String {
+    let own = outcome.strip_suffix(FOR_PERSON).unwrap_or(outcome);
+    format!("{own}{FOR_PERSON}")
+}
+
+/// What an answer to a decision came to, with the words given: the outcome a signature names.
+#[must_use]
+pub fn answer_outcome(status: &str, words: &str) -> String {
+    let words = words.trim();
+    if words.is_empty() {
+        status.to_owned()
+    } else {
+        format!("{status}: {words}")
+    }
+}
+
+/// Whether the decision `text` still says what `action` was signed with as its `outcome`. The
+/// question's own changes are its revision's to tell.
+#[must_use]
+pub fn answer_stands(action: &str, outcome: &str, text: &str) -> bool {
+    use crate::line_ends::one_line;
+    let signed = outcome.strip_suffix(FOR_PERSON).unwrap_or(outcome);
+    let (status, words) = match action {
+        DECISION_RECORD => ("", signed),
+        DECISION_APPROVE | DECISION_REJECT | DECISION_ANSWER => {
+            signed.split_once(": ").unwrap_or((signed, ""))
+        }
+        _ => return true,
+    };
+    let answer = crate::decision::last_answer(text);
+    (status.is_empty() || crate::record::get(text, "status") == status)
+        && one_line(&answer).contains(&one_line(words))
+}
+/// Approvals of plans, and starts of a shift.
+pub const PLAN_APPROVED: &str = "plan.approved";
+pub const PLAN_STARTED: &str = "plan.started";
+/// Reviews of receipts.
+pub const REVIEW_ACCEPT: &str = "review.accept";
+pub const REVIEW_SEND_BACK: &str = "review.send-back";
 /// The field of a stream's line that holds [`Signed::goes_by`].
 const GOES_BY: &str = "goesBy";
 
@@ -277,6 +331,8 @@ pub enum Current {
     Same,
     /// Moved on to this revision.
     Moved(String),
+    /// A decision whose answer no longer says what was signed.
+    Reworded,
     /// Not in this clone.
     Missing,
     /// The target names no record a revision is read from.
@@ -433,7 +489,14 @@ fn signature_verdict(p: &Payload, f: &Facts<'_>, key_id: &str) -> Verdict {
     } else {
         verdict(
             Verification::Verified,
-            format!("signed with {}'s trusted key {key_id}", key.person),
+            if key.kind == KeyKind::Agent {
+                format!(
+                    "signed by an agent, with the key {key_id} that {} gave it",
+                    key.person
+                )
+            } else {
+                format!("signed with {}'s trusted key {key_id}", key.person)
+            },
         )
     };
     if key.uncertain_since.is_some_and(|since| at >= since) {
@@ -465,6 +528,11 @@ pub fn classify(signed: &Signed, f: &Facts<'_>) -> Verdict {
                 v.reason, p.revision
             );
         }
+    }
+    if v.verification == Verification::Verified && *f.current == Current::Reworded {
+        v.verification = Verification::Stale;
+        v.reason
+            .push_str("; the answer no longer says what was signed");
     }
     if let Current::Missing = f.current {
         v.reason
@@ -522,6 +590,10 @@ pub fn alerts(person: &str, payload: &Payload, verification: Verification) -> bo
 
 #[cfg(test)]
 mod tests {
+    use super::{
+        answer_outcome, answer_stands, for_person, DECISION_ANSWER, DECISION_APPROVE,
+        DECISION_LATER, DECISION_RECORD,
+    };
     use super::{classify, conflicts, Current, Facts, Payload, Role, Signed, Verification};
     use crate::roster::Roster;
 
@@ -584,5 +656,46 @@ mod tests {
         let found = conflicts(&[&a, &b, &c]);
         assert_eq!(found["a"], ["b"]);
         assert_eq!(found["b"], ["a", "c"]);
+    }
+
+    #[test]
+    fn a_signed_answer_stands_while_the_decision_says_the_same() {
+        let text = |status: &str, said: &str| {
+            format!("---\nstatus: {status}\n---\n# Which tax?\n\n## Answer\n\n{status} by Ana\n\n{said}\n")
+        };
+        let given = answer_outcome("answered", "Prices with\ntax.");
+        for outcome in [given.clone(), for_person(&given)] {
+            assert!(answer_stands(
+                DECISION_ANSWER,
+                &outcome,
+                &text("answered", "Prices with tax.")
+            ));
+            assert!(!answer_stands(
+                DECISION_ANSWER,
+                &outcome,
+                &text("answered", "Prices without tax.")
+            ));
+            assert!(!answer_stands(
+                DECISION_ANSWER,
+                &outcome,
+                &text("rejected", "Prices with tax.")
+            ));
+        }
+        assert!(answer_stands(
+            DECISION_APPROVE,
+            "approved",
+            &text("approved", "")
+        ));
+        assert!(!answer_stands(
+            DECISION_APPROVE,
+            "approved",
+            &text("rejected", "")
+        ));
+        assert!(!answer_stands(
+            DECISION_RECORD,
+            "UTC",
+            &text("answered", "local time")
+        ));
+        assert!(answer_stands(DECISION_LATER, "put-off", &text("open", "")));
     }
 }

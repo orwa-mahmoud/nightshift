@@ -11,7 +11,8 @@ export const SignInNote = ({ host, connection, links }: Readonly<{ host: string;
   const { t } = useTranslation(NAMESPACES.chat);
   const agent = useAgentTitle()(host);
   const info = useAgents().agents.find((candidate) => candidate.host === host);
-  const usesKey = info !== undefined && (connectionOf(info, connection)?.keyVariable ?? null) !== null;
+  const on = info === undefined ? undefined : connectionOf(info, connection);
+  const usesKey = (on?.keyVariable ?? null) !== null;
   const command = info?.signInCommand ?? null;
   return (
     <Stack gap={4} data-testid="chat-note" data-note="signIn">
@@ -25,7 +26,7 @@ export const SignInNote = ({ host, connection, links }: Readonly<{ host: string;
       )}
       {!usesKey && info !== undefined && command !== null && (
         <>
-          <SignInAgent agent={info} />
+          <SignInAgent agent={info} connection={on} />
           <Text size="sm">{t("thread.signIn.then")}</Text>
         </>
       )}

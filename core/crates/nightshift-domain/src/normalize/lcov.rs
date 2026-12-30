@@ -1,7 +1,7 @@
 //! An lcov tracefile: each file's lines, functions and branches as rows.
 
 use super::coverage::{band, percent};
-use super::{awk_number, nt, plural, row, Row, Stream};
+use super::{awk_number, counted, nt, row, Row, Stream};
 
 pub(super) fn lcov(text: &str) -> Result<Stream, String> {
     let (mut sf, mut lf, mut lh, mut have) = (String::new(), 0.0, 0.0, false);
@@ -25,7 +25,7 @@ pub(super) fn lcov(text: &str) -> Result<Stream, String> {
         ));
     };
     for raw in text.lines() {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if line.chars().all(|c| c == ' ' || c == '\t') {
             continue;
         }
@@ -53,7 +53,7 @@ pub(super) fn lcov(text: &str) -> Result<Stream, String> {
             percent(tlh, tlf),
             tlh.trunc(),
             tlf.trunc(),
-            plural(files, "file")
+            counted(files, "file")
         ),
         counts: vec![("linesCovered".into(), tlh), ("linesTotal".into(), tlf)],
         files: f64::from(files),

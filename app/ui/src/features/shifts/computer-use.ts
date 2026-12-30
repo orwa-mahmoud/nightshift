@@ -1,12 +1,13 @@
 import type { ComputerSample, ComputerUse } from "@contracts/computer-use";
 import type { ShiftPause } from "@contracts/shifts";
-import { computerOf, figureOf, type Measure } from "@shared/computer-use/figures";
+import { computerOf, figureOf, limitsOf, type Measure } from "@shared/computer-use/figures";
 
 /** The answer with whatever its core leaves out read as unknown: the screens can be newer than the core that serves them. */
 export const completeUse = (answer: Partial<ComputerUse>): ComputerUse => ({
   recording: answer.recording ?? true,
   now: answer.now ?? null,
   highest: answer.highest ?? null,
+  limits: limitsOf(answer),
   samples: answer.samples ?? [],
   computer: computerOf(answer),
 });

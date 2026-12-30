@@ -33,10 +33,11 @@ const LISTS: [&str; 8] = [
 
 /// What a runtime folder holds that is no record of the runtime's own fields: what was seen, said
 /// and counted, and copies.
-const NO_FIELDS: [&str; 5] = [
+const NO_FIELDS: [&str; 6] = [
     "events",
     "evidence",
     "computer-use",
+    "helpers",
     "characters",
     "provision-baseline",
 ];

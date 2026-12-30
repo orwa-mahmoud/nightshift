@@ -58,7 +58,7 @@ fn launch_choices_match_the_shell() {
         let theirs = shell(host, model, effort, &extra);
         let extra_owned: Vec<String> = extra.iter().map(|s| (*s).to_owned()).collect();
         let ours = match launch_choice(
-            &nightshift_infra::hosts::spelling(host),
+            &nightshift_application::host::hosts::spelling(host),
             model,
             effort,
             &extra_owned,

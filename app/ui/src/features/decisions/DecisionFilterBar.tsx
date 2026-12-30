@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
 import { useActiveDecisionFilters } from "./active-filters";
-import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, type Order, type Sort, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, MAKERS, type Order, type Sort, SORTS, STATE_CHOICES, type StateChoice, VIEWS, WIDER } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
@@ -67,13 +67,15 @@ interface Props {
   readonly options: FilterOptions;
   /** Whether the list spans projects, so a project can be chosen and grouped by. */
   readonly showProject: boolean;
+  /** Whether the list has room for its table: with none it shows its cards whatever is picked, so there is nothing to switch. */
+  readonly hasTableRoom?: boolean;
 }
 
 /**
  * The Decisions page's controls, in the page's bar as on every list: the order and the grouping, the
  * filters with the state first among them, the layout and the search. Every choice goes to the page's address.
  */
-export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options, showProject }: Readonly<Props>) => {
+export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options, showProject, hasTableRoom = true }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const clearButton = useClearButtons();
@@ -143,6 +145,19 @@ export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options,
                 filter={{ priorities: keysOf(filters.priorities), tags: keysOf(filters.tags) }}
                 onChange={(filter) => { onChange({ priorities: keysText(filter.priorities), tags: keysText(filter.tags) }); }}
               />
+              <div className={styles.wide}>
+                <Input.Wrapper label={t("filters.decidedBy")} labelElement="div">
+                  <Chip.Group value={filters.decidedBy} onChange={(decidedBy) => { onChange({ decidedBy: MAKERS.find((maker) => maker === decidedBy) ?? "" }); }}>
+                    <Group gap={6} role="group" aria-label={t("filters.decidedBy")}>
+                      {MAKERS.map((maker) => (
+                        <Chip key={maker} value={maker} size="sm" variant="light">
+                          {maker === "" ? t("filters.any") : t(`maker.kind.${maker}`)}
+                        </Chip>
+                      ))}
+                    </Group>
+                  </Chip.Group>
+                </Input.Wrapper>
+              </div>
               {day("parkedFrom")}
               {day("parkedTo", filters.parkedFrom)}
               {/* An open decision has no answer, so who and when are asked only of the others. */}
@@ -156,14 +171,16 @@ export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options,
             </SimpleGrid>
           </FilterPopover>
         </ShapeTools>
-        <ViewSwitch
-          inBar
-          iconsOnly
-          label={t("filters.view")}
-          value={filters.view}
-          onChange={(view) => { onChange({ view }); }}
-          options={VIEWS.map((view) => ({ value: view, label: t(`view.${view}`), icon: VIEW_ICONS[view] }))}
-        />
+        {hasTableRoom && (
+          <ViewSwitch
+            inBar
+            iconsOnly
+            label={t("filters.view")}
+            value={filters.view}
+            onChange={(view) => { onChange({ view }); }}
+            options={VIEWS.map((view) => ({ value: view, label: t(`view.${view}`), icon: VIEW_ICONS[view] }))}
+          />
+        )}
       </InPageBar>
       <InPageBar slot="search">
         <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} />

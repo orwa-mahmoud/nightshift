@@ -58,7 +58,8 @@ let refusal: Response | null;
 /** Shows which conversation the chat panel was asked to open. */
 const PanelProbe = () => {
   const panel = useChatPanel();
-  return <p data-testid="panel">{panel.opened ? `${panel.target.purpose}:${panel.target.sessionId ?? ""}:${panel.target.projectId ?? ""}` : "closed"}</p>;
+  const front = panel.chats.at(-1);
+  return <p data-testid="panel">{panel.opened && front !== undefined ? `${front.purpose}:${front.sessionId ?? ""}:${front.projectId ?? ""}` : "closed"}</p>;
 };
 
 const start = () => {
@@ -76,6 +77,11 @@ const lastSent = () => sent[sent.length - 1];
 const pick = async (name: string | RegExp, option: string) => {
   await userEvent.click(screen.getByRole("combobox", { name }));
   await userEvent.click(await screen.findByRole("option", { name: option }));
+};
+
+/** Opens how the council works, which waits behind its own button. */
+const openSettings = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Change: How the council works" }));
 };
 
 describe("a planning council", () => {
@@ -112,21 +118,22 @@ describe("a planning council", () => {
     start();
     const entries = await screen.findAllByTestId("council-entry");
     expect(entries.map((entry) => entry.dataset.kind)).toEqual(["asked", "answered", "answered", "edited", "edited", "verified", "decided", "joined", "left", "usage"]);
-    expect(entries[0]).toHaveTextContent("You asked question 1 of Bo");
-    expect(entries[0]).toHaveTextContent("Challenge this");
-    expect(entries[1]).toHaveTextContent("Bo answered question 1 on its own");
-    expect(entries[2]).toHaveTextContent("Ana answered question 1 after the others");
-    expect(entries[2]).toHaveTextContent("Changed its position");
-    expect(entries[3]).toHaveTextContent("Ana edited the plan");
+    expect(entries[0]).toHaveTextContent("Question 1: You asked Bo");
+    expect(entries[0]).toHaveTextContent("Find problems");
+    expect(entries[1]).toHaveTextContent("Bo: first answer");
+    expect(entries[2]).toHaveTextContent("Ana: reply to the others");
+    expect(entries[2]).toHaveTextContent("Changed its answer");
+    expect(entries[3]).toHaveTextContent("Ana changed the plan");
     expect(entries[4]).toHaveAttribute("data-flag", "stale");
-    expect(entries[4]).toHaveTextContent("Bo's edit was refused: it was made on an older version of the plan");
-    expect(entries[5]).toHaveTextContent("Bo verified the plan");
+    expect(entries[4]).toHaveTextContent("Bo's change was not saved: the plan had changed in the meantime");
+    expect(entries[5]).toHaveTextContent("Bo checked the changed plan");
     expect(entries[6]).toHaveTextContent("You decided question 1");
     expect(entries[9]).toHaveAttribute("data-flag", "budget");
-    expect(entries[9]).toHaveTextContent("Ana reached its budget at 50,000 tokens and takes no more turns");
+    expect(entries[9]).toHaveTextContent("Ana reached its limit at 50,000 tokens and answers no more");
     const [ana, bo] = screen.getAllByTestId("council-usage");
     expect(ana).toHaveTextContent("1,200 tokens used");
     expect(bo).toHaveTextContent("No usage reported yet");
+    await openSettings();
     expect(screen.getByTestId("council-capacity")).toHaveTextContent("This computer has 8 processors. Running now: claude 2.");
   });
 
@@ -142,9 +149,10 @@ describe("a planning council", () => {
     start();
     await screen.findAllByTestId("council-entry");
     expect(screen.queryByText(/past your warning/)).not.toBeInTheDocument();
+    await openSettings();
     detail = { ...BASE, entries: [...EVERY_KIND.slice(0, 3), { kind: "usage", participant: "p2", tokens: 9000, budget: false, at: AT }] };
     // A change the live stream reports reads the council again; a click does the same.
-    await userEvent.click(screen.getByRole("checkbox", { name: /Independent first answers/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /First answers are given alone/ }));
     expect(await screen.findByText("Bo has used 9,000 tokens, past your warning")).toBeInTheDocument();
     expect(screen.getAllByTestId("council-entry").at(-1)).toHaveAttribute("data-flag", "warning");
   });
@@ -152,60 +160,63 @@ describe("a planning council", () => {
   it("leaves `to` out for @names in the text, and sends the picked recipients as `to`", async () => {
     start();
     const composer = await screen.findByTestId("council-composer");
-    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
+    const message = within(composer).getByRole("textbox", { name: /Your message/ });
     await userEvent.type(message, "@Ana which store?");
-    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
+    await userEvent.click(within(composer).getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/messages", method: "POST", body: { text: "@Ana which store?", action: "ask" } }); });
 
     await userEvent.type(message, "Look again.");
     await pick("To", "Bo");
     await pick("To", "red");
-    await userEvent.click(within(composer).getByRole("button", { name: "Challenge this" }));
+    await userEvent.click(within(composer).getByRole("radio", { name: "Find problems" }));
+    await userEvent.click(within(composer).getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/messages", method: "POST", body: { text: "Look again.", action: "challenge", to: ["p2", "red"] } }); });
   });
 
   it("keeps what is typed while a message is still on its way", async () => {
     start();
     const composer = await screen.findByTestId("council-composer");
-    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
+    const message = within(composer).getByRole("textbox", { name: /Your message/ });
     const release = holdRequests("POST");
     await userEvent.type(message, "Which store?");
-    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
+    await userEvent.click(within(composer).getByRole("button", { name: "Send" }));
     await userEvent.type(message, " And why?");
     release();
     await waitFor(() => { expect(message).toHaveValue("And why?"); });
   });
 
-  it("sends each action button's own action", async () => {
+  it("sends the message with what was picked for it, and answers are asked for again after each", async () => {
     start();
     const composer = await screen.findByTestId("council-composer");
-    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
-    const buttons = { ask: "Ask", challenge: "Challenge this", verify: "Verify independently", compare: "Compare answers", apply: "Apply to the plan" } as const;
-    for (const [action, name] of Object.entries(buttons)) {
+    const message = within(composer).getByRole("textbox", { name: /Your message/ });
+    const wanted = { challenge: "Find problems", verify: "Check the facts", compare: "Compare the answers", apply: "Change the plan" } as const;
+    for (const [action, name] of Object.entries(wanted)) {
       await userEvent.type(message, `Do ${action}.`);
-      await userEvent.click(within(composer).getByRole("button", { name }));
+      await userEvent.click(within(composer).getByRole("radio", { name }));
+      await userEvent.click(within(composer).getByRole("button", { name: "Send" }));
       await waitFor(() => { expect(lastSent()?.body).toEqual({ text: `Do ${action}.`, action }); });
     }
-    expect(sent).toHaveLength(Object.keys(buttons).length);
+    expect(sent).toHaveLength(Object.keys(wanted).length);
+    await waitFor(() => { expect(within(composer).getByRole("radio", { name: "Answer" })).toBeChecked(); });
   });
 
   it("says a round is going on, and the council's own reason for a refusal", async () => {
     start();
     const composer = await screen.findByTestId("council-composer");
-    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
+    const message = within(composer).getByRole("textbox", { name: /Your message/ });
     refusal = json({ error: "invalid-request", detail: "@Nobody is nobody in this council" }, 400);
     await userEvent.type(message, "@Nobody look");
-    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
+    await userEvent.click(within(composer).getByRole("button", { name: "Send" }));
     expect(await within(composer).findByText("The council refused that: @Nobody is nobody in this council")).toBeInTheDocument();
     refusal = json({ error: "invalid-request", detail: "a round is going on" }, 409);
-    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
-    expect(await within(composer).findByText("A round is going on in this council. Wait for it to end, or stop it.")).toBeInTheDocument();
+    await userEvent.click(within(composer).getByRole("button", { name: "Send" }));
+    expect(await within(composer).findByText("They are still answering. Wait until they are done, or stop them.")).toBeInTheDocument();
   });
 
   it("stops a round that is going on", async () => {
     detail = { ...BASE, council: { ...BASE.council, busy: true } };
     start();
-    await userEvent.click(await screen.findByRole("button", { name: "Stop the round" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Stop them" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/stop", method: "POST", body: undefined }); });
   });
 
@@ -215,21 +226,21 @@ describe("a planning council", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add a participant" }));
     const join = await screen.findByTestId("council-join");
     await waitFor(async () => { await pick("Agent and model of the new participant", "codex · gpt-5"); });
-    await userEvent.type(within(join).getByRole("textbox", { name: "Label of the new participant" }), "Cy");
+    await userEvent.type(within(join).getByRole("textbox", { name: "Name of the new participant" }), "Cy");
     await userEvent.click(within(join).getByRole("button", { name: "Add to the council" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants", method: "POST", body: { host: "codex", model: "gpt-5", label: "Cy" } }); });
 
     const before = sent.length;
-    await userEvent.click(screen.getByRole("button", { name: "Take Bo out of the council" }));
-    const asked = await screen.findByRole("dialog", { name: "Take Bo out of the council?" });
+    await userEvent.click(screen.getByRole("button", { name: "Remove Bo from the council" }));
+    const asked = await screen.findByRole("dialog", { name: "Remove Bo from the council?" });
     expect(sent).toHaveLength(before);
-    await userEvent.click(within(asked).getByRole("button", { name: "Take out" }));
+    await userEvent.click(within(asked).getByRole("button", { name: "Remove" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined }); });
 
     // What a participant is told waits behind its own button, so the discussion stays near.
-    expect(screen.queryByRole("combobox", { name: "What Ana is told" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "What Ana reads from the others" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Change: Ana" }));
-    await pick("What Ana is told", "Everything said, word for word");
+    await pick("What Ana reads from the others", "Every answer, word for word");
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p1", method: "PATCH", body: { context: "transcript" } }); });
   });
 
@@ -240,17 +251,17 @@ describe("a planning council", () => {
     if (entry === undefined) throw new Error("no missing answer shown");
     expect(entry).toHaveTextContent("Bo gave no answer");
     expect(entry).toHaveTextContent("The agent is signed out.");
-    await userEvent.click(within(entry).getByRole("button", { name: "Open its conversation" }));
+    await userEvent.click(within(entry).getByRole("button", { name: "Open its chat" }));
     expect(screen.getByTestId("panel")).toHaveTextContent("plan:s-bo:p1");
   });
 
   it("keeps a message that is not sent yet when the page is left and opened again", async () => {
     start();
     const composer = await screen.findByTestId("council-composer");
-    await userEvent.type(within(composer).getByRole("textbox", { name: /Message to the council/ }), "Look at the costs.");
+    await userEvent.type(within(composer).getByRole("textbox", { name: /Your message/ }), "Look at the costs.");
     cleanup();
     start();
-    expect(within(await screen.findByTestId("council-composer")).getByRole("textbox", { name: /Message to the council/ })).toHaveValue("Look at the costs.");
+    expect(within(await screen.findByTestId("council-composer")).getByRole("textbox", { name: /Your message/ })).toHaveValue("Look at the costs.");
   });
 
   it("takes no group a name was typed for and left, and makes one only by its own line", async () => {
@@ -269,8 +280,8 @@ describe("a planning council", () => {
   it("asks one participant to read an edit back as soon as others are chosen for it", async () => {
     detail = { ...BASE, settings: { ...BASE.settings, verifying: { mode: "off", count: 0, verifiers: [] } } };
     start();
-    await screen.findByTestId("council-settings");
-    await pick("Who reads an edit back", "A number of participants other than the editor");
+    await openSettings();
+    await pick("Who checks a change to the plan", "Other participants");
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1", method: "PATCH", body: { verifying: { mode: "others", count: 1, verifiers: [] } } }); });
   });
 
@@ -278,41 +289,41 @@ describe("a planning council", () => {
     detail = { ...BASE, planRevision: null, entries: EVERY_KIND.slice(0, 1) };
     start();
     expect(await screen.findByTestId("council-plan-gone")).toHaveTextContent("Which store");
-    expect(screen.queryByRole("button", { name: "Decide" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write my decision" })).not.toBeInTheDocument();
   });
 
   it("opens a participant's own plan conversation", async () => {
     start();
     const [ana] = await screen.findAllByTestId("council-participant");
     if (ana === undefined) throw new Error("no participant shown");
-    await userEvent.click(within(ana).getByRole("button", { name: "Open its conversation" }));
+    await userEvent.click(within(ana).getByRole("button", { name: "Open its chat" }));
     expect(screen.getByTestId("panel")).toHaveTextContent("plan:s-ana:p1");
   });
 
   it("sends exactly the setting changed, each on its own", async () => {
     start();
-    await screen.findByTestId("council-settings");
+    await openSettings();
     const patched = async (body: unknown) => {
       await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1", method: "PATCH", body }); });
     };
-    await pick("What participants are told", "Everything said, word for word");
+    await pick("What each one reads from the others", "Every answer, word for word");
     await patched({ context: "transcript" });
-    await pick("Autonomy", "Manual: you direct every exchange");
+    await pick("How long they discuss", "They answer, then wait for you");
     await patched({ autonomy: "manual" });
-    await pick("Pace", "One group at a time");
+    await pick("How many answer at a time", "One group at a time");
     await patched({ pace: "groups" });
-    await userEvent.click(screen.getByRole("checkbox", { name: /Independent first answers/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /First answers are given alone/ }));
     await patched({ independentFirst: false });
-    await userEvent.type(screen.getByRole("combobox", { name: /Decisions that stay yours/ }), "the database{Enter}");
+    await userEvent.type(screen.getByRole("combobox", { name: /Decisions only you make/ }), "the database{Enter}");
     await patched({ ownerDecides: ["architecture", "the database"] });
-    await pick("Who edits the plan", "Everyone");
+    await pick("Who changes the plan", "Every participant");
     await patched({ editing: { mode: "all", editors: [] } });
     const before = sent.length;
-    await pick("Who reads an edit back", "The participants named");
+    await pick("Who checks a change to the plan", "The ones I pick");
     expect(sent).toHaveLength(before);
-    await pick("Verifiers", "Bo");
+    await pick("Who checks it", "Bo");
     await patched({ verifying: { mode: "named", count: 0, verifiers: ["p2"] } });
-    await userEvent.type(screen.getByRole("textbox", { name: /Warn at tokens/ }), "9000");
+    await userEvent.type(screen.getByRole("textbox", { name: /Warn me at/ }), "9000");
     await userEvent.tab();
     await patched({ warnAtTokens: 9000 });
     await userEvent.click(screen.getByRole("button", { name: "Move Bo earlier" }));
@@ -321,9 +332,9 @@ describe("a planning council", () => {
 
   it("keeps every topic and group named one right after the other while the council is slow to answer", async () => {
     start();
-    await screen.findByTestId("council-settings");
+    await openSettings();
     const answer = holdRequests("PATCH");
-    await userEvent.type(screen.getByRole("combobox", { name: /Decisions that stay yours/ }), "the database{Enter}the price{Enter}");
+    await userEvent.type(screen.getByRole("combobox", { name: /Decisions only you make/ }), "the database{Enter}the price{Enter}");
     await userEvent.click(screen.getByRole("button", { name: "Change: Bo" }));
     const groups = screen.getByRole("combobox", { name: "Groups of Bo" });
     for (const name of ["blue", "green"]) {
@@ -340,11 +351,11 @@ describe("a planning council", () => {
   it("records the owner's decision on the question it answers", async () => {
     detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
     start();
-    const [asked] = await screen.findAllByTestId("council-entry");
+    const [asked] = await screen.findAllByTestId("council-round");
     if (asked === undefined) throw new Error("no question shown");
-    await userEvent.click(within(asked).getByRole("button", { name: "Decide" }));
+    await userEvent.click(within(asked).getByRole("button", { name: "Write my decision" }));
     await userEvent.type(within(asked).getByRole("textbox", { name: /Your decision on question 1/ }), "SQLite.");
-    await userEvent.click(within(asked).getByRole("button", { name: "Record the decision" }));
+    await userEvent.click(within(asked).getByRole("button", { name: "Save my decision" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/decisions", method: "POST", body: { question: 1, text: "SQLite." } }); });
   });
 
@@ -372,7 +383,7 @@ describe("a planning council", () => {
     const [row] = await screen.findAllByTestId("council-participant");
     if (row === undefined) throw new Error("no participant shown");
     await userEvent.click(within(row).getByRole("button", { name: /^Change/ }));
-    const field = within(row).getByRole("textbox", { name: /^Label of/ });
+    const field = within(row).getByRole("textbox", { name: /^Name of/ });
     const before = sent.length;
     fireEvent.change(field, { target: { value: "にほん" } });
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });

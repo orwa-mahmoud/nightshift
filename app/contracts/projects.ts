@@ -1,4 +1,5 @@
-import type { ComputerFigures } from "./computer-use.js";
+import type { CatalogCopy } from "./catalogs.js";
+import type { RunningFigures } from "./computer-use.js";
 import type { HealthWords } from "./health.js";
 
 export const PROJECT_STATES = {
@@ -79,6 +80,8 @@ export const PROJECT_PATHS = {
   setup: "/api/projects/setup",
   /** POST a `MigrateRequest`: preview the migration of a project's records, or do it, by `ns migrate-state`. */
   migrate: "/api/projects/migrate",
+  /** POST a `StopToMigrateRequest`: stop a shift that stands in the way of a migration, as `ns stop-shift` does. Answers a `MigrateResponse`, what migrating comes to now. */
+  stopToMigrate: "/api/projects/migrate/stop-shift",
   /** POST a `RecordsRequest`: preview a change of a project's records folder, or do it. */
   records: "/api/projects/records",
   /** POST an `AcceptLinkRequest`: accept the project's own link that leads outside it. Only the person's own click does. */
@@ -114,7 +117,7 @@ export interface ProjectOverview {
   /** Its settings file is there and cannot be used, so no shift can start until it is put right. */
   readonly settingsDamaged: boolean;
   /** What its running shifts use of the computer together, as `ProjectComputerUse.now` tells it. */
-  readonly computer: Omit<ComputerFigures, "disk"> | null;
+  readonly computer: RunningFigures | null;
   /** The earliest time its records give, and the latest one of a shift, a plan, a draft or a decision, in UTC; null when none gives any. */
   readonly created: string | null;
   readonly updated: string | null;
@@ -163,8 +166,24 @@ export interface SetupResponse {
 
 export interface MigrateRequest {
   readonly projectId: string;
+  /** The `id` of each `CatalogCopy` that goes although the project's team gets it through Git. */
+  readonly teamCopies?: readonly string[];
   /** False previews and changes nothing. */
   readonly apply: boolean;
+}
+
+export interface StopToMigrateRequest {
+  readonly projectId: string;
+  /** The name of a `ShiftAtWork`. */
+  readonly shift: string;
+}
+
+/** A shift that works in a project's records now. */
+export interface ShiftAtWork {
+  /** Its name; empty for the one shift an early version kept. */
+  readonly shift: string;
+  /** It was told to stop, and whoever works on it has not left yet. */
+  readonly stopping: boolean;
 }
 
 /** What migrating a project's records changes, or changed. */
@@ -173,8 +192,8 @@ export interface MigrateResponse {
   readonly done: boolean;
   /** Nothing stands in the way of migrating. */
   readonly able: boolean;
-  /** The shifts at work, which have to be stopped first; an empty name is the one shift an early version kept. */
-  readonly atWork: readonly string[];
+  /** The shifts at work, which have to be stopped first. */
+  readonly atWork: readonly ShiftAtWork[];
   readonly moves: number;
   /** The punch lists kept in one file that become a contract and a file for each item. */
   readonly lists: number;
@@ -182,6 +201,10 @@ export interface MigrateResponse {
   readonly links: number;
   /** The decisions in the lists of filed shifts that get files of their own. */
   readonly decisions: number;
+  /** The snags written as lines of a log that get files of their own. */
+  readonly snags: number;
+  /** What the project keeps of the catalogs that one set for every project makes unneeded, or that differs from it. */
+  readonly copies: readonly CatalogCopy[];
   /** The command's own lines: every change, or what stands in the way. */
   readonly said: string;
   readonly project: ProjectSummary;

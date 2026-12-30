@@ -22,6 +22,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { AgentsAtWork } from "./AgentsAtWork";
 import { ArchiveButton } from "./ArchiveShift";
+import { useDeleting } from "./DeleteShift";
+import { PausedMenu } from "./PausedMenu";
 import { useArchiving } from "./use-archiving";
 import { useShifts, useTimelines } from "./api";
 import { type AtWork, atWork } from "./at-work";
@@ -97,25 +99,28 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       ),
     [choose, chosen, t],
   );
-  // A paused shift is there to go on with: its own page and the tick beside it archive it.
+  const deleting = useDeleting(projectId);
+  const askToDelete = deleting.ask;
+  // A paused shift is there to go on with, so closing it waits behind its menu.
+  const pausedMenu = useCallback((shift: ShiftSummary) => <PausedMenu shift={shift} disabled={busy} onArchive={() => { ask([shift]); }} onDelete={() => { askToDelete(shift); }} />, [ask, askToDelete, busy]);
   const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={busy && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
   const shared = useListColumns();
   const columns = useMemo(
     () => [
       { key: "pick", header: t("archiving.pick"), accessor: pick },
       ...shiftColumns(t, format, shared, standingColumn(t, works)),
-      { key: "actions", header: tCommon("columns.actions"), accessor: archiveOne },
+      { key: "actions", header: tCommon("columns.actions"), accessor: (shift: ShiftSummary) => archiveOne(shift) ?? pausedMenu(shift) },
     ],
-    [t, tCommon, format, shared, works, pick, archiveOne],
+    [t, tCommon, format, shared, works, pick, archiveOne, pausedMenu],
   );
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
   const shiftCard = useCallback(
     (shift: ShiftSummary) => (
-      <ShiftCard shift={shift} pick={pick(shift)} actions={archiveOne(shift)}>
+      <ShiftCard shift={shift} pick={pick(shift)} menu={isPaused(shift) && pausedMenu(shift)} actions={archiveOne(shift)}>
         <NowLine shift={shift} work={works.get(shift.id)} />
       </ShiftCard>
     ),
-    [works, pick, archiveOne],
+    [works, pick, archiveOne, pausedMenu],
   );
   const ids = all.map((shift) => shift.id);
 
@@ -188,6 +193,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         </Stack>
       )}
       {dialog}
+      {deleting.dialog}
     </QueryState>
   );
 };

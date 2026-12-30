@@ -3,7 +3,7 @@
 //! between hosts, a budget's events, and the session data the next redraw reads.
 
 use crate::session_words::{
-    decode, duration, extra, fields, host_words, is_count, items_words, ran_words, scale,
+    decode, duration, extra, fields, host_words, is_count, items_words, ran_on, ran_words, scale,
     session_dim, session_shared, session_total, shift_of, turn_words, turns, BY_FIELD,
 };
 use crate::shift_records::AgentRole;
@@ -348,7 +348,7 @@ impl Gathered {
         if counted.is_some() {
             self.counted = counted;
         }
-        let host = extra(raw, "host");
+        let host = &ran_on(raw);
         let ran = self.ran(host, extra(raw, "effort"));
         let sid: String = if line.sid == "-" {
             "—".to_owned()

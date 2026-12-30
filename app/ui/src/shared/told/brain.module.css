@@ -1,0 +1,52 @@
+.brain {
+  flex: none;
+  overflow: visible;
+}
+
+.fold {
+  stroke: #b8386c;
+  stroke-width: 1.5;
+}
+
+/* A short piece of light that runs the length of its fold, one fold after another. */
+.light {
+  stroke: #fff3a8;
+  stroke-width: 2;
+  stroke-dasharray: 0.22 1.4;
+  stroke-dashoffset: 0.24;
+  filter: drop-shadow(0 0 2px #ffd43b);
+  animation: run 3s ease-in-out infinite;
+}
+
+.light:nth-last-of-type(4) { animation-delay: 500ms; }
+.light:nth-last-of-type(3) { animation-delay: 1000ms; }
+.light:nth-last-of-type(2) { animation-delay: 1500ms; }
+.light:nth-last-of-type(1) { animation-delay: 1900ms; }
+
+/* Beside other icons: an outline as they are, its folds in the same colour. */
+.quiet .part {
+  fill: transparent;
+  stroke: currentcolor;
+  stroke-width: 2;
+}
+
+.quiet .fold {
+  stroke: currentcolor;
+  stroke-width: 1.7;
+}
+
+.quiet .light {
+  stroke: var(--mantine-primary-color-filled);
+  filter: none;
+}
+
+@keyframes run {
+  0% { stroke-dashoffset: 0.24; }
+  45%, 100% { stroke-dashoffset: -1.1; }
+}
+
+:global(:root[data-motion="reduced"]) .light { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .light { display: none; }
+}

@@ -1,5 +1,5 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
+import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, PAUSE_REASONS, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { PLAN_PATHS } from "@contracts/plans";
@@ -7,7 +7,8 @@ import type { TimelineEvent } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { fillPath } from "@shared/api/paths";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,11 +35,11 @@ const SHIFT: ShiftDetail = {
   closed: 0,
   openItemId: "r0un",
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
-  models: [{ host: "claude", model: "claude-haiku" }],
+  models: [{ host: "claude", connection: null, model: "claude-haiku" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
-    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], builder: null },
-    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, receiptId: null, criteria: [], builder: { host: "codex", model: "gpt-6.2-sol", effort: "low" } },
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], builder: null },
+    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: { host: "codex", model: "gpt-6.2-sol", effort: "low" } },
   ],
   receipts: [{ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt }],
   evidence: [],
@@ -89,6 +90,7 @@ describe("the shift page", () => {
       if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt, markdown: RECEIPT });
       if (url.endsWith("/shifts/tidy-logs")) return json(SHIFT);
       if (url.endsWith("/shifts/tidy-logs/diff")) return json(diffAnswer);
+      if (url.endsWith("/running")) return json({ running: [] });
       return new Response(null, { status: 204 });
     });
   });
@@ -130,6 +132,39 @@ describe("the shift page", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
+  it("goes on to the project's shifts once the shift is deleted, though the page learns first that it is gone", async () => {
+    let gone = false;
+    let readAfter = false;
+    let answer = (): void => undefined;
+    stubFetch(({ url, method }) => {
+      if (method === "POST" && url.endsWith("/delete")) {
+        gone = true;
+        return new Promise<Response>((resolve) => { answer = () => { resolve(json({ outcome: "deleted", shiftId: "tidy-logs" })); }; });
+      }
+      if (url.endsWith("/delete-preview")) return json({ name: "tidy-logs", title: "Tidy the logs", atWork: null, worktrees: [], branches: [], stays: [] });
+      if (url.endsWith("/shifts/tidy-logs")) readAfter = gone;
+      if (url.endsWith("/shifts/tidy-logs")) return gone ? json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound) : json({ ...SHIFT, state: SHIFT_STATES.stopped, pause: { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.owner, said: null } });
+      return new Response(null, { status: 204 });
+    });
+    const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }, { path: "/projects/:projectId", element: <p>The project</p> }], { initialEntries: ["/projects/p1/shifts/tidy-logs"] });
+    const ReadAgain = () => {
+      const queryClient = useQueryClient();
+      return <button type="button" data-testid="read-again" onClick={() => { void queryClient.invalidateQueries(); }} />;
+    };
+    renderWithProviders(<><ReadAgain /><RouterProvider router={router} /></>);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete the shift" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(await dialog.findByRole("textbox"), "Tidy the logs");
+    await userEvent.click(dialog.getByRole("button", { name: "Delete the shift" }));
+    await waitFor(() => { expect(gone).toBe(true); });
+    // The server tells of the changed folder before it answers.
+    fireEvent.click(screen.getByTestId("read-again"));
+    await waitFor(() => { expect(readAfter).toBe(true); });
+    answer();
+    expect(await screen.findByText("The project")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?tab=shifts");
+  });
+
   it("leads to the project's own page when the project cannot be read, as with its drive unplugged", async () => {
     stubFetch(({ url }) => (url === "/api/projects" ? json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/drive/harbor", state: "missing" }] }) : json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound)));
     const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }, { path: "/projects/:projectId", element: <p>The project</p> }], { initialEntries: ["/projects/p1/shifts/tidy-logs"] });
@@ -152,13 +187,13 @@ describe("the shift page", () => {
     await waitFor(() => { expect(box).toHaveValue("And test it."); });
   });
 
-  it("lets an agent show one part of the page, and offers it no settings once the shift is over", async () => {
+  it("lets an agent show one part of the page, the settings of a shift that is over among them", async () => {
     stubFetch(({ url }) => (url.endsWith("/shifts/tidy-logs") ? json({ ...SHIFT, state: SHIFT_STATES.ended }) : new Response(null, { status: 204 })));
     const catalog = start();
     await screen.findByTestId("shift-page");
     await catalog.execute({ key: "shift.tab", args: { tab: "log" }, idempotencyKey: "tab-1" });
     expect(await screen.findByRole("radio", { name: "Shift log" })).toBeChecked();
-    expect(catalog.describe("shift.tab")?.arguments.properties.tab).toMatchObject({ enum: expect.not.arrayContaining(["settings"]) as unknown });
+    expect(catalog.describe("shift.tab")?.arguments.properties.tab).toMatchObject({ enum: expect.arrayContaining(["settings"]) as unknown });
   });
 
   it("adds a sent message to the thread, and a reason of only spaces stops the shift with no reason", async () => {

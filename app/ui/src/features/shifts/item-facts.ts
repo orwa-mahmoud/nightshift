@@ -1,26 +1,52 @@
-import { ITEM_STATES, SHIFT_STATES, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
+import { placeOf, useHostName } from "@shared/agents/use-host-name";
+import { AGENT_ROLES, ITEM_STATES, SHIFT_STATES, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { useFormat } from "@shared/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtWork } from "./at-work";
 import { figureAt, useAgentName } from "./floor/agent-name";
 import type { Cast } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
+import { COORDINATOR, HELPER } from "./floor/replay";
+import { useHelperName } from "./HelperLine";
 import { tokensOf } from "./receipt-tokens";
 import { coordinatorModels, type ShiftPace } from "./shift-insights";
+
+/** The role words a receipt names its workers by, as its records write them. */
+const RECORDED_ROLES = { Coordinator: AGENT_ROLES.coordinator, Builder: AGENT_ROLES.builder, Reviewer: AGENT_ROLES.reviewer, Judge: AGENT_ROLES.judge } as const;
+
+/** Who a receipt names, each role in the reader's words. */
+export const useReceiptAgent = () => {
+  const workerName = useWorkerName();
+  return useCallback(
+    (agent: string) => {
+      const said = (word: string) => (word in RECORDED_ROLES ? workerName({ role: RECORDED_ROLES[word as keyof typeof RECORDED_ROLES], number: null }).trim() : word);
+      return agent.split(" · ").map((part) => part.split(", ").map(said).join(", ")).join(" · ");
+    },
+    [workerName],
+  );
+};
 
 /** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
 export const useChips = (shift: ShiftDetail, cast: Cast) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
-  const chip = (key: string, model: string | null, host: string, role?: string) => ({
+  const helperName = useHelperName();
+  const chip = (key: string, model: string | null, ran: Parameters<typeof placeOf>[0], role?: string) => ({
     key,
-    label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
-    colour: modelColourOf(model ?? host),
+    label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), hostName(placeOf(ran))].join(" · "),
+    colour: modelColourOf(model ?? ran.host),
   });
+  /** Chips that read the same as one, with their number. */
+  const alikeAsOne = <T extends { readonly label: string }>(chips: readonly T[]): readonly T[] =>
+    chips.filter(({ label }, at) => chips.findIndex((other) => other.label === label) === at).map((first) => {
+      const count = chips.filter((other) => other.label === first.label).length;
+      return count === 1 ? first : { ...first, label: t("itemView.times", { count, agent: first.label }) };
+    });
   /** The candidates an item's own line plans, those alike as one chip with their number. */
   const candidatesOf = (item: ShiftItem) => {
     const { planned } = shift;
@@ -29,15 +55,23 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     const own = planned?.roles.builder ?? planned?.coordinator ?? coordinatorModels(shift)[0] ?? null;
     const planning = competition.candidates.flatMap((line) => {
       const seat = line ?? item.builder ?? own;
-      return seat?.host === undefined ? [] : [chip("", seat.model ?? null, seat.host)];
+      return seat?.host === undefined ? [] : [chip("", seat.model ?? null, { ...seat, host: seat.host })];
     });
-    const first = planning.filter(({ label }, at) => planning.findIndex((other) => other.label === label) === at);
-    return first.map(({ label, colour }) => {
-      const count = planning.filter((other) => other.label === label).length;
-      return { key: `candidate-${label}`, label: count === 1 ? label : t("itemView.times", { count, agent: label }), colour };
-    });
+    return alikeAsOne(planning).map((chipOf) => ({ ...chipOf, key: `candidate-${chipOf.label}` }));
   };
   const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
+  /** Who an item no agent of its own worked is meant for, or was worked by. */
+  const meantFor = (item: ShiftItem, isHelped: boolean) => {
+    const isOpen = item.state === ITEM_STATES.open;
+    const candidates = isOpen ? candidatesOf(item) : [];
+    if (candidates.length > 0) return candidates;
+    if (isOpen && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder)];
+    // One left to the Coordinator names it where others work too; alone, it would be on every card.
+    if (alone && (isOpen || !isHelped)) return [];
+    const [own] = coordinatorModels(shift);
+    // Beside a helper it is told apart by its role.
+    return own === undefined ? [] : [chip("planned", own.model, own, isHelped ? workerName({ role: COORDINATOR, number: null }) : undefined)];
+  };
   return (item: ShiftItem, work: AtWork) => {
     const now = work.agents.map((worker) => ({
       key: worker.id,
@@ -47,16 +81,14 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     if (now.length > 0) return now;
     const worked = shift.agents.filter((agent) => agent.itemId === item.id).flatMap((agent) => {
       const role = workerName(agent);
-      return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host, role));
+      return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model, role));
     });
-    if (worked.length > 0) return worked;
-    const candidates = item.state === ITEM_STATES.open ? candidatesOf(item) : [];
-    if (candidates.length > 0) return candidates;
-    if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];
-    // One left to the Coordinator names it where others work too; alone, it would be on every card.
-    if (alone) return [];
-    const [own] = coordinatorModels(shift);
-    return own === undefined ? [] : [chip("planned", own.model, own.host)];
+    const helped = cast.helpers.filter(({ itemId }) => itemId === item.id).map((helper) => ({
+      key: `helper-${helper.id}`,
+      label: [workerName({ role: HELPER, number: null }), helperName(helper)].join(" · "),
+      colour: modelColourOf(helper.model ?? helper.host),
+    }));
+    return [...(worked.length > 0 ? worked : meantFor(item, helped.length > 0)), ...alikeAsOne(helped)];
   };
 };
 
@@ -90,6 +122,7 @@ export const useItemFacts = ({ shift, work, pace, cast }: Readonly<{ shift: Shif
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const chipsOf = useChips(shift, cast);
+  const receiptAgent = useReceiptAgent();
   const receipts = new Map(shift.receipts.map((receipt) => [receipt.itemId, receipt]));
   return (item: ShiftItem): ItemFacts => {
     const receipt = receipts.get(item.id);
@@ -107,9 +140,9 @@ export const useItemFacts = ({ shift, work, pace, cast }: Readonly<{ shift: Shif
     return {
       work: own,
       chips,
-      who: chips.length === 0 ? (receipt?.agent ?? "") : chips.map((chip) => chip.label).join(", "),
+      who: chips.length === 0 ? receiptAgent(receipt?.agent ?? "") : chips.map((chip) => chip.label).join(", "),
       working,
-      started: receipt !== undefined || pace.workingSince.has(item.id),
+      started: receipt !== undefined || pace.begun.has(item.id),
       startedAt: receipt?.startedAt ?? since,
       endedAt: ahead ? undefined : receipt?.endedAt,
       time: timeOf(),

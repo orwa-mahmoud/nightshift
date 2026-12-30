@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::workspace::LINK_FILE;
+use nightshift_application::project::workspace::LINK_FILE;
 use serde_json::json;
 
 use crate::support::{execute, native_hook, plugin_root, spelled, Fixture, HookCall};

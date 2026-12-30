@@ -1,5 +1,6 @@
 import type { ProjectHistory } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
+import { folderOf } from "@core/path-names";
 import { Accordion, Stack, Text } from "@mantine/core";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -11,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import { type Subject, SUBJECT_FIELDS, subjectsOf } from "./condensed";
 
 /** The subject files stand beside the index, in a folder of their own. */
-const subjectFile = (indexPath: string, name: string): string => `${indexPath.slice(0, indexPath.lastIndexOf("/"))}/history/${name}.md`;
+const subjectFile = (indexPath: string, name: string): string => `${folderOf(indexPath)}/history/${name}.md`;
 
 const SubjectBody = ({ projectId, indexPath, subject }: Readonly<{ projectId: string; indexPath: string | null; subject: Subject }>) => {
   const { t } = useTranslation(NAMESPACES.history);

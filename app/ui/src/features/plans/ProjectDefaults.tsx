@@ -12,16 +12,14 @@ import { Saved } from "@shared/ui/Saved";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, seatOfChoice, useWorkers } from "./api";
+import { atEffort, choiceOfSeat, sameSeat, seatOfChoice, useWorkers } from "./api";
 import { EffortField, SeatSelect, useKeptEffort } from "./assignments/SeatPick";
 
 const ROLES = Object.values(SEAT_ROLES);
 const COLUMNS = { base: 1, sm: ROLES.length };
 
 /** A default as the project keeps it, with an empty part for one it does not say; null for one that names no agent. */
-const seatKept = ({ host, model, effort }: AgentSeat): Seat | null => (host === "" ? null : { host, ...(model === "" ? {} : { model }), ...(effort === "" ? {} : { effort }) });
-
-const sameSeat = (left: Seat | null, right: Seat | null): boolean => left?.host === right?.host && left?.model === right?.model && left?.effort === right?.effort;
+const seatKept = ({ host, connection, model, effort }: AgentSeat): Seat | null => (host === "" ? null : { host, ...(connection === "" ? {} : { connection }), ...(model === "" ? {} : { model }), ...(effort === "" ? {} : { effort }) });
 
 /** Who does a role's work while the project names nobody for it. */
 const useUnsetWords = () => {
@@ -56,7 +54,7 @@ const RoleDefault = ({ projectId, role, saved, choices }: Readonly<{ projectId: 
         disabled={busy !== null}
       />
       {seat !== null && (
-        <EffortField size="xs" label={t("agents.fields.effort")} aria-label={t("agents.fields.effortOf", { name })} seat={seat} onChange={(effort) => { setPicked({ ...seatOfChoice(choiceOfSeat(seat) ?? ""), ...(effort === null ? {} : { effort }) }); }} disabled={busy !== null} />
+        <EffortField size="xs" label={t("agents.fields.effort")} aria-label={t("agents.fields.effortOf", { name })} seat={seat} onChange={(effort) => { setPicked(atEffort(seat, effort)); }} disabled={busy !== null} />
       )}
       <ModelFlag seat={seat} />
       <Group gap="xs">

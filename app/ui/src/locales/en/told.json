@@ -1,0 +1,146 @@
+{
+  "open": "Context",
+  "title": "The agent's context",
+  "holds": "{{agent}} holds about {{tokens}} tokens of what is listed here.",
+  "wouldHold": "If {{agent}} was given all of this, it takes about {{tokens}} tokens.",
+  "reported": "This is what the conversation's own record says it was given.",
+  "workedOut": "The conversation's record does not say what {{agent}} loaded. This list is worked out from the files it reads: likely, not certain.",
+  "notKnown": "Which files {{agent}} reads is not known, so its instruction files are not listed.",
+  "find": "Find by name, words or file",
+  "noneFound": "Nothing here matches.",
+  "nobodyTitle": "No agent has worked this shift yet",
+  "nobody": "Once one does, its context is listed here.",
+  "allMemories": "All saved memories",
+  "takes": "about {{tokens}} tokens",
+  "wouldTake": "would take about {{tokens}} tokens",
+  "changed": "Changed since it was given",
+  "text": "Text",
+  "linkTo": "A link to {{path}}. A change is written to that file.",
+  "saved": "Saved. Conversations that start from now on are told the new text.",
+  "kinds": {
+    "instructions": "Instructions",
+    "memory": "Saved memories",
+    "skill": "Skills",
+    "nightshift": "From Nightshift"
+  },
+  "parts": {
+    "purpose": "What the conversation is for",
+    "character": "The character it acts as",
+    "contract": "The shift's agreement",
+    "item": "The item in hand",
+    "notices": "Nightshift's notices"
+  },
+  "owners": {
+    "person": "Yours",
+    "project": "The project's",
+    "company": "Your company's",
+    "plugin": "From a plugin",
+    "agent": "The agent's own",
+    "nightshift": "From Nightshift",
+    "synced": "From your account"
+  },
+  "standings": {
+    "whole": "Given whole",
+    "start": "Only its beginning",
+    "named": "Only its name and what it is for",
+    "later": "Given once it works on matching files",
+    "unread": "There, but not given",
+    "expected": "Likely given"
+  },
+  "locks": {
+    "plugin": "It comes with a plugin. An update of the plugin would write over a change.",
+    "company": "Your company sets it for everybody.",
+    "agent": "The agent writes this file itself, and its maker advises against changing it by hand.",
+    "builtIn": "It is built into the agent, in no file of yours.",
+    "nightshift": "Nightshift gives it. Change it where it is kept: a character or a skill on the Characters page, a shift's items in its plan.",
+    "synced": "It comes from your account with the agent's maker. The next sync could write over a change, so change it there."
+  },
+  "actions": {
+    "edit": "Edit",
+    "save": "Save",
+    "delete": "Delete",
+    "readAgain": "Read the file again"
+  },
+  "delete": {
+    "title": "Delete {{name}}?",
+    "names": "This is deleted: {{path}}",
+    "folder": "It is a whole folder. Files in it: {{files}}.",
+    "link": "Only the link goes. The file it leads to stays: {{path}}",
+    "index": "The line that leads to it goes too, from {{path}}",
+    "forGood": "It cannot be brought back."
+  },
+  "memories": {
+    "title": "Saved memories",
+    "intro": "What the agents on this computer saved by themselves, in every project. Press one to read, change or delete it.",
+    "emptyTitle": "No saved memories",
+    "empty": "When an agent saves something to remember, it is listed here.",
+    "unreadable": "This could not be read: {{problem}}",
+    "index": "Index",
+    "everyProject": "Every project",
+    "about": "About",
+    "project": "Project",
+    "agent": "Agent",
+    "tokens": "Tokens"
+  },
+  "review": {
+    "open": "Look for overlap",
+    "title": "Look for overlap",
+    "session": "Agents' context",
+    "about": "An agent reads the instructions, the saved memories and your own skills as text, and says what is said twice, what contradicts and what is out of date. It changes nothing: you decide about each edit it proposes.",
+    "scope": "What it reads",
+    "scopes": {
+      "one": "{{agent}}'s context",
+      "every": "The context of every agent"
+    },
+    "agent": "Agent that reads",
+    "noAgent": "Choose the agent that reads.",
+    "cannot": "This agent cannot hold a conversation here. Choose another.",
+    "codexOwn": "Codex always loads your own AGENTS.md as well, so it is told that file and reviews it too.",
+    "size": "Texts: {{texts}} · about {{tokens}} tokens",
+    "start": "Start",
+    "findings": "What it found",
+    "reading": "It is reading. Texts: {{texts}}. You can close this and come back from its conversation.",
+    "nothing": "It stopped without a list of findings. Its conversation says why.",
+    "cleanTitle": "Nothing to report",
+    "clean": "Texts read: {{texts}}. It found nothing said twice, contradicting or out of date.",
+    "unchanged": "A file changes only when you accept an edit to it.",
+    "openConversation": "Open its conversation",
+    "abouts": {
+      "overlap": "Said twice",
+      "contradiction": "Contradicts",
+      "outdated": "Out of date"
+    },
+    "line": "line {{line}}",
+    "lines": "lines {{from}} to {{to}}",
+    "replace": "Replace",
+    "remove": "Remove",
+    "with": "With",
+    "accept": "Accept this edit",
+    "acceptDelete": "Delete the file",
+    "accepted": "Accepted. The file has the change.",
+    "moved": "These lines are not in the file any more, so this edit cannot be made.",
+    "noEdit": "It proposes no edit here.",
+    "deleteTitle": "Delete this file?",
+    "deleteBody": "Nothing of it would be left, so all of it is deleted, a skill with its whole folder: {{path}} It cannot be brought back."
+  },
+  "ways": {
+    "label": "How to look at it",
+    "picture": "Picture",
+    "list": "By name"
+  },
+  "everyKind": "Show every kind",
+  "hold": {
+    "held": "Held now",
+    "short": "Held, shortened",
+    "later": "Read only when needed"
+  },
+  "picture": {
+    "label": "What fills the agent's context",
+    "kinds": "What each colour is",
+    "share": "{{tokens}} tokens, {{percent}} of what it holds",
+    "parts_one": "{{count}} part, {{tokens}} tokens",
+    "parts_other": "{{count}} parts, {{tokens}} tokens",
+    "together_one": "{{kind}}: {{count}} small one",
+    "together_other": "{{kind}}: {{count}} small ones"
+  }
+}

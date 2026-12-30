@@ -507,6 +507,7 @@ describe("the projects screen", () => {
       alertAt: 2000,
       parts: { worktrees: 0, build: 0, logs: 0, records: 320_000_000 },
       trees: [],
+      gives: [],
       ...over,
     });
     const urlOf = (input: RequestInfo | URL): string => (typeof input === "string" ? input : input instanceof URL ? input.href : input.url);

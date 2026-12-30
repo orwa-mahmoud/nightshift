@@ -1,13 +1,14 @@
 import type {
   CouncilAction,
   CouncilContext,
+  CouncilEntry,
   CouncilMessageRequest,
   CouncilParticipant,
   CouncilSettingsChange,
   ParticipantChange,
   ParticipantRequest,
 } from "@contracts/council";
-import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, PARTICIPANT_STATES } from "@contracts/council";
+import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, COUNCIL_ENTRY_KINDS, PARTICIPANT_STATES } from "@contracts/council";
 import { type Seat, seatOf } from "@contracts/agents";
 import type { AskedSeat } from "@shared/agents/use-seat-asked";
 import { isRecord, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
@@ -84,6 +85,20 @@ export const groupsOf = (participants: readonly CouncilParticipant[]): string[] 
 ];
 
 export const isPresent = (participant: CouncilParticipant): boolean => participant.state !== PARTICIPANT_STATES.left;
+
+/** One question with what came of it, up to the next one; what came before any question has none. */
+export interface Round {
+  readonly asked: Extract<CouncilEntry, { kind: typeof COUNCIL_ENTRY_KINDS.asked }> | null;
+  readonly rest: readonly CouncilEntry[];
+}
+
+/** The council's record by question, in order. */
+export const roundsOf = (entries: readonly CouncilEntry[]): Round[] =>
+  entries.reduce<Round[]>((rounds, entry) => {
+    if (entry.kind === COUNCIL_ENTRY_KINDS.asked) return [...rounds, { asked: entry, rest: [] }];
+    const last = rounds.at(-1) ?? { asked: null, rest: [] };
+    return [...rounds.slice(0, -1), { ...last, rest: [...last.rest, entry] }];
+  }, []);
 
 /** The participants still in the council in the order they take turns: the custom order first, then the rest in the council's own order. */
 export const inTurnOrder = (participants: readonly CouncilParticipant[], turns: readonly string[]): CouncilParticipant[] => {

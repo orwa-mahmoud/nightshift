@@ -99,6 +99,18 @@ current folders already. Doctor says when there are some, and the app offers it 
 The app shows a decision that is still an entry with the same name and the same answer. A new answer or a label
 needs the file.
 
+## Snags in old logs
+
+Early versions kept a shift's findings as bullets of one log, its `snag-log.md`. The same command gives
+each of them a file in the shift's `inbox/snags/`, for a live shift, the project's log, and a filed shift,
+also in a project that is at the current folders already. The preview shows what it will do. The app's
+migrate window does the same. Doctor says when there are some.
+
+- Each file keeps every word of the entry: what was found, the evidence, and what was done.
+- The log becomes a page with a link to each file, and keeps the text that is no snag, which the command names.
+- A snag that has a file already gets no second one.
+- Run again, it finds nothing to do.
+
 ## Settings filed without their shift
 
 Early versions put a shift's settings, usage readings and findings in a folder of the archive each time it ended,
@@ -109,6 +121,21 @@ folders already, and removes the folders this leaves empty.
 - The settings the shift last ran with go to `.nightshift/shifts/<shift>/runtime/shift-policy.json`.
 - When a shift ended several times, each earlier copy stays beside them, with the id of its ending in its name.
 - A folder whose shift is not known stays as it is, and is named.
+
+## Copies from the catalogs
+
+The catalogs are one set for every project. The same command takes out of the project what it keeps of them only
+to say the same, also in a project that is at the current folders already. Doctor says when there is some.
+
+- A copy that says what every project reads already goes.
+- A copy that says the same in several projects is written once for every project first, and then goes. Only this
+  project's own copy goes; run the command in each of the others, or use the offer on the app's Catalogs page,
+  which covers them together.
+- Folders of entries and a template that the project's rules name become yours for every project when every
+  project that names some agrees.
+- What says something else stays the project's own, and is named. So does a folder inside the project.
+- What Git brings to the project's team stays until you choose it: tick it in the app's window, or name it, as in
+  `ns migrate-state --team-copy gates/languages/php`. A setting is `gates/--folders` or `gates/--template`.
 
 ## A project shared through Git, with several clones
 

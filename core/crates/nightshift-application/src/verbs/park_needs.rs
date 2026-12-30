@@ -3,14 +3,15 @@
 //! entry name the same categories. Running it again adds nothing. Exit 0 ok, 1 usage, 2 the
 //! entry cannot be written.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::record::decisions::{park_about, parking_add, StoreError};
+use crate::shift::shift_page::parking_entries;
 use nightshift_domain::punch;
-use nightshift_infra::decisions::{park_about, parking_add, StoreError};
-use nightshift_infra::shift_page::parking_entries;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/park-needs.txt");
 
@@ -72,7 +73,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(workspace) => workspace,
         Err(code) => return code,
     };
-    if !records_folder(&workspace).is_dir() {
+    if !records_folder(&workspace).holds_folder() {
         eprintln!("park-needs: {} — run setup first", no_records(&workspace));
         return 2;
     }
@@ -103,7 +104,7 @@ pub(super) fn park(site: &Site) -> Result<Vec<Need>, String> {
     let lot = parking_entries(site).or_else(|| site.path("parking-lot"));
     let parked = lot
         .as_ref()
-        .filter(|l| l.is_file())
+        .filter(|l| l.holds_file())
         .and_then(|l| fs::read_to_string(l).ok())
         .unwrap_or_default();
     let added = unparked(site, &parked);
@@ -156,7 +157,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, Option<String>), u8> {
 
 /// The workspace of `project`: the folder itself, or the one its link names.
 fn workspace(project: &Path) -> Result<PathBuf, u8> {
-    let Ok(host) = nightshift_infra::paths::resolved(project) else {
+    let Ok(host) = crate::system::fs::resolved(project) else {
         eprintln!("park-needs: cannot cd to {}", project.display());
         return Err(1);
     };
@@ -169,7 +170,7 @@ fn workspace(project: &Path) -> Result<PathBuf, u8> {
 /// The gaps the preflight finds that the `parked` lot does not hold yet, each once.
 fn unparked(site: &Site, parked: &str) -> Vec<Need> {
     let mut added: Vec<Need> = Vec::new();
-    for (category, title) in nightshift_infra::preflight_needs::assess(site).gaps() {
+    for (category, title) in crate::rules::preflight_needs::assess(site).gaps() {
         let need = Need {
             category,
             item: punch::without_id(&title).to_owned(),

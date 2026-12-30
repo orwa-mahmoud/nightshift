@@ -1,10 +1,10 @@
 import type { Assignment, ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
-import { ITEM_STATES } from "@contracts/plans";
+import { ITEM_STATES, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { Accordion, Badge, Code, Group, Stack, Text } from "@mantine/core";
 import { usePlainView } from "@shared/characters/characters";
 import { useFormat } from "@shared/format";
-import { Blocks } from "@shared/markdown/Blocks";
+import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import type { Block, RecordSection } from "@shared/markdown/parse";
 import { recordParts, sectionKey } from "@shared/markdown/parse";
@@ -13,6 +13,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { byCategory } from "./check-categories";
 import { RecordPart } from "./RecordPart";
+import { useLimitWords } from "./use-limit-words";
 
 /** The contract section that holds a plan's gates. */
 const GATES_SECTION = "gates";
@@ -45,14 +46,14 @@ export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
   const said = (gates?.blocks ?? []).filter((block) => !listsOnly(block, plan.gates));
   return (
     <Stack gap="sm" data-testid="plan-gates">
-      {said.length > 0 && <Blocks blocks={said} />}
+      {said.length > 0 && <Blocks blocks={said} context={PROSE} />}
       {plan.gates.length === 0 ? (
         <Text size="sm" c="dimmed">
           {t("gates.none")}
         </Text>
       ) : (
         byCategory(plan.gates, (command) => command).map(([category, commands]) => (
-          <Group key={category} gap="xs" align="flex-start" wrap="nowrap" data-category={category}>
+          <Group key={category} gap="xs" align="baseline" wrap="nowrap" data-category={category}>
             <Text size="xs" c="dimmed" tt="uppercase" fw={500} w={120} style={{ flex: "none" }}>
               {tShifts(`checks.categories.${category}`)}
             </Text>
@@ -71,7 +72,7 @@ export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
 };
 
 /** A plan's contract as its sections, each opened on its own, read as text and never as Markdown; with `onEdit`, each can be changed. */
-export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: ((heading: string) => void) | undefined }>) => {
+export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { sections } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
   const keyOf = (section: RecordSection, index: number) => `${String(index)}-${section.heading}`;
@@ -88,14 +89,7 @@ export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: (
         <Accordion.Item key={keyOf(section, index)} value={keyOf(section, index)}>
           <Accordion.Control>{section.heading === "" ? t("contractOpening") : <InlineText text={section.heading} />}</Accordion.Control>
           <Accordion.Panel>
-            <Blocks blocks={section.blocks} />
-            {onEdit !== undefined && section.heading !== "" && (
-              <Group justify="flex-end">
-                <Button size="compact-xs" variant="subtle" aria-label={`${t("changeRoles")}: ${section.heading}`} onClick={() => { onEdit(section.heading); }}>
-                  {t("changeRoles")}
-                </Button>
-              </Group>
-            )}
+            <Blocks blocks={section.blocks} context={PROSE} />
           </Accordion.Panel>
         </Accordion.Item>
       ))}
@@ -112,7 +106,14 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
   const assignmentName = useAssignmentName();
   /** Who a line names; in plain view its agent alone. */
   const nameOf = ({ character, ...agent }: Assignment): string => assignmentName(plain || character === undefined ? agent : { ...agent, character });
-  const reviewSaid = (review: NonNullable<PlanItem["review"]>): string => (review === "none" ? t("reviewNone") : nameOf(review));
+  const limitWords = useLimitWords();
+  /** Who reviews, with several how they agree, and for how many rounds. */
+  const reviewSaid = ({ review, reviewing, reviewRounds }: PlanItem): string => {
+    if (review === REVIEW_CHOICES.none) return t("reviewNone");
+    const names = format.names(review.map(nameOf));
+    const how = [review.length > 1 && typeof reviewing === "string" ? t(`reviewers.agree.${reviewing}.name`) : "", limitWords(reviewRounds)].filter((part) => part !== "");
+    return how.length === 0 ? names : `${names} (${how.join(" · ")})`;
+  };
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = format.names([...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])]);
     const judged = t("competition.judgedBy", { names });
@@ -134,7 +135,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             <Text size="xs" c="dimmed">
               {[
                 item.builder === null ? null : `${t("builtBy")}: ${nameOf(item.builder)}`,
-                item.review === null ? null : `${t("review")}: ${reviewSaid(item.review)}`,
+                item.review.length === 0 ? null : `${t("review")}: ${reviewSaid(item)}`,
                 item.fallback.length === 0 ? null : `${t("fallback")}: ${format.names(item.fallback.map(nameOf))}`,
                 item.competition === null ? null : t("competition.inPlan", { count: item.competition.count, pace: item.competition.paceWords }),
                 item.competition === null ? null : t("competition.builtBy", { names: format.names(item.competition.candidates.map((lane) => (lane === null ? t("competition.itemsBuilder") : nameOf(lane)))) }),

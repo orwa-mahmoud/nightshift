@@ -66,6 +66,32 @@ fn a_project_without_a_shift_is_purged() {
 }
 
 #[test]
+fn a_project_is_purged_while_the_app_still_writes_into_its_records() {
+    let app = App::new("purge-written");
+    app.0.write("app/.nightshift/a-note.md", "");
+    let records = app.0.path("app/.nightshift");
+    let writer = std::thread::spawn({
+        let records = records.clone();
+        move || {
+            // It writes from the first file the delete takes until well inside the time it goes on.
+            while records.join("a-note.md").exists() {
+                std::thread::yield_now();
+            }
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(600);
+            let mut n = 0;
+            while std::time::Instant::now() < until && records.is_dir() {
+                n += 1;
+                let _ = fs::write(records.join(format!("late-{n}")), "");
+            }
+        }
+    });
+    let (said, code) = purge(&app.0, "app", "app/.nightshift");
+    writer.join().expect("the writer ends");
+    assert_eq!(code, 0, "{said}");
+    assert!(!records.exists(), "{said}");
+}
+
+#[test]
 fn a_clone_is_purged_with_a_shift_another_one_started() {
     let app = App::ignoring("purge-clone", "");
     app.done(&["scaffold", "shared"]);
@@ -208,7 +234,7 @@ fn records_stay_while_the_list_that_may_share_them_cannot_be_read() {
 fn a_purge_that_was_cut_short_is_finished_by_the_next() {
     use std::os::unix::fs::PermissionsExt;
 
-    use nightshift_infra::workspace::LINK_FILE;
+    use nightshift_application::project::workspace::LINK_FILE;
 
     let app = App::new("purge-cut-short");
     let b = &app.0;

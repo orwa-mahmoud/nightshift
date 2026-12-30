@@ -3,7 +3,7 @@ import { BOARD_ERROR_CODES, BOARD_PATHS, PLAN_CHANGE_KINDS } from "@contracts/bo
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { PERSON_CLICK } from "@shared/delegation/api";
+import { clickOf } from "@shared/delegation/api";
 import { useQuery } from "@tanstack/react-query";
 import { isRecord } from "@shared/catalog/arguments";
 
@@ -15,7 +15,7 @@ export const useBoard = (projectId: string, planKey: string) =>
 
 /** Sends one change, made from the board revision it names, and answers the board after it. `byPerson` marks the person's own click, which a dispatch needs unless a delegation allows it. */
 export const changeBoard = (projectId: string, planKey: string, change: BoardChange, byPerson: boolean) =>
-  sendJson<BoardDetail>(boardPath(projectId, planKey), "POST", change, undefined, byPerson ? PERSON_CLICK : {});
+  sendJson<BoardDetail>(boardPath(projectId, planKey), "POST", change, undefined, clickOf(byPerson));
 
 const isBoard = (value: unknown): value is BoardDetail => isRecord(value) && typeof value.revision === "number" && Array.isArray(value.proposals);
 

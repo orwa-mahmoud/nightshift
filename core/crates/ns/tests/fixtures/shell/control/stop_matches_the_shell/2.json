@@ -39,28 +39,56 @@
       "root": 0,
       "path": ".home/.config/nightshift/machine-id",
       "bytes": {
-        "text": "j1d4\n"
+        "text": "nvxv\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/README.md",
+      "bytes": {
+        "text": "# night\n\n- State: stopped\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Elapsed: 438h 7m, 0s of it paused\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-aa11.md) | done |  |\n| [2. Two.](items/02-two-bb22.md) | open | [receipt](receipts/02-two-bb22.md) |\n\n## Pauses\n\n| Paused | Resumed | Why |\n| --- | --- | --- |\n| 2026-12-12 00:47 (UTC+04:00) | not yet | stopped by the owner |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/STOP",
       "bytes": {
-        "text": "stopped by owner · 2026-12-12 04:44:19 (UTC+04:00)\n"
+        "text": "stopped by owner · 2026-12-12 00:47:16 (UTC+04:00)\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/items/02-two-bb22.md",
+      "bytes": {
+        "text": "# 2. Two.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 1. One.](01-one-aa11.md) · [Receipt](../receipts/02-two-bb22.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: bb22 -->\n\n- [ ] a sub-box\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/02-two-bb22.md",
       "bytes": {
-        "text": "# 2. Two\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 202h 2m |\n| wall | 202h 2m |\n| span | 2026-12-11 18:41 (UTC+04:00) → 2026-12-12 04:44 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2026-12-11 18:41 (UTC+04:00) | 2026-12-12 04:44 (UTC+04:00) | 202h 2m | — | paused |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **202h 2m** | **—** |  |\n\n<!-- session-data\n- 1797000100 1797727459 727359 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 shift=night\n-->\n<!-- /usage -->\n\nWorking.\n"
+        "text": "# 2. Two\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [Item](../items/02-two-bb22.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 438h 5m |\n| wall | 438h 5m |\n| span | 2026-12-11 18:41 (UTC+04:00) → 2026-12-12 00:47 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2026-12-11 18:41 (UTC+04:00) | 2026-12-12 00:47 (UTC+04:00) | 438h 5m | — | paused |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **438h 5m** | **—** |  |\n\n<!-- session-data\n- 1797000100 1798577236 1577136 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 session=sid shift=night\n-->\n<!-- /usage -->\n\nWorking.\n\n<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | 438h 5m |\n<!-- /nightshift:time-states -->\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/receipts/README.md",
+      "bytes": {
+        "text": "# Receipts — 2026-12-11\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | ticked | — | **—** | **—** | `01-one-aa11.md` |\n| 2. Two. | open | Coordinator | **unavailable** | **438h 5m working** | [./02-two-bb22.md](./02-two-bb22.md) |\n| **Totals** |  |  | **unavailable** | **438h 5m working** |  |\n\nTook 438h 5m.\nOn the chart, in includes cached context re-read on every turn.\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/receipts/timeline.svg",
+      "bytes": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1020.00\" height=\"170.00\" font-family=\"-apple-system,Segoe UI,Helvetica,Arial,sans-serif\" font-size=\"12\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">night · 2026-12-11</text>\n<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n<line x1=\"357.26\" y1=\"88.00\" x2=\"357.26\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"357.26\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"390.13\" y1=\"88.00\" x2=\"390.13\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"390.13\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"423.00\" y1=\"88.00\" x2=\"423.00\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"423.00\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"455.87\" y1=\"88.00\" x2=\"455.87\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"455.87\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"488.74\" y1=\"88.00\" x2=\"488.74\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"488.74\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"521.61\" y1=\"88.00\" x2=\"521.61\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"521.61\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"554.48\" y1=\"88.00\" x2=\"554.48\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"554.48\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"587.35\" y1=\"88.00\" x2=\"587.35\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"587.35\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"620.22\" y1=\"88.00\" x2=\"620.22\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"620.22\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"653.09\" y1=\"88.00\" x2=\"653.09\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"653.09\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"685.96\" y1=\"88.00\" x2=\"685.96\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"685.96\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"718.83\" y1=\"88.00\" x2=\"718.83\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"718.83\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"751.70\" y1=\"88.00\" x2=\"751.70\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"751.70\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"784.57\" y1=\"88.00\" x2=\"784.57\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"784.57\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"817.44\" y1=\"88.00\" x2=\"817.44\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"817.44\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"850.31\" y1=\"88.00\" x2=\"850.31\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"850.31\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"883.18\" y1=\"88.00\" x2=\"883.18\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"883.18\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"916.05\" y1=\"88.00\" x2=\"916.05\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"916.05\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<line x1=\"948.92\" y1=\"88.00\" x2=\"948.92\" y2=\"120.00\" stroke=\"#e5e5e5\"/><text x=\"948.92\" y=\"138.00\" text-anchor=\"middle\" fill=\"#777\">00:00</text>\n<defs><pattern id=\"ns-hatch\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"6\" height=\"6\" fill=\"#fff\"/><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"6\" stroke=\"#6b7280\" stroke-width=\"2\"/></pattern><pattern id=\"ns-dots\" width=\"5\" height=\"5\" patternUnits=\"userSpaceOnUse\"><rect width=\"5\" height=\"5\" fill=\"#fff\"/><circle cx=\"2.5\" cy=\"2.5\" r=\"1\" fill=\"#6b7280\"/></pattern></defs>\n<text x=\"318.00\" y=\"106.00\" text-anchor=\"end\" fill=\"#222\">2. Two.</text>\n<rect x=\"350.00\" y=\"96.00\" width=\"600.00\" height=\"12.00\" fill=\"#6B7280\"><title>2. Two. · working · 18:41–00:47 · unknown</title></rect>\n<rect x=\"350.00\" y=\"96.00\" width=\"600.00\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<rect x=\"650.00\" y=\"14.00\" width=\"350.00\" height=\"60.00\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n<rect x=\"662.00\" y=\"24.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#6B7280\"/><text x=\"680.00\" y=\"34.00\" font-weight=\"600\">unknown</text><text x=\"990.00\" y=\"34.00\" text-anchor=\"end\" fill=\"#444\">438h 05m</text>\n<text x=\"680.00\" y=\"56.00\">working</text><text x=\"990.00\" y=\"56.00\" text-anchor=\"end\" fill=\"#444\">438h 05m</text>\n</svg>\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "a5bfc7deee5012e7\n"
+        "text": "dd4860a0308bd015\n"
       }
     },
     {
@@ -72,30 +100,44 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/events/runtime-j1d4.jsonl",
+      "path": ".nightshift/shifts/night/runtime/events/runtime-nvxv.jsonl",
       "bytes": {
-        "text": "{\"id\":\"ifpx\",\"at\":1797727459,\"kind\":\"owner-stop\",\"reason\":\"owner stop-work\"}\n"
+        "text": "{\"id\":\"gi8z\",\"at\":1798577236,\"kind\":\"owner-stop\",\"reason\":\"owner stop-work\"}\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/item-sessions/02-two-bb22.md.tsv",
       "bytes": {
-        "text": "- 1797000100 1797727459 727359 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 shift=night\n"
+        "text": "- 1797000100 1798577236 1577136 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 session=sid shift=night\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 04:44:19 (UTC+04:00) · stopped by owner\n"
+        "text": "2026-12-12 00:47:16 (UTC+04:00) · stopped by owner\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/first-written.tsv",
+      "bytes": {
+        "text": "2.%20Two.\t0\tsettled\t\t\t\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/last-written",
+      "bytes": {
+        "text": "1798577236\t2. Two.\t\t\ttook-up\t1798577236407387314\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "bytes": {
-        "text": "1797000000\tarm\t\t\t\tabcdef0123456789\n1797000100\t1. One.\t\ttick\t\n1797727459\t2. Two.\t\tpause\t\n"
+        "text": "1797000000\tarm\t\t\t\tabcdef0123456789\n1797000100\t1. One.\t\ttick\t\n1798577236\t2. Two.\t\tpause\t\n"
       }
     },
     {
@@ -109,7 +151,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
       "bytes": {
-        "text": "1797727459\towner stop-work\n"
+        "text": "1798577236\towner stop-work\n"
       }
     },
     {

@@ -1,9 +1,9 @@
 import type {
   CouncilDecisionRequest,
   CouncilDetail,
+  CouncilList,
   CouncilMessageRequest,
   CouncilSettingsChange,
-  CouncilSummary,
   ParticipantChange,
   ParticipantRequest,
   StartCouncilRequest,
@@ -13,11 +13,11 @@ import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 
-/** A project's councils, every plan's. */
+/** A project's councils, every plan's, and the settings a new one starts with. */
 export const useCouncils = (projectId: string) =>
   useQuery({
     queryKey: QUERY_KEYS.councils(projectId),
-    queryFn: ({ signal }) => getJson<{ councils: CouncilSummary[] }>(`${COUNCIL_PATHS.councils}?${new URLSearchParams({ projectId }).toString()}`, signal),
+    queryFn: ({ signal }) => getJson<CouncilList>(`${COUNCIL_PATHS.councils}?${new URLSearchParams({ projectId }).toString()}`, signal),
   });
 
 /** One council as it stands: its settings, participants, everything said, the plan's revision and the capacity now. */

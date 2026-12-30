@@ -1,11 +1,18 @@
 //! Ending a shift whose agent does not: Cursor's headless turn never meets the stop hook, and any
 //! agent's hooks may be off or held back. The checks are the clock-out gate's own.
 
-use nightshift_infra::lock::SHORT_WAIT;
-use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
-use nightshift_infra::process::{self, Alive};
-use nightshift_infra::site::Site;
-use nightshift_infra::{closing, evidence, lease, list_history, punch_file, shift_end, shift_log};
+use crate::host::ownership::{self, Caller, Mode, Verdict};
+use crate::project::site::Site;
+use crate::receipt::evidence;
+use crate::shift::closing;
+use crate::shift::lease;
+use crate::shift::list_history;
+use crate::shift::punch_file;
+use crate::shift::shift_end;
+use crate::shift::shift_log;
+use crate::system::fs::OnDisk as _;
+use crate::system::lock::SHORT_WAIT;
+use crate::system::process::{self, Alive};
 
 /// The summary and detail of the ending `why`, after the deadline's own notes. A shift with no
 /// open box and no blocking evidence missing that quitting time ends without its closing records
@@ -22,7 +29,7 @@ fn ending_words(
         "stop" => {
             let reason = site
                 .path("stop")
-                .and_then(|f| std::fs::read_to_string(f).ok())
+                .and_then(|f| crate::system::fs::read_to_string(f).ok())
                 .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
                 .filter(|r| !r.is_empty())
                 .map_or_default(|r| format!(" ({r})"));
@@ -42,7 +49,7 @@ fn ending_words(
                 return (format!("shift done: {ticked}/{total}"), detail);
             }
             if let Some(stop) = site.path("stop") {
-                if let Err(e) = std::fs::write(&stop, "deadline\n") {
+                if let Err(e) = crate::system::fs::write(&stop, "deadline\n") {
                     eprintln!("nightshift: {} was not written: {e}", stop.display());
                 }
             }
@@ -68,8 +75,8 @@ pub(super) fn end_shift(site: &Site, host: &str, who: &str, why: &str, how: &str
     let log = |line: &str| shift_log::note(site, &format!("{who}: {line}"));
     let caller = Caller {
         host: host.into(),
-        nonce: std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
-        generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
+        nonce: crate::system::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
+        generation: crate::system::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
         ..Caller::default()
     };
     if let Verdict::Refuse(m) = ownership::unbound(site, &caller, Mode::Gate, false) {
@@ -92,7 +99,9 @@ pub(super) fn end_shift(site: &Site, host: &str, who: &str, why: &str, how: &str
     let total = open + ticked;
     if why == "ticked" {
         // Whether the list moved only decides the shift-log line the note writes itself.
-        let _ = list_history::note(site);
+        if let Err(why) = list_history::note(site) {
+            log(&format!("the punch list was not noted: {why}"));
+        }
         match evidence::park_unreadable(site) {
             Ok(note) if !note.is_empty() => log(&note),
             Ok(_) => {}
@@ -111,9 +120,9 @@ pub(super) fn end_shift(site: &Site, host: &str, who: &str, why: &str, how: &str
         log("clock-out refused: site lock stayed busy");
         return false;
     };
-    nightshift_infra::deadline::settle(site);
-    let passed = nightshift_infra::deadline::in_force(site)
-        .is_some_and(|at| nightshift_infra::clock::epoch_now() >= at);
+    crate::shift::deadline::settle(site);
+    let passed = crate::shift::deadline::in_force(site)
+        .is_some_and(|at| crate::system::clock::epoch_now() >= at);
     if why == "deadline" && !passed {
         return false;
     }
@@ -153,10 +162,11 @@ pub(crate) fn worker_ended(site: &Site, nonce: &str) {
     // The nonce names the worker's own lease even before its pid is on it, which a worker that
     // ends at once can beat.
     let ours = !nonce.is_empty() && lease.nonce == nonce;
-    let launcher = process::parent(&std::process::id().to_string()).unwrap_or_default();
+    let launcher =
+        process::parent(&crate::system::env::process_id().to_string()).unwrap_or_default();
     let mine =
         ours || lease.pid == launcher || process::recorded(&lease.pid, &lease.start) == Alive::No;
-    let armed = site.path("armed").is_some_and(|a| a.exists());
+    let armed = site.path("armed").is_some_and(|a| a.is_there());
     if armed && mine && every_box_ticked(site) {
         end_shift(site, &lease.host, "worker", "ticked", "ended");
     }

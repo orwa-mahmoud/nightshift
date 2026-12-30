@@ -16,8 +16,13 @@ https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md.
 --scope shift keeps the value in that shift's own rules file: it holds for the shift and the agents
 of its items, and no other shift sees it. --scope plan keeps it in the waiting plan's own, which
 become its shift's when the plan starts. --scope project writes the shared rules file: it holds
-for every shift without a value of its own, and after this one ends. The guards read the rules at
-each call, so a change holds from the next one, in the conversation and in every agent of the
+for every waiting plan and for a shift started before this version, and after this one ends. A
+shift that copied its settings at start keeps that copy, except a new ban. Setting `plan.profile` on a
+plan or a shift copies that catalog entry beside its rules; a later change to the catalog does not
+reach a plan or a shift already made until `ns profile-review --apply` writes it there. On a waiting plan it switches the profile's skills on for
+the Coordinator; a shift that runs gets nothing added to its contract. Unsetting it takes the copy
+off. The guards read the rules at
+each call, so a change the shift takes holds from the next one, in the conversation and in every agent of the
 shift. The watchman reads its own, such as watchMinutes, each time it looks at the shift; 0 ends its
 watch, and ns start-watchman starts one again.
 

@@ -169,7 +169,7 @@ fn night(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
 /// A live watchman of the shift `night` whose plugin copy is gone.
 fn removed_watchman(f: &Fixture) {
     let me = std::process::id();
-    let start = nightshift_infra::process::start_time(&me.to_string());
+    let start = nightshift_application::system::process::start_time(&me.to_string());
     f.file(
         "shifts/night/runtime/.watchman",
         &format!(

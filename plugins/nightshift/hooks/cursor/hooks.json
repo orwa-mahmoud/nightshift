@@ -4,6 +4,9 @@
     "sessionStart": [
       {
         "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor core-check"
+      },
+      {
+        "command": "${CURSOR_PLUGIN_ROOT}/hooks/run.sh cursor session-start"
       }
     ],
     "preToolUse": [

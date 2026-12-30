@@ -1,7 +1,7 @@
 //! A coverage summary in Istanbul's JSON shape: each file's lines, statements, functions and
 //! branches as rows.
 
-use super::{cl, field, or, plural, row, Map, Stream, Value, NULL};
+use super::{cl, counted, field, or, row, Map, Stream, Value, NULL};
 
 /// A percentage's basis points, `-1` with nothing to measure.
 pub(super) fn basis(c: f64, t: f64) -> f64 {
@@ -67,7 +67,7 @@ pub(super) fn coverage(doc: &Value) -> Result<Stream, String> {
         pct(statements)?,
         pct(functions)?,
         pct(branches)?,
-        plural(u32::try_from(files.len()).unwrap_or(u32::MAX), "file")
+        counted(u32::try_from(files.len()).unwrap_or(u32::MAX), "file")
     );
     let counts = vec![
         ("branchesCovered".into(), whole(branches, "covered")?),

@@ -147,7 +147,10 @@ fn a_preview_writes_nothing_and_shows_each_candidate_with_its_facts() {
         .filter(|(rel, _)| rel.starts_with("archive/2024-01-01/"))
         .collect();
     let bytes: usize = held.iter().map(|(_, text)| text.len()).sum();
-    assert_eq!(c["bytes"], bytes);
+    assert!(
+        c["bytes"].as_u64().unwrap() >= bytes as u64,
+        "the room it takes on the disk is no less than what it holds: {c}"
+    );
     assert_eq!(c["files"], held.len());
     assert_eq!(c["tracked"], false);
     assert_eq!(c["exported"], false);
@@ -1018,7 +1021,7 @@ fn with_raw_data(f: &Fixture) {
     );
     f.file(
         &format!("{FILED}/receipts/01-done-aa11/screen.png"),
-        &"p".repeat(2_000),
+        &"p".repeat(20_000),
     );
     f.file(
         &format!("{FILED}/receipts/02-notes-bb22/notes.md"),
@@ -1026,11 +1029,11 @@ fn with_raw_data(f: &Fixture) {
     );
     f.file(
         &format!("{FILED}/agents/builder-aa11/runtime/worker-output.log"),
-        &"o".repeat(5_000),
+        &"o".repeat(50_000),
     );
     f.file(
         &format!("{FILED}/runtime/events/session-a.jsonl"),
-        &"e".repeat(3_000),
+        &"e".repeat(30_000),
     );
     f.file(
         &format!("{FILED}/runtime/shift-log.md"),
@@ -1095,13 +1098,27 @@ fn raw_data_is_offered_the_biggest_first_and_no_written_record_with_it() {
             format!("{FILED}/receipts/01-done-aa11"),
         ]
     );
+    // The written records take the room of many small files, more on some file systems than on others.
     let room: Vec<u64> = p["room"]
         .as_array()
         .unwrap()
         .iter()
+        .filter(|r| {
+            !r["what"]
+                .as_str()
+                .unwrap()
+                .starts_with("the written records")
+        })
         .map(|r| r["bytes"].as_u64().unwrap())
         .collect();
-    assert_eq!(room[..3], [5_000, 3_000, 2_000], "{}", p["room"]);
+    assert_eq!(room.len(), 3, "{}", p["room"]);
+    for (taken, held) in room.iter().zip([50_000, 30_000, 20_000]) {
+        assert!(
+            (held..held + 10_000).contains(taken),
+            "{taken} for {held}: {}",
+            p["room"]
+        );
+    }
     let picture = find(
         &f,
         &p["candidates"],
@@ -1162,7 +1179,7 @@ fn what_a_removal_can_bring_back_is_said_of_the_files_as_they_are_now() {
     assert!(said(&f).starts_with("no:"), "added and never committed");
     git(&f.project, &["commit", "-qm", "history"]);
     assert!(said(&f).starts_with("only from a commit"));
-    f.file(&output, &"n".repeat(5_000));
+    f.file(&output, &"n".repeat(50_000));
     assert!(said(&f).starts_with("no:"), "changed since the commit");
 }
 

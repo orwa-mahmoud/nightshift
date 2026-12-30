@@ -9,9 +9,9 @@ import type { CastSeat } from "./cast";
  * runs out, is refreshed and goes on.
  */
 export const TOLD_ITEMS: ShiftItem[] = [
-  { number: 1, id: "a1aa", title: "Draw the export.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
-  { number: 2, id: "b2bb", title: "Choose a layout.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
-  { number: 3, id: "c3cc", title: "Name the files.", state: "open", closing: null, receiptId: null, criteria: [], builder: null },
+  { number: 1, id: "a1aa", title: "Draw the export.", state: "open", closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
+  { number: 2, id: "b2bb", title: "Choose a layout.", state: "open", closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
+  { number: 3, id: "c3cc", title: "Name the files.", state: "open", closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
 ];
 
 export const toldAt = (time: string): number => Date.parse(`2026-12-01T${time}:00Z`);
@@ -52,8 +52,8 @@ const votes = (time: string, number: number, choice: number, candidates: readonl
   told(time, "b2bb", judge(number), { kind: "competition-step", step: { kind: "ballot", ballot: { judge: number, examined: candidates.map((number) => ({ number, revisions: revisions(number) })), choice } } });
 const presents = (time: string, candidate: number) => told(time, "b2bb", attempt(candidate), { kind: "competition-step", step: { kind: "presented", candidate, revisions: revisions(candidate) } });
 
-const CLAUDE = { host: "claude", account: "6f1c2a9b0d3e4f58", limit: "", window: "five-hour", remainingPercent: null, resetsAt: null, availability: "available" } as const satisfies AllowanceReading;
-const CODEX = { host: "codex", account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35, resetsAt: iso("20:50"), availability: "available" } as const satisfies AllowanceReading;
+const CLAUDE = { host: "claude", connection: null, account: "6f1c2a9b0d3e4f58", limit: "", window: "five-hour", remainingPercent: null, resetsAt: null, availability: "available" } as const satisfies AllowanceReading;
+const CODEX = { host: "codex", connection: null, account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35, resetsAt: iso("20:50"), availability: "available" } as const satisfies AllowanceReading;
 const reads = (time: string, itemId: string, who: Who, reading: AllowanceReading) => told(time, itemId, who, { kind: "allowance", reading });
 
 export const TOLD_RECORDS: TimelineRecord[] = [
@@ -84,7 +84,7 @@ export const TOLD_RECORDS: TimelineRecord[] = [
   reads("20:54", "c3cc", BUILDS, { ...CODEX, remainingPercent: 100, resetsAt: iso("23:54") }),
 ];
 
-const seat = (itemId: string, role: CastSeat["role"], number: number | null, host: string, model: string, character: CastSeat["character"] = null): CastSeat => ({ from: toldAt("20:00") / 1000, to: null, itemId, role, number, host, model, subagent: false, character });
+const seat = (itemId: string, role: CastSeat["role"], number: number | null, host: string, model: string, character: CastSeat["character"] = null): CastSeat => ({ from: toldAt("20:00") / 1000, to: null, itemId, role, number, host, connection: null, model, subagent: false, character });
 const [OPUS, GPT] = ["claude-opus-5-5", "gpt-5.5"];
 
 export const TOLD_SEATS: CastSeat[] = [
@@ -119,7 +119,7 @@ export const crowdOf = (agents: number, allowances: number): TimelineResponse =>
     seats: crew.map(([itemId, { role, number }], index) => ({ ...seat(itemId, role, number, hostOf(index)[0], hostOf(index)[1]), character: null })),
     records: [
       ...crew.slice(0, Math.max(1, agents - 1)).flatMap(([itemId, who], index) => ["five-hour", "weekly"].map((window, place) =>
-        reads(CROWD_AT, itemId, who, { host: hostOf(index)[0], account: `account-${String(index % allowances)}`, limit: "", window, remainingPercent: 88 - (index % allowances) * 21 - place * 9, resetsAt: iso("23:40"), availability: "available" }))),
+        reads(CROWD_AT, itemId, who, { host: hostOf(index)[0], connection: null, account: `account-${String(index % allowances)}`, limit: "", window, remainingPercent: 88 - (index % allowances) * 21 - place * 9, resetsAt: iso("23:40"), availability: "available" }))),
       ...(agents < 5 ? [] : [told(CROWD_AT, "b2bb", LEADS, { kind: "competition", strategy: "majority", candidates: [1, 2], judges: [1, 2, 3] }), presents("20:31", 1), presents("20:32", 2), votes("20:36", 1, 2, [1, 2]), votes("20:37", 2, 1, [1, 2])]),
     ],
   };

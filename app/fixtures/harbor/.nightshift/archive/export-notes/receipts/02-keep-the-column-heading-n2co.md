@@ -10,7 +10,7 @@
 | reasoning | 40 |
 
 <!-- tokens 800 100 2000 300 40 -->
-cursor composer-2.5 · 1 session. The input figure overlaps the cache figures. A hook payload reports no reasoning or subagent tokens; a worker result reports the reasoning tokens it was given.
+cursor composer-2.5 · 1 session. In the editor, the input figure includes the cache figures, and reasoning and subagent tokens are not reported. On the command line, cache reads and cache writes are separate from the input figure, and reasoning is inside output.
 
 | Time | |
 | --- | --- |

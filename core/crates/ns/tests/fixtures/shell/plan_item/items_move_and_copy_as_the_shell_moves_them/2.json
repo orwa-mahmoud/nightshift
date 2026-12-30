@@ -12,7 +12,7 @@
     "--copy"
   ],
   "stdout": {
-    "text": "copied cc33 r2tb .nightshift/plans/other/contract.md\n"
+    "text": "copied cc33 a4li .nightshift/plans/other/contract.md\n"
   },
   "stderr": {
     "text": ""
@@ -27,21 +27,21 @@
       "root": 0,
       "path": ".nightshift/plans/other/README.md",
       "bytes": {
-        "text": "# Other\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Theirs.](items/01-theirs-dd44.md) | open |  |\n| [3. Open two.](items/02-open-two-r2tb.md) | open |  |\n"
+        "text": "# Other\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Theirs.](items/01-theirs-dd44.md) | open |  |\n| [3. Open two.](items/02-open-two-a4li.md) | open |  |\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/plans/other/items/01-theirs-dd44.md",
       "bytes": {
-        "text": "# 1. Theirs.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [3. Open two. →](02-open-two-r2tb.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: dd44 -->\n"
+        "text": "# 1. Theirs.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [3. Open two. →](02-open-two-a4li.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: dd44 -->\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/plans/other/items/02-open-two-r2tb.md",
+      "path": ".nightshift/plans/other/items/02-open-two-a4li.md",
       "bytes": {
-        "text": "# 3. Open two.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 1. Theirs.](01-theirs-dd44.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: r2tb -->\n"
+        "text": "# 3. Open two.\n\n<!-- nightshift:nav -->\n[Home](../README.md) · [Contract](../contract.md) · [← 1. Theirs.](01-theirs-dd44.md)\n<!-- /nightshift:nav -->\n\n- [ ] Done <!-- id: a4li -->\n"
       }
     }
   ]

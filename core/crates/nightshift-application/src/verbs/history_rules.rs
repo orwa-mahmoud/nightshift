@@ -4,14 +4,15 @@
 //! copy changes as `ns set-rule` changes it, so while a shift is armed that part needs the owner's
 //! request. Exit 0 done, 1 usage or refused.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::history_rules::{self, InUse, Saved, Source, SETTING};
-use nightshift_infra::paths::shown;
-use nightshift_infra::plugin;
-use nightshift_infra::site::Site;
+use crate::installed::plugin;
+use crate::project::paths::shown;
+use crate::project::site::Site;
+use crate::rules::history_rules::{self, InUse, Saved, Source, SETTING};
 
 use super::set_rule;
 use super::templates::{described, ground};
@@ -159,7 +160,7 @@ fn reset(plugin: &Path, site: &Site) -> Result<String, String> {
     let file = shown(&copy.file);
     if history_rules::let_go(site, &copy.file)? {
         put!(out, "removed {file}\n");
-    } else if copy.file.exists() {
+    } else if copy.file.is_there() {
         put!(out, "kept {file}, which is yours and is no longer used\n");
     }
     Ok(out)

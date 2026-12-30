@@ -4,10 +4,12 @@ import type { Assignment, PlanAgent, ReviewAssignment, Seat } from "@contracts/p
 import { NO_CHARACTER, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Collapse, Group, Select, SimpleGrid, Stack, Switch, Text } from "@mantine/core";
+import { seatFrom } from "@shared/agents/seat-from";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import type { ModelChoice } from "@shared/agents/use-agents";
 import { useCharacters } from "@shared/characters/api";
 import { seatChoiceOf, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { useFormat } from "@shared/format";
 import { sameSkill, useSkills } from "@shared/skills/api";
 import { skillOfValue, skillValueOf, useSkillGroups, useSourceName } from "@shared/skills/choices";
 import { withSaved } from "@shared/ui/choices";
@@ -16,11 +18,11 @@ import { useClearButton } from "@shared/ui/use-clear-button";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, seatOfChoice } from "../api";
+import { atEffort, choiceOfSeat, seatOfChoice } from "../api";
 import { reviewerSaid } from "./lines";
 import { actingAs, characterSaid, namedIn, onSeat, type SaidLines, seatSaid, type ShownSkill, skillsShown, switching } from "./said";
 import { EffortField, SeatSelect, useKeptEffort } from "./SeatPick";
-import { useAgentWords } from "./use-words";
+import { seatOfAgent, useAgentWords } from "./use-words";
 
 /** Writes the model chosen for this line with the effort `keepEffort` leaves it, or that nobody reviews. */
 const modelPicked = (value: string | null, own: Assignment | null, keepEffort: (from: Seat | null, to: Seat) => Seat, onChange: (next: ReviewAssignment | null) => void): void => {
@@ -30,12 +32,12 @@ const modelPicked = (value: string | null, own: Assignment | null, keepEffort: (
 
 /** Writes the effort chosen for the model this line names. */
 const effortPicked = (effort: string | null, seat: ReturnType<typeof seatSaid>, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
-  if (seat !== null) onChange(onSeat(own, { host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }), ...(effort === null ? {} : { effort }) }));
+  if (seat !== null) onChange(onSeat(own, atEffort(seat, effort)));
 };
 
 /** The choice of the agent and model that will really work here. */
 const choiceOfAgent = (agent: PlanAgent) =>
-  choiceOfSeat({ ...(agent.host === null ? {} : { host: agent.host.value }), ...(agent.model === null ? {} : { model: agent.model.value }) });
+  choiceOfSeat(seatOfAgent(agent));
 
 /** Puts the character's preferred seat on this line, when the plan can name it. */
 const preferredUsed = (preferred: CharacterSeat | undefined, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
@@ -94,12 +96,22 @@ const SkillSwitches = ({ shown, name, disabled, onSwitch }: Readonly<{ shown: re
   );
 };
 
+/** The skills in use, in one line. */
+const NamedSkills = ({ skills }: Readonly<{ skills: readonly ShownSkill[] }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
+  const using = skills.filter((skill) => skill.on).map(({ key }) => key);
+  return (
+    <Text size="xs" c="dimmed" data-testid="assignment-skills-named">{using.length === 0 ? t("skills.none") : t("skills.using", { skills: format.names(using) })}</Text>
+  );
+};
+
 /**
  * Who one line of a plan names: the agent and its model, the character it acts as and the skills
  * it has here. What is left out is shown as it will be, and nothing chosen here changes the
  * character itself or another assignment.
  */
-export const AssignmentFields = ({ projectId, name, said, wider, agent, choices, offersNobody = false, needsAgent = false, disabled, onChange }: Readonly<{
+export const AssignmentFields = ({ projectId, name, said, wider, agent, unset, choices, offersNobody = false, needsAgent = false, skillsElsewhere = false, disabled, onChange }: Readonly<{
   projectId: string;
   /** What the fields are named by for a screen reader, such as "Judge 2". */
   name: string;
@@ -107,12 +119,16 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   /** The lines that speak for this one where it is silent, the nearest first. */
   wider: SaidLines;
   agent: PlanAgent | undefined;
+  /** What stands where this line names no agent. */
+  unset: string;
   choices: readonly ModelChoice[];
   /** Also offers that nobody works here: a review. */
   offersNobody?: boolean;
   /** It cannot be left to a wider line: it takes over from that one. */
   needsAgent?: boolean;
   disabled: boolean;
+  /** Its skills are changed on a line of their own: here they are only named. */
+  skillsElsewhere?: boolean;
   onChange: (next: ReviewAssignment | null) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -136,8 +152,8 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   const character = lookup(inForce?.id ?? null);
   const inheritedCharacter = characterSaid(wider);
   const skills = skillsShown(lines, character);
-  // The first seat the character prefers that this plan can name and the agent offers.
-  const preferred = character?.preferredSeats.find((each) => each.connection === null && choices.some((offered) => offered.value === seatChoiceOf(each)));
+  // The first seat the character prefers that the agent offers.
+  const preferred = character?.preferredSeats.find((each) => choices.some((offered) => offered.value === seatChoiceOf(each)));
   const worksOn = seat === null && agent !== undefined ? choiceOfAgent(agent) : choice;
   const suggests = preferred !== undefined && worksOn !== seatChoiceOf(preferred);
   const changedHere = changedOnThisLine(inForce, own, seat, needsAgent, named);
@@ -160,7 +176,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   return (
     <Stack gap="xs" data-testid="assignment-fields">
       <SimpleGrid cols={{ base: 1, sm: plain ? 2 : 3 }} spacing="sm" verticalSpacing="xs">
-        <SeatSelect size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} choices={choices} lines={modelLines} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, keepEffort, onChange); }} clearable={!needsAgent} disabled={disabled} />
+        <SeatSelect size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={unset} choices={choices} lines={modelLines} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, keepEffort, onChange); }} clearable={!needsAgent} disabled={disabled} />
         {!nobody && (
           <EffortField
             size="xs"
@@ -195,12 +211,12 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
       <ModelFlag seat={seat} />
       {!nobody && !plain && (
         <Group gap="xs">
-          <Button size="compact-xs" variant="subtle" color="gray" aria-expanded={showingSkills} rightSection={<IconChevronDown size={12} style={{ transform: showingSkills ? "rotate(180deg)" : undefined }} />} onClick={() => { setShowingSkills(!showingSkills); }}>
-            {t("agents.skills.label", { on: skills.filter((skill) => skill.on).length, total: skills.length })}
-          </Button>
+          {!skillsElsewhere && <Button size="compact-xs" variant="subtle" color="gray" aria-expanded={showingSkills} rightSection={<IconChevronDown size={12} style={{ transform: showingSkills ? "rotate(180deg)" : undefined }} />} onClick={() => { setShowingSkills(!showingSkills); }}>
+            {skills.length === 0 ? t("agents.skills.none") : t("agents.skills.label", { on: skills.filter((skill) => skill.on).length, total: skills.length })}
+          </Button>}
           {suggests && character !== undefined && (
             <Button size="compact-xs" variant="light" disabled={disabled} onClick={usePreferred} data-testid="use-preferred">
-              {t("agents.usePreferred", { character: character.name, agent: words.nameOf({ host: preferred.host, ...(preferred.model === null ? {} : { model: preferred.model }) }) })}
+              {t("agents.usePreferred", { character: character.name, agent: words.nameOf(seatFrom({ ...preferred, effort: null })) })}
             </Button>
           )}
           {changedHere && inForce !== null && (
@@ -213,6 +229,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
           )}
         </Group>
       )}
+      {!nobody && skillsElsewhere && <NamedSkills skills={skills} />}
       <Collapse expanded={showingSkills && !nobody && !plain}>
         {showingSkills && <SkillSwitches shown={skills} name={name} disabled={disabled} onSwitch={(skill, on) => { onChange(switching(lines, character, skill, on)); }} />}
       </Collapse>

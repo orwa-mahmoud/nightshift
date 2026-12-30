@@ -2,20 +2,29 @@
 //! `plan-exit` is the owner closing it from a terminal, and `plan-record` reads or adds an
 //! attributed line to a plan's record.
 
-use nightshift_infra::lock::SHORT_WAIT;
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::lock::SHORT_WAIT;
 use std::path::{Path, PathBuf};
 
+use crate::attestation;
+use crate::filing::archive;
+use crate::host::hosts;
+use crate::planning::plan_record;
+use crate::planning::plan_room;
+use crate::project::scaffold;
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::shift::shift_log;
+use nightshift_domain::attestation::{Role, PLAN_APPROVED};
 use nightshift_domain::naming::slug;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
-use nightshift_infra::{archive, hosts, plan_record, plan_room, scaffold, shift_log};
 
 const ENTER_USAGE: &str = include_str!("../../usage/plan-enter.txt");
 const EXIT_USAGE: &str = include_str!("../../usage/plan-exit.txt");
 const RECORD_USAGE: &str = include_str!("../../usage/plan-record.txt");
 const WRITE_USAGE: &str = include_str!("../../usage/plan-write.txt");
-fn fail(verb: &str, message: &str, code: u8) -> u8 {
+/// Say `message` of the verb `verb` on the error stream, and end with `code`.
+pub(super) fn fail(verb: &str, message: &str, code: u8) -> u8 {
     eprintln!("{verb}: {message}");
     code
 }
@@ -24,8 +33,8 @@ fn fail(verb: &str, message: &str, code: u8) -> u8 {
 fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
     let ws = workspace_root(project).map_err(|e| fail(verb, &e.to_string(), 1))?;
     let ns = records_folder(&ws);
-    let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
-    if !ns.is_dir() || link {
+    let link = ns.is_link();
+    if !ns.holds_folder() || link {
         return Err(fail(verb, &format!("{}{setup_hint}", no_records(&ws)), 1));
     }
     Site::open(&ws, super::named_shift())
@@ -60,7 +69,8 @@ fn parse(
     Ok(out)
 }
 
-fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
+/// The value given last for `flag`.
+pub(super) fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
     pairs
         .iter()
         .rev()
@@ -71,7 +81,7 @@ fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
 /// What entering resumes from: the record, its open plans, the decision threads, the waiting
 /// plans and what waits for review.
 fn record(site: &Site) {
-    if nightshift_infra::plans::root(site).is_some() {
+    if crate::planning::plans::root(site).is_some() {
         println!(
             "plan folder {}<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each",
             plan_room::place_name(site)
@@ -89,7 +99,7 @@ fn record(site: &Site) {
     for line in open {
         println!("open plan: {line}");
     }
-    if archive::site_shares(site, "decisions") && nightshift_infra::plans::root(site).is_none() {
+    if archive::site_shares(site, "decisions") && crate::planning::plans::root(site).is_none() {
         println!(
             "decision threads go in {}, one file each",
             site.name("decisions")
@@ -98,7 +108,7 @@ fn record(site: &Site) {
     for thread in plan_room::threads_open(site) {
         println!("open thread: {thread}");
     }
-    if nightshift_infra::plans::root(site).is_some() {
+    if crate::planning::plans::root(site).is_some() {
         let plans = plan_room::plans(site);
         if plans.is_empty() {
             println!("plan file: none");
@@ -116,12 +126,12 @@ fn record(site: &Site) {
 /// What a new plan can start from: one line for each plan contract and each plan item template, the
 /// one in use marked, so a catalog with more than one entry is asked about.
 fn offers(site: &Site) {
-    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    use crate::rules::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
     for (catalog, what) in [
         (PLAN_CONTRACTS, "plan contract"),
         (PLAN_ITEMS, "plan item template"),
     ] {
-        for offer in nightshift_infra::plan_choice::offers(site, catalog) {
+        for offer in crate::planning::plan_choice::offers(site, catalog) {
             let mark = if offer.chosen { " · in use" } else { "" };
             println!("{what}: {} · {}{mark}", offer.key, offer.title);
         }
@@ -129,25 +139,50 @@ fn offers(site: &Site) {
     profiles(site);
 }
 
+/// The plan room's questions the profile `held` answers already, one line each.
+fn say_answers(held: &nightshift_domain::profile::Profile) {
+    if !held.skills.is_empty() {
+        let words = nightshift_domain::assignment::Assignment {
+            skills: held.skills.clone(),
+            ..nightshift_domain::assignment::Assignment::default()
+        };
+        println!("skills: {words}");
+    }
+    if let Some(said) = &held.brainstorming {
+        println!("brainstorming: {said}");
+    }
+    if let Some(evidence) = &held.evidence {
+        println!("evidence: {}", evidence.words);
+    }
+    if let Some(review) = &held.review {
+        println!("review: {}", review.words);
+    }
+}
+
 /// The profiles a new plan can choose, one line each with the project's marked, when the catalog
 /// holds more than one: with one, there is nothing to ask.
 fn profiles(site: &Site) {
-    use nightshift_infra::profile;
-    let Some(plugin) = nightshift_infra::plugin::root() else {
+    use crate::rules::profile;
+    let Some(plugin) = crate::installed::plugin::root() else {
         return;
     };
-    let all = nightshift_infra::catalog::index("ns", &plugin, Some(site), profile::PROFILES);
-    if all.len() < 2 {
-        return;
-    }
+    let all = crate::rules::catalog::index("ns", &plugin, Some(site), profile::PROFILES);
     let in_use = profile::of_project(site).unwrap_or_else(|| profile::RECOMMENDED.to_owned());
+    let several = all.len() > 1;
     for entry in all {
         let mark = if entry.key == in_use {
             " · in use"
         } else {
             ""
         };
-        println!("profile: {} · {}{mark}", entry.key, entry.title);
+        if several {
+            println!("profile: {} · {}{mark}", entry.key, entry.title);
+        } else if entry.key != in_use {
+            continue;
+        }
+        if let Ok((_, held)) = profile::read(site, &entry.key) {
+            say_answers(&held);
+        }
     }
 }
 
@@ -162,7 +197,7 @@ pub fn run_enter(args: &[String]) -> u8 {
     };
     let host = value(&pairs, "--host")
         .or_else(|| {
-            std::env::var(hosts::HOST_ENV)
+            crate::system::env::var(hosts::HOST_ENV)
                 .ok()
                 .filter(|h| !h.is_empty())
         })
@@ -267,10 +302,10 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
             Some("preview the move to the current layout with ns migrate-state, make it with --apply"),
         ));
     };
-    let waiting = nightshift_infra::plans::named(&site, plan)
+    let waiting = crate::planning::plans::named(&site, plan)
         .map_err(|why| super::refuse(&format!("plan {why}"), None))?;
     let plan_file = waiting.list(&site);
-    let text = nightshift_infra::punch_file::read(&plan_file).map_err(|e| {
+    let text = crate::shift::punch_file::read(&plan_file).map_err(|e| {
         let shown = super::shown(&site, &plan_file);
         super::refuse(&format!("plan {shown} could not be read: {e}"), None)
     })?;
@@ -372,6 +407,24 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
         let note: String = note.chars().filter(|c| *c != '\r' && *c != '\n').collect();
         extras.push(format!("note {note}"));
     }
+    let pending = if p.action == "approved" {
+        let req = attestation::request(
+            PLAN_APPROVED,
+            &format!("plan:{}", p.key),
+            "approved",
+            Role::Approved,
+        );
+        let did = attestation::did_of_call(site, &req, false);
+        if let Err(why) = attestation::before_verb(site, &did, PLAN_APPROVED) {
+            return super::refuse(
+                &why,
+                Some("click it in the app, confirm it in a terminal, or answer yes in the chat"),
+            );
+        }
+        Some((did, req))
+    } else {
+        None
+    };
     if plan_record::append(p.record, p.text, p.action, &who, &extras).is_err() {
         return super::refuse(
             &format!(
@@ -382,7 +435,24 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
             Some(&super::write_again(site)),
         );
     }
+    let mut asks = None;
+    if let Some((did, req)) = pending {
+        match attestation::after_verb(site, did.clone(), req.clone()) {
+            Ok(done) => attestation::tell(&done),
+            Err(why) => {
+                return super::refuse(
+                    &why,
+                    Some("the approval is saved; sign it with your own key, then run ns verify"),
+                )
+            }
+        }
+        let act = format!("the plan “{}” is approved as it stands", p.key);
+        asks = attestation::ask_after(site, &did, &req, &act);
+    }
     println!("ok record {} by {who} at revision {}", p.action, p.rev);
+    if let Some(line) = asks {
+        println!("{line}");
+    }
     0
 }
 
@@ -418,7 +488,7 @@ pub fn run_write(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     let site = &was.site;
-    let next = nightshift_infra::shared_text::revised(site, &was.file, &was.text, &given);
+    let next = crate::record::shared_text::revised(site, &was.file, &was.text, &given);
     let Some(_held) = site.hold(SHORT_WAIT) else {
         return super::refuse(
             "lock another writer holds the site lock",
@@ -436,14 +506,14 @@ pub fn run_write(args: &[String]) -> u8 {
         println!("repair read the plan again and make the change on revision {current}");
         return 1;
     }
-    if let Err(e) = nightshift_infra::punch_file::change(&opened.file, &opened.text, &next) {
+    if let Err(e) = crate::shift::punch_file::change(&opened.file, &opened.text, &next) {
         return super::refuse(
             &format!("write {} could not be written: {e}", opened.file.display()),
             Some(&super::write_again(site)),
         );
     }
     // The plan's files keep one spelling of it, so the revision is that of what they hold now.
-    match nightshift_infra::punch_file::read(&opened.file) {
+    match crate::shift::punch_file::read(&opened.file) {
         Ok(held) => println!("ok written revision {}", plan_record::revision(&held)),
         Err(e) => {
             return super::refuse(

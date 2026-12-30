@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
+use crate::rules::owner_request;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::character::{self, Acting, Applied};
 use nightshift_domain::chat::{self as domain, Event, State};
 use nightshift_domain::owner_request::Since;
-use nightshift_infra::owner_request;
 use serde_json::Value;
 
 use super::{Chat, ChatError};
@@ -190,6 +190,30 @@ impl Chat {
         Ok(())
     }
 
+    /// Hear a yes of the app's own chat, when signing is on and the send was the person's.
+    pub(super) fn hear_sign(&self, id: &str, text: &str, by_person: bool) {
+        if !crate::project::person::signing_on() || !by_person {
+            return;
+        }
+        let folder = self
+            .lock()
+            .get(id)
+            .filter(|l| l.unattended.is_none() && l.stored.summary.project_id.is_some())
+            .map(|l| PathBuf::from(&l.stored.cwd));
+        let site = folder
+            .and_then(|f| crate::project::workspace::workspace_root(&f).ok())
+            .and_then(|w| crate::project::site::Site::open(&w, None).ok())
+            .filter(|site| site.path("sign-asks").is_some());
+        if let Some(site) = site {
+            let talk = owner_request::chat(id);
+            let Some(at) = crate::attestation::shown_at(&site, &talk) else {
+                return;
+            };
+            let wrote = self.agent_wrote(id, Since { at, record: 0 });
+            crate::attestation::on_app_message(&site, &talk, text, true, wrote.as_deref());
+        }
+    }
+
     /// Keep what the person wrote as the proof of a change of an armed shift it may ask for.
     fn keep_request(&self, id: &str, text: &str) {
         let folder = self
@@ -198,8 +222,8 @@ impl Chat {
             .filter(|l| l.unattended.is_none() && l.stored.summary.project_id.is_some())
             .map(|l| PathBuf::from(&l.stored.cwd));
         let site = folder
-            .and_then(|f| nightshift_infra::workspace::workspace_root(&f).ok())
-            .and_then(|w| nightshift_infra::site::Site::open(&w, None).ok())
+            .and_then(|f| crate::project::workspace::workspace_root(&f).ok())
+            .and_then(|w| crate::project::site::Site::open(&w, None).ok())
             .filter(|site| site.path("owner-requests").is_some());
         if let Some(site) = site {
             let wrote = |since: Since| self.agent_wrote(id, since);
@@ -219,7 +243,7 @@ impl Chat {
         let events = self.with_store(|store| store.events(id, reached)).ok()?;
         let mut wrote: Vec<String> = events
             .iter()
-            .filter(|e| nightshift_infra::clock::parse_moment(&e.at).is_ok_and(|at| at >= since.at))
+            .filter(|e| crate::system::clock::parse_moment(&e.at).is_ok_and(|at| at >= since.at))
             .filter_map(|e| serde_json::from_str::<Value>(&e.json).ok())
             .filter(|e| e["kind"] == "message" && e["role"] == "assistant")
             .filter_map(|e| e["text"].as_str().map(str::to_owned))

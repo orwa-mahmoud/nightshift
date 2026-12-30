@@ -77,6 +77,11 @@ const openerNow = (): HTMLElement | null => {
  * section that held the opener gets the focus.
  */
 export const useReturnFocus = (opened: boolean, fallback?: () => HTMLElement | null): void => {
+  useFocusBack(opened, fallback, false);
+};
+
+/** As {@link useReturnFocus}; `leavesAtOnce` for a surface that is gone with its closing render, so what still has the focus then stands elsewhere and keeps it. */
+const useFocusBack = (opened: boolean, fallback: (() => HTMLElement | null) | undefined, leavesAtOnce: boolean): void => {
   const instead = useRef(fallback);
   const returning = useRef<number | undefined>(undefined);
   useLayoutEffect(() => { instead.current = fallback; });
@@ -91,21 +96,21 @@ export const useReturnFocus = (opened: boolean, fallback?: () => HTMLElement | n
       // After the closing render, once the closed surface has let go of the focus.
       returning.current = window.setTimeout(() => {
         const now = document.activeElement;
-        if (!nothingFocused() && now !== atClose) return;
+        if (!nothingFocused() && (leavesAtOnce || now !== atClose)) return;
         const back = opener.isConnected ? opener : (instead.current?.() ?? null);
         if (back === null) focusHolder(holder);
         else back.focus({ preventScroll: true });
       });
     };
-  }, [opened]);
+  }, [opened, leavesAtOnce]);
 };
 
 /**
  * For a form that opens in place of the button that opens it: the ref that button takes. The button
- * that comes back once the form is closed gets the focus.
+ * that comes back once the form is closed gets the focus, unless the person went on to another field meanwhile.
  */
 export const useOpenerFocus = (opened: boolean): RefObject<HTMLButtonElement | null> => {
   const button = useRef<HTMLButtonElement>(null);
-  useReturnFocus(opened, () => button.current);
+  useFocusBack(opened, () => button.current, true);
   return button;
 };

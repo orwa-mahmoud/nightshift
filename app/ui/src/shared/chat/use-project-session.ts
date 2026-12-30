@@ -18,6 +18,25 @@ export interface FirstMessage {
 }
 
 /**
+ * The agent and model a new conversation runs on: those the person spoke with last, when that agent
+ * can run it, else one that can; null when none can. `plugin` is false for a conversation that needs
+ * only the app's own tools.
+ */
+export const useStartingSeat = ({ plugin = true }: { readonly plugin?: boolean } = {}) => {
+  const queryClient = useQueryClient();
+  const { agents } = useAgents();
+  const sessions = useSessions();
+  const hostOf = plugin ? pluginHost : chatHost;
+  return async () => {
+    const latest = latestOf(sessions.data?.sessions ?? []);
+    // The agents take seconds to answer, so none that can is only true once all of them were asked.
+    const host = hostOf(agents, latest?.host) ?? hostOf(await readAgents(queryClient), latest?.host);
+    if (host === null) return null;
+    return latest?.host === host ? seatFrom(latest) : { host };
+  };
+};
+
+/**
  * Starts a conversation about a project with its first message, and opens it in the panel. It runs
  * on the agent and model the person spoke with last, when that agent can run it.
  * `needsAgent` is what a person is told when no agent can; `plugin` is false for one that needs only
@@ -25,19 +44,14 @@ export interface FirstMessage {
  */
 export const useProjectSession = (projectId: string, purpose: SessionPurpose, needsAgent: string, { plugin = true }: { readonly plugin?: boolean } = {}) => {
   const failureText = useFailureText();
-  const queryClient = useQueryClient();
-  const { agents } = useAgents();
   const panel = useChatPanel();
-  const sessions = useSessions();
-  const hostOf = plugin ? pluginHost : chatHost;
+  const seatFor = useStartingSeat({ plugin });
   const start = useMutation({
     mutationFn: async (first: string | FirstMessage) => {
       const { message, skills = [] } = typeof first === "string" ? { message: first } : first;
-      const latest = latestOf(sessions.data?.sessions ?? []);
-      // The agents take seconds to answer, so none that can is only true once all of them were asked.
-      const host = hostOf(agents, latest?.host) ?? hostOf(await readAgents(queryClient), latest?.host);
-      if (host === null) throw new Error(needsAgent);
-      const session = await startSession({ ...(latest?.host === host ? seatFrom(latest) : { host }), purpose, projectId, ...(skills.length === 0 ? {} : { skills }) });
+      const seat = await seatFor();
+      if (seat === null) throw new Error(needsAgent);
+      const session = await startSession({ ...seat, purpose, projectId, ...(skills.length === 0 ? {} : { skills }) });
       await sendMessage(session.id, message);
       panel.open({ sessionId: session.id });
       return session.id;

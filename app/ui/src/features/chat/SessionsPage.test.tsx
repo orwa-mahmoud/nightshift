@@ -31,7 +31,7 @@ const SESSION: ChatSessionSummary = {
 /** Which conversation the panel holds. */
 const Opened = () => {
   const panel = useChatPanel();
-  return <p data-testid="opened">{panel.opened ? panel.target.sessionId : ""}</p>;
+  return <p data-testid="opened">{panel.opened ? panel.chats.at(-1)?.sessionId : ""}</p>;
 };
 
 describe("the sessions list", () => {

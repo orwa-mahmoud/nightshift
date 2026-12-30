@@ -1,23 +1,29 @@
-ns snag — the findings still open in the project's snag logs.
+ns snag — the findings of a shift and of the project, each a file of its own.
 
+  ns snag add    TITLE [--evidence TEXT] [--item ID|NUMBER]
+                 [--as fixed|ignored|answered|rejected-because|accepted-tradeoff [--note TEXT]]
+                 [--conversation ID]
   ns snag list   [--json]
   ns snag close  ID --as fixed|ignored|answered|rejected-because|accepted-tradeoff [--note TEXT]
   ns snag draft  ID
 
   every form: [--project DIR]
 
-A finding is a bullet of a snag log with no disposition yet, and that does not say it moved to a
-draft or a plan. The logs are those of the shifts still
-live, and {records}/inbox/snag-log.md for what finished shifts carried forward. A bug found on a
-shift is still fixed on that shift and recorded with its fix.
+A finding is a file in inbox/snags/ of its shift, or of {records} for what belongs to no shift and for
+what finished shifts carried forward. inbox/snag-log.md lists them. A bullet below that page's line
+counts too, and gets its file with the next ns pages. A bug found on a shift is still fixed on that
+shift and recorded with its fix, unless the setting shift.fixBugs is false.
 
-list    prints each one: id, shift, the item it names, the day, and what was found.
-close   writes the disposition, why and today's day at the end of its bullet. --note is the commit
-        for fixed, or what fixed it in words, and the reason for the others. A draft or an item it
-        names by id is linked.
-draft   keeps it for later: writes a draft that links the log, and closes the bullet with a link to
-        the draft. Asked twice, there is one draft.
+add     writes one: for the shift NIGHTSHIFT_SHIFT names, or the one at work in this conversation,
+        else for the project. An agent's goes to the shift it works for. --conversation names the
+        conversation where the agent tells a command of none. --as records one that is settled already,
+        such as a bug with the commit that fixed it. The item in hand is named when --item is not given.
+list    prints each open one: id, shift, the item it names, the day, and what was found.
+close   writes the disposition, why and today's day into it. --note is the commit for fixed, or what
+        fixed it in words, and the reason for the others. A draft or an item it names by id is linked.
+draft   keeps it for later: writes a draft that links it, and closes it with a link to the draft.
+        Asked twice, there is one draft.
 
-Prints one verdict per line: `ok close ID`, `ok draft ID DRAFT PATH`, or `refuse` followed by its
-`repair`.
+Prints one verdict per line: `ok add ID PATH`, `ok close ID`, `ok draft ID DRAFT PATH`, or `refuse`
+followed by its `repair`.
 Exit: 0 done · 1 refused · 2 usage

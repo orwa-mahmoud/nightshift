@@ -2,21 +2,29 @@
 //! `worktree` gets its own worktree and branch, prepared and recorded as its work target. A
 //! failure arms nothing.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::checkout::branches::Branches;
+use crate::checkout::checkouts;
+use crate::checkout::git;
+use crate::checkout::shared_shift;
+use crate::checkout::shared_shift::Brought;
+use crate::checkout::work_target;
+use crate::checkout::worktree_release;
+use crate::crew::resources;
+use crate::project::site::Site;
+use crate::project::work_mode::WorkMode;
+use crate::project::workspace::check_writable;
+use crate::record::records;
+use crate::rules::prefs;
+use crate::rules::verdicts::Verdicts;
+use crate::shift::keep_folder;
+use crate::shift::shift_branch;
+use crate::shift::shift_log;
+use crate::system::clock;
 use nightshift_domain::layout::{STATE_FOLDER, WORKTREES_FOLDER};
-use nightshift_infra::branches::Branches;
-use nightshift_infra::git;
-use nightshift_infra::shared_shift::Brought;
-use nightshift_infra::site::Site;
-use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::workspace::check_writable;
-use nightshift_infra::{
-    checkouts, clock, keep_folder, prefs, records, resources, shared_shift, shift_branch,
-    shift_log, work_target, worktree_release,
-};
 
 use super::Opts;
 
@@ -40,7 +48,7 @@ pub(super) fn current_branch(dir: &Path) -> String {
 }
 
 pub(super) fn exists_or_link(p: &Path) -> bool {
-    fs::symlink_metadata(p).is_ok()
+    p.is_named()
 }
 
 /// A real folder whose checkout is that branch: one a failed prepare left behind.
@@ -86,7 +94,7 @@ pub(super) fn free_branch(tops: &[PathBuf], base: &str) -> Option<String> {
 pub(super) fn default_branch(site: &Site, shift_id: &str) -> String {
     let list = site
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .unwrap_or_default();
     named_after(&list, shift_id)
 }
@@ -183,7 +191,7 @@ impl Phase<'_> {
         }
         let chosen = site
             .path("shift-branch")
-            .filter(|p| p.is_file())
+            .filter(|p| p.holds_file())
             .and_then(|p| records::first_line(&p))
             .filter(|b| !b.is_empty());
         match chosen {
@@ -221,8 +229,8 @@ impl Phase<'_> {
         if parent_wt.is_none() || parent_branch.is_empty() || base.is_empty() {
             return Err(Self::refuse(
                 v,
-                &format!("the shift {parent} has no worktree on a branch to start an agent from"),
-                "start the agent from a shift that works in its own worktree",
+                &format!("the shift {parent} has no commit on a branch to start an agent from"),
+                "commit the shift's work on a branch, then start the agent again",
             ));
         }
         if let Some(plan) = self.recorded(v, run, &base) {
@@ -309,7 +317,7 @@ impl Phase<'_> {
             .site
             .for_shift(run)
             .path("shift-worktree")
-            .filter(|p| p.is_file())?;
+            .filter(|p| p.holds_file())?;
         let wt = PathBuf::from(records::field(&file, "path").filter(|p| !p.is_empty())?);
         let branch = records::field(&file, "branch").filter(|b| !b.is_empty())?;
         if !on_branch(&wt, &branch) {
@@ -497,7 +505,7 @@ impl Phase<'_> {
                 continue;
             }
             let from = self.checkout.join(entry);
-            if !nightshift_infra::state_dir::is_plain_file(&from) {
+            if !crate::project::state_dir::is_plain_file(&from) {
                 v.warn(&format!(
                     "worktree copyIn entry {entry} is not a regular file in {} - not copied",
                     self.checkout.display()
@@ -528,7 +536,7 @@ impl Phase<'_> {
         if let Some(dir) = record.parent() {
             fs::create_dir_all(dir)?;
         }
-        nightshift_infra::write::replace(
+        crate::system::write::replace(
             &record,
             &format!(
                 "path={}\nbranch={}\nbase={}\ncheckout={}\nshift={}\n",
@@ -623,18 +631,20 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
 
 pub(super) fn absolute_git_dir(checkout: &Path, flag: &str) -> Option<PathBuf> {
     let dir = git::said(checkout, &["rev-parse", flag])?;
-    nightshift_infra::paths::resolved(checkout.join(dir)).ok()
+    crate::system::fs::resolved(checkout.join(dir)).ok()
 }
 
 /// The owner's checkout a new worktree is made from; `Err` carries the exit status when the
 /// phase ends here: artifact mode, no isolation, a bad setting, no work target, or a session
-/// already in its own worktree.
+/// already in its own worktree. An agent has a worktree of its own wherever its shift works.
 fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
     if work_target::work_mode(site) == Some(WorkMode::Artifact) {
         v.ok("worktree not-applicable - artifact mode works in its folder");
         return Err(0);
     }
+    let agent = site.parent_shift().is_some();
     match prefs::pref(site, "shift", "isolation").as_str() {
+        "" | "none" | "worktree" if agent => {}
         "" | "none" => {
             let top = work_target::owner_work_target(site).ok();
             if let Some(why) = top.and_then(|top| shared_shift::lacking_in(site, &top)) {
@@ -661,7 +671,7 @@ fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
         return Err(1);
     };
     let own = absolute_git_dir(&checkout, "--git-dir");
-    if own.is_some() && own != absolute_git_dir(&checkout, "--git-common-dir") {
+    if !agent && own.is_some() && own != absolute_git_dir(&checkout, "--git-common-dir") {
         v.ok(&format!(
             "worktree host {} - this session already works in its own worktree",
             checkout.display()

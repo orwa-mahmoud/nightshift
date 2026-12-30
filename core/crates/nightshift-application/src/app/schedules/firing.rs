@@ -11,7 +11,7 @@ use super::wanted::{check, Wanted};
 use nightshift_domain::scheduled;
 use nightshift_domain::scheduled::Schedule;
 
-use super::{key, now, ScheduleError, Scheduler};
+use super::{key, ScheduleError, Scheduler};
 
 /// The conversation a prompt's start began.
 pub struct PromptSession {
@@ -81,7 +81,7 @@ impl Scheduler {
 
     fn fire(self: &Arc<Self>, s: &Schedule) {
         let k = key(s);
-        let started = now();
+        let started = crate::system::clock::epoch_now();
         if self.held_back(s, &k, started) {
             return;
         }
@@ -175,7 +175,7 @@ impl Scheduler {
         };
         self.lock().running.remove(k);
         let ending = Ending {
-            at: now(),
+            at: crate::system::clock::epoch_now(),
             outcome,
             tokens: (prompt.used)(),
         };
@@ -228,8 +228,9 @@ impl Scheduler {
     fn fire_plan(&self, s: &Schedule, started: i64) {
         let shift = match (&s.project_path, &s.plan) {
             (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
-                let env =
+                let mut env =
                     crate::app::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
+                env.extend(crate::attestation::app_env(false));
                 let request = crate::app::shift_actions::Start {
                     target: crate::app::shift_actions::Target::Plan(plan.clone()),
                     host: seat.host,
@@ -241,6 +242,7 @@ impl Scheduler {
                     branch: None,
                     branch_instruction: None,
                     trust_folder: false,
+                    profile: crate::app::shift_actions::ProfileAsk::Unset,
                 };
                 crate::app::shift_actions::start(Path::new(project), &request, &env)
                     .map(|started| started.shift)

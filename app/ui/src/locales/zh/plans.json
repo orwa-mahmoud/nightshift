@@ -79,7 +79,26 @@
     "hooksAgain": "重新检查",
     "hooksInstall": "在智能体页面中设置",
     "schedule": "定时",
-    "noItems": "此计划还没有条目。请先添加要构建的内容。"
+    "noItems": "此计划还没有条目。请先添加要构建的内容。",
+    "profile": {
+      "label": "配置方案",
+      "ask": "此计划没有配置方案。为它的班次选择一个，或不使用配置方案直接开始。",
+      "choose": "选择",
+      "none": "不使用配置方案",
+      "noneSays": "班次采用项目的设置；项目未设定的部分采用 Nightshift 自带的设置。",
+      "stands": "此计划已自行设定，因此保持不变：{{parts}}"
+    }
+  },
+  "heldProfile": {
+    "copied": {
+      "plan": "选择时从“{{profile}}”复制而来。之后对该配置方案的更改不会影响此计划。",
+      "shift": "选择时从“{{profile}}”复制而来。之后对该配置方案的更改不会影响此班次。"
+    },
+    "named": {
+      "plan": "此计划跟随配置方案“{{profile}}”，对它的更改会影响此计划。重新选择即可保留一份副本。",
+      "shift": "此班次跟随配置方案“{{profile}}”，对它的更改会影响此班次。"
+    },
+    "change": "更改其中的内容"
   },
   "saved": "已保存",
   "openOfTotal": "{{total}} 个条目中有 {{open}} 个未完成",
@@ -90,23 +109,28 @@
   "contractEmpty": "这个计划没有约定内容。",
   "contractOpening": "开头",
   "read": "在这里阅读计划",
+  "talk": {
+    "label": "和一个智能体",
+    "about": "它会阅读计划和项目，询问不清楚的地方，并和你一起修改计划。",
+    "message": "请用 plan 技能为计划“{{name}}”（{{key}}）打开计划室。阅读计划和项目，用几行话告诉我哪里不清楚或缺少什么，再问我想改什么，并和我一起修改。"
+  },
   "council": {
     "label": "规划评议会",
-    "intro": "与任意数量的模型一起规划。由你决定。",
+    "intro": "让多个模型一起讨论这个计划。它们回答、互相回应，由你决定。",
     "none": "还没有评议会讨论过这个计划。",
     "listFailed": "无法读取这个项目的评议会。",
-    "busy": "正在进行一轮讨论",
+    "busy": "正在回答",
     "discussion": "讨论",
-    "followsCouncil": "与评议会相同",
     "start": {
       "label": "召开评议会",
       "title": "召开规划评议会",
-      "hint": "为每位参与者选择智能体、连接和模型。同一个智能体可以担任任意多位参与者。标签和分组可选：发给某个分组的消息会送达其中每一位。参与者以后可以加入或离开。",
+      "hint": "每位参与者都是一个使用自己模型的智能体。你提问，它们回答并互相回应，由你决定。之后可以随时添加或移除参与者。",
       "addSeat": "添加参与者",
       "removeSeat": "移除参与者 {{index}}",
       "go": "召开评议会",
       "seatName": "参与者 {{index}}",
-      "pickEach": "请先为每位参与者选择智能体。"
+      "pickEach": "请先为每位参与者选择智能体。",
+      "seatTitle": "参与者 {{index}}"
     },
     "seat": {
       "model": "智能体和模型",
@@ -116,161 +140,180 @@
       "effortOf": "{{name}} 的推理强度",
       "default": "默认",
       "effortInModel": "由模型决定",
-      "label": "标签",
-      "labelOf": "{{name}} 的标签",
-      "labelPlaceholder": "可选",
+      "label": "名称",
+      "labelOf": "{{name}}的名称",
+      "labelPlaceholder": "中性名称",
       "groups": "分组",
       "groupsOf": "{{name}} 的分组",
-      "context": "获知内容",
-      "contextOf": "{{name}}获知的内容",
+      "context": "它读取其他人的哪些内容",
+      "contextOf": "{{name}}读取其他人的哪些内容",
       "character": "角色",
       "characterOf": "{{name}} 的角色",
-      "groupsPlaceholder": "输入名称",
+      "groupsPlaceholder": "未分组。输入名称",
       "groupsNone": "还没有分组。输入名称即可新建。",
       "newGroup": "新分组：{{name}}",
       "groupLeft": "“{{name}}”没有添加。请重新输入，然后从列表中选择分组，或选择新建分组的那一行。",
-      "noCharacters": "还没有角色。可在“角色”页面新建。"
+      "noCharacters": "还没有角色。可在“角色”页面新建。",
+      "labelHint": "显示在它的回答上。输入 @ 加此名称可以只对它说话。",
+      "groupsHint": "把几位参与者归到一个名称下，例如 reviewers。之后 @reviewers 就能一次发给他们所有人。",
+      "contextHint": "轮到它之前，它会收到自上次发言以来的新内容。你的问题和决定始终包含在内。",
+      "asCouncil": "与评议会相同",
+      "asCouncilNow": "与评议会相同（{{what}}）",
+      "characterHint": "它回答时使用的角色和技能。",
+      "noCharacter": "按项目设置",
+      "more": "更多选项",
+      "moreOf": "{{name}}的更多选项",
+      "moreHint": "分组、它读取其他人的哪些内容，以及角色",
+      "moreHintPlain": "分组，以及它读取其他人的哪些内容"
     },
     "settings": {
-      "label": "评议会设置",
-      "councilDefault": "评议会默认",
+      "label": "评议会如何运作",
       "notSet": "未设置",
-      "context": "参与者获知的内容",
-      "contextHint": "可以为每位参与者单独设置。",
+      "context": "每位参与者读取其他人的哪些内容",
+      "contextHint": "每次发言之前。每位参与者可以单独设置。",
       "contexts": {
-        "changes": "自上次发言以来的变化",
-        "transcript": "全部发言原文"
+        "changes": "最新回答",
+        "transcript": "全部回答，逐字逐句"
       },
-      "autonomy": "自主程度",
-      "autonomyHint": "参与者在回来找你之前可以推进到哪一步。",
+      "autonomy": "讨论多久",
+      "autonomyHint": "你提问之后、它们回来找你之前会发生什么。",
       "autonomies": {
-        "manual": "手动：每次交流都由你指挥",
-        "collaborative": "协作：他们交流一次，然后把决定交给你",
-        "autonomous": "自主：他们反复审阅和修正，直到立场不再变化"
+        "manual": "回答后等待你",
+        "collaborative": "回答后互相回应一次",
+        "autonomous": "持续互相回应，直到没有人再改变回答"
       },
-      "independentFirst": "首次回答相互独立",
+      "independentFirst": "首次回答各自独立完成",
       "independentFirstHint": "每位参与者给出自己的首次回答之前，看不到别人的回答。",
-      "pace": "节奏",
-      "paceHint": "同时有多少参与者回答。",
+      "pace": "同时有多少位回答",
+      "paceHint": "一起回答最快；逐个回答对这台电脑负担最小。",
       "paces": {
-        "together": "所有被问者同时回答",
+        "together": "所有人同时",
         "groups": "每次一组",
         "sequential": "依次回答"
       },
       "capacity": "这台电脑有 {{cpus}} 个处理器。",
       "nothingRunning": "现在没有进行中的智能体对话。",
       "running": "正在进行：{{running}}。",
-      "ownerDecides": "仍由你做的决定",
-      "ownerDecidesHint": "用你自己的话写。参与者遇到这些决定时会交给你。",
+      "ownerDecides": "只由你做的决定",
+      "ownerDecidesHint": "用你自己的话写。它们会交给你，而不是自行决定。",
       "ownerDecidesPlaceholder": "输入一项决定，然后按 Enter",
-      "editing": "谁编辑计划",
+      "editing": "谁修改计划",
       "editings": {
         "one": "一位参与者",
-        "named": "指定的参与者",
+        "named": "我选择的参与者",
         "owner": "仅你自己",
-        "all": "所有人"
+        "all": "每位参与者"
       },
-      "editor": "负责编辑的参与者",
+      "editor": "哪一位",
       "firstParticipant": "第一位参与者",
-      "editors": "编辑者",
-      "verifying": "谁来检查编辑结果",
+      "editors": "谁可以修改",
+      "verifying": "谁检查计划的修改",
       "verifyings": {
         "off": "无人",
-        "others": "编辑者以外的若干参与者",
-        "named": "指定的参与者"
+        "others": "其他参与者",
+        "named": "我选择的参与者"
       },
-      "verifierCount": "参与者人数",
-      "verifiers": "验证者",
-      "warnAtTokens": "词元警告值",
-      "warnAtTokensHint": "参与者的用量达到这个值时发出警告。留空则不警告。",
-      "budgetTokens": "词元预算",
-      "budgetTokensHint": "参与者达到这个值后不再发言。留空则不设预算。",
-      "turns": "发言顺序",
-      "ownOrder": "使用评议会的默认顺序",
+      "verifierCount": "其中多少位",
+      "verifiers": "由谁检查",
+      "warnAtTokens": "达到多少词元时提醒我",
+      "warnAtTokensHint": "当某位参与者用到这个数量时。留空则不提醒。",
+      "budgetTokens": "达到多少词元时停止该参与者",
+      "budgetTokensHint": "用到这个数量后，它不再回答。留空则没有上限。",
+      "turns": "顺序",
+      "ownOrder": "重置顺序",
       "earlier": "将{{label}}提前",
       "later": "将{{label}}推后",
-      "changed": "已更改：{{number}}",
-      "namedLater": "评议会召开后，可以在这里指定参与者。",
+      "namedLater": "评议会开始后，你可以按名称选择参与者。",
       "atLeastOne": "请至少选择一位。在此之前，设置保持原样。",
-      "whoLeft": "{{label}}（已离开）"
+      "whoLeft": "{{label}}（已离开）",
+      "parts": {
+        "talk": "讨论",
+        "plan": "决定与计划修改",
+        "limits": "每位参与者的上限"
+      },
+      "editingHint": "其他人只提出修改建议。",
+      "verifyingHint": "它们阅读修改后的计划，指出遗漏或矛盾之处。",
+      "turnsHint": "逐个回答时谁先回答，以及先请谁检查修改。"
     },
     "actions": {
-      "ask": "提问",
-      "challenge": "提出质疑",
-      "verify": "独立验证",
+      "ask": "回答",
+      "challenge": "找出问题",
+      "verify": "核实事实",
       "compare": "比较回答",
-      "apply": "应用到计划"
+      "apply": "修改计划"
     },
     "composer": {
-      "label": "给评议会的消息",
-      "hint": "输入 @all、@label 或 @group 指定对象，或在下方选择接收者。都不指定时，消息会发给所有人。",
+      "label": "你的消息",
+      "hint": "默认发给所有人，除非你输入 @ 加名称，或在下方选择收件人。",
       "to": "发送给",
-      "toAll": "所有人，或 @ 到的对象",
+      "toAll": "所有人",
       "participants": "参与者",
       "groups": "分组",
-      "stop": "停止本轮",
-      "busy": "本轮尚未结束。请等它结束后再发送，或停止本轮。",
+      "stop": "停止它们",
+      "busy": "它们还在回答。等它们结束后再发送，或停止它们。",
       "writeFirst": "请先写一条消息。",
       "nobody": "这个评议会里没有人。请先添加参与者。",
-      "noEditor": "收到消息的人都不负责编辑计划，因此无法应用。请在下面的设置中选择由谁编辑。"
+      "noEditor": "收到此消息的参与者都不能修改计划。请在“评议会如何运作”中选择谁来修改。",
+      "want": "希望它们做什么？",
+      "send": "发送"
     },
     "participants": {
       "label": "参与者",
-      "edits": "负责编辑计划",
+      "edits": "修改计划",
       "states": {
-        "idle": "等待发言",
+        "idle": "就绪",
         "answering": "正在回答",
-        "stopped": "已用完预算",
+        "stopped": "已达上限",
         "left": "已离开"
       },
       "noUsage": "尚未报告用量",
       "usage": "已用 {{tokens}} 个词元",
-      "labelOf": "{{label}} 的标签",
+      "labelOf": "{{label}}的名称",
       "groupsOf": "{{label}} 的分组",
-      "contextOf": "{{label}}获知的内容",
-      "open": "打开对话",
-      "leave": "移出",
-      "leaveOf": "将{{label}}移出评议会",
+      "contextOf": "{{label}}读取其他人的哪些内容",
+      "open": "打开它的对话",
+      "leave": "移除",
+      "leaveOf": "将 {{label}} 移出评议会",
       "add": "加入评议会",
       "newSeat": "新的参与者",
       "characterOf": "{{label}} 的角色",
       "inGroups": "分组：{{groups}}",
-      "told": "获知内容：{{what}}",
-      "leaveTitle": "将{{label}}移出评议会？",
-      "leaveBody": "它不再发言，也无法重新加入。它说过的内容会留在讨论中。",
-      "labelNeeded": "参与者需要有名称。"
+      "leaveTitle": "要将 {{label}} 移出评议会吗？",
+      "leaveBody": "它不再回答，也无法回来。它说过的内容会保留在讨论中。",
+      "labelNeeded": "参与者需要有名称。",
+      "reads": "读取：{{what}}"
     },
     "entries": {
-      "none": "还没有人发言。请在下方向评议会提问。",
+      "none": "还没有任何发言。在下方写下你的第一个问题。",
       "owner": "你",
       "everyone": "所有人",
-      "asked": "{{by}}向{{to}}提出了问题 {{question}}",
-      "answeredAlone": "{{participant}}独立回答了问题 {{question}}",
-      "answered": "{{participant}}在其他人之后回答了问题 {{question}}",
-      "changed": "改变了立场",
-      "kept": "保持了立场",
-      "edited": "{{participant}}编辑了计划",
-      "editRefused": "{{participant}}的编辑被拒绝：它基于较旧的计划",
-      "editRefusedHint": "参与者读取计划后，计划又有更改。参与者会重新读取后再编辑。",
-      "verified": "{{participant}}验证了计划",
+      "asked": "问题 {{question}}：{{by}} → {{to}}",
+      "answeredAlone": "{{participant}}：首次回答",
+      "answered": "{{participant}}：对其他人的回应",
+      "changed": "改变了回答",
+      "kept": "保持原回答",
+      "edited": "{{participant}} 修改了计划",
+      "editRefused": "{{participant}} 的修改未保存：计划在此期间已被改动",
+      "editRefusedHint": "它需要重新阅读计划后才能修改。",
+      "verified": "{{participant}} 检查了修改后的计划",
       "decided": "{{by}}就问题 {{question}} 作出了决定",
-      "stopped": "{{by}}停止了本轮",
+      "stopped": "{{by}} 停止了讨论",
       "joined": "{{participant}}加入了评议会",
       "left": "{{participant}}离开了评议会",
       "warning": "{{participant}}已使用 {{tokens}} 个词元，超过了警告值",
-      "budget": "{{participant}}已用完预算（{{tokens}} 个词元），不再发言",
+      "budget": "{{participant}} 已达到 {{tokens}} 词元的上限，不再回答",
       "unanswered": "{{participant}}没有给出回答",
       "unansweredHint": "它这次发言结束时没有回答。打开它的对话可以看到发生了什么。"
     },
     "decide": {
-      "label": "决定",
+      "label": "写下我的决定",
       "text": "你对问题 {{question}} 的决定",
-      "hint": "会与每位参与者的立场一起写入计划记录。",
-      "go": "记录决定",
+      "hint": "连同每位参与者的回答一起保存在计划的记录中。",
+      "go": "保存我的决定",
       "cancel": "取消"
     },
     "problems": {
-      "busy": "这个评议会正在进行一轮讨论。请等它结束，或停止本轮。",
+      "busy": "它们还在回答。请等它们结束，或停止它们。",
       "refused": "评议会拒绝了这项操作：{{detail}}"
     },
     "delete": {
@@ -281,10 +324,17 @@
       "title": "删除“{{title}}”？",
       "titleMany": "删除 {{number}} 个评议会？",
       "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。",
-      "stopFirst": "删除前请先停止其中正在进行的一轮。"
+      "stopFirst": "它还在回答。请先停止再删除。"
     },
     "planGone": "计划“{{title}}”已不在等待中：它已启动、被移动或被删除。讨论会保留，但无法再把决定写入计划的记录。",
-    "gone": "这个项目里没有此地址对应的规划评议会。它可能已被删除。"
+    "gone": "这个项目里没有此地址对应的规划评议会。它可能已被删除。",
+    "actionsAbout": {
+      "ask": "它们回答你的问题或请求。",
+      "challenge": "它们找出错误、遗漏或未经证实之处。",
+      "verify": "每位参与者独立对照计划和项目文件进行核实。",
+      "compare": "它们说明回答在哪里一致、在哪里不同，以及哪个正确。",
+      "apply": "负责修改计划的参与者把达成一致的内容写入计划。"
+    }
   },
   "board": {
     "label": "提案板",
@@ -472,6 +522,7 @@
     "choose": {
       "title": "新建计划",
       "profile": "配置方案",
+      "profileAbout": "决定班次如何工作：检查、回执以及允许做什么。",
       "contract": "计划约定",
       "items": "计划条目模板",
       "missing": "这个配置方案指定的模板不在目录中，因此计划会使用另一个模板。",
@@ -479,6 +530,11 @@
     },
     "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。",
     "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。",
+    "pickedSkills": "这个班次使用我选择的技能：把它们作为 --skills '{{words}}' 传给 ns plan-new，并在计划指定的每个 Builder 的行里写上同样的内容。",
+    "skills": {
+      "ask": "这个班次需要特定技能吗？",
+      "about": "它的智能体可以在工作时使用这些技能。不需要就留空。"
+    },
     "agent": {
       "title": "和智能体一起制定",
       "about": "说出你想构建什么。智能体会阅读项目，询问需要了解的内容，并和你一起写出计划。",
@@ -492,17 +548,45 @@
     },
     "find": {
       "title": "让智能体找活干",
-      "about": "它会在现成的班次中寻找适合这个项目的工作，并按你给的小时数组合一个班次。开始之前会先把班次给你看。",
-      "ownProfile": "上面的选择用于计划：这个班次使用项目自己的配置方案。",
-      "sought": "寻找什么",
-      "anything": "任何有用的工作",
-      "quality": "仅质量",
+      "about": "给它小时数。它会挑选适合这个项目的工作，并在开始之前把班次给你看。",
+      "sought": "它应该做什么？",
+      "choice": {
+        "anything": {
+          "name": "让智能体选择",
+          "about": "它会挑选适合项目的任何工作：功能、设计、速度、文档或质量。"
+        },
+        "quality": {
+          "name": "仅质量",
+          "about": "整理现有内容：测试、代码检查、覆盖率、无用代码、文档、依赖和安全。不添加功能。"
+        },
+        "ready": {
+          "name": "我自己挑选现成的班次",
+          "about": "自己选择一项或多项工作，例如提高测试覆盖率或修复无障碍问题。"
+        }
+      },
+      "ready": "现成的班次",
+      "search": "搜索现成的班次",
+      "unread": "无法读取现成的班次。",
       "hours": "几小时",
+      "untilDone": "留空则一直工作到全部完成。",
       "go": "寻找工作",
       "message": {
-        "anything": "用 Nightshift Hunt 技能改进这个项目。小时数：{{hours}}。开始之前先把班次给我看。",
-        "quality": "用 Nightshift Quality 技能清理这个项目积累的质量问题。小时数：{{hours}}。开始之前先把班次给我看。"
+        "anything": "用 Nightshift Hunt 技能改进这个项目。",
+        "quality": "用 Nightshift Quality 技能清理这个项目积累的质量问题。",
+        "ready": "用 Nightshift Hunt 技能，根据这些目录条目为这个项目组合一个班次：{{keys}}。",
+        "hours": "小时数：{{hours}}。",
+        "profile": "它的配置方案是 {{profile}}：班次的文件夹建好之后、开始之前，为它运行 ns set-rule plan.profile {{profile}} --scope shift。",
+        "skills": "这个班次使用我选择的技能。开始之前，把它们写在 `## Shift` 下的 `- Main:` 行，以及其中指定的每个 Builder 的行里，原样写成：`{{words}}`。",
+        "show": "开始之前先把班次给我看。"
       }
+    },
+    "brings": {
+      "shiftOnly": "此配置不设置计划本身，只用于它的班次。",
+      "skills": "它自带这些技能：{{skills}}。你选择的技能会加在后面。",
+      "answers": "这些已由它回答，不再询问：{{answers}}。你仍可更改。",
+      "brainstorming": "头脑风暴",
+      "evidence": "证据",
+      "review": "每个事项的审阅"
     }
   },
   "pick": {
@@ -526,6 +610,8 @@
     "verify": "如何验证",
     "evidence": "用什么证明",
     "commit": "提交信息",
+    "touches": "涉及的文件",
+    "budget": "预算",
     "heading": "标题",
     "text": "正文",
     "commands": "命令",
@@ -535,12 +621,15 @@
       "verify": "满足什么条件才算完成：一条命令，或在屏幕上查看一下。",
       "evidence": "读者可以查看的东西，例如截图。可选。",
       "commit": "可选。",
+      "touches": "用逗号分隔的路径，例如 src/app.ts, docs/。没有共同文件的条目可以同时进行。",
+      "budget": "此条目最多可以使用多少。全部留空则按项目的设置。这里的词元不包括智能体保留并重复读取的文本，因此远少于回执上的总数。",
       "commands": "每行一条命令，按你平时输入的写法。",
-      "emptied": "如果保存时没有文字，这一部分会从约定中移除。"
+      "receipt": "回执采用的格式。留空则使用项目的格式。"
     },
     "headingTaken": "计划中已有名为“{{heading}}”的部分。请修改那一部分，或换一个标题。",
     "ownHeading": "任何一行都不能以“# ”或“## ”开头，因为那会开始另一个部分。此部分内的标题请以“### ”开头。",
-    "commandMark": "命令中不能包含符号 {{mark}}。请去掉它。"
+    "commandMark": "命令中不能包含符号 {{mark}}。请去掉它。",
+    "receipt": "回执"
   },
   "lacks": {
     "label": "计划建议",
@@ -622,11 +711,17 @@
         "off": "不推送任何内容，除非某个事项要求推送。"
       }
     },
+    "bugs": {
+      "label": "修复途中发现的错误",
+      "says": {
+        "on": "代理会修复发现的每个错误，并记下修复。",
+        "off": "代理只修复班次自身工作中的错误。其他错误会记下来，留给你处理。"
+      }
+    },
     "countNeeded": "请输入一个整数，不小于 {{min}}。",
     "countWithin": "请输入 {{min}} 到 {{max}} 之间的整数。"
   },
   "team": {
-    "label": "谁负责什么",
     "main": {
       "says": {
         "none": "由你在启动计划时选择智能体。它负责推进计划并分派条目。",
@@ -643,8 +738,10 @@
       "says": {
         "contract": "除非约定允许使用构建者，否则协调者独自工作。",
         "none": "每个条目都由协调者自己完成。",
-        "some": "协调者也会工作，同时与它一起工作的构建者不超过 {{number}} 个。"
-      }
+        "some": "同时工作的构建者最多：{{number}}。"
+      },
+      "upTo": "同时最多 {{number}} 个",
+      "ask": "构建者数量"
     },
     "models": {
       "label": "使用哪些构建者",
@@ -655,7 +752,8 @@
     },
     "every": {
       "label": "适用于所有条目",
-      "hint": "条目自己的指定会取代这些设置。"
+      "hint": "这些适用于整个计划。事项可以改为指定自己的智能体。",
+      "builder": "所有事项用同一构建者"
     },
     "commits": {
       "label": "谁提交构建者的工作",
@@ -665,9 +763,22 @@
         "builders": "每个构建者边工作边提交到自己的分支。",
         "coordinator": "构建者留下改动，由协调者审阅后提交到同一分支。"
       }
+    },
+    "review": {
+      "says": "每个条目完成后，先由审阅者阅读才算完成。没有审阅者时，不会有其他智能体阅读它。"
+    },
+    "directs": {
+      "label": "协调者做什么",
+      "both": "指挥，也自己做条目",
+      "only": "只指挥",
+      "says": {
+        "both": "它分派一些条目，并自己做其他条目。",
+        "only": "它自己不构建任何内容，构建者工作时它等待。"
+      }
     }
   },
   "order": {
+    "title": "事项如何进行",
     "together": {
       "label": "可同时进行",
       "why": "涉及不同文件，也无需等待。"
@@ -682,7 +793,8 @@
     },
     "unclear": {
       "label": "信息不足",
-      "why": "未写明文件，可能涉及相同文件。"
+      "why": "未写明文件，可能涉及相同文件。",
+      "name": "写明条目 {{item}} 的文件"
     }
   },
   "earlier": {
@@ -718,6 +830,7 @@
       "any-builder": "任意条目的构建者 {{number}}",
       "builder": "构建者",
       "reviewer": "审阅者",
+      "oneReviewer": "审阅者 {{number}}",
       "candidate": "候选方案 {{number}} 的构建者",
       "judge": "评委 {{number}}",
       "fallback": "接手者 {{number}}"
@@ -746,6 +859,7 @@
     "reset": "恢复 {{character}} 自己的选择",
     "skills": {
       "label": "技能：已启用 {{on}}/{{total}}",
+      "none": "技能：无",
       "count_other": "{{count}} 项技能",
       "use": "{{name}}使用 {{source}} 的 {{skill}}",
       "here": "在此更改",
@@ -787,12 +901,15 @@
     "troubled": "开始之前有问题需要解决",
     "fallbackWhen": "构建者卡住、失败或用完用量时，按此顺序接手。",
     "noCharacters": "你还没有角色。可以在角色页面创建。",
-    "charactersUnread": "无法读取你的角色。请稍后再试。"
+    "charactersUnread": "无法读取你的角色。请稍后再试。",
+    "change": "更改由谁来做",
+    "nobodyReviews": "无",
+    "noOne": "未指定"
   },
   "competition": {
     "label": "构建方式",
-    "once": "常规",
-    "compared": "竞赛",
+    "once": "一个构建者",
+    "compared": "多个竞赛",
     "onceSays": "由一个构建者完成。",
     "comparedSays": "多个构建者各做一个候选方案，采用最好的一个。",
     "count": "候选方案数量",
@@ -812,13 +929,16 @@
     "strategy": {
       "label": "如何选出胜者",
       "coordinator": {
-        "name": "由协调者决定"
+        "name": "由协调者决定",
+        "says": "由它比较候选方案并选出一个。评委只提出建议。"
       },
       "majority": {
-        "name": "多数投票"
+        "name": "多数投票",
+        "says": "每位评委选一个候选方案，须有超过半数的评委一致。"
       },
       "ranked": {
-        "name": "排序投票"
+        "name": "排序投票",
+        "says": "每位评委为候选方案排序。最弱的逐轮淘汰，直到有一个获得超过半数。"
       }
     },
     "votesNeedJudges": "投票需要评委。",
@@ -863,7 +983,8 @@
         "coordinator": "投票没有决出胜者时（例如 {{half}} 比 {{half}} 平票），协调者比较证据并决定。",
         "person": "投票没有决出胜者时（例如 {{half}} 比 {{half}} 平票），协调者比较证据并向你推荐一个。"
       }
-    }
+    },
+    "compete": "让多个构建者竞赛"
   },
   "repositories": {
     "label": "工作仓库",
@@ -903,9 +1024,8 @@
   },
   "views": {
     "items": "事项",
-    "team": "谁来做",
-    "settings": "检查与设置",
     "contract": "约定",
+    "settings": "设置",
     "council": "一起规划"
   },
   "rules": {
@@ -938,6 +1058,7 @@
         "profile": "来自配置方案"
       }
     },
+    "fromProfile": "来自配置方案 {{profile}}",
     "differs": "与项目不同",
     "projectSays": "项目的设置：{{value}}",
     "defaultSays": "默认值：{{value}}",
@@ -977,6 +1098,10 @@
         "push": {
           "name": "推送提交",
           "hint": "开：提交后立即推送，绝不强制。关：仅在事项要求时推送。"
+        },
+        "fixBugs": {
+          "name": "修复途中发现的错误",
+          "hint": "开：发现的每个错误都会修复并记下。关：班次工作之外的错误只会记下来。"
         },
         "toolingPolicy": {
           "name": "缺少的工具",
@@ -1203,6 +1328,10 @@
         "warn": {
           "name": "提醒未签名的操作",
           "hint": "逐一记录，但不拒绝。"
+        },
+        "confirmedOnly": {
+          "name": "只信任你核对过的密钥",
+          "hint": "同事的密钥只有在你与对方核对指纹后才算数。关闭时：某人首次出现的密钥即算数。"
         }
       },
       "receipts": {
@@ -1280,6 +1409,12 @@
       "receiptsAutoCommit": {
         "name": "提交回执",
         "hint": "适用于有独立 Git 历史的回执文件夹。"
+      },
+      "conversations": {
+        "recordDecisions": {
+          "name": "记录对话中做出的决定",
+          "hint": "代理会写下你的决定，并把推迟的工作存为草稿。"
+        }
       },
       "handoff": {
         "enabled": {
@@ -1702,6 +1837,24 @@
           "name": "边界情况：旧名称下的模板",
           "hint": "当此目录的新设置为空时读取。"
         }
+      },
+      "takeOutSecrets": {
+        "name": "去掉密码和密钥",
+        "hint": "针对运行中的班次所共享的记录。Nightshift 查找常见的密码和密钥，可能遗漏，也可能去掉看起来相似的无害文本。推送前请检查内容。"
+      },
+      "useOwnSecretList": {
+        "name": "使用 Nightshift 自带的列表",
+        "hint": "关闭时：只查找你自己的规则。"
+      },
+      "alsoTakeOutSecrets": {
+        "name": "另外去掉",
+        "hint": "你自己的规则，例如 ACME-[0-9]{12}。",
+        "empty": "没有你自己的规则。"
+      },
+      "neverTakeOutSecrets": {
+        "name": "永不去掉",
+        "hint": "看起来像密码或密钥、但应保留的文本的规则。",
+        "empty": "没有按规则保留的内容。"
       }
     },
     "groups": {
@@ -1762,7 +1915,6 @@
       "host-grant": "按智能体授予",
       "host-default": "智能体自己的权限"
     },
-    "more": "更多设置",
     "ended": "此班次已结束。这些是当时生效的设置，不会再改变。",
     "profileDecides": "这由项目的配置方案决定。要更改，请选择其他配置方案。",
     "profileAdds": "项目的配置方案增加了 {{value}}。班次两者都遵守。",
@@ -1824,7 +1976,14 @@
       },
       "pickPath": "从磁盘中选择：{{name}}"
     },
-    "shown": "设置"
+    "shown": "设置",
+    "changedHere": {
+      "plan": "在此计划中更改过",
+      "shift": "为此班次更改过"
+    },
+    "first": "最常更改",
+    "rest": "其他所有设置，按主题",
+    "changed_other": "已更改 {{count}} 项"
   },
   "historyRules": {
     "title": "正在使用的规则",
@@ -1885,6 +2044,138 @@
       "profile": "配置方案 {{profile}} 不允许：{{names}}",
       "project": "项目不允许：{{names}}",
       "built-in": "没有任何设置允许，因此不允许：{{names}}"
+    }
+  },
+  "reviewers": {
+    "label": "审阅者",
+    "add": "再添加一位审阅者",
+    "addOwn": "为此条目选择审阅者",
+    "fromPlan": "按计划对所有条目的设定。在此选择会替换此条目的审阅者。",
+    "agree": {
+      "label": "如何达成一致",
+      "unknown": "“{{words}}”不是审阅者达成一致的方式。请选择一种。",
+      "coordinator": {
+        "name": "由协调者决定",
+        "says": "每个问题都要修复，或由协调者说明理由后保留。"
+      },
+      "majority": {
+        "name": "多数投票",
+        "says": "须有超过半数的审阅者批准。"
+      },
+      "everyone": {
+        "name": "全体批准",
+        "says": "每位审阅者都须批准。"
+      }
+    },
+    "limits": {
+      "label": "审阅轮数",
+      "says": "留空时，修复会按需要反复审阅。",
+      "fromPlan": "按计划对所有条目的设定。此处的更改只针对此条目。",
+      "soft": "在此轮之后要求收尾",
+      "softSays": "之后的审阅会被要求只关注重要问题。",
+      "hard": "在此轮之后停止审阅",
+      "hardSays": "不再开始新的审阅，剩余问题由协调者处理。",
+      "message": "对后期审阅的说明",
+      "messageSays": "留空时，会要求它不要过于严格，只提出真正的问题，并说明每个问题如何修复。",
+      "wrong": "请输入 1 或更大的整数。",
+      "order": "要求收尾必须比停止审阅至少早一轮。",
+      "unknown": "无法从“{{words}}”读出限制。请重新输入数字。",
+      "softWords": "第 {{number}} 轮后要求收尾",
+      "hardWords": "第 {{number}} 轮后不再审阅"
+    }
+  },
+  "item": {
+    "addParts": "还可以为条目添加的内容",
+    "add": "添加{{part}}",
+    "addAndAssign": "添加并选择由谁来做",
+    "receiptInUse": "当前使用的格式",
+    "evidence": {
+      "kinds": "证据类型",
+      "pick": "选择要收集的内容",
+      "unread": "无法读取证据类型。",
+      "words": "用你自己的话"
+    },
+    "budget": {
+      "soft": "软限制",
+      "softSays": "请智能体收尾。",
+      "hard": "硬限制",
+      "hardSays": "条目到此停止。",
+      "timeOf": "{{limit}}：工作时间",
+      "tokensOf": "{{limit}}：词元",
+      "noTime": "不限时间",
+      "noTokens": "不限词元",
+      "minutes": "分钟",
+      "tokens": "词元",
+      "amount": "{{tokens}} 词元",
+      "softWords": "{{limit}} 后收尾",
+      "hardWords": "到 {{limit}} 停止",
+      "unread": "“{{words}}”无法作为预算读取。请重新设置。",
+      "order": "软限制不能高于硬限制。"
+    },
+    "fromPlan": "按计划",
+    "place": {
+      "label": "位置",
+      "last": "最后",
+      "before": "在“{{title}}”之前"
+    }
+  },
+  "section": {
+    "about": "此计划的每个事项都遵守的规则。班次开始前会先阅读。",
+    "preview": "显示效果",
+    "previewEmpty": "还没有内容。",
+    "empty": "这一部分没有内容。",
+    "renamesRead": "班次按标题查找这一部分。换了标题，班次就不再读取它。",
+    "reads": {
+      "gates": "班次会运行这些检查",
+      "settings": "班次从这里读取设置"
+    },
+    "delete": "删除",
+    "deleteTitle": "删除“{{heading}}”这一部分？",
+    "loses": {
+      "rules": "其中的规则不再约束班次。其他部分保持不变。",
+      "gates": "此后班次在关闭事项前不再运行此计划的任何检查。其他部分保持不变。",
+      "settings": "这一部分关于谁来做、怎么做的内容将消失，班次改用项目的设置。其他部分保持不变。"
+    }
+  },
+  "skills": {
+    "label": "技能",
+    "about": "班次的智能体工作时可以使用的说明。它们归协调者所有，工作需要时才使用。构建者自己的技能在选择构建者的地方设置。",
+    "fromProfile": "来自配置方案“{{profile}}”",
+    "fromCharacter": "来自角色“{{character}}”",
+    "added": "在此计划中添加",
+    "none": "未使用任何技能。",
+    "notUsed": "此计划不使用",
+    "putBack": "恢复",
+    "putBackOf": "在此计划中重新使用 {{key}}",
+    "using": "技能：{{skills}}"
+  },
+  "profileReview": {
+    "title": "“{{profile}}”带来的变化",
+    "intro": "以下内容仍在使用配置方案更改前的副本。勾选要应用的位置，其余保持不变。",
+    "asProject": "按项目的设置",
+    "becomes": "变为",
+    "kept": "保留手动设置：{{names}}",
+    "apply": "应用",
+    "applyTo_other": "应用到 {{count}} 项",
+    "open": "查看",
+    "old": "{{what}}仍在使用旧版本。",
+    "planChanged": "此计划采用配置方案“{{profile}}”之后，该方案已更改。",
+    "kinds": {
+      "plan": {
+        "name": "等待中的计划",
+        "note": "尚未开始。",
+        "count_other": "{{count}} 个计划"
+      },
+      "running": {
+        "name": "运行中的班次",
+        "note": "你应用的更改会告知其智能体。",
+        "count_other": "{{count}} 个运行中的班次"
+      },
+      "paused": {
+        "name": "已暂停的班次",
+        "note": "再次启动后按新设置继续。",
+        "count_other": "{{count}} 个已暂停的班次"
+      }
     }
   }
 }

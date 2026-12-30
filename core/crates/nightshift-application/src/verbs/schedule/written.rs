@@ -60,7 +60,7 @@ pub(super) fn cron_escape(command: &str) -> String {
 
 /// The task and the command that registers it; `None` when no such time is on the clock.
 pub(super) fn task_text(e: &Entry, hh: &str, mm: &str) -> Option<String> {
-    let start = nightshift_infra::clock::next_local(hh.parse().ok()?, mm.parse().ok()?)?;
+    let start = crate::system::clock::next_local(hh.parse().ok()?, mm.parse().ok()?)?;
     let task = e.windows_task();
     let xml = task.xml(&start, &schedule_tasks::user());
     Some(format!(

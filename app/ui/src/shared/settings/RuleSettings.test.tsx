@@ -4,7 +4,7 @@ import type { ProjectsResponse } from "@contracts/projects";
 import { type ExtraHistoryRules, HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, type HistoryRules, type HistoryRulesChange, type HistoryRulesCopy, LINE_SIDES, TEMPLATE_STANDINGS } from "@contracts/templates";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubFetch } from "../../../test/fetch-stub";
+import { NO_CATALOGS, stubFetch } from "../../../test/fetch-stub";
 import { fill } from "../../../test/fill";
 import { renderWithProviders } from "../../../test/render";
 import { ruleSetting, settingsAnswer } from "../../../test/rule-settings";
@@ -53,6 +53,7 @@ const serveChanges = (answer: () => RuleSettingsResponse, onChange: (change: Rul
   const sent: RuleSettingChange[] = [];
   stubFetch(({ url, method, body }) => {
     if (url === API_PATHS.projects) return Response.json(PROJECTS);
+    if (url.endsWith("/catalogs")) return Response.json(NO_CATALOGS);
     if (method === "POST") {
       sent.push(body as RuleSettingChange);
       if (refuse !== undefined) return Response.json({ error: ERROR_CODES.nsRefused, detail: refuse }, { status: HTTP_STATUS.conflict });
@@ -74,7 +75,19 @@ describe("the settings of one place", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the first ones, a setting only while the choice it counts with is made, and the rest on demand", async () => {
+  it("puts a plan's profile first, then what was changed on the plan, and leaves one changed now where it stands", async () => {
+    let commit = ruleSetting("shift.commit");
+    const answer = () => settingsAnswer([commit, ruleSetting("shift.push", { value: false, source: "own", differs: true }), ruleSetting("plan.profile", { kind: "text", value: "house", source: "own" })]);
+    serveChanges(answer, () => { commit = ruleSetting("shift.commit", { value: false, source: "own", differs: true }); });
+    renderWithProviders(<RuleSettings projectId="p1" place={{ kind: "plan", planKey: "evening" }} />);
+    await waitFor(() => { expect(names()).toEqual(["plan.profile", "shift.push", "shift.commit"]); });
+    expect(screen.getByRole("heading", { name: "Changed on this plan" })).toBeVisible();
+    fireEvent.click(screen.getByRole("switch", { name: "Commit the work" }));
+    await waitFor(() => { expect(screen.getByRole("switch", { name: "Commit the work" })).not.toBeChecked(); });
+    expect(names()).toEqual(["plan.profile", "shift.push", "shift.commit"]);
+  });
+
+  it("shows the first ones, a setting only while the choice it counts with is made, and the rest in their groups", async () => {
     let chosen = ON;
     const answer = () => settingsAnswer([ruleSetting("shift.commit"), cadence("", chosen), checks(chosen), ruleSetting("archive.auto")], { first: ["shift.verificationProfile", "shift.commit"] });
     const sent = serveChanges(answer, (change) => { if ("value" in change && typeof change.value === "string") chosen = change.value; });
@@ -87,7 +100,6 @@ describe("the settings of one place", () => {
     await waitFor(() => { expect(names()).toEqual(["shift.verificationProfile", "shift.verificationEvery", "shift.commit"]); });
     expect(sent).toEqual([{ name: "shift.verificationProfile", value: "custom" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: "More settings" }));
     fireEvent.click(await screen.findByRole("button", { name: /Archive and history/ }));
     await waitFor(() => { expect(names()).toContain("archive.auto"); });
   });
@@ -142,7 +154,6 @@ describe("a worker's tools in the settings", () => {
   const agentsGroupFor = async (hosts: readonly string[]) => {
     const sent = serveChanges(() => settingsAnswer(TOOL_SELECTION, { first: [], hostsWithoutToolSelection: hosts }));
     renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
-    fireEvent.click(await screen.findByRole("button", { name: "More settings" }));
     fireEvent.click(await screen.findByRole("button", { name: /Agents and schedules/ }));
     await waitFor(() => { expect(names()).toEqual(TOOL_SELECTION.map(({ name }) => name)); });
     return sent;

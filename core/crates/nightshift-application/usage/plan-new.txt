@@ -1,7 +1,8 @@
 ns plan-new — start a named plan: a punch list that waits its turn.
 
   ns plan-new --project DIR --name NAME [--contract KEY] [--item-template KEY] [--profile KEY]
-  ns plan-new --project DIR --from-shift NAME [--profile KEY]
+              [--skills LIST]
+  ns plan-new --project DIR --from-shift NAME [--profile KEY] [--skills LIST]
 
 Makes the plan's own folder, `<plans>/<key>/`, where <key> is the name's letters and digits, of any
 script, in lower case with a hyphen between words, and a number after it when a plan with another
@@ -15,9 +16,15 @@ written in as Setup writes them, under the title `# Punch List — NAME`, and no
 its items take; each left out is the pick of the profile the plan names, else the catalog's entry in
 use, and a key the catalog does not hold is refused with the keys it does. `ns plan-enter` lists
 both catalogs. `--profile` names an entry of the profiles catalog for the plan, in place of the
-project's: its receipt, morning report and permissions are the shift's. The plan's own `rules.json`,
-beside it, records the keys, and holds the settings the plan chooses for its shift
-(`ns plan-settings`); the plan text never does. The live punch list is not read: a new plan never
+project's: its receipt, morning report and permissions are the shift's. The plan keeps a copy of
+that entry in `profile.md` beside its `rules.json`; a later change to the catalog entry reaches new
+plans, and this one only when the owner applies it. The plan's own `rules.json` records the keys,
+and holds the settings the plan chooses for its shift (`ns plan-settings`); the plan text never
+does. What the project itself sets is not copied into a waiting plan. The profile in force also gives the plan the skills
+it holds, the plan-room answers it holds, and a `Review:` line when it names who reviews. `--skills`
+lists further skills the shift's Coordinator works with, as "with SOURCE/KEY" for each; they come
+after the profile's, each skill once, on the plan's `- Main:` line.
+`ns character all` prints every skill there is. The live punch list is not read: a new plan never
 inherits the last shift's branch, scans or permissions. The planning conversation writes the plan's
 own contract and gates into `contract.md`, and Start makes the plan the shift's punch list in place.
 

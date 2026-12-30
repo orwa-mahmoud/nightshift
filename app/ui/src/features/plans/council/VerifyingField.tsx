@@ -9,14 +9,14 @@ import { oneOf } from "./requests";
 import { usePeople } from "./use-people";
 
 /** Who reads an edit back before it stands: nobody, a number of the others, or the ones named. */
-export const VerifyingField = ({ value, participants, onChange }: Readonly<{ value: CouncilSettings["verifying"] | undefined; participants: readonly CouncilParticipant[]; onChange: (change: CouncilSettingsChange) => void }>) => {
+export const VerifyingField = ({ value, participants, onChange }: Readonly<{ value: CouncilSettings["verifying"]; participants: readonly CouncilParticipant[]; onChange: (change: CouncilSettingsChange) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const { named, peopleWith } = usePeople(participants);
   // A mode that needs names waits for them before it is sent: the council refuses it without any.
   const [verifyingMode, setVerifyingMode] = useState<CouncilVerifying | null>(null);
-  const verifying = verifyingMode ?? value?.mode ?? null;
-  const verifiers = value?.mode === verifying ? value.verifiers : [];
+  const verifying = verifyingMode ?? value.mode;
+  const verifiers = value.mode === verifying ? value.verifiers : [];
   const setVerifying = (mode: CouncilVerifying, count: number | null, chosen: readonly string[]) => {
     if (mode === COUNCIL_VERIFYING.others && count === null) return;
     if (mode === COUNCIL_VERIFYING.named && chosen.length === 0) return;
@@ -27,8 +27,7 @@ export const VerifyingField = ({ value, participants, onChange }: Readonly<{ val
     <Stack gap={4}>
       <Select
         label={t("council.settings.verifying")}
-        {...(named ? {} : { description: t("council.settings.namedLater") })}
-        placeholder={t("council.settings.councilDefault")}
+        description={named ? t("council.settings.verifyingHint") : t("council.settings.namedLater")}
         data={Object.values(COUNCIL_VERIFYING).map((option) => ({ value: option, label: t(`council.settings.verifyings.${option}`), disabled: option === COUNCIL_VERIFYING.named && !named }))}
         value={verifying}
         onChange={(next) => {
@@ -41,9 +40,9 @@ export const VerifyingField = ({ value, participants, onChange }: Readonly<{ val
       />
       {verifying === COUNCIL_VERIFYING.others && (
         <CountField
-          key={String(value?.count)}
+          key={String(value.count)}
           label={t("council.settings.verifierCount")}
-          value={value?.mode === COUNCIL_VERIFYING.others ? value.count : null}
+          value={value.mode === COUNCIL_VERIFYING.others ? value.count : null}
           onChange={(count) => { setVerifying(COUNCIL_VERIFYING.others, count, []); }}
         />
       )}

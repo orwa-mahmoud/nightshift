@@ -21,10 +21,10 @@ import { IssueActions } from "@features/drafts/IssueActions";
 import { FindingActions } from "@features/findings/FindingActions";
 import { Maintenance } from "@features/health/Maintenance";
 import { Retention } from "@features/health/Retention";
-import { RoomPanel } from "@features/health/Room";
-import { Sharing } from "@features/health/Sharing";
-import { Storage } from "@features/health/Storage";
+import { ShiftFolders } from "@features/health/Storage";
 import { SupportFile } from "@features/health/SupportFile";
+import { RoomPanel } from "@features/sharing/Room";
+import { Sharing } from "@features/sharing/Sharing";
 import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { useBoardChange } from "@features/plans/board/use-board";
 import { useBoardActions } from "@features/plans/board/use-board-actions";
@@ -41,9 +41,13 @@ import { SettingsActions } from "@features/settings/SettingsActions";
 import { AcceptItems } from "@features/shifts/AcceptItems";
 import { ArchiveShift } from "@features/shifts/ArchiveShift";
 import { NOBODY } from "@features/shifts/at-work";
+import { AskToDelete } from "@features/shifts/DeleteShift";
+import { ItemActions } from "@features/shifts/ItemActions";
+import { useItemMarks } from "@features/shifts/ItemMark";
 import { PausedShift } from "@features/shifts/PausedShift";
 import { ShiftActions } from "@features/shifts/shift-panels";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
+import { StoppingShift } from "@features/shifts/StoppingShift";
 import { WaitingChanges } from "@features/shifts/WaitingChanges";
 import { LEFT_OUT, useArgumentWords } from "@shared/approval/argument-words";
 import { ActionCatalog, type ActionDefinition } from "@shared/catalog/catalog";
@@ -55,6 +59,7 @@ import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { ResetShift } from "@shared/shifts/ResetShift";
 import { Unwatched } from "@shared/shifts/Unwatched";
 import { UpdateActions } from "@shared/updates/UpdateActions";
+import { RunningActions } from "@shared/worktrees/RunningActions";
 import { useRemoveWorktree } from "@shared/worktrees/use-remove-worktree";
 import { waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -122,9 +127,9 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/findings/FindingActions.tsx": <FindingActions />,
   "features/health/Maintenance.tsx": <Maintenance projectId="p1" />,
   "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
-  "features/health/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
-  "features/health/use-sharing.ts": <Sharing projectId="p1" />,
-  "features/health/Storage.tsx": <Storage projectId="p1" archiving={{ can: () => true, ask: () => undefined }} />,
+  "features/sharing/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
+  "features/sharing/use-sharing.ts": <Sharing projectId="p1" />,
+  "features/health/Storage.tsx": <ShiftFolders projectId="p1" archiving={{ can: () => true, ask: () => undefined }} />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
   "shared/history/DeleteFiled.tsx": (
@@ -133,6 +138,9 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
       <DeleteFiled projectId="p1" folder="night" title="night" kind={DELETE_KINDS.logs} summary={null} opened onClose={() => undefined} />
     </>
   ),
+  "features/shifts/DeleteShift.tsx": <AskToDelete projectId="p1" shift={NIGHT} preview={{ name: "night", title: "night", atWork: null, worktrees: [], branches: [], stays: [] }} onClose={() => undefined} onDeleted={() => undefined} onReread={() => undefined} />,
+  "features/shifts/ItemActions.tsx": <ItemActions />,
+  "features/shifts/ItemMark.tsx": <Offers useChanges={() => { useItemMarks("p1", NIGHT); }} />,
   "features/plans/ManagePlanActions.tsx": <ManagePlanActions />,
   "features/plans/use-default-seat.ts": <PlanPage />,
   "features/plans/use-plan-start.ts": <PlanPage />,
@@ -148,9 +156,10 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/schedules/use-schedule-actions.ts": <SchedulesPage />,
   "features/settings/SettingsActions.tsx": <SettingsActions />,
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
-  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} />,
+  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} asking={false} onAsking={() => undefined} />,
   "features/shifts/PausedShift.tsx": <PausedShift projectId="p1" shift={NIGHT} />,
   "features/shifts/use-archiving.tsx": <ShiftsPanel projectId="p1" />,
+  "features/shifts/StoppingShift.tsx": <StoppingShift projectId="p1" shift={NIGHT} />,
   "features/shifts/WaitingChanges.tsx": <WaitingChanges projectId="p1" shift={NIGHT} />,
   "features/shifts/shift-panels.tsx": <ShiftActions projectId="p1" shift={NIGHT} work={NOBODY} />,
   "shared/catalogs/use-catalog-actions.ts": <Offers useChanges={() => { useCatalogActions(null, [], () => true); }} />,
@@ -160,6 +169,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "shared/shifts/ResetShift.tsx": <ResetShift projectId="p1" shift="night" />,
   "shared/shifts/Unwatched.tsx": <Unwatched projectId="p1" shiftId="night" />,
   "shared/updates/UpdateActions.tsx": <UpdateActions />,
+  "shared/worktrees/RunningActions.tsx": <RunningActions />,
   "shared/worktrees/use-remove-worktree.ts": <Offers useChanges={() => { useRemoveWorktree("p1", []); }} />,
 };
 

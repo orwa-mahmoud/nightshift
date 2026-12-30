@@ -35,8 +35,8 @@ const shift: ShiftDetail = {
   competitions: [],
   waitingChanges: [],
   items: [
-    { number: 1, id: "aa11", title: "First.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-first-aa11", criteria: [], builder: null },
-    { number: 2, id: "bb22", title: "Second.", state: ITEM_STATES.open, closing: null, receiptId: "02-second-bb22", criteria: [], builder: null },
+    { number: 1, id: "aa11", title: "First.", state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "01-first-aa11", criteria: [], builder: null },
+    { number: 2, id: "bb22", title: "Second.", state: ITEM_STATES.open, closing: null, ownerMarked: false, receiptId: "02-second-bb22", criteria: [], builder: null },
   ],
   receipts: [
     { id: "02-second-bb22", itemId: "bb22", path: `${RECEIPTS}/02-second-bb22.md`, kind: RECEIPT_KINDS.receipt },

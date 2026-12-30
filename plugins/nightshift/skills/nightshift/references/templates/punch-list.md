@@ -5,7 +5,7 @@
 > This file is the contract — binding for the duration of the shift. Only the items change: a box
 > becomes `- [x]` as its work finishes.
 > Owner-approved active work belongs here. The owner keeps known later work as
-> drafts; findings go to `snag-log.md`; unresolved owner decisions are decision
+> drafts; findings are snag files; unresolved owner decisions are decision
 > files; timed Hunt orders belong in `work-orders.md`.
 
 ## Gates

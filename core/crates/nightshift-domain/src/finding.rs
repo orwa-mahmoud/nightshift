@@ -1,5 +1,4 @@
-//! The findings a snag log leaves open: each a bullet that carries no disposition yet. The log's
-//! own words stay as they are; closing one writes its disposition at the end of its bullet.
+//! The findings a snag log holds as bullets: open while a bullet carries no disposition.
 
 use std::sync::LazyLock;
 
@@ -7,7 +6,6 @@ use regex::Regex;
 
 use crate::decision::SEPARATOR;
 use crate::inbox::{self, Piece};
-use crate::punch::digest_bytes;
 
 /// What can close a finding, as the log names them.
 pub const DISPOSITIONS: [&str; 5] = [
@@ -55,30 +53,41 @@ pub struct Finding {
 }
 
 /// The id of the entry `text` in the log people call `log`.
-fn id_of(log: &str, text: &str) -> String {
-    digest_bytes(format!("{log}\n{}", text.trim_end()).as_bytes())
+#[must_use]
+pub fn id_of(log: &str, text: &str) -> String {
+    crate::digest::sha256_hex(format!("{log}\n{}", text.trim_end()).as_bytes())
         .chars()
         .take(ID_LENGTH)
         .collect()
 }
 
-/// A bullet as one line, without its mark.
-fn line_of(entry: &str) -> String {
-    entry
-        .strip_prefix("- ")
-        .unwrap_or(entry)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+/// Whether `text` is a day, as a finding is dated.
+#[must_use]
+pub fn is_day(text: &str) -> bool {
+    DAY.is_match(text)
 }
 
-fn finding(log: &str, entry: &str) -> Finding {
-    logged_finding(log, entry).0
+/// The number of the item the words `text` name; none when they name no item.
+#[must_use]
+pub fn item_named(text: &str) -> Option<usize> {
+    ITEM.captures(text).and_then(|found| found[1].parse().ok())
+}
+
+/// `text` as one line, with one space between its words.
+#[must_use]
+pub fn on_one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A bullet as one line, without its mark.
+fn line_of(entry: &str) -> String {
+    on_one_line(entry.strip_prefix("- ").unwrap_or(entry))
 }
 
 /// Whether `part` is how the log settles a finding: a disposition, or that it went on as a draft
 /// or into a plan.
-fn settled_as(part: &str) -> bool {
+#[must_use]
+pub fn settled_as(part: &str) -> bool {
     let lower = part.to_lowercase();
     DISPOSITIONS.iter().any(|word| {
         lower == *word
@@ -93,7 +102,7 @@ fn logged_finding(log: &str, entry: &str) -> (Finding, Option<String>) {
     let mut parts: Vec<&str> = said.split(SEPARATOR).map(str::trim).collect();
     let day = parts
         .last()
-        .filter(|last| parts.len() > 1 && DAY.is_match(last))
+        .filter(|last| parts.len() > 1 && is_day(last))
         .map_or_default(|last| (*last).to_owned());
     if !day.is_empty() {
         parts.pop();
@@ -116,7 +125,7 @@ fn logged_finding(log: &str, entry: &str) -> (Finding, Option<String>) {
             .collect::<Vec<_>>()
             .join(SEPARATOR),
         day,
-        item: ITEM.captures(&said).and_then(|c| c[1].parse().ok()),
+        item: item_named(&said),
     };
     (found, disposition)
 }
@@ -131,16 +140,6 @@ fn entries_below(text: &str) -> Vec<(usize, String)> {
             Piece::Entry { start, text } if start > rule => Some((start, text)),
             _ => None,
         })
-        .collect()
-}
-
-/// Every entry below the log's rule with no disposition, with the line it starts on, in the order
-/// they stand.
-fn open_entries(text: &str) -> Vec<(usize, String)> {
-    let dispositions = DISPOSITIONS.join("|");
-    entries_below(text)
-        .into_iter()
-        .filter(|(_, entry)| !inbox::handled(entry, &dispositions))
         .collect()
 }
 
@@ -171,33 +170,15 @@ pub fn logged(log: &str, text: &str) -> Vec<LoggedFinding> {
         .collect()
 }
 
-/// The findings still open in the log `text`, which people call `log`.
+/// The words of the bullet that holds the open finding `id` in the log `text`, which people call
+/// `log`; `None` when no open finding has that id.
 #[must_use]
-pub fn open(log: &str, text: &str) -> Vec<Finding> {
-    open_entries(text)
-        .iter()
-        .map(|(_, entry)| finding(log, entry))
-        .collect()
-}
-
-/// The log with `said` at the end of the finding `id`, every other line as it was; `None` when no
-/// open finding has that id.
-#[must_use]
-pub fn closed(log: &str, text: &str, id: &str, said: &str) -> Option<String> {
-    let (start, entry) = open_entries(text)
+pub fn words_of(log: &str, text: &str, id: &str) -> Option<String> {
+    let dispositions = DISPOSITIONS.join("|");
+    entries_below(text)
         .into_iter()
-        .find(|(_, entry)| id_of(log, entry) == id)?;
-    let above: usize = text
-        .split_inclusive('\n')
-        .take(start - 1)
-        .map(str::len)
-        .sum();
-    let mut next = text.to_owned();
-    next.insert_str(
-        above + entry.trim_end().len(),
-        &format!("{SEPARATOR}{said}"),
-    );
-    Some(next)
+        .map(|(_, entry)| entry)
+        .find(|entry| !inbox::handled(entry, &dispositions) && id_of(log, entry) == id)
 }
 
 #[cfg(test)]
@@ -219,6 +200,31 @@ mod tests {
             disposed("fixed", "Oiled")
         );
         assert!(open("night", &log).is_empty(), "{log}");
+    }
+
+    fn open(log: &str, text: &str) -> Vec<Finding> {
+        logged(log, text)
+            .into_iter()
+            .filter(|one| one.disposition.is_none())
+            .map(|one| one.finding)
+            .collect()
+    }
+
+    #[test]
+    fn the_words_of_an_open_one_are_its_whole_bullet() {
+        let log = format!("{LOG}- Old one\n");
+        let words = |of: &str, id: &str| words_of(of, &log, id);
+        let open = open("night", &log);
+        assert_eq!(
+            words("night", &open[0].id).as_deref().map(str::trim_end),
+            Some("- The lamp flickers on item 12 · seen twice,\n  in the hall · 2026-12-10")
+        );
+        assert_eq!(
+            words("night", &open[2].id).as_deref().map(str::trim_end),
+            Some("- Old one"),
+            "not the settled one of the same name"
+        );
+        assert_eq!(words("day", &open[0].id), None, "another log's finding");
     }
 
     const LOG: &str = "# Snag Log\n\n- not an entry · above the rule\n\n---\n\n- The lamp flickers on item 12 · seen twice,\n  in the hall · 2026-12-10\n- Old one · seen · fixed in abc1234 · 2026-12-01\n- A door sticks\n\nA note somebody left.\n";
@@ -273,23 +279,6 @@ mod tests {
     }
 
     #[test]
-    fn closing_one_changes_its_bullet_and_nothing_else() {
-        let lamp = &open("night", LOG)[0];
-        let next = closed("night", LOG, &lamp.id, "ignored: sold · 2026-12-16").unwrap();
-        assert_eq!(
-            next,
-            LOG.replace(
-                "in the hall · 2026-12-10\n",
-                "in the hall · 2026-12-10 · ignored: sold · 2026-12-16\n"
-            )
-        );
-        assert_eq!(open("night", &next).len(), 1);
-        assert_eq!(closed("night", &next, &lamp.id, "fixed"), None);
-        // The same words in another log are another finding.
-        assert_ne!(open("day", LOG)[0].id, lamp.id);
-    }
-
-    #[test]
     fn every_entry_keeps_its_evidence_how_it_was_settled_and_its_day() {
         let logged = logged("night", LOG);
         assert_eq!(
@@ -312,16 +301,6 @@ mod tests {
                 ("Old one", "seen", Some("fixed in abc1234"), "2026-12-01"),
                 ("A door sticks", "", None, ""),
             ]
-        );
-    }
-
-    #[test]
-    fn a_finding_recorded_twice_is_closed_in_its_own_bullet() {
-        let log = "---\n\n- A door sticks · fixed in abc1234\n- A door sticks\n";
-        let id = &open("night", log)[0].id;
-        assert_eq!(
-            closed("night", log, id, "ignored: sold").as_deref(),
-            Some("---\n\n- A door sticks · fixed in abc1234\n- A door sticks · ignored: sold\n")
         );
     }
 }

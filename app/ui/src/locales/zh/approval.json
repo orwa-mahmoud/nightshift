@@ -15,7 +15,8 @@
     "decisions": "决定的回答和标签",
     "drafts": "草稿的更改",
     "findings": "发现项的更改",
-    "plans": "计划的更改"
+    "plans": "计划的更改",
+    "shifts": "班次条目的更改"
   },
   "does": {
     "answerDecision": "回答一个决定",
@@ -78,6 +79,9 @@
     "removeItem": "从计划移除条目",
     "setGates": "设置计划运行的检查",
     "setSection": "编写计划约定中的一部分",
+    "setOpening": "编写计划约定的开头",
+    "moveSection": "移动计划约定中的一部分",
+    "removeSection": "删除计划约定中的一部分",
     "setShift": "设置班次如何运行",
     "setTeam": "选择协调者和构建者",
     "acceptSuggestions": "在计划中采用建议",
@@ -130,6 +134,7 @@
     "importIssues": "将 GitHub 议题导入为草稿",
     "saveSupportFile": "保存支持文件",
     "removeWorktree": "移除工作树",
+    "shutDownProgram": "关闭程序",
     "clearBuild": "清除工作树的构建产物",
     "deleteOriginals": "删除原始记录",
     "deleteLogs": "删除日志",
@@ -160,7 +165,12 @@
     "cleanShared": "从共享记录中去掉这台电脑的路径",
     "signInAgent": "登录智能体",
     "answerShiftChange": "答复智能体请求的更改",
-    "acceptItems": "接受已完成的条目"
+    "acceptItems": "接受已完成的条目",
+    "addShiftItem": "向班次添加条目",
+    "changeShiftItem": "更改班次的条目",
+    "moveShiftItem": "移动班次的条目",
+    "removeShiftItem": "从班次移除条目",
+    "takeShiftItem": "将条目移出班次"
   },
   "facts": {
     "trustFolder": "这个项目的文件夹",
@@ -186,6 +196,9 @@
     "what": "要做什么",
     "verify": "如何验证",
     "evidence": "用什么证明",
+    "shows": "用什么展示",
+    "limits": "预算",
+    "receipt": "回执",
     "commit": "提交",
     "commands": "命令",
     "heading": "部分",
@@ -214,6 +227,8 @@
     "shareLink": "共享",
     "recordsFolder": "存储位置",
     "losing": "将会丢失",
+    "program": "程序",
+    "teamCopies": "一并移除的团队共用副本",
     "decision": "决定",
     "draft": "草稿",
     "finding": "发现项",
@@ -234,7 +249,10 @@
     "newPlan": "放入新计划",
     "issues": "GitHub 议题",
     "signedAction": "已签名的操作",
-    "target": "适用于"
+    "target": "适用于",
+    "toDraft": "作为草稿",
+    "takeOff": "停止正在处理它的代理",
+    "newHeading": "新标题"
   },
   "by": {
     "label": "允许者",

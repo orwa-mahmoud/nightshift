@@ -2,10 +2,11 @@ import { useShown } from "@shared/hooks/use-shown";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ArchiveRequest, ShiftActionReceipt, ShiftDetail, ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, type ButtonProps, Stack, Text } from "@mantine/core";
+import { Box, Button, type ButtonProps, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { projectShiftPath } from "@shared/project-tabs";
+import { bringIntoView } from "@shared/ui/bring-into-view";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconArchive } from "@tabler/icons-react";
@@ -27,7 +28,7 @@ const ARCHIVE_KEY = "shift.archive";
 
 /** What an archived shift's open work was carried to, and the lists that show it, read again after any archiving. */
 export const refreshAfterArchiving = (queryClient: QueryClient, projectId: string) => {
-  for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId), QUERY_KEYS.leftWorktrees(projectId), QUERY_KEYS.projectStorage(projectId)]) void queryClient.invalidateQueries({ queryKey });
+  for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId), QUERY_KEYS.leftWorktrees(projectId), QUERY_KEYS.running(projectId), QUERY_KEYS.projectStorage(projectId)]) void queryClient.invalidateQueries({ queryKey });
 };
 
 /** Archives shifts one after another, each with what `requests` holds for it by its id, as the filing takes the project's lock for each; `onFiled` hears of each one filed, and the first refusal stops the rest and is what the caller hears. */
@@ -85,13 +86,12 @@ const EndFirst = ({ projectId, shift, work }: Readonly<{ projectId: string; shif
 };
 
 /** Archiving the shift whose page is open: a finished one, or a paused one instead of going on with it, with what it leaves open said first. One that nobody ended yet is stopped here first. Nothing for any other shift. */
-export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: string; shift: ShiftDetail; /** Who works on it at this moment. */ work: AtWork }>) => {
+export const ArchiveShift = ({ projectId, shift, work, asking, onAsking }: Readonly<{ projectId: string; shift: ShiftDetail; /** Who works on it at this moment. */ work: AtWork; /** Whether its question is open, which the page's own menu opens too. */ asking: boolean; onAsking: (asking: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isShown = useShown();
   const { call, busy, error } = useClick();
-  const [asking, setAsking] = useState(false);
   const [stop, setStop] = useState<ArchiveStop | null>(null);
   const archivable = isArchivable(shift);
   useAction(
@@ -131,11 +131,14 @@ export const ArchiveShift = ({ projectId, shift, work }: Readonly<{ projectId: s
         <Text size="sm" c="dimmed">
           {t(isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished")}
         </Text>
-        <ArchiveButton shift={shift} loading={busy !== null} onArchive={() => { setAsking(true); }} />
-        {stop !== null && error !== null && <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={[shift]} fallback={error} />}
-        {stop === null && error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        <ArchiveButton shift={shift} loading={busy !== null} onArchive={() => { onAsking(true); }} />
+        {error !== null && (
+          <Box ref={bringIntoView}>
+            {stop === null ? <StateView state={{ kind: "failed", message: error }} /> : <ArchiveDidNotWork projectId={projectId} stop={stop} shifts={[shift]} fallback={error} />}
+          </Box>
+        )}
       </Stack>
-      <ArchiveDialog projectId={projectId} opened={asking} shifts={[shift]} onClose={() => { setAsking(false); }} onConfirm={(requests) => { call(ARCHIVE_KEY, { ...requests[shift.id] }); }} />
+      <ArchiveDialog projectId={projectId} opened={asking} shifts={[shift]} onClose={() => { onAsking(false); }} onConfirm={(requests) => { call(ARCHIVE_KEY, { ...requests[shift.id] }); }} />
     </Section>
   );
 };

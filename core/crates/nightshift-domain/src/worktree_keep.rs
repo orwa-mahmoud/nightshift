@@ -203,6 +203,12 @@ impl Keep {
     }
 }
 
+/// The branch that holds a commit which was on none, named by the commit's short form.
+#[must_use]
+pub fn kept_branch(short: &str) -> String {
+    format!("kept-{short}")
+}
+
 /// Where a worktree is and what it was made for, as the commands that move it on name them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Place<'a> {
@@ -308,7 +314,7 @@ impl Keep {
                 let commit = commit.split(' ').next().unwrap_or_default();
                 format!(
                     "keep it with {}, then remove the worktree yourself with {}",
-                    at.git(&format!("branch kept-{commit} {commit}")),
+                    at.git(&format!("branch {} {commit}", kept_branch(commit))),
                     at.remove(false)
                 )
             }

@@ -67,6 +67,16 @@ A character or a skill that is missing is never replaced by another: park the li
 fallback or the item yourself. Never delete a worktree or an agent's folder to go on; starting the item
 again goes on from what is there.
 
+### Ask another agent one thing
+
+A second opinion, a fact to look up or a page to read is no item. Ask it with
+`ns ask-agent --host <host> "<question>"`: it prints the answer and nothing else, and the agent only reads.
+It starts with none of this conversation, so the question says all it needs. In the background when it may
+take long.
+
+**Never start another agent with a script or a command of your own.** Nightshift notices one all the same and
+keeps a record of it, but it gets no worktree, no limits, no review and no revival, and often no item.
+
 ### Wait without holding the turn
 
 Wait only when nothing is left for you: every open item is with an agent or comes after one that is, or
@@ -97,7 +107,8 @@ why: `runtime/worker-output.log` and `runtime/worker-result` in the agent's fold
 next one goes on in the same worktree, with its commits and edits.
 
 One that is stuck, with no commit and no progress in its receipt for the item's soft budget or the stall
-window, is ended first: `ns stop-shift --shift <agent> --reason "stuck: <what you saw>"`. At the end of
+window, is ended first: `ns stop-shift --shift <agent> --now --reason "stuck: <what you saw>"`. `--now` cuts off
+the command it runs; without it, that command finishes first. At the end of
 the order, work the item yourself, or leave it open with the reason. The receipt names who built the
 item, who reviewed it, and each fallback with its reason.
 
@@ -122,6 +133,20 @@ undo the review. One that changes them asks for a new review, or, when it belong
   review itself. Fix your own work yourself. Then start a new review of the result.
 - **Let it stand**, with the reason: `ns review set-aside --item <id> --finding <n> --why "<reason>"`,
   and `--review <n>` for a review before the last.
+
+**Several Reviewers.** When the line names more than one, separated by `;`, run the same command once for
+each: every start is the next Reviewer's, and they may read at the same time. Let all of them finish before
+anything changes the work, then settle the findings of the round together and start the next round for all
+of them. The `Reviewing:` line says how they agree. Without one, or with `coordinator`, you settle each
+finding as above. With `majority vote` or `everyone approves`, the vote settles the work: when it passes,
+the work goes in, and the findings that were outvoted are named for you to judge; when it does not, the work
+goes back to the Builder and all of them read it again. A tie does not pass.
+
+**A limit of rounds.** A `Review rounds:` line, such as `soft 2, hard 3`, limits how often an item is
+reviewed. Past the soft limit the Reviewer's prompt asks it to wrap up. Past the hard one
+`ns start-agent --review` refuses: settle what is left yourself. Fix each open finding, or leave it as it is,
+name it with `ns review set-aside` and the reason, then run `ns integrate`. Say in the receipt what no
+Reviewer read again.
 
 ### Merge, check, tick
 
@@ -247,8 +272,8 @@ read, so a refusal means something changed: read again, and run the command the 
 ## When you are a Builder
 
 Read your item with `ns punch-list item <id>`. The contract, the gates and the deadline are the shift's,
-and so are its records: write the item's receipt in the shift's receipts folder, and add your snags, parked
-decisions and log lines to the shift's own by appending, never by rewriting them. Work only that item, in
+and so are its records: write the item's receipt in the shift's receipts folder, add a snag with
+`ns snag add`, and add parked decisions and log lines to the shift's own by appending, never by rewriting them. Work only that item, in
 your worktree, and commit on your branch, or leave the edits when your prompt says the Coordinator commits.
 In a workspace, commit in each repository you changed.
 
@@ -265,7 +290,7 @@ others: change no file there, and do not commit, switch branch, stash or clean. 
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" review finding --item <id> --what "<problem>"
 ```
 
-and `--serious` when the work must not go in with it, and append it to the shift's snag log. Give your
+and `--serious` when the work must not go in with it, and add it with `ns snag add`. Give your
 verdict with `ns review finish --item <id>`: approved when no finding is open, changes requested otherwise.
 Without it the review counts for nothing.
 
@@ -282,7 +307,8 @@ Review: claude
 Fallback: claude; antigravity
 ```
 
-Start it with `ns start-shift --plan <name> --host codex --background`. An item's own lines replace these
+`claude/work` names one account or key of an agent, and the shift moves to it only when its Fallback line
+names it. Start it with `ns start-shift --plan <name> --host codex --background`. An item's own lines replace these
 for that item. The project's defaults, read when no line says otherwise, are the `agents` block of the
 rules: `ns agents` prints them, and `ns agents --role builder --host cursor --model some-id` sets one while
 no shift is armed. [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#workers)

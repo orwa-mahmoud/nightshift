@@ -16,7 +16,7 @@ import { openSearch } from "../../test/open-search";
 /** The profiles as the app comes with them: one, which a search for a language finds and which needs more words than the page around it. */
 const PROFILES: Catalog = {
   name: PROFILES_CATALOG, factNames: [], ordered: false, ready: false, groups: [], problems: [],
-  entries: [{ key: "standard", title: "Standard", description: "For a project in any language.", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, replaced: [], hiddenFor: [], location: "" }],
+  entries: [{ key: "standard", title: "Standard", description: "For a project in any language.", when: "", facts: [], source: CATALOG_SOURCES.shipped, sourceLabel: null, forAll: true, replaced: [], hiddenFor: [], location: "" }],
 };
 let current: SettingsResponse;
 let saved: unknown[];
@@ -37,7 +37,7 @@ const start = () => {
 
 describe("the settings screen", () => {
   beforeEach(() => {
-    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, askBefore: "writes", contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT }, hasOwnBackground: true };
+    current = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", chatPanels: {}, showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, askBefore: "writes", contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT }, hasOwnBackground: true };
     saved = [];
     refuse = false;
     stubFetch(({ url, method, body }) => {

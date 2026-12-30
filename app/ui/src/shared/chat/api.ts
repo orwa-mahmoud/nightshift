@@ -57,11 +57,15 @@ export const setAskBefore = (sessionId: string, askBefore: ApprovalPolicy) => se
 export const setSessionSkills = (sessionId: string, skills: readonly SkillRef[]) =>
   sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", { skills: skills.map(({ source, key }) => ({ source, key })) } satisfies SessionSkillsRequest);
 
-/** Sends a message with what it carries, by attachment id. */
-export const sendMessage = (sessionId: string, text: string, attachments: readonly string[] = []) => {
-  const request: SendMessageRequest = attachments.length === 0 ? { text } : { text, attachments };
-  return sendJson<MessageAccepted>(CHAT_PATHS.messages(sessionId), "POST", request);
-};
+const messageOf = (text: string, attachments: readonly string[]): SendMessageRequest => (attachments.length === 0 ? { text } : { text, attachments });
+
+/** Sends a message an action or an agent wrote, with what it carries, by attachment id. */
+export const sendMessage = (sessionId: string, text: string, attachments: readonly string[] = []) =>
+  sendJson<MessageAccepted>(CHAT_PATHS.messages(sessionId), "POST", messageOf(text, attachments));
+
+/** Sends what the person typed, marked as theirs: only their own yes signs a decision as them. */
+export const sendTyped = (sessionId: string, text: string, attachments: readonly string[] = []) =>
+  sendJson<MessageAccepted>(CHAT_PATHS.messages(sessionId), "POST", messageOf(text, attachments), undefined, PERSON_CLICK);
 
 /** The type a file with no type of its own is uploaded as. */
 const UNKNOWN_FILE_TYPE = "application/octet-stream";

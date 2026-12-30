@@ -78,7 +78,7 @@ impl Named {
         let place = match role {
             None => Place::Coordinator,
             Some(AgentRole::Builder) => return self.builder(item_id, on),
-            Some(AgentRole::Review(_)) => Place::Reviewer,
+            Some(AgentRole::Review(_)) => return self.reviewer(item_id, on),
             Some(AgentRole::Candidate(n)) => Place::Candidate(number(n)?),
             Some(AgentRole::Judge(n)) => Place::Judge(number(n)?),
         };
@@ -89,6 +89,18 @@ impl Named {
             self.places(item_id).find(|p| p.place == place)
         };
         character(found?)
+    }
+
+    /// The character of an item's one Reviewer; of several, when all of them on that agent act as one.
+    fn reviewer(&self, item_id: &str, on: &str) -> Option<CharacterName> {
+        let all: Vec<&Placed> = self
+            .places(item_id)
+            .filter(|p| matches!(p.place, Place::Reviewer(_)))
+            .collect();
+        if let [one] = all[..] {
+            return character(one);
+        }
+        shared(all.into_iter().filter(|p| host(p) == Some(on)))
     }
 
     /// A Builder on another agent than its item's line names is the fallback that took over. An item
@@ -108,14 +120,19 @@ impl Named {
         if let Some(own) = own {
             return character(own);
         }
-        let mut any = self
-            .0
-            .iter()
-            .filter(|p| matches!(p.place, Place::AnyBuilder { .. }) && host(p) == Some(on))
-            .map(character);
-        let first = any.next()?;
-        any.all(|c| c == first).then_some(first)?
+        shared(
+            self.0
+                .iter()
+                .filter(|p| matches!(p.place, Place::AnyBuilder { .. }) && host(p) == Some(on)),
+        )
     }
+}
+
+/// The character that every one of `places` acts as.
+fn shared<'a>(places: impl Iterator<Item = &'a Placed>) -> Option<CharacterName> {
+    let mut all = places.map(character);
+    let first = all.next()?;
+    all.all(|c| c == first).then_some(first)?
 }
 
 #[cfg(test)]

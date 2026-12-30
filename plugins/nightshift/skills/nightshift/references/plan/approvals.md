@@ -27,8 +27,11 @@ plan's revision and every line, a line written without a name as `unknown`. A re
   that the plan is complete, and this copy knows only the revocations it has seen.
 - When someone needs proof of a name on a record, check the commit that wrote that line and whether
   its signature verifies, and report what you find: an unsigned line may not be who it says.
-- An owner who wants signed records sets their key up with `ns keys` and signs with `ns sign`; `ns dispute`
-  contests an action somebody recorded. Each says how with `--help`.
+- An owner who wants signed records turns on Sign what I do, or sets their key up with `ns keys` and signs
+  with `ns sign`; `ns dispute` contests an action somebody recorded. Each says how with `--help`.
+- When Sign what I do is on and the owner approves in a chat, record it as always: the command signs that
+  you recorded it for them and prints one question. Write that question last, and wait. After a plain yes
+  run `ns sign-ask --answered`, which signs it as them. Never write yes yourself.
 - An owner may grant an agent's conversation a key for named actions, such as `plan.approved`. That
   agent signs those itself with `ns sign`; a refusal names what no grant covers, and only the owner
   widens it.

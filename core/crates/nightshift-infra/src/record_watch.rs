@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use nightshift_domain::ports::folder_watch::{FolderWatch, Watching};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
 /// Whether the system reports a whole tree through one watch. It then costs a watch for each
@@ -17,7 +18,7 @@ use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 const WHOLE_TREES: bool = cfg!(any(target_os = "macos", windows));
 
 /// Watches folders and sends each path that changed in one of them.
-pub struct Watcher {
+struct Watcher {
     inner: RecommendedWatcher,
     /// The folders whose changes are sent.
     named: Arc<Mutex<BTreeSet<PathBuf>>>,
@@ -50,12 +51,21 @@ fn is_named(named: &BTreeSet<PathBuf>, path: &Path) -> bool {
     named.contains(path) || path.parent().is_some_and(|folder| named.contains(folder))
 }
 
+/// The adapter for watching folders: the system's file notifications.
+pub struct Notifications;
+
+impl FolderWatch for Notifications {
+    fn start(&self, changed: Sender<PathBuf>) -> Result<Box<dyn Watching>, String> {
+        Watcher::new(changed).map(|watcher| Box::new(watcher) as Box<dyn Watching>)
+    }
+}
+
 impl Watcher {
     /// A watcher that sends every changed path to `changed`.
     ///
     /// # Errors
     /// The system's notifications cannot be opened.
-    pub fn new(changed: Sender<PathBuf>) -> Result<Self, String> {
+    fn new(changed: Sender<PathBuf>) -> Result<Self, String> {
         let named = Arc::new(Mutex::new(BTreeSet::new()));
         let wanted = Arc::clone(&named);
         let inner =
@@ -82,10 +92,12 @@ impl Watcher {
             watched: BTreeSet::new(),
         })
     }
+}
 
+impl Watching for Watcher {
     /// Watch exactly `folders`: start on the new ones, stop on the ones gone. A folder that does
     /// not exist is not watched; it is watched once a later call names it and it exists.
-    pub fn set(&mut self, folders: &BTreeSet<PathBuf>) {
+    fn set(&mut self, folders: &BTreeSet<PathBuf>) {
         held(&self.named).clone_from(folders);
         let wanted = watches(folders, WHOLE_TREES);
         let gone: Vec<PathBuf> = self.watched.difference(&wanted).cloned().collect();

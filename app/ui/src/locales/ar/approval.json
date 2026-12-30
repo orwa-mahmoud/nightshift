@@ -15,7 +15,8 @@
     "decisions": "الإجابات عن القرارات ووسومها",
     "drafts": "تغييرات المسودات",
     "findings": "تغييرات الملاحظات",
-    "plans": "تغييرات الخطط"
+    "plans": "تغييرات الخطط",
+    "shifts": "تغييرات بنود الوردية"
   },
   "does": {
     "answerDecision": "الإجابة عن قرار",
@@ -78,6 +79,9 @@
     "removeItem": "إزالة بند من خطة",
     "setGates": "تحديد فحوص الخطة",
     "setSection": "كتابة قسم من عقد الخطة",
+    "setOpening": "كتابة مقدمة عقد الخطة",
+    "moveSection": "نقل قسم من عقد الخطة",
+    "removeSection": "حذف قسم من عقد الخطة",
     "setShift": "تحديد كيفية عمل الوردية",
     "setTeam": "اختيار المنسّق والمنفّذين",
     "acceptSuggestions": "استخدام الاقتراحات في خطة",
@@ -130,6 +134,7 @@
     "importIssues": "استيراد مشكلات GitHub كمسودات",
     "saveSupportFile": "حفظ ملف الدعم",
     "removeWorktree": "إزالة شجرة عمل",
+    "shutDownProgram": "إيقاف برنامج",
     "clearBuild": "مسح ناتج البناء في شجرة عمل",
     "deleteOriginals": "حذف السجلات الأصلية",
     "deleteLogs": "حذف السجلات التشغيلية",
@@ -160,7 +165,12 @@
     "cleanShared": "إزالة مسارات هذا الحاسوب من السجلات المشتركة",
     "signInAgent": "تسجيل الدخول إلى وكيل",
     "answerShiftChange": "الإجابة عن تغيير طلبه وكيل",
-    "acceptItems": "قبول بنود منتهية"
+    "acceptItems": "قبول بنود منتهية",
+    "addShiftItem": "إضافة بند إلى وردية",
+    "changeShiftItem": "تغيير بند في وردية",
+    "moveShiftItem": "نقل بند في وردية",
+    "removeShiftItem": "إزالة بند من وردية",
+    "takeShiftItem": "نقل بند إلى خارج وردية"
   },
   "facts": {
     "trustFolder": "مجلد هذا المشروع",
@@ -186,6 +196,9 @@
     "what": "ما يُبنى",
     "verify": "كيفية التحقق منه",
     "evidence": "ما يُثبت إنجازه",
+    "shows": "ما الذي يُظهره",
+    "limits": "الميزانية",
+    "receipt": "الإيصال",
     "commit": "الإيداع",
     "commands": "الأوامر",
     "heading": "القسم",
@@ -214,6 +227,8 @@
     "shareLink": "المشاركة",
     "recordsFolder": "مكان التخزين",
     "losing": "سيضيع معها",
+    "program": "البرنامج",
+    "teamCopies": "نسخ يتشاركها الفريق وتُزال أيضًا",
     "decision": "القرار",
     "draft": "المسودة",
     "finding": "الملاحظة",
@@ -234,7 +249,10 @@
     "newPlan": "في خطة جديدة",
     "issues": "مشكلات GitHub",
     "signedAction": "الإجراء الموقّع",
-    "target": "تُطبَّق على"
+    "target": "تُطبَّق على",
+    "toDraft": "كمسودة",
+    "takeOff": "إيقاف الوكيل الذي يعمل عليه",
+    "newHeading": "العنوان الجديد"
   },
   "by": {
     "label": "سمح به",

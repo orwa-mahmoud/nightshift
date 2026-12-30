@@ -5,13 +5,66 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_application::attestation::{self as ops, Context, Presence};
+use nightshift_application::filing::filed_shift;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::attestation::Vault;
 use nightshift_domain::decision::{standing, State};
 use nightshift_domain::record;
-use nightshift_infra::filed_shift;
-use nightshift_infra::site::Site;
 use regex::Regex;
+use serde_json::Value;
 
-use crate::support::{native, Fixture};
+use crate::support::{native, plugin_root, run, Fixture};
+
+/// Variables that name a host to `ns`, left out unless the test sets them.
+const HOST_ENV: [&str; 16] = [
+    "CURSOR_AGENT",
+    "CURSOR_PROJECT_DIR",
+    "CURSOR_PLUGIN_ROOT",
+    "CURSOR_VERSION",
+    "CURSOR_TRACE_ID",
+    "CLAUDECODE",
+    "CLAUDE_PLUGIN_ROOT",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "CODEX_SANDBOX",
+    "CODEX_SANDBOX_MODE",
+    "CODEX_THREAD_ID",
+    "CODEX_SESSION_ID",
+    "ANTIGRAVITY_AGENT",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+];
+
+/// A Claude Code reply that names Opus 5.6.
+const CLAUDE_OPUS: &str = r#"{"isSidechain":false,"message":{"model":"claude-opus-5-6","role":"assistant","content":[{"type":"text","text":"Keep them in Postgres."}],"usage":{"input_tokens":3,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":4}},"requestId":"req_01","type":"assistant"}"#;
+
+/// `ns decide` with `named` in the environment, and no other host named.
+fn decide_as(f: &Fixture, args: &[&str], named: &[(&str, &str)]) -> (String, String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("decide")
+        .args(args)
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    for key in HOST_ENV {
+        command.env_remove(key);
+    }
+    command.env_remove("NIGHTSHIFT_APP_ACT");
+    for (key, value) in named {
+        command.env(key, value);
+    }
+    run(command, f, None)
+}
+
+/// The Claude Code transcript of `session` under the fixture's home, naming Opus 5.6.
+fn claude_transcript(f: &Fixture, session: &str) {
+    let path = f
+        .project
+        .join(".home/.claude/projects/p")
+        .join(format!("{session}.jsonl"));
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("the transcript folder");
+    std::fs::write(&path, format!("{CLAUDE_OPUS}\n")).expect("the transcript");
+}
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -244,6 +297,158 @@ fn an_answer_on_several_lines_keeps_its_words() {
     assert!(
         text.ends_with("\nNot this week. The export comes first.\n"),
         "{text}"
+    );
+}
+
+/// A decision a person made in a conversation, with no shift asking, is in the project's own decisions
+/// with its reason, who made it and how to open the conversation; told twice it is there once, and a
+/// change of mind answers it again.
+#[test]
+fn a_decision_made_in_a_conversation_joins_the_projects_own() {
+    let f = Fixture::new("decide-record");
+    f.file("state-version", "5\n");
+    let conversation = "0f9c2b7a-1111-4222-8333-444455556666";
+    let made = [
+        "record",
+        "--by",
+        "Ana",
+        "--title",
+        "Where sessions are kept",
+        "--decision",
+        "Keep them in Postgres.",
+        "--why",
+        "One store to back up.",
+        "--rejected",
+        "Redis, since it is one more service.",
+        "--conversation",
+        conversation,
+    ];
+    claude_transcript(&f, conversation);
+    let claude = [
+        ("CLAUDECODE", "1"),
+        ("CLAUDE_CODE_SESSION_ID", conversation),
+    ];
+    let (out, err, code) = decide_as(&f, &made, &claude);
+    assert_eq!(code, 0, "{out}{err}");
+    let id = out
+        .split_whitespace()
+        .nth(2)
+        .expect("the id is told")
+        .to_owned();
+    let folder = f.project.join(".nightshift/inbox/decisions");
+    let files = || -> Vec<PathBuf> {
+        std::fs::read_dir(&folder)
+            .expect("the project's decisions")
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .collect()
+    };
+    let [file] = files().try_into().expect("one decision");
+    let text = crate::support::read_record(&file).expect("the decision reads");
+    assert_eq!(standing(&text), State::Answered);
+    assert_eq!(record::get(&text, "by"), "Ana");
+    assert_eq!(record::get(&text, "decided-by"), "person");
+    assert_eq!(record::get(&text, "how"), "asked");
+    assert_eq!(record::get(&text, "for"), "Ana");
+    assert_eq!(record::get(&text, "recorded-by"), "Claude Code (Opus 5.6)");
+    assert_eq!(
+        nightshift_domain::decision::said_in(&text),
+        "Keep them in Postgres."
+    );
+    for told in [
+        "One store to back up.",
+        "Redis, since it is one more service.",
+        "`ns conversation 0f9c2b7a`",
+    ] {
+        assert!(text.contains(told), "{told} is not in {text}");
+    }
+    let index = std::fs::read_to_string(f.project.join(".nightshift/decisions.md"))
+        .expect("the project's list of decisions");
+    assert!(index.contains("Where sessions are kept"), "{index}");
+
+    let (out, err, code) = native(&f, "decide", &made);
+    assert_eq!((code, out.contains(&id)), (0, true), "{out}{err}");
+    assert_eq!(files().len(), 1, "told twice, kept once");
+
+    let changed = [
+        &id,
+        "answer",
+        "--by",
+        "Ana",
+        "--note",
+        "Use Redis after all.",
+    ];
+    let (out, err, code) = native(&f, "decide", &changed);
+    assert_eq!(code, 0, "{out}{err}");
+    let text = crate::support::read_record(&file).expect("the decision reads");
+    assert_eq!(
+        nightshift_domain::decision::said_in(&text),
+        "Use Redis after all."
+    );
+    assert!(text.contains("Keep them in Postgres."), "{text}");
+
+    let (_, _, code) = native(&f, "decide", &["record", "--by", "Ana", "--title", "Half"]);
+    assert_eq!(code, 2, "a decision without its words is refused");
+    assert_eq!(files().len(), 1);
+}
+
+/// What a person decides in the conversation that works a shift is kept with that shift's decisions, once,
+/// and the agent that takes the shift over is sent to them. Any other conversation's is the project's.
+#[test]
+fn a_decision_made_in_a_shifts_conversation_joins_the_shifts() {
+    let f = Fixture::new("decide-shift");
+    f.file("state-version", "5\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. Paint.** <!-- id: aa11 -->\n",
+    );
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s-night\n");
+    let decide = |title: &str, conversation: &str| {
+        let made = [
+            "record",
+            "--by",
+            "Ana",
+            "--title",
+            title,
+            "--decision",
+            "Blue, not green.",
+            "--conversation",
+            conversation,
+        ];
+        let (out, err, code) = native(&f, "decide", &made);
+        assert_eq!(code, 0, "{out}{err}");
+    };
+    let kept = |inbox: &str| -> Vec<String> {
+        std::fs::read_dir(f.project.join(".nightshift").join(inbox).join("decisions"))
+            .into_iter()
+            .flatten()
+            .map(|e| crate::support::read_record(e.expect("an entry").path()).expect("it reads"))
+            .collect()
+    };
+    decide("Colour of the button", "s-night");
+    decide("Colour of the button", "s-night");
+    let [ours] = kept("shifts/night/inbox")
+        .try_into()
+        .expect("kept once, with the shift");
+    assert_eq!(record::get(&ours, "shift"), "night");
+    assert_eq!(standing(&ours), State::Answered);
+    assert_eq!(kept("inbox").len(), 0);
+
+    decide("Name of the product", "s-other");
+    assert_eq!(kept("shifts/night/inbox").len(), 1);
+    assert_eq!(kept("inbox").len(), 1);
+
+    let index = std::fs::read_to_string(f.project.join(".nightshift/decisions.md"))
+        .expect("the project's list of decisions");
+    for title in ["Colour of the button", "Name of the product"] {
+        assert!(index.contains(title), "{title} is not in {index}");
+    }
+    let shift = Site::open(&f.project, Some("night".to_owned())).expect("the shift opens");
+    let brief = nightshift_application::shift::handoff::brief(&shift).replace('\\', "/");
+    assert!(
+        brief.contains(".nightshift/shifts/night/inbox/decisions"),
+        "{brief}"
     );
 }
 
@@ -520,4 +725,310 @@ fn reject_of_a_running_shift_asks_nothing() {
     assert_eq!(drafts_of(&f).len(), 0);
     let answered = decision_file(&f, "ship-it-rr22.md");
     assert_eq!(standing(&answered), State::Rejected, "{answered}");
+    assert_eq!(record::get(&answered, "decided-by"), "");
+}
+
+/// The agent chose because the person asked it to: the record names the agent, not the person.
+#[test]
+fn a_decision_the_agent_was_asked_to_choose_names_the_agent() {
+    let f = Fixture::new("decide-asked-to-choose");
+    f.file("state-version", "5\n");
+    let conversation = "0f9c2b7a-1111-4222-8333-444455556666";
+    claude_transcript(&f, conversation);
+    let (out, err, code) = decide_as(
+        &f,
+        &[
+            "record",
+            "--by",
+            "Ana",
+            "--asked-to-choose",
+            "--title",
+            "Where sessions are kept",
+            "--decision",
+            "Keep them in Postgres.",
+        ],
+        &[
+            ("CLAUDECODE", "1"),
+            ("CLAUDE_CODE_SESSION_ID", conversation),
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let folder = f.project.join(".nightshift/inbox/decisions");
+    let file = std::fs::read_dir(&folder)
+        .expect("the project's decisions")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .next()
+        .expect("one decision");
+    let text = crate::support::read_record(&file).expect("the decision reads");
+    assert_eq!(record::get(&text, "decided-by"), "agent");
+    assert_eq!(record::get(&text, "how"), "asked-to-choose");
+    assert_eq!(record::get(&text, "for"), "Ana");
+    assert_eq!(record::get(&text, "recorded-by"), "Claude Code (Opus 5.6)");
+    assert_eq!(record::get(&text, "by"), "Claude Code (Opus 5.6)");
+    assert!(!text.contains("answered by Ana"), "{text}");
+}
+
+/// Approving a default the agent chose keeps who made it first and names who confirmed it.
+#[test]
+fn approving_a_default_the_agent_chose_keeps_who_made_it() {
+    let f = Fixture::new("decide-confirm");
+    f.file("state-version", "5\n");
+    f.file(
+        "inbox/decisions/which-database-qq11.md",
+        "---\nkind: decision\nstatus: open\ndecided-by: agent\nhow: nobody-asked\nrecorded-by: Claude Code (Opus 5.6)\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# Which database?\n\nDefault: Postgres\n",
+    );
+    let (out, err, code) = native(&f, "decide", &["qq11", "approve", "--by", "Ana"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let text = crate::support::read_record(
+        f.project
+            .join(".nightshift/inbox/decisions/which-database-qq11.md"),
+    )
+    .expect("the decision reads");
+    assert_eq!(record::get(&text, "decided-by"), "agent");
+    assert_eq!(record::get(&text, "how"), "nobody-asked");
+    assert_eq!(record::get(&text, "recorded-by"), "Claude Code (Opus 5.6)");
+    assert_eq!(record::get(&text, "confirmed-by"), "Ana");
+}
+
+/// Putting off a default the agent chose leaves who made it, still unconfirmed.
+#[test]
+fn putting_off_a_default_the_agent_chose_leaves_who_made_it() {
+    let f = Fixture::new("decide-later-maker");
+    f.file("state-version", "5\n");
+    f.file(
+        "inbox/decisions/which-database-qq11.md",
+        "---\nkind: decision\nstatus: open\ndecided-by: agent\nhow: nobody-asked\nrecorded-by: Claude Code (Opus 5.6)\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# Which database?\n\nDefault: Postgres\n",
+    );
+    let (out, err, code) = native(&f, "decide", &["qq11", "later", "--by", "Ana"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let text = crate::support::read_record(
+        f.project
+            .join(".nightshift/inbox/decisions/which-database-qq11.md"),
+    )
+    .expect("the decision reads");
+    assert_eq!(record::get(&text, "decided-by"), "agent");
+    assert_eq!(record::get(&text, "how"), "nobody-asked");
+    assert_eq!(record::get(&text, "recorded-by"), "Claude Code (Opus 5.6)");
+    assert_eq!(record::get(&text, "confirmed-by"), "");
+}
+
+/// The person's Nightshift folder of this fixture.
+fn person_folder(f: &Fixture) -> PathBuf {
+    f.project.join(".home/.config/nightshift")
+}
+
+/// Signing on, with a key of Ana's already registered.
+pub fn ready_to_sign(f: &Fixture) {
+    let folder = person_folder(f);
+    std::fs::create_dir_all(&folder).expect("the user folder");
+    std::fs::write(
+        folder.join("person.json"),
+        "{\"name\":\"Ana\",\"signWhatIDo\":true}\n",
+    )
+    .expect("the setting");
+    let vault = Vault::files(folder);
+    let site = Site::open(&f.project, None).expect("the layout");
+    let ctx = Context {
+        site: &site,
+        vault: &vault,
+        writer: ops::writer(),
+        clock: &nightshift_application::system::clock::utc_moment,
+    };
+    ops::register(&ctx, Presence::Confirmed, Some("Ana"), "laptop", None).expect("Ana registers");
+}
+
+/// `ns decide` with signing keys kept in files, and `named` in the environment.
+fn decide_signing(f: &Fixture, args: &[&str], named: &[(&str, &str)]) -> (String, String, i32) {
+    let mut named = named.to_vec();
+    named.push(("NIGHTSHIFT_KEYCHAIN", "memory"));
+    decide_as(f, args, &named)
+}
+
+fn verified(f: &Fixture, action: &str) -> Value {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["verify", "--json"])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
+        .env("NIGHTSHIFT_KEYCHAIN", "memory");
+    let (out, err, code) = run(command, f, None);
+    assert_eq!(code, 0, "{out}{err}");
+    let v: Value = serde_json::from_str(out.trim())
+        .unwrap_or_else(|e| panic!("verify printed JSON ({e}): {out}{err}"));
+    v["actions"]
+        .as_array()
+        .expect("actions")
+        .iter()
+        .find(|a| a["payload"]["action"] == action)
+        .cloned()
+        .unwrap_or_else(|| panic!("{action} is reported: {v}"))
+}
+
+#[test]
+fn with_signing_off_decide_signs_nothing_and_makes_no_key() {
+    let f = Fixture::new("decide-sign-off");
+    site(&f);
+    let (out, err, code) = native(&f, "decide", &["qq11", "approve", "--by", "Ana"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["verify", "--json"])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
+        .env("NIGHTSHIFT_KEYCHAIN", "memory");
+    let (out, err, code) = run(command, &f, None);
+    assert_eq!(code, 0, "{out}{err}");
+    let v: Value = serde_json::from_str(out.trim()).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    let signed =
+        v["actions"].as_array().into_iter().flatten().any(|a| {
+            a["payload"]["action"] == "decision.approve" && a["verification"] == "verified"
+        });
+    assert!(!signed, "{v}");
+    assert!(
+        !person_folder(&f).join("signing").exists(),
+        "signing off makes no key"
+    );
+}
+
+#[test]
+fn a_click_in_the_app_signs_the_answer_as_the_person() {
+    let f = Fixture::new("decide-sign-click");
+    site(&f);
+    ready_to_sign(&f);
+    let (out, err, code) = decide_signing(
+        &f,
+        &["qq11", "approve", "--by", "Ana"],
+        &[("NIGHTSHIFT_APP_ACT", "person")],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = verified(&f, "decision.approve");
+    assert_eq!(signed["verification"], "verified", "{signed}");
+    assert_eq!(signed["payload"]["actor"], "Ana", "{signed}");
+}
+
+#[test]
+fn asked_to_choose_the_agent_signs_the_answer_as_itself() {
+    let f = Fixture::new("decide-sign-agent");
+    site(&f);
+    ready_to_sign(&f);
+    let conversation = "0f9c2b7a-1111-4222-8333-444455556666";
+    claude_transcript(&f, conversation);
+    let (out, err, code) = decide_signing(
+        &f,
+        &["qq11", "approve", "--by", "Ana", "--asked-to-choose"],
+        &[
+            ("CLAUDECODE", "1"),
+            ("CLAUDE_CODE_SESSION_ID", conversation),
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let signed = verified(&f, "decision.approve");
+    assert_eq!(signed["verification"], "verified", "{signed}");
+    assert_eq!(
+        signed["payload"]["agent"]["sessionId"], conversation,
+        "{signed}"
+    );
+}
+
+/// A Cursor conversation whose launch record names no model takes the model its usage already holds.
+#[test]
+fn a_cursor_conversation_record_names_the_model_its_usage_holds() {
+    let f = Fixture::new("decide-record-cursor");
+    f.file("state-version", "5\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("shifts/night/runtime/.shift-armed", "");
+    let conversation = "0f9c2b7a-1111-4222-8333-444455556666";
+    f.file(
+        "shifts/night/runtime/.shift-session",
+        &format!("{conversation}\n\n\n\ncursor\n"),
+    );
+    f.file(
+        "shifts/night/runtime/usage/segments.tsv",
+        "cursor:c1\tcursor\tgrok-4.7\tstop-payload\t0\t\tinput=120,output=30\n",
+    );
+    let (out, err, code) = decide_as(
+        &f,
+        &[
+            "record",
+            "--by",
+            "Ana",
+            "--title",
+            "Where sessions are kept",
+            "--decision",
+            "Keep them in Postgres.",
+            "--conversation",
+            conversation,
+        ],
+        &[("CURSOR_AGENT", "1")],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let folder = f.project.join(".nightshift/shifts/night/inbox/decisions");
+    let file = std::fs::read_dir(&folder)
+        .expect("the shift's decisions")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .next()
+        .expect("one decision");
+    let text = crate::support::read_record(&file).expect("the decision reads");
+    assert_eq!(record::get(&text, "recorded-by"), "Cursor (Grok 4.7)");
+}
+
+/// With two shifts and no shift named, the record still names the character and the Cursor model of
+/// the conversation's shift.
+#[test]
+fn a_record_with_two_shifts_names_the_agent_of_the_conversation() {
+    let f = Fixture::new("decide-record-two-shifts");
+    f.file("state-version", "5\n");
+    f.file(
+        "shifts/day/punch-list.md",
+        "# Punch List — day\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Shift\n\n- Main: cursor as \"Ada\" (k3x9)\n\n## Items\n\n- [ ] **1. One.** <!-- id: bb22 -->\n",
+    );
+    f.file(
+        "shifts/night/runtime/characters/k3x9.json",
+        "{\"id\":\"k3x9\",\"createdAt\":\"2026-12-13T08:00:00.000Z\",\"name\":\"Ada\",\"instructions\":\"Ada keeps the plan in view.\",\"skills\":[]}\n",
+    );
+    f.file("shifts/night/runtime/.shift-armed", "");
+    let conversation = "0f9c2b7a-1111-4222-8333-444455556666";
+    f.file(
+        "shifts/night/runtime/.shift-session",
+        &format!("{conversation}\n\n\n\ncursor\n"),
+    );
+    f.file(
+        "shifts/night/runtime/usage/segments.tsv",
+        "cursor:c1\tcursor\tgrok-4.7\tstop-payload\t0\t\tinput=120,output=30\n",
+    );
+    let (out, err, code) = decide_as(
+        &f,
+        &[
+            "record",
+            "--by",
+            "Ana",
+            "--title",
+            "Where sessions are kept",
+            "--decision",
+            "Keep them in Postgres.",
+            "--conversation",
+            conversation,
+        ],
+        &[("CURSOR_AGENT", "1")],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let folder = f.project.join(".nightshift/shifts/night/inbox/decisions");
+    let file = std::fs::read_dir(&folder)
+        .expect("the conversation's shift decisions")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e == "md"))
+        .expect("one decision");
+    let text = crate::support::read_record(&file).expect("the decision reads");
+    assert_eq!(
+        record::get(&text, "recorded-by"),
+        "Cursor (Grok 4.7) as Ada"
+    );
 }

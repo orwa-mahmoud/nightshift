@@ -8,7 +8,7 @@ import type { Choice } from "@shared/ui/choices";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { useQueryClient } from "@tanstack/react-query";
 import { itemsOf, named } from "./filter-options";
-import { type DecisionFilters, GROUPS, ORDERS, SORTS, STATE_CHOICES } from "./filters";
+import { type DecisionFilters, GROUPS, MAKERS, ORDERS, SORTS, STATE_CHOICES } from "./filters";
 import { readDecisions } from "./queries";
 
 /** What a call sets a filter to: a choice by its value or its name, or nothing to let go of it; any other is refused with the ones there are. */
@@ -78,7 +78,7 @@ export const useListActions = ({ projectId, shown, openCard, close, set }: Liste
       descriptor: {
         key: "decision.find",
         kind: ACTION_KINDS.navigate,
-        description: "Choose which decisions the list shows: their state, the words to find, a shift, an item, who answered, the order and the grouping. A field left out keeps its choice, and an empty one lets go of it.",
+        description: "Choose which decisions the list shows: their state, the words to find, a shift, an item, who answered, whether a person or an agent decided, the order and the grouping. A field left out keeps its choice, and an empty one lets go of it.",
         arguments: {
           type: "object",
           properties: {
@@ -87,6 +87,7 @@ export const useListActions = ({ projectId, shown, openCard, close, set }: Liste
             shift: { type: "string", description: "A shift's name, one that decisions came up in." },
             item: { type: "string", description: "An item, by its id or its title." },
             by: { type: "string", description: "Who answered, by name." },
+            decidedBy: { type: "string", enum: [...MAKERS], description: "The ones a person decided, or the ones an agent did." },
             sort: { type: "string", enum: [...SORTS], description: "What the list is sorted by." },
             priorities: { type: "string", description: "Priorities by name, between commas; - for none set." },
             tags: { type: "string", description: "Tags by name, between commas; - for none." },

@@ -34,7 +34,7 @@ export const BulkAnswerActions = ({ projectId, decisions }: Readonly<{ projectId
   const answering = useMutation({
     mutationFn: async ({ answer, covered }: Readonly<{ answer: BulkAnswer; covered: readonly ProjectDecision[] }>) => {
       setDone(0);
-      const result = await answerEach(covered, answer, () => { setDone((count) => count + 1); });
+      const result = await answerEach(covered, answer, true, () => { setDone((count) => count + 1); });
       await Promise.all([...new Set(covered.map((decision) => decision.projectId))].map((projectId) => refreshDecisions(queryClient, projectId)));
       return result;
     },

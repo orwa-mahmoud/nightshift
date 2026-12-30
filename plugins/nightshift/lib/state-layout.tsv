@@ -90,12 +90,14 @@ snag-log	0	snag-log.md	file
 snag-log	2	inbox/snag-log.md	file
 snag-log	3	runs/*/inbox/snag-log.md	file	parent
 snag-log	4	shifts/*/inbox/snag-log.md	file	parent
+snags	5	shifts/*/inbox/snags	dir	parent
 # Open decisions and open snags carried forward from a finished shift. On layout 3 these paths are
 # also where layout 2 kept the inbox; a workspace already on layout 3 leaves a file here in place,
 # and one still moving up treats it as the old inbox and moves it.
 project-inbox	3	inbox	group
 project-decisions	3	inbox/decisions	dir
 project-snag-log	3	inbox/snag-log.md	file
+project-snags	5	inbox/snags	dir
 messages	2	inbox/messages.md	file
 messages	3	runs/*/inbox/messages.md	file
 messages	4	shifts/*/inbox/messages.md	file
@@ -126,6 +128,10 @@ shift-policy	0	shift-policy.json	file
 shift-policy	2	run/shift-policy.json	file
 shift-policy	3	runs/*/run/shift-policy.json	file	parent
 shift-policy	4	shifts/*/runtime/shift-policy.json	file	parent
+# Every setting in force when the shift started. A later project change does not replace it, except a new ban.
+settings-in-force	5	shifts/*/runtime/settings-in-force.json	file	parent
+settings-in-force-receipt	5	shifts/*/runtime/settings-in-force-receipt.md	file	parent
+settings-in-force-report	5	shifts/*/runtime/settings-in-force-report.md	file	parent
 shift-defaults-backup	0	shift-defaults.json.bak	file
 shift-defaults-backup	2	run/shift-defaults.json.bak	file
 shift-defaults-backup	4	runtime/shift-defaults.json.bak	file
@@ -140,6 +146,7 @@ shift-worktree	2	run/shift-worktree	file
 shift-worktree	3	runs/*/run/shift-worktree	file
 shift-worktree	4	shifts/*/runtime/shift-worktree	file
 repository-worktrees	4	shifts/*/runtime/repository-worktrees	dir
+session-worktrees	4	shifts/*/runtime/session-worktrees	dir
 reading	4	shifts/*/runtime/reading	file
 resources	4	shifts/*/runtime/resources	dir
 worktree-cleanup	4	shifts/*/runtime/.worktree-cleanup.d	dir
@@ -182,6 +189,7 @@ usage-shift	2	run/usage-*	dir
 usage-shift	3	runs/*/run/usage-*	dir
 usage-shift	4	shifts/*/runtime/usage-*	dir
 computer-use	4	shifts/*/runtime/computer-use	dir
+helpers	4	shifts/*/runtime/helpers	dir
 evidence	0	evidence	dir
 evidence	2	run/evidence	dir
 evidence	3	runs/*/run/evidence	dir	parent
@@ -303,6 +311,10 @@ plan-identity	4	plans/*/.plan-id	file
 # The plan's own rules: the catalog entries it started from and the settings it chose for its
 # shift. Start moves it with the folder, and it is the shift's own rules file from then on.
 plan-rules	4	plans/*/rules.json	file
+# The profile the plan was made from, copied whole. Start moves it with the folder.
+plan-profile	5	plans/*/profile.md	file
+# The catalog text last written into the plan's copy, so Review can name a fact changed by hand.
+plan-profile-applied	5	plans/*/profile-applied.md	file
 decisions	3	staging/decisions	dir
 plan-records	3	staging/records	dir
 shift-plan-record	3	runs/*/plan-record.md	file
@@ -310,6 +322,10 @@ shift-plan-record	4	shifts/*/plan-record.md	file
 shift-discussion	4	shifts/*/discussion.md	file
 shift-threads	4	shifts/*/decisions	dir
 shift-identity	4	shifts/*/.plan-id	file
+# The profile the shift was made from, copied whole. Archive moves it with the folder.
+shift-profile	5	shifts/*/profile.md	file
+# The catalog text last written into the shift's copy, so Review can name a fact changed by hand.
+shift-profile-applied	5	shifts/*/profile-applied.md	file
 # The drafts made of an archived shift's unfinished items and closed on it since, one file each.
 shift-drafts	4	shifts/*/drafts	dir
 settings	3	settings	dir
@@ -384,6 +400,10 @@ list-seen	0	.list-seen	file
 list-seen	2	run/.list-seen	file
 list-seen	3	runs/*/run/.list-seen	file
 list-seen	4	shifts/*/runtime/.list-seen	file
+list-start	0	.list-start	file
+list-start	2	run/.list-start	file
+list-start	3	runs/*/run/.list-start	file
+list-start	4	shifts/*/runtime/.list-start	file
 lock	0	.lock.d	dir
 lock	2	run/.lock.d	dir
 lock	4	runtime/.lock.d	dir
@@ -423,5 +443,7 @@ workspace-events	3	events	dir
 # The owner's latest messages in the project's conversations while a shift is armed, kept for an hour,
 # and the passes they give the two commands that change a rule or the deadline.
 owner-requests	4	runtime/owner-requests	dir
+# The act a chat showed for signing, and the one-use pass a person's yes leaves for it.
+sign-asks	5	runtime/sign-asks	dir
 # An extension of the deadline that is decided and not yet in both places the deadline is kept.
 deadline-change	4	shifts/*/runtime/.deadline-change	file	parent

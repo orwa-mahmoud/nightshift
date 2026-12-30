@@ -6,10 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_application::planning::drafts;
+use nightshift_application::project::site::Site;
 use nightshift_domain::draft::State;
 use nightshift_domain::outage::Outage;
-use nightshift_infra::drafts;
-use nightshift_infra::site::Site;
 
 use crate::support::{execute, plugin_root, symlink, tree, without_worker_marks, Fixture};
 
@@ -36,7 +36,7 @@ Work it.
 /// The note of a filing of the whole shift that has begun.
 const JOURNAL: &str = "run=night\nshift=abcdef0123456789\ndest=archive/night\ndate=2026-12-12\ncarry=true\nwhole=true\nstarted=x\n";
 
-const SNAGS: &str = "# Snag Log\n\n---\n\n- a drip · on item 2\n- fixed one · fixed in abc123\n- a drip · on item 2\n";
+const SNAGS: &str = "# Snag Log\n\n---\n\n- a drip · on item 2\n- fixed one · fixed in abc123\n- a drip · on item 2\n- a crack · in the wall, item 2\n";
 
 /// A shift that has ended with work of every kind open and closed, beside a project that already
 /// holds records of its own.
@@ -153,6 +153,31 @@ pub(crate) fn links_open(f: &Fixture, rel: &str, broken: &[&str]) {
     }
 }
 
+/// The one snag of the inbox `inbox` whose file starts with `name`.
+pub(crate) fn snag(f: &Fixture, inbox: &str, name: &str) -> String {
+    let found = snags(f, inbox, name);
+    assert_eq!(found.len(), 1, "{inbox}/{name}: {found:?}");
+    found[0].1.clone()
+}
+
+/// The snags of the inbox `inbox` whose files start with `name`: each file's path and its text.
+pub(crate) fn snags(f: &Fixture, inbox: &str, name: &str) -> Vec<(PathBuf, String)> {
+    let Ok(files) = fs::read_dir(state(f).join(inbox).join("snags")) else {
+        return Vec::new();
+    };
+    files
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|file| {
+            let file = file.file_name().expect("a name").to_string_lossy();
+            file.starts_with(name)
+        })
+        .map(|file| {
+            let text = fs::read_to_string(&file).expect("the snag reads");
+            (file, text)
+        })
+        .collect()
+}
+
 /// What a finished filing of [`night`] leaves, however many tries it took.
 pub(crate) fn filed_once(f: &Fixture) {
     filed_once_as(f, "night");
@@ -231,11 +256,15 @@ fn inbox_carried(f: &Fixture) {
     let index = read(f, "decisions.md");
     assert_eq!(index.matches("Which colour?").count(), 1, "{index}");
 
-    // Both open snags, alike as they are, joined the one the project had.
+    // The snag reported twice is one, and the project had it: it is not reported again.
     let log = read(f, "inbox/snag-log.md");
-    assert_eq!(log.matches("- a drip · on item 2\n").count(), 3, "{log}");
-    assert_eq!(log.matches("  From: [night, item 2](").count(), 2, "{log}");
+    assert_eq!(log.matches("| [a drip](snags/").count(), 1, "{log}");
+    assert_eq!(log.matches("| [a crack](snags/").count(), 1, "{log}");
     assert!(!log.contains("fixed one"));
+    let crack = snag(f, "inbox", "a-crack-");
+    for said in ["status: open\n", "from: [night, item 2](", "in the wall"] {
+        assert!(crack.contains(said), "{said}: {crack}");
+    }
     links_open(f, "inbox/snag-log.md", &[]);
 }
 
@@ -249,13 +278,15 @@ fn folder_filed(f: &Fixture, group: &str) {
         2,
         "{list}"
     );
-    let snags = read(f, &format!("archive/{group}/inbox/snag-log.md"));
-    assert_eq!(
-        snags.matches("Carried forward: [a drip](").count(),
-        2,
-        "{snags}"
-    );
-    assert!(snags.contains("- fixed one · fixed in abc123\n"));
+    let filed = format!("archive/{group}/inbox");
+    for name in ["a-drip-", "a-crack-"] {
+        let left = snag(f, &filed, name);
+        assert!(left.starts_with("Carried forward: [a "), "{left}");
+    }
+    assert!(snag(f, &filed, "fixed-one-").contains("fixed in abc123"));
+    let log = read(f, &format!("{filed}/snag-log.md"));
+    assert_eq!(log.matches("| carried forward |").count(), 2, "{log}");
+    links_open(f, &format!("{filed}/snag-log.md"), &[]);
     for page in [
         "contract.md",
         "items/02-paint-bb22.md",
@@ -294,7 +325,7 @@ fn folder_filed(f: &Fixture, group: &str) {
         assert_eq!(read(f, &format!("archive/{group}/{rel}")), text, "{rel}");
     }
     let claim = read(f, &format!("archive/{group}/.shift-id"));
-    let today = nightshift_infra::clock::today();
+    let today = nightshift_application::system::clock::today();
     assert_eq!(claim, format!("abcdef0123456789\narchived={today}\n"));
     assert!(there(
         f,
@@ -391,6 +422,45 @@ fn an_item_closed_while_filing_makes_no_draft_and_says_so_in_the_filed_list() {
     assert!(third.contains("Carried forward"), "{list}");
     let drafts = fs::read_dir(state(&f).join("staging/drafts")).expect("drafts");
     assert_eq!(drafts.count(), 2, "the older draft and item 3's");
+    let page = read(&f, "archive/night/README.md");
+    let closed = page
+        .lines()
+        .find(|line| line.contains("bb22") || line.contains("2. Paint"))
+        .unwrap_or_else(|| panic!("item 2 is on the page:\n{page}"));
+    assert!(closed.contains("not needed"), "{page}");
+    assert!(!closed.contains("| open |"), "{page}");
+    let moved = page
+        .lines()
+        .find(|line| line.contains("cc33") || line.contains("3. Paint"))
+        .unwrap_or_else(|| panic!("item 3 is on the page:\n{page}"));
+    assert!(moved.contains("moved to drafts"), "{page}");
+}
+
+#[test]
+fn a_layout_4_filing_shows_an_item_closed_as_already_done_on_its_home_page() {
+    let f = night("archive-close-one-already");
+    f.file("state-version", "4\n");
+    // That layout keeps the whole list in one file.
+    f.file("shifts/night/punch-list.md", LIST);
+    let (said, code) = ns(
+        &f,
+        &[
+            "archive-receipts",
+            "--shift",
+            "night",
+            "--carry-forward",
+            "--close",
+            "bb22=already-done",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    let page = read(&f, "archive/night/README.md");
+    let closed = page
+        .lines()
+        .find(|line| line.contains("bb22") || line.contains("2. Paint"))
+        .unwrap_or_else(|| panic!("item 2 is on the page:\n{page}"));
+    assert!(closed.contains("already done"), "{page}");
+    assert!(!closed.contains("| open |"), "{page}");
 }
 
 #[test]
@@ -403,7 +473,8 @@ fn a_finished_shift_carries_its_open_decisions_and_snags_unasked() {
     let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
     assert_eq!(code, 0, "{out}");
     assert!(there(&f, "inbox/decisions/colour-ab12.md"));
-    assert_eq!(read(&f, "inbox/snag-log.md").matches("a drip").count(), 3);
+    let log = read(&f, "inbox/snag-log.md");
+    assert!(log.contains("| [a drip](") && log.contains("| [a crack]("));
     assert!(!there(&f, "shifts/night"));
 }
 
@@ -497,13 +568,14 @@ fn a_transfer_that_fails_is_named_stays_live_and_is_finished_by_the_next_try() {
         ),
         (
             "whole-no-log",
-            "inbox/snag-log.md",
-            true,
-            "snag a drip",
+            "inbox/snags",
+            false,
+            "snag a-crack-",
             "shifts/night/inbox/snag-log.md",
         ),
     ] {
         let f = night(name);
+        assert_eq!(ns(&f, &["pages"]).1, 0);
         let original = read(&f, live);
         let way = Blocked::at(&f, rel, as_folder);
         for tries in 0..2 {
@@ -544,9 +616,13 @@ fn a_shift_with_a_file_open_elsewhere_stays_whole_until_it_is_closed() {
 #[test]
 fn a_filing_cut_between_a_copy_and_its_reference_makes_no_second_copy() {
     let f = night("whole-between");
+    assert_eq!(ns(&f, &["pages"]).1, 0);
+    let (crack, _) = snags(&f, "shifts/night/inbox", "a-crack-").remove(0);
+    let crack = crack.file_name().expect("a name").to_string_lossy();
+    let crack = format!("inbox/snags/{crack}");
     let records = [
         "punch-list.md",
-        "inbox/snag-log.md",
+        crack.as_str(),
         "inbox/decisions/colour-ab12.md",
     ];
     let before = records.map(|r| read(&f, &format!("shifts/night/{r}")));
@@ -656,7 +732,7 @@ fn a_decision_changed_on_both_sides_of_a_cut_is_not_overwritten_or_doubled() {
     let f = night("whole-edited");
     let live = "shifts/night/inbox/decisions/colour-ab12.md";
     let original = read(&f, live);
-    let way = Blocked::at(&f, "inbox/snag-log.md", true);
+    let way = Blocked::at(&f, "inbox/snags", false);
     assert_eq!(archive(&f).1, INCOMPLETE);
     let edited = original.replace("Which colour?", "Which colour now?");
     f.file(live, &edited);
@@ -769,6 +845,8 @@ fn still_ignored(f: &Fixture, repository: &Path, prefix: &str) {
         &crate::support::read_record(ignore).expect("the shipped rules"),
     );
     f.file(&format!("shifts/night/{ODD}"), "private\n");
+    // Every snag has its file before Git looks.
+    assert_eq!(ns(f, &["pages"]).1, 0);
     git(repository, &["add", "-A"]);
     let seen = |folder: &str| -> Vec<String> {
         let dir = &format!("{prefix}{folder}");

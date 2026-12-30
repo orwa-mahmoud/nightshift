@@ -4,24 +4,28 @@
 //! shift this conversation is on, says which workspace a writing verb changes, and hands the verb the
 //! workspace as `--project` when it takes one. `help` and `bind` answer here.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{project_of, records_folder, workspace_root, WorkspaceError};
-use nightshift_infra::{hosts, shifts};
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::project::workspace::{project_of, records_folder, workspace_root, WorkspaceError};
+use crate::shift::shifts;
 
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 42] = [
+const WRITING: [&str; 46] = [
     "extend",
     "set-rule",
+    "profile-review",
     "scaffold",
     "setup-project",
     "repair",
     "competition",
     "catalog",
     "review",
+    "ask-agent",
     "ask-owner",
     "archive-receipts",
     "stop-shift",
@@ -52,8 +56,10 @@ const WRITING: [&str; 42] = [
     "records-folder",
     "room",
     "sign",
+    "sign-ask",
     "dispute",
     "tick",
+    "delete-shift",
     "history-rules",
     "templates",
 ];
@@ -80,12 +86,14 @@ const READ_ONLY: [&str; 12] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 76] = [
+const TAKE_PROJECT: [&str; 80] = [
     "character",
     "computer-use",
     "extend",
     "set-rule",
+    "profile-review",
     "archive-receipts",
+    "ask-agent",
     "ask-owner",
     "competition",
     "catalog",
@@ -94,6 +102,7 @@ const TAKE_PROJECT: [&str; 76] = [
     "continuity-handoff",
     "conversation",
     "decide",
+    "delete-shift",
     "doctor",
     "draft",
     "snag",
@@ -154,6 +163,7 @@ const TAKE_PROJECT: [&str; 76] = [
     "dispute",
     "keys",
     "sign",
+    "sign-ask",
     "verify",
     "history-rules",
     "templates",
@@ -189,7 +199,7 @@ fn refuse_workspace(error: &WorkspaceError) -> u8 {
 }
 
 fn canonical(p: &Path) -> PathBuf {
-    nightshift_infra::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf())
+    crate::system::fs::resolved_or_same(p)
 }
 
 /// The workspace `verb` runs in, and whether it was bound by the caller or derived from the task
@@ -197,12 +207,12 @@ fn canonical(p: &Path) -> PathBuf {
 fn workspace(verb: &str, task: &Path) -> Result<(PathBuf, &'static str), u8> {
     let derived = match workspace_root(task) {
         Ok(root) => root,
-        Err(_) if task.is_dir() && WITHOUT_RECORDS.contains(&verb) => {
+        Err(_) if task.holds_folder() && WITHOUT_RECORDS.contains(&verb) => {
             return Ok((task.to_path_buf(), "derived"))
         }
         Err(e) => return Err(refuse_workspace(&e)),
     };
-    let Some(bound) = std::env::var_os("NIGHTSHIFT_WORKSPACE")
+    let Some(bound) = crate::system::env::var_os("NIGHTSHIFT_WORKSPACE")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
     else {
@@ -273,7 +283,7 @@ fn dispatched(args: &[String]) -> u8 {
         eprintln!("ns: usage: ns <verb> [args…] — run ns help for this host's verbs");
         return 1;
     };
-    let root = nightshift_infra::plugin::root().unwrap_or_default();
+    let root = crate::installed::plugin::root().unwrap_or_default();
     let host = hosts::env_host();
     if is_foreign(verb, &root, &host) {
         print!("{}", hosts::ownership_refusal(&root, &host));
@@ -343,7 +353,7 @@ fn refuse_unwritable_state(verb: &str, args: &[String], ws: &Path) -> Option<u8>
         return None;
     }
     let project = acted_on(args, ws);
-    let kind = nightshift_infra::state_dir::kind(&project);
+    let kind = crate::project::state_dir::kind(&project);
     if !matches!(kind, StateKind::Future | StateKind::Malformed) {
         return None;
     }
@@ -360,7 +370,7 @@ fn select_shift(ws: &Path) {
     if verbs::named_shift().is_some_and(|r| !r.is_empty()) {
         return;
     }
-    let session = nightshift_infra::hosts::bound_session();
+    let session = crate::host::hosts::bound_session();
     let Ok(site) = Site::open(ws, None) else {
         return;
     };
@@ -371,7 +381,7 @@ fn select_shift(ws: &Path) {
         .selected_shift()
         .filter(|s| told || !shifts::left_behind(&site, s));
     if let Some(shift) = shift {
-        std::env::set_var("NIGHTSHIFT_SHIFT", shift);
+        crate::system::env::set_var("NIGHTSHIFT_SHIFT", shift);
     }
 }
 

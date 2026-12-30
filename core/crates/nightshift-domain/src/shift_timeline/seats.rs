@@ -4,8 +4,6 @@ use super::sources::{lines, session_item, session_lines, session_role};
 use super::stamps::stamp;
 use super::{Index, Records};
 use crate::agent_line::AgentLine;
-use crate::plan_records::HostSeat;
-use crate::session_spend::Spend;
 use crate::shift_cast::{CharacterName, Named};
 use crate::shift_records::{agent_dir_parts, items, AgentRole};
 use crate::{leaving, session_spend};
@@ -21,23 +19,14 @@ pub struct Seat {
     /// What the agent was there for; `None` for the shift's own worker.
     pub role: Option<AgentRole>,
     pub host: String,
+    /// The connection of the host it ran on; `None` when the records name none.
+    pub connection: Option<String>,
     /// Empty when the record names only the agent.
     pub model: String,
     /// A subagent of the coordinator's own session held it, not a worker of its own.
     pub subagent: bool,
     /// The character it acted as.
     pub character: Option<CharacterName>,
-}
-
-/// The agent and model a session names. One that changed model part way names each; the last is
-/// the one it ended on.
-fn agent_of(spend: &Spend) -> Option<(String, String)> {
-    if let (Some(host), Some(model)) = (&spend.host, &spend.model) {
-        return Some((host.clone(), model.clone()));
-    }
-    let last = spend.model.as_deref()?.rsplit('+').next()?;
-    let (host, model) = last.split_once('/').unwrap_or((last, ""));
-    (!host.is_empty()).then(|| (host.to_owned(), model.to_owned()))
 }
 
 /// An agent's own worker record as a seat: its launch, its agent and its end, once it has one.
@@ -54,6 +43,9 @@ fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
         item_id,
         role: Some(role),
         host: field("host").filter(|h| !h.is_empty())?.to_owned(),
+        connection: field("connection")
+            .filter(|c| !c.is_empty())
+            .map(str::to_owned),
         model: field("model").unwrap_or_default().to_owned(),
         subagent: field("subagent").is_some_and(|id| !id.is_empty()),
         character: None,
@@ -86,17 +78,17 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
             continue;
         };
         let character = crate::shift_cast::named(&took);
-        let Some(HostSeat { host, model, .. }) = took.seat else {
+        let Some(agent) = took.seat else {
             continue;
         };
-        let model = model.unwrap_or_default();
         out.push(Seat {
             from: at,
             to: None,
             item_id,
             role: Some(said.role),
-            host,
-            model,
+            host: agent.host,
+            connection: agent.connection,
+            model: agent.model.unwrap_or_default(),
             subagent: said.said.contains(" (subagent "),
             character,
         });
@@ -125,13 +117,14 @@ fn session_seats(name: &str, text: &str, receipt: bool, idx: &Index) -> Vec<Seat
         .into_iter()
         .filter_map(session_spend::parse)
         .filter_map(|spend| {
-            let (host, model) = agent_of(&spend)?;
+            let (host, model) = spend.agent()?;
             Some(Seat {
                 from: whole(spend.started_at)?,
                 to: whole(spend.ended_at),
                 item_id: item.id.clone(),
                 role: session_role(&spend, item),
                 host,
+                connection: spend.connection,
                 model,
                 subagent: false,
                 character: None,
@@ -163,6 +156,9 @@ fn add_worker(seats: &mut Vec<Seat>, launched: Seat) {
         if s.unnamed() && s.same_part(&launched) && s.host == launched.host {
             s.model.clone_from(&launched.model);
         }
+        if s.connection.is_none() && s.same_part(&launched) && s.host == launched.host {
+            s.connection.clone_from(&launched.connection);
+        }
         if launched.subagent && s.same_part(&launched) && s.overlaps(&launched) {
             s.subagent = true;
         }
@@ -187,6 +183,9 @@ fn add_logged(seats: &mut Vec<Seat>, logged: Seat) {
             s.model.clone_from(&logged.model);
         }
         s.subagent |= logged.subagent;
+        if s.connection.is_none() {
+            s.connection.clone_from(&logged.connection);
+        }
         if s.character.is_none() {
             s.character.clone_from(&logged.character);
         }

@@ -1,8 +1,10 @@
 import type { ShiftHistory, ShiftItem, ShiftPause } from "@contracts/shifts";
 import { ITEM_STATES, AGENT_ROLES } from "@contracts/shifts";
-import type { LeaveReason, TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
+import type { LeaveReason, TimelineEvent, TimelineHelper, TimelineKind, TimelineResponse } from "@contracts/timeline";
+import type { NightEvent } from "../night";
 import { REVIEW_STEPS, TIMELINE_KINDS } from "@contracts/timeline";
 import type { ReviewStep } from "./scene/review-state";
+import { byTime } from "@core/time";
 
 export const STATION_STATES = {
   waiting: "waiting",
@@ -21,10 +23,13 @@ type WorkerState = (typeof WORKER_STATES)[keyof typeof WORKER_STATES];
 
 export const COORDINATOR = "coordinator";
 
+/** An agent noticed at work that is no Builder, Reviewer or Judge. */
+export const HELPER = "helper";
+
 /** What an agent on the floor is there for, as its moments say. */
-type HelperRole = NonNullable<TimelineEvent["role"]>;
-/** Who stands on the floor: the coordinator, or an agent in one of its roles. */
-export type WorkerRole = typeof COORDINATOR | HelperRole;
+type AgentsRole = NonNullable<TimelineEvent["role"]>;
+/** Who stands on the floor: the coordinator, an agent in one of its roles, or a helper. */
+export type WorkerRole = typeof COORDINATOR | typeof HELPER | AgentsRole;
 
 /** Items each item comes after, by id. */
 type ItemOrder = TimelineResponse["after"];
@@ -72,8 +77,11 @@ export interface FloorWorker {
   readonly role: WorkerRole;
   /** The number an attempt or a judge works; null for everyone else. */
   readonly number: number | null;
+  /** Null for the coordinator with none, and for a helper whose item is not known. */
   readonly itemId: string | null;
   readonly state: WorkerState;
+  /** What is known of it, for a helper. */
+  readonly helper?: TimelineHelper;
 }
 
 /** A decision waiting for the owner, as it was parked. */
@@ -111,7 +119,7 @@ export interface FloorState {
   readonly pause: ShiftBreak | null;
   readonly ended: boolean;
   /** The latest moment at or before the time shown. */
-  readonly last: TimelineEvent | null;
+  readonly last: NightEvent | null;
 }
 
 /** The floor whose coordinator is gone, as the app finds it although no moment says so: its desk is empty. */
@@ -134,7 +142,15 @@ export const finishedFloor = (state: FloorState, items: readonly ShiftItem[]): F
 export const roleKey = (role: WorkerRole, number: number | null): WorkerRole | "candidate" => (role === AGENT_ROLES.builder && number !== null ? "candidate" : role);
 
 /** An agent's figure: its role, number and item, as its folder under the shift's agents is named. */
-export const workerId = (role: HelperRole, number: number | null, itemId: string): string => `${role}${number === null ? "" : String(number)}-${itemId}`;
+export const workerId = (role: AgentsRole, number: number | null, itemId: string): string => `${role}${number === null ? "" : String(number)}-${itemId}`;
+
+/** The agent a moment is about; null for a moment of no agent on an item. One that says no role is a Builder's. */
+export const agentOfMoment = ({ role, number, itemId, helper }: Pick<NightEvent, "role" | "number" | "itemId" | "helper">): Pick<FloorWorker, "id" | "role" | "number" | "helper"> | null => {
+  if (helper !== undefined) return { id: `${HELPER}-${helper.id}`, role: HELPER, number: null, helper };
+  if (itemId === null) return null;
+  const known = role ?? AGENT_ROLES.builder;
+  return { id: workerId(known, number, itemId), role: known, number };
+};
 
 /** The span of a shift whose moments came at `times`, which are in order; null before anything happened. */
 export const spanOf = (times: readonly number[]): { readonly from: number; readonly to: number } | null => {
@@ -164,9 +180,9 @@ export interface LiveFloor {
   readonly workers: ReadonlyMap<string, FloorWorker>;
 }
 
-/** An item that closed needs nobody any more, whether or not the records say when each of them ended. */
+/** An item that closed needs nobody any more, whether or not the records say when each of them ended. A helper's record always does. */
 const sendAway = (floor: Floor, itemId: string | null): void => {
-  for (const worker of floor.workers.values()) if (worker.id !== COORDINATOR && worker.itemId === itemId) floor.workers.delete(worker.id);
+  for (const worker of floor.workers.values()) if (worker.id !== COORDINATOR && worker.role !== HELPER && worker.itemId === itemId) floor.workers.delete(worker.id);
 };
 
 const coordinatorAt = (itemId: string | null, state: WorkerState): FloorWorker => ({ id: COORDINATOR, role: COORDINATOR, number: null, itemId, state });
@@ -184,7 +200,26 @@ export const WORKING_ROLES: ReadonlySet<WorkerRole> = new Set([AGENT_ROLES.build
 /** Roles that look at work already done: they read it, and write none of it. */
 export const READING_ROLES: ReadonlySet<WorkerRole> = new Set([AGENT_ROLES.reviewer, AGENT_ROLES.judge]);
 
-type Apply = (floor: Floor, event: TimelineEvent, station: MutableStation | undefined) => void;
+type Apply = (floor: Floor, event: NightEvent, station: MutableStation | undefined) => void;
+
+const finish: Apply = (floor, event, station) => {
+  sendAway(floor, event.itemId);
+  if (station === undefined) return;
+  station.state = STATION_STATES.done;
+  station.failed = false;
+  station.left = null;
+};
+
+/** A moment that changes nothing anybody on the floor does. */
+const nothingMoves: Apply = () => undefined;
+
+/** An item nobody has taken up is worked while a helper is at it, and waits again once the last of them has gone. */
+const helperMoves = (floor: Floor, station: MutableStation | undefined): void => {
+  if (station === undefined || station.tries > 0) return;
+  const helped = [...floor.workers.values()].some((worker) => worker.role === HELPER && worker.itemId === station.itemId);
+  if (helped && station.state === STATION_STATES.waiting) station.state = STATION_STATES.working;
+  else if (!helped && station.state === STATION_STATES.working) station.state = STATION_STATES.waiting;
+};
 
 /** What each kind of moment changes on the floor. */
 const APPLY: Readonly<Record<TimelineKind, Apply>> = {
@@ -199,13 +234,17 @@ const APPLY: Readonly<Record<TimelineKind, Apply>> = {
     if (station !== undefined) begin(station);
     floor.workers.set(COORDINATOR, coordinatorAt(event.itemId, floor.paused ? WORKER_STATES.paused : WORKER_STATES.working));
   },
-  [TIMELINE_KINDS.itemFinished]: (floor, event, station) => {
-    sendAway(floor, event.itemId);
-    if (station === undefined) return;
-    station.state = STATION_STATES.done;
-    station.failed = false;
-    station.left = null;
+  [TIMELINE_KINDS.itemFinished]: finish,
+  // The owner's own mark closes the item as an agent's tick does, and can be taken back.
+  [TIMELINE_KINDS.itemClosed]: finish,
+  [TIMELINE_KINDS.itemTakenBack]: (_floor, _event, station) => {
+    if (station !== undefined) station.state = STATION_STATES.waiting;
   },
+  // The list says which stations there are; an item that left it needs nobody any more.
+  [TIMELINE_KINDS.itemAdded]: nothingMoves,
+  [TIMELINE_KINDS.itemChanged]: nothingMoves,
+  [TIMELINE_KINDS.itemMoved]: (floor, event) => { sendAway(floor, event.itemId); },
+  [TIMELINE_KINDS.itemRemoved]: (floor, event) => { sendAway(floor, event.itemId); },
   [TIMELINE_KINDS.itemStopped]: (floor, event, station) => {
     sendAway(floor, event.itemId);
     if (station === undefined) return;
@@ -213,21 +252,29 @@ const APPLY: Readonly<Record<TimelineKind, Apply>> = {
     station.failed = true;
   },
   [TIMELINE_KINDS.agentJoined]: (floor, event, station) => {
-    if (event.itemId === null) return;
-    const role = event.role ?? AGENT_ROLES.builder;
-    const id = workerId(role, event.number, event.itemId);
+    const agent = agentOfMoment(event);
+    if (agent === null) return;
+    const { role } = agent;
     // Somebody handed the item out, also where the records tell no moment of the coordinator's own.
     if (!floor.workers.has(COORDINATOR)) floor.workers.set(COORDINATOR, coordinatorAt(null, WORKER_STATES.working));
-    floor.workers.set(id, { id, role, number: event.number, itemId: event.itemId, state: WORKER_STATES.working });
+    floor.workers.set(agent.id, { ...agent, itemId: event.itemId, state: WORKER_STATES.working });
+    if (role === HELPER) {
+      helperMoves(floor, station);
+      return;
+    }
     if (station === undefined || station.state === STATION_STATES.done) return;
     if (role === AGENT_ROLES.reviewer) station.state = STATION_STATES.review;
     else if (WORKING_ROLES.has(role)) begin(station);
   },
   [TIMELINE_KINDS.agentEnded]: (floor, event, station) => {
-    if (event.itemId === null) return;
-    const role = event.role ?? AGENT_ROLES.builder;
-    const id = workerId(role, event.number, event.itemId);
+    const agent = agentOfMoment(event);
+    if (agent === null) return;
+    const { id, role } = agent;
     const wasHere = floor.workers.delete(id);
+    if (role === HELPER || event.itemId === null) {
+      helperMoves(floor, station);
+      return;
+    }
     // It went when its item closed: how its session ended later is no departure from the item.
     if (!wasHere && station !== undefined && !IN_HAND.has(station.state)) return;
     const exit = event.left === null ? null : { id: event.id, workerId: id, itemId: event.itemId, reason: event.left, said: event.said, at: Date.parse(event.at) };
@@ -287,23 +334,23 @@ const stationOf = (item: Pick<ShiftItem, "id" | "number" | "title">): MutableSta
 });
 
 /** A timeline with the moments that arrived since it was read, each at its own time: one may be told later than it happened. */
-export const withLive = (events: readonly TimelineEvent[], arrived: readonly TimelineEvent[]): readonly TimelineEvent[] => {
+export const withLive = (events: readonly NightEvent[], arrived: readonly NightEvent[]): readonly NightEvent[] => {
   const known = new Set(events.map((event) => event.id));
   const fresh = arrived.filter((event) => {
     if (known.has(event.id)) return false;
     known.add(event.id);
     return true;
   });
-  return fresh.length === 0 ? events : [...events, ...fresh].toSorted((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  return fresh.length === 0 ? events : [...events, ...fresh].toSorted(byTime);
 };
 
 interface Timed {
-  readonly event: TimelineEvent;
+  readonly event: NightEvent;
   readonly at: number;
 }
-const sorted = new WeakMap<readonly TimelineEvent[], readonly Timed[]>();
+const sorted = new WeakMap<readonly NightEvent[], readonly Timed[]>();
 /** The moments in time order. A timeline is put in order once, however often the floor is asked for another moment of it. */
-const inOrder = (events: readonly TimelineEvent[]): readonly Timed[] => {
+const inOrder = (events: readonly NightEvent[]): readonly Timed[] => {
   const known = sorted.get(events);
   if (known !== undefined) return known;
   const ordered = events.map((event) => ({ event, at: Date.parse(event.at) })).filter(({ at }) => !Number.isNaN(at)).sort((left, right) => left.at - right.at);
@@ -313,15 +360,15 @@ const inOrder = (events: readonly TimelineEvent[]): readonly Timed[] => {
 
 const emptyFloor = (items: readonly Parameters<typeof stationOf>[0][]): Floor => ({ stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], parked: [], exits: [], paused: false, ended: false });
 
-const apply = (floor: Floor, event: TimelineEvent): void => {
+const apply = (floor: Floor, event: NightEvent): void => {
   const station = event.itemId === null ? undefined : floor.stations.get(event.itemId);
   APPLY[event.kind](floor, event, station);
   if (station !== undefined) station.since = event.at;
 };
 
 /** Applies each moment up to `at` in time order, and gives the last one applied. */
-const replayTo = (floor: Floor, events: readonly TimelineEvent[], at: number): TimelineEvent | null => {
-  let last: TimelineEvent | null = null;
+const replayTo = (floor: Floor, events: readonly NightEvent[], at: number): NightEvent | null => {
+  let last: NightEvent | null = null;
   for (const { event, at: time } of inOrder(events)) {
     if (time > at) break;
     last = event;
@@ -334,7 +381,7 @@ const replayTo = (floor: Floor, events: readonly TimelineEvent[], at: number): T
  * Shows the floor after each time the timeline names, in order, once everything recorded at that time
  * has happened. Its stations are the items the moments name.
  */
-export const watchFloor = (events: readonly TimelineEvent[], see: (floor: LiveFloor, at: number) => void): void => {
+export const watchFloor = (events: readonly NightEvent[], see: (floor: LiveFloor, at: number) => void): void => {
   const ordered = inOrder(events);
   const floor = emptyFloor([...new Set(ordered.flatMap(({ event }) => event.itemId ?? []))].map((id) => ({ id, number: 0, title: "" })));
   ordered.forEach(({ event, at }, index) => {
@@ -380,7 +427,7 @@ export interface Beside {
  * names stay waiting, or blocked while an item they come after is not done; once the timeline has run
  * out, an item the punch list marks stopped shows stopped.
  */
-export const floorAt = (items: readonly ShiftItem[], events: readonly TimelineEvent[], at: number, order: ItemOrder = {}, { pauses = [], reviews }: Beside = {}): FloorState => {
+export const floorAt = (items: readonly ShiftItem[], events: readonly NightEvent[], at: number, order: ItemOrder = {}, { pauses = [], reviews }: Beside = {}): FloorState => {
   const floor = emptyFloor(items);
   const last = replayTo(floor, events, at);
   const end = inOrder(events).at(-1)?.at;

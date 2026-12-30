@@ -1,8 +1,12 @@
 //! What the work still lacks of its review: findings nobody settled, and changes nobody read.
 
+use crate::crew::competition;
+use crate::crew::integration;
+use crate::crew::integration::{Part, Reviewed, Since};
+use crate::crew::review_rounds;
+use crate::record::records;
+use crate::shift::shift_log;
 use nightshift_domain::agent_line;
-use nightshift_infra::integration::{Part, Reviewed, Since};
-use nightshift_infra::{competition, integration, records, shift_log};
 
 use super::Work;
 use crate::verbs;
@@ -11,6 +15,23 @@ impl Work<'_> {
     /// Whether the plan asks for a review that nobody said could not be made.
     pub(super) fn wants_review(&self) -> bool {
         integration::needs_review(&self.site, &self.o.item) && self.o.unreviewed.is_empty()
+    }
+
+    /// The item's hard limit of rounds, when it is spent.
+    fn spent(&self) -> Option<u32> {
+        let base = integration::receipt_base(&self.site, &self.o.item);
+        review_rounds::spent(&self.site, (&self.shift, &self.o.item), &base)
+    }
+
+    /// Whether a finding that stands holds the work. Where Reviewers vote, their vote does, until
+    /// the last round they have went against it.
+    pub(super) fn findings_hold(&self) -> bool {
+        let who = review_rounds::reviewers(&self.site, &self.o.item);
+        let base = integration::receipt_base(&self.site, &self.o.item);
+        let of = (&*self.shift, &*self.o.item);
+        let is_lost =
+            || self.spent().is_some() && review_rounds::against(&self.site, of, &base).is_some();
+        !who.numbers.is_empty() && (!who.vote_settles() || is_lost())
     }
 
     /// How a new review of the item is asked for.
@@ -32,6 +53,14 @@ impl Work<'_> {
     /// The findings on the work of `owner` that nobody settled, each with how it is settled.
     pub(super) fn findings(&self, owner: &str) -> Vec<(String, String)> {
         let item = &self.o.item;
+        let fixed = if self.spent().is_some() {
+            "no further review starts, so settle it yourself: fix it, or leave it as it is, and say which".to_owned()
+        } else {
+            format!(
+                "have it fixed and the fix reviewed: {}; or set it aside",
+                self.review_again()
+            )
+        };
         integration::open_findings(&self.site, (&self.shift, owner, item))
             .into_iter()
             .map(|open| {
@@ -44,8 +73,7 @@ impl Work<'_> {
                         f.what
                     ),
                     format!(
-                        "have it fixed and the fix reviewed: {}; or set it aside with `ns review set-aside --item {item} --review {review} --finding {} --why \"<reason>\" --shift {}`",
-                        self.review_again(),
+                        "{fixed} with `ns review set-aside --item {item} --review {review} --finding {} --why \"<reason>\" --shift {}`",
                         f.number,
                         self.shift
                     ),
@@ -86,8 +114,34 @@ impl Work<'_> {
             self.review_again()
         );
         match reviewed {
-            Reviewed::As(_) => None,
+            Reviewed::As(_) | Reviewed::AsAll { .. } => None,
+            Reviewed::Spent(rounds) => {
+                self.spent_after.set(Some(rounds));
+                None
+            }
             Reviewed::No => Some((format!("{name} was not reviewed yet"), again)),
+            Reviewed::Waits { missing, of } => {
+                let missing: Vec<String> = missing.iter().map(ToString::to_string).collect();
+                Some((
+                    format!(
+                        "{name} still waits for {} of its {of} Reviewers, by number {}",
+                        missing.len(),
+                        missing.join(", ")
+                    ),
+                    format!("{again}; the same command starts each of them in turn"),
+                ))
+            }
+            Reviewed::Against(votes) => Some((
+                format!("{name} was voted against: only {votes}"),
+                format!(
+                    "have what they found fixed and the fix reviewed: {}",
+                    self.review_again()
+                ),
+            )),
+            Reviewed::Unclear(why) => Some((
+                format!("{name} has several Reviewers, and the plan does not say how they agree: {why}"),
+                "write it that way in the plan's `Reviewing:` line, then run this again".to_owned(),
+            )),
             Reviewed::NoVerdict(reader) => Some((
                 format!("{name} was read by {}, whose review ended without a verdict", agent_line::words(&reader)),
                 format!("{again}; when its page holds what it found in words, record that with `ns review finding --item {item} --what \"<problem>\" --shift {shift}` and `ns review finish --item {item} --shift {shift}`"),
@@ -154,9 +208,7 @@ impl Work<'_> {
             out.extend(
                 all.into_iter()
                     .filter(|p| p.merged && !p.built.is_empty() && !Self::waived(p))
-                    .filter(|p| {
-                        !matches!(integration::reviewed(&self.site, of, p), Reviewed::As(_))
-                    })
+                    .filter(|p| !integration::reviewed(&self.site, of, p).is_read())
                     .map(|p| (other.agent.clone(), p)),
             );
         }
@@ -204,8 +256,16 @@ impl Work<'_> {
         })
     }
 
-    /// Say in the shift log why the work of `who` goes on without its review.
+    /// Say in the shift log why the work of `who` goes on without its review, or past its last one.
     pub(super) fn waive(&self, who: &str) {
+        if let Some(rounds) = self.spent_after.get() {
+            let said = format!(
+                "merging {who}, item {}, past its {rounds} rounds of review, the most its plan allows: the Coordinator settled what was left",
+                self.o.item
+            );
+            println!("warn {said}");
+            shift_log::note(&self.site, &said);
+        }
         if self.o.unreviewed.is_empty() {
             return;
         }

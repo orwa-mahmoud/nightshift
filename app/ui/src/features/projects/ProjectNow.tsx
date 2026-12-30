@@ -52,7 +52,7 @@ export const ProjectShifts = ({ now, wraps = false }: Readonly<{ now: ProjectOve
 /** What a project's running shifts use of the computer together; nothing while none runs, before the first figures, or with a core that does not tell. */
 export const ProjectComputer = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { line } = useFigureWords();
-  const figures = now.computer == null ? "" : line(now.computer);
+  const figures = now.computer == null ? "" : line(now.computer, now.computer);
   if (figures === "") return null;
   return (
     <IconLine icon={<IconDeviceDesktopAnalytics size={LINE_ICON} style={{ flex: "none" }} />} to={projectComputerPath(now.projectId)}>

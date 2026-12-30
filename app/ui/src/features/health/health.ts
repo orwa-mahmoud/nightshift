@@ -1,10 +1,9 @@
 import type { HealthFinding, HealthLevel, ProjectHealth } from "@contracts/health";
 import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES } from "@contracts/health";
-import { projectIdField } from "@shared/catalog/arguments";
 
-/** A finding with the shift its report is about. */
+/** A finding with the shifts it is about: none when it is about the project or the computer. */
 export interface PlacedFinding {
-  readonly shift: string | null;
+  readonly shifts: readonly string[];
   readonly finding: HealthFinding;
 }
 
@@ -17,20 +16,25 @@ const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEAL
 /** Whether every shift's report repeats a finding that is about none of them. */
 const ofNoShift = (finding: HealthFinding): boolean => aboutComputer(finding) || finding.area === HEALTH_AREAS.templates || finding.choices.length > 0;
 
+/** What makes two findings the same: how grave, what was found, and what would put it right. */
+const sameAs = ({ level, area, text, words, fix, choices }: HealthFinding): string => JSON.stringify([level, area, text, words, fix, choices]);
+
 /**
- * Every finding of a project, with its shift, the broken ones first and what works last, each level in Doctor's own order.
- * A finding about the computer, about a template of the project, or one the person has to settle for the project, is the same in every shift's report: it is shown once, with no shift.
+ * Every finding of a project once, with the shifts it is about, the broken ones first and what works last, each level in Doctor's own order.
+ * One that is about the computer, a template of the project, a choice the person has to make for the project, or that every one of several shifts reports, names no shift.
  */
 export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
-  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ shift: ofNoShift(finding) ? null : report.shift, finding })));
-  const seen = new Set<string>();
-  const once = all.filter(({ finding }) => {
-    if (!ofNoShift(finding)) return true;
-    const key = `${finding.level} ${finding.text}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const found = new Map<string, { readonly finding: HealthFinding; readonly shifts: Set<string> }>();
+  for (const { shift, findings } of health.reports) {
+    for (const finding of findings) {
+      const key = sameAs(finding);
+      const held = found.get(key) ?? { finding, shifts: new Set<string>() };
+      if (shift !== null) held.shifts.add(shift);
+      found.set(key, held);
+    }
+  }
+  const isOfAll = (shifts: ReadonlySet<string>): boolean => shifts.size > 1 && shifts.size === health.reports.length;
+  const once = [...found.values()].map(({ finding, shifts }) => ({ finding, shifts: ofNoShift(finding) || isOfAll(shifts) ? [] : [...shifts] }));
   return LEVEL_ORDER.flatMap((level) => once.filter(({ finding }) => finding.level === level));
 };
 
@@ -56,7 +60,6 @@ export const worstOf = (health: ProjectHealth): HealthLevel => {
   return counts.attention > 0 ? HEALTH_LEVELS.attention : HEALTH_LEVELS.works;
 };
 
-
 /** How many of a project's findings ask for something. */
 export const problemsIn = (health: ProjectHealth): number => {
   const counts = countsOf(health);
@@ -81,6 +84,3 @@ export const commandOf = (fix: readonly string[]): string => ["ns", ...fix.map((
 
 /** The colour each health level shows in. */
 export const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
-
-/** The arguments of an action that names the open project and nothing else. */
-export const projectArguments = (projectId: string) => ({ type: "object" as const, properties: { projectId: projectIdField(projectId) }, required: ["projectId"], additionalProperties: false as const });

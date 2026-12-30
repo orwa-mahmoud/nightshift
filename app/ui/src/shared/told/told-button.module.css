@@ -1,0 +1,15 @@
+.button {
+  --slab: var(--mantine-color-violet-8);
+  --slab-lit: var(--mantine-color-grape-6);
+  --slab-edge: var(--mantine-color-violet-9);
+
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.word {
+  overflow: hidden;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}

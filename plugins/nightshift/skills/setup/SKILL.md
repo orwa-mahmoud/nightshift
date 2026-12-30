@@ -39,8 +39,8 @@ Before creating or changing any file, resolve the project root to an absolute pa
 repository. **Stop immediately: create no `$NS/` directory, rules, settings, receipts repo,
 or other files.** Tell the user:
 
-> Nightshift needs a persistent software project workspace. This ChatGPT conversation is using a
-> temporary workspace, so files created here will not affect your repository.
+> Nightshift needs a persistent software project workspace. This ChatGPT conversation uses a
+> temporary one, so files created here will not affect your repository.
 >
 > Open your project in Codex (a Git repository or a persistent local folder), or start Codex connected to its GitHub repository. Then mention
 > Nightshift and say: “Set up Nightshift in this project.”
@@ -117,7 +117,9 @@ pushes; Setup never does.
 When Git tracks raw data of filed shifts, or a file its rules keep private, `ns doctor` names it and
 the command that untracks it. Tell the owner that
 the files stay on disk and that what was committed stays in Git's history, and leave the command to them.
-Never rewrite history.
+When the owner asks to take those files out of Git, follow
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/out-of-git.md`. That page rewrites only
+commits that were never pushed, and only on the owner's yes.
 
 For a repository of the records' own, to share more or less than that, for a personal room outside the
 repository, or to take in shared rules, plans or catalogs a pull changed, read
@@ -164,22 +166,23 @@ language-stack row already won. Show the detected proposal with three first-clas
 - **edit** it — add, remove, or replace with THEIR own commands (any shell command is a valid gate),
 - **none** — no workspace gates.
 
-Say that every plan starts from these commands. The verification profile `fast` skips that
-block. The defaults screen is where the owner selects when the gates run. An item can still
-have its own `Verify:` checks.
+Ask with it whom an edited set is for: all the owner's projects, the default, or this one only.
+
+Say that every plan starts from these commands, and that the defaults screen selects when they run: `fast`
+skips them. An item can still have its own `Verify:` checks.
 
 Artifact mode has no stack to detect: skip this question.
 
 ### Defaults
 
 One list, each line with its value and one line of meaning. The owner answers **accept all**, or
-names what to change in the same reply ("worktree yes, 6 hours, deny sudo"). Apply the changes in
-that turn; do not ask a second round.
+names what to change in the same reply ("worktree yes, 6 hours, deny sudo"). Apply it in that turn,
+with no second round.
 
 | Line | Shipped value | Meaning |
 | --- | --- | --- |
 | Storage location | `.nightshift` | the folder that holds the project's records: a name in the project, or a path outside it; `records-folder.md` says how a change is applied |
-| Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
+| Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first. After the first share, if the answer holds `offerSigning`, offer Sign what I do once; a no is `ns share --offer declined` |
 | Receipts repo | no | a private backup: a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing |
 | Shift worktree | no | a shift composed in a conversation also works in its own git worktree and branch, as one started from a plan always does, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
 | Remove merged worktrees | yes | a Builder's worktree is deleted whole once its item is ticked and its work reviewed, merged and checked, and the shift's own at Archive; agents are told so and keep what must stay in the shift's `keep/` folder. Branches, commits, receipts and votes stay, and changes nobody committed are put to the Coordinator first |
@@ -204,7 +207,7 @@ dependencies without changing it (`pnpm-lock.yaml` → `pnpm install --frozen-lo
 once the rules file is written. Its one question is the only follow-up to the defaults, and no other
 host gets one.
 
-Present the receipts repo neutrally: never describe the repo as recommended; the default is no.
+Never describe the receipts repo as recommended; the default is no.
 
 **Artifact mode** shows only the lines valid there: storage location, receipts repo, typical hours, execution,
 recovery and evidence. It persists `fast` and existing-tools without showing them: a notes folder
@@ -234,13 +237,13 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 - **Remove merged worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in
  `$NS/rules.json`.
 - **Gates** — each plan and Hunt fill their own `## Gates` block from the gates catalog, so commands
- accepted as proposed need no file. Save edited ones, or an interval other than hourly, as the
- project's own stack of that key, `$NS/catalogs/gates/<key>.md` ("Adding a stack" in the catalog). A shift
+ accepted as proposed need no file. Save edited ones, or an interval other than hourly, as a stack of that
+ key ("Adding a stack" in the catalog), for whom the owner said: `ns catalog save --catalog gates --key <key>
+ --from <file> --for me` for all their projects, `--for team` for this project alone. A shift
  with a punch list (`ns path punch-list`) gets them there too. In a workspace of
  several repositories, a check of one of them is a line `- <repository>: ` with its command in backticks,
  and runs when an item changed that repository. On none, write nothing.
- The block is plain markdown the owner may edit anytime; run Setup again
- (`/nightshift:setup` on Claude Code, or ask Nightshift to set up on Codex) to re-detect after a
+ The owner may edit the block anytime, and run Setup again to re-detect after a
  stack change. The contract's immutability binds the agent, not the owner.
 - **Verification profile, hours, execution, tooling** — persist with
  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set --verificationProfile <name> --hours <n|null> --toolingPolicy <name> --execution review-first|run-direct`.
@@ -256,11 +259,10 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 
 ## 5. Permissions — configured by the owner
 
-An unattended shift cannot answer permission prompts. Say once that the owner configures
-permissions directly in the host before starting unattended work; this is a statement, not a
-question. Never write permission modes,
+An unattended shift cannot answer permission prompts. Say once, as a statement, that the owner configures
+permissions directly in the host before starting unattended work. Never write permission modes,
 allowlists, or approval settings, and never enable permission bypass on the owner's behalf.
-Beyond what the host permits, Nightshift adds only the restrictions the owner sets.
+Nightshift adds only the restrictions the owner sets.
 
 Recovery uses `recovery.launchScope` in `$NS/rules.json`. The shipped `host-default` adds no
 permission arguments and uses the owner's independently configured host permissions; it does not
@@ -273,8 +275,7 @@ attention.
 ## 6. The rules file — every knob in one place
 
 `$NS/rules.json` is the owner's one config file, defaults inline. It lives in nightshift's own
-folder on purpose: everything nightshift is in one place, kept out of repo history by the same
-`.nightshift/` gitignore, versioned by the receipts repo when one exists — and deleting `$NS/`
+folder, kept out of repo history with it and versioned by the receipts repo when one exists; deleting `$NS/`
 removes all of nightshift, rules included. `ns doctor` names a rules file that is not a JSON
 object; report a broken one plainly — never half-apply it.
 
@@ -288,8 +289,8 @@ message; an empty value allows it. All three entries stay present so deleting a 
 activate an invisible default. JSON has no comments; the schema descriptions and
 https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#tool-rules are the inline help.
 
-The hooks read this file directly on every tool call: an owner's edit applies from their very next
-action, with no second copy and no restart. Env vars of the matching names
+A waiting plan follows this file. A shift copies every setting in force when it starts; a later
+edit reaches that shift only as a new ban, or when the owner changes the shift itself. Env vars of the matching names
 (`NIGHTSHIFT_FORBIDDEN_COMMANDS`, `NIGHTSHIFT_TOOL_RULES`, …) remain session-start overrides for tests
 and one-off exceptions — say so only if asked. If Claude Code's local project settings still carry
 `NIGHTSHIFT_*` env keys an earlier version synced from this file, offer to remove them on the defaults
@@ -297,9 +298,8 @@ screen: the file is the one copy.
 
 **On a site that already has its rules file,** read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to
-offer the keys this version added and the template's contract. Offer them,
-never impose them; a value or wording the owner already has is never touched, and nothing is
-applied without an explicit yes.
+offer the keys this version added and the template's contract. A value or wording
+the owner already has is never touched, and nothing is applied without an explicit yes.
 
 ## 7. Summarize
 
@@ -328,12 +328,11 @@ and record the answer with `ns experience app`, `ns experience plugin` or `ns ex
 - **The plugin only** — everything still works through the agent, in this conversation.
 - **Decide later** — record `later` and do not raise it again.
 
-With the same question, on Claude Code, say in one line that Claude Code updates a plugin by itself
-only when the person turns auto-update on: `/plugin`, then Marketplaces, then Nightshift's. Never
-change it for them.
+With the same question, on Claude Code, say in one line that it updates a plugin by itself only with
+auto-update on: `/plugin`, then Marketplaces, then Nightshift's. Never change it for them.
 
-Whatever is chosen, receipts stay plain Markdown in the project and read the same everywhere. The
-person changes the choice at any time with `ns experience <choice>`; a Setup run again, or Doctor,
+Receipts stay plain Markdown in the project either way. They
+change the choice at any time with `ns experience <choice>`; a Setup run again, or Doctor,
 does it when they ask, and never asks on its own once a choice is on record.
 
 When the choice on record is `app`, end the reply with this one line (`$nightshift:open` on Codex), and

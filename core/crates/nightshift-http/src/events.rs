@@ -2,6 +2,7 @@
 //! person's project records are watched by looking at them a few times a second, so the stream
 //! needs no notification service from the system.
 
+use nightshift_application::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -16,13 +17,17 @@ use crate::Shared;
 use nightshift_application::app::contract::value;
 use nightshift_application::app::records::record_folders;
 use nightshift_application::app::{projects, settings, shifts, timeline};
-use nightshift_infra::workspace::records_folder;
+use nightshift_application::project::workspace::records_folder;
 
 /// How long the watcher gathers changes before it tells the screens, so one burst is one event.
 const CHANGE_BATCH: Duration = Duration::from_millis(150);
 /// How long a quiet stream waits before it sends a comment, so a proxy or a sleeping laptop finds a
 /// dead connection.
 const KEEPALIVE: Duration = Duration::from_secs(15);
+
+/// How long the app's start waits for the folders to be watched. The system's notifications answer in
+/// a few milliseconds, or in many seconds while their service is stuck.
+const WATCH_START: Duration = Duration::from_secs(1);
 
 /// Every open stream.
 #[derive(Default)]
@@ -83,10 +88,6 @@ fn frame_of(event: &Value) -> String {
     format!("event: {kind}\ndata: {event}\n\n")
 }
 
-fn now() -> String {
-    nightshift_infra::clock::utc_millis()
-}
-
 /// Hold `request` open as an event stream until the screen goes away.
 pub fn stream(shared: &Shared, request: Request) {
     let (id, rx) = shared.events.listen();
@@ -127,7 +128,7 @@ fn serve_stream(request: Request, rx: &Receiver<String>) {
 pub fn schedules_changed(shared: &Shared) {
     shared
         .events
-        .publish(&json!({ "type": value("EVENT_TYPES", "schedulesChanged"), "at": now() }));
+        .publish(&json!({ "type": value("EVENT_TYPES", "schedulesChanged"), "at": nightshift_application::system::clock::utc_millis() }));
 }
 
 fn reload_schedules(shared: &Shared) {
@@ -141,7 +142,7 @@ fn look_at_characters(shared: &Shared) {
     match shared.characters.look_again() {
         Ok(true) => shared
             .events
-            .publish(&json!({ "type": value("EVENT_TYPES", "charactersChanged"), "at": now() })),
+            .publish(&json!({ "type": value("EVENT_TYPES", "charactersChanged"), "at": nightshift_application::system::clock::utc_millis() })),
         Ok(false) => {}
         Err(e) => eprintln!("ns ui: reading the characters again failed: {e:?}"),
     }
@@ -149,7 +150,7 @@ fn look_at_characters(shared: &Shared) {
 
 /// The folder schedules are kept in, inside a project's records and in the person's own folder.
 fn schedules_folder() -> Option<String> {
-    nightshift_infra::layout_table()
+    nightshift_application::project::tables::layout_table()
         .ok()?
         .path_at(nightshift_domain::layout::LAYOUT_VERSION, "schedules")
         .map(str::to_owned)
@@ -158,7 +159,7 @@ fn schedules_folder() -> Option<String> {
 /// The person's own schedules folder, which no project's records hold.
 fn person_schedules() -> Option<PathBuf> {
     let name = schedules_folder()?;
-    nightshift_infra::paths::user_folder().map(|f| f.join(name))
+    nightshift_application::project::paths::user_folder().map(|f| f.join(name))
 }
 
 /// What the open screens have been sent.
@@ -230,7 +231,7 @@ fn send_new_moments(
                 "projectId": project_id,
                 "shiftId": id,
                 "event": crate::routes::timeline::moment_json(m),
-                "at": now(),
+                "at": nightshift_application::system::clock::utc_millis(),
             }));
         }
         sent.moments
@@ -252,7 +253,7 @@ struct Watched {
 }
 
 fn real(path: &Path) -> PathBuf {
-    nightshift_infra::paths::resolved(path).unwrap_or_else(|_| path.to_path_buf())
+    nightshift_application::system::fs::resolved_or_same(path)
 }
 
 /// The project list as it stands, and whether it changed.
@@ -282,9 +283,9 @@ fn one_waits(w: &Watched) -> bool {
 /// `folder`, or the nearest one above it that is there. None for one that holds the person's whole
 /// home, where far more changes than the folder waited for.
 fn nearest(folder: &Path) -> Option<PathBuf> {
-    let there = real(folder.ancestors().find(|f| f.is_dir())?);
-    let holds_home =
-        nightshift_infra::paths::home().is_some_and(|home| real(&home).starts_with(&there));
+    let there = real(folder.ancestors().find(|f| f.holds_folder())?);
+    let holds_home = nightshift_application::project::paths::home()
+        .is_some_and(|home| real(&home).starts_with(&there));
     (!holds_home).then_some(there)
 }
 
@@ -299,7 +300,7 @@ fn waited_for(p: &projects::Summary) -> Vec<PathBuf> {
         .left
         .as_deref()
         .and_then(|left| Path::new(left).parent());
-    let room = nightshift_infra::room::folder(project);
+    let room = nightshift_application::planning::room::folder(project);
     [
         Some(project),
         Some(Path::new(&p.records.folder)),
@@ -337,7 +338,7 @@ fn folders(w: &Watched) -> BTreeSet<PathBuf> {
 /// Watches every folder of `list`, and returns them. A folder made inside a new one before that one
 /// was watched is told by nobody, so they are looked at again until nothing more has come.
 fn watch(
-    watcher: &mut nightshift_infra::record_watch::Watcher,
+    watcher: &mut nightshift_application::system::record_watch::Watcher,
     list: &Watched,
 ) -> BTreeSet<PathBuf> {
     let mut watching = folders(list);
@@ -355,8 +356,10 @@ fn watch(
 fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
     let first = rx.recv().ok()?;
     let mut paths = BTreeSet::from([first]);
-    let until = std::time::Instant::now() + CHANGE_BATCH;
-    while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+    let until = nightshift_application::system::clock::instant() + CHANGE_BATCH;
+    while let Some(left) =
+        until.checked_duration_since(nightshift_application::system::clock::instant())
+    {
         match rx.recv_timeout(left) {
             Ok(p) => {
                 paths.insert(p);
@@ -377,7 +380,12 @@ fn is_silent(rel: &str) -> bool {
 
 /// Tell the screens that `paths` in the records of a project changed.
 fn records_changed(shared: &Shared, project_id: &str, paths: &[String]) {
-    shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": project_id, "paths": paths, "at": now() }));
+    shared.events.publish(&json!({ "type": value("EVENT_TYPES", "recordsChanged"), "projectId": project_id, "paths": paths, "at": nightshift_application::system::clock::utc_millis() }));
+}
+
+/// Tell the screens to read all the records of the project `p` again.
+fn all_records_changed(shared: &Shared, p: &projects::Summary) {
+    records_changed(shared, &p.id, std::slice::from_ref(&p.records.name));
 }
 
 /// The changes a batch brings to one project: its `records-changed` event, its timeline's new
@@ -397,7 +405,7 @@ fn project_changes(
             watching.contains(*path) || path.parent().is_some_and(|d| watching.contains(d))
         })
         .filter_map(|path| path.strip_prefix(state).ok())
-        .map(nightshift_infra::paths::shown)
+        .map(nightshift_application::project::paths::shown)
         .filter(|rel| !is_silent(rel))
         .map(|rel| format!("{}/{rel}", p.records.name))
         .collect();
@@ -419,10 +427,20 @@ fn project_changes(
 /// Follow the project list and each ready project's records through the system's file
 /// notifications, and send a `projects-changed`, `records-changed`, `timeline`,
 /// `schedules-changed` or `characters-changed` event for each change. The folders are watched when this returns, so a
-/// screen that connects afterwards hears of every change made from then on.
+/// screen that connects afterwards hears of every change made from then on. Where the system takes
+/// longer than [`WATCH_START`], the app opens without waiting, and its screens read everything again
+/// once the folders are watched.
 pub fn watch_projects(shared: Arc<Shared>) {
-    if let Some(following) = Following::start() {
-        std::thread::spawn(move || following.follow(&shared));
+    // With no room in it, the channel takes the word only while the start still waits for it.
+    let (watched, waiting) = mpsc::sync_channel(0);
+    std::thread::spawn(move || {
+        if let Some(following) = Following::start() {
+            let missed = watched.send(()).is_err();
+            following.follow(&shared, missed);
+        }
+    });
+    if waiting.recv_timeout(WATCH_START) == Err(RecvTimeoutError::Timeout) {
+        eprintln!("ns ui: the system is slow to watch the project folders; the screens hear of changes once it does");
     }
 }
 
@@ -436,7 +454,7 @@ fn real_paths(paths: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
 
 /// The watch on the project list and each ready project's records.
 struct Following {
-    watcher: nightshift_infra::record_watch::Watcher,
+    watcher: nightshift_application::system::record_watch::Watcher,
     changes: Receiver<PathBuf>,
     list_file: Option<PathBuf>,
     list: Watched,
@@ -448,21 +466,21 @@ impl Following {
     /// notifications cannot be opened.
     fn start() -> Option<Self> {
         let (tx, changes) = mpsc::channel::<PathBuf>();
-        let mut watcher = match nightshift_infra::record_watch::Watcher::new(tx) {
+        let mut watcher = match nightshift_application::system::record_watch::Watcher::new(tx) {
             Ok(w) => w,
             Err(e) => {
                 eprintln!("ns ui: {e}; the screens will not hear of changes until they reload");
                 return None;
             }
         };
-        let list_file = nightshift_infra::projects::list_file();
+        let list_file = nightshift_application::project::projects::list_file();
         let list_folder = list_file
             .as_deref()
             .and_then(Path::parent)
             .map(Path::to_path_buf);
         if let Some(folder) = &list_folder {
             // The project list's folder exists before anything watches it, so a first project shows at once.
-            if let Err(e) = std::fs::create_dir_all(folder) {
+            if let Err(e) = nightshift_application::system::fs::create_dir_all(folder) {
                 eprintln!("ns ui: creating {} failed: {e}", folder.display());
             }
         }
@@ -511,7 +529,7 @@ impl Following {
         one_waits(list)
             || changed
                 .iter()
-                .any(|p| watching.contains(p) || is_beside(p) || p.is_dir())
+                .any(|p| watching.contains(p) || is_beside(p) || p.holds_folder())
     }
 
     /// Reads again what a change to the person's own files brings: their schedules, and their
@@ -526,8 +544,9 @@ impl Following {
         }
     }
 
-    /// Sends what each change brings until the notifications end.
-    fn follow(self, shared: &Shared) {
+    /// Sends what each change brings until the notifications end. With `missed`, a screen may have
+    /// read the records before their folders were watched, and reads everything again first.
+    fn follow(self, shared: &Shared, missed: bool) {
         let Self {
             mut watcher,
             changes,
@@ -539,6 +558,12 @@ impl Following {
         let mut sent = Sent::default();
         for (p, state) in &list.ready {
             remember_project(p, state, &mut sent);
+        }
+        if missed {
+            projects_changed(shared, &list, &mut sent);
+            for (p, _) in &list.ready {
+                all_records_changed(shared, p);
+            }
         }
         while let Some(paths) = batch(&changes) {
             let changed = real_paths(&paths);
@@ -591,11 +616,11 @@ fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
     }
     shared
         .events
-        .publish(&json!({ "type": value("EVENT_TYPES", "projectsChanged"), "at": now() }));
+        .publish(&json!({ "type": value("EVENT_TYPES", "projectsChanged"), "at": nightshift_application::system::clock::utc_millis() }));
     reload_schedules(shared);
     for (p, state) in &w.ready {
         if remember_project(p, state, sent) {
-            records_changed(shared, &p.id, std::slice::from_ref(&p.records.name));
+            all_records_changed(shared, p);
         }
     }
 }
@@ -612,6 +637,7 @@ mod tests {
     /// A folder missed here is never watched, so a screen would not hear of the records inside it.
     #[test]
     fn a_folder_that_comes_or_goes_moves_the_watch_and_a_written_record_does_not() {
+        nightshift_application::connect(nightshift_infra::adapters());
         let root = std::env::temp_dir().join(format!("ns-events-{}", std::process::id()));
         let of = |place: &str| root.join(place);
         let shift = of("shifts/night");
@@ -624,7 +650,7 @@ mod tests {
             records: projects::Records {
                 folder: root.to_string_lossy().into_owned(),
                 name: ".nightshift".to_owned(),
-                chosen_by: nightshift_infra::workspace::ChosenBy::Default,
+                chosen_by: nightshift_application::project::workspace::ChosenBy::Default,
                 other: None,
                 before: Vec::new(),
                 trouble: None,

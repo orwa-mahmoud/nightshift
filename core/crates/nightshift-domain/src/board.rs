@@ -11,7 +11,6 @@ use serde_json::{json, Map, Value};
 
 use crate::council::Replace;
 use crate::plan_records::{self, PlanItem};
-use crate::punch::ItemState;
 
 mod asking;
 mod plan_changes;
@@ -349,6 +348,7 @@ pub enum Change {
     Dispatch {
         plan_revision: String,
         host: String,
+        connection: Option<String>,
         model: Option<String>,
         effort: Option<String>,
         /// The representative a dispatch not clicked by the person is made for.

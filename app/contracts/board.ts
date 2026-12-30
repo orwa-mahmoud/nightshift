@@ -138,6 +138,8 @@ export interface BoardDetail {
   readonly approved: { readonly revision: string; readonly by: string; readonly at: string } | null;
   /** The shift the approved revision was dispatched as, once it was; null before. */
   readonly dispatched: { readonly revision: string; readonly shift: string | null; readonly failure: string | null; readonly at: string } | null;
+  /** Why the approval was not signed, when it still stands. */
+  readonly warning?: string;
 }
 
 /** A change to the board, one per request. `revision` is the board's own revision the change was made from; an older one is refused with the board as it stands. */
@@ -165,7 +167,7 @@ export type BoardChange =
   | { readonly op: "approve"; readonly planRevision: string; readonly boardRevision: number }
   /** Dispatch the approved revision once, through the plan's Start; refused when the plan moved on since the approval. */
   /** A dispatch the person did not click is made for `representative` and needs a delegation that runs it. */
-  | { readonly op: "dispatch"; readonly planRevision: string; readonly host: string; readonly model?: string; readonly effort?: string; readonly representative?: string | null; readonly boardRevision: number };
+  | { readonly op: "dispatch"; readonly planRevision: string; readonly host: string; readonly connection?: string; readonly model?: string; readonly effort?: string; readonly representative?: string | null; readonly boardRevision: number };
 
 /** The catalog action a representative's dispatch is weighed as by the delegations. */
 export const BOARD_DISPATCH_ACTION = "board.dispatch" as const;

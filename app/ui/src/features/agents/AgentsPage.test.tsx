@@ -49,7 +49,7 @@ const SEEDED: readonly AgentInfo[] = [
     plugin: plugin({ state: "unknown", installed: false, version: null, compatible: false, installable: false, root: null, hooks: "unknown", verify: "Open Cursor, then Settings and Plugins, and look for Nightshift." }),
   }),
   agent({ host: "antigravity", installed: false, path: null, version: null, signedIn: "unknown", connection: "none", connections: [connection("sign-in", { entry: "absent" }), connection("api-key", { keyVariable: "GEMINI_API_KEY", hasKey: false })] }),
-  agent({ host: "chatty", capabilities: { chat: true, shift: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", shiftEffort: "none", chatCompact: false, toolSelection: false }, plugin: NO_PLUGIN }),
+  agent({ host: "chatty", capabilities: { chat: true, shift: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", shiftEffort: "none", chatCompact: false, toolSelection: false, accounts: false }, plugin: NO_PLUGIN }),
 ];
 
 let agents: AgentInfo[];
@@ -129,7 +129,7 @@ describe("the agents screen", () => {
 
   it("marks an agent whose copy works and is older than the newest one, and updates it from its panel", async () => {
     agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, plugin: plugin({ version: "0.55.0" }) } : entry));
-    report = { ...UP_TO_DATE, plugin: { newest: "0.99.0", old: [{ host: "claude", title: "Claude Code", version: "0.55.0", updatable: true }] } };
+    report = { ...UP_TO_DATE, plugin: { newest: "0.99.0", old: [{ host: "claude", connection: null, title: "Claude Code", version: "0.55.0", updatable: true }] } };
     start();
     expect(await within(await rowOf("Claude Code")).findByText("Nightshift update ready")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Claude Code"));
@@ -333,6 +333,32 @@ describe("the agents screen", () => {
     await waitFor(() => { expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual(["PUT /api/agents/claude/connections/work-2"]); });
   });
 
+  it("adds another account under the name the person gives it, and says when an agent can have only one", async () => {
+    agents = agents.map((each) => (each.host === "claude" ? { ...each, capabilities: { ...each.capabilities, accounts: true } } : each));
+    start();
+    await rowOf("Claude Code");
+    const dialog = await adding("Claude Code");
+    await userEvent.click(await dialog.findByRole("radio", { name: "Another account" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    expect(calls).toEqual([]);
+    await userEvent.type(dialog.getByLabelText("Name"), "Home");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/home", body: { label: "Home", account: true } }]); });
+    expect(await screen.findByRole("dialog", { name: /Claude Code/ })).toBeInTheDocument();
+  });
+
+  it("signs an account in and installs Nightshift in it, apart from the agent's first one", async () => {
+    const account = { signedIn: "no", signedInUntil: null, signingIn: { startable: true, state: "idle", said: null }, signInCommand: "CLAUDE_CONFIG_DIR=/accounts/home claude", terminalPrefix: "CLAUDE_CONFIG_DIR=/accounts/home ", plugin: NO_PLUGIN } as const;
+    agents = [agent({ host: "claude", connections: [connection("sign-in"), connection("home", { kind: "sign-in", label: "Home", account })] })];
+    overview = overviewOf(["claude"], { titles: TITLES });
+    start("/agents?agent=claude&connection=home");
+    await userEvent.click(await screen.findByRole("button", { name: "Install Nightshift" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Install" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/claude/plugin", body: { connection: "home" } }]); });
+    await userEvent.click(screen.getByRole("button", { name: "Sign in to Claude Code · Home" }));
+    await waitFor(() => { expect(calls.at(-1)).toMatchObject({ method: "POST", body: { connection: "home" } }); });
+  });
+
   it("refuses a short name the person writes that another connection has", async () => {
     start();
     await rowOf("Claude Code");
@@ -386,7 +412,7 @@ describe("the agents screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Install Nightshift" }));
     expect(calls).toEqual([]);
     await userEvent.click(await screen.findByRole("button", { name: "Install" }));
-    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/claude/plugin", body: undefined }]); });
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/claude/plugin", body: {} }]); });
   });
 
   it("lists an agent's models under the connection they belong to, the ones added by hand among them", async () => {

@@ -21,14 +21,14 @@ const [, , NO_END] = ASK_TIMEOUTS;
 
 /**
  * How the plan's shift will work: when its checks run, what happens to a question only the person can
- * answer, how long it may last, and whether its work is committed and pushed. Each shows today's value, where it comes from and what it does,
+ * answer, how long it may last, whether its work is committed and pushed, and which bugs it fixes. Each shows today's value, where it comes from and what it does,
  * and is written on the plan as it is chosen. It reaches that shift alone.
  */
 export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectId: string; planKey: Plan["key"]; shift: PlanShift }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const lines = useShiftLines();
   const saving = useActionClick(PLAN_ACTIONS.shift);
-  const set = (change: Readonly<{ checks?: ShiftChecks; questions?: ShiftQuestions; hours?: number; commit?: boolean; push?: boolean }>) => { saving.send({ projectId, planKey, ...change }); };
+  const set = (change: Readonly<{ checks?: ShiftChecks; questions?: ShiftQuestions; hours?: number; commit?: boolean; push?: boolean; bugs?: boolean }>) => { saving.send({ projectId, planKey, ...change }); };
   const checks = shift.checks.value;
   const questions = shift.questions.value;
   const hours = shift.hours.value;
@@ -69,6 +69,9 @@ export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectI
       </SettingRow>
       <SettingRow label={t("shift.push.label")} choice={shift.push} says={t(shift.push.value ? "shift.push.says.on" : "shift.push.says.off")}>
         <Switch aria-label={t("shift.push.label")} checked={shift.push.value} disabled={saving.pending} onChange={(event) => { set({ push: event.currentTarget.checked }); }} />
+      </SettingRow>
+      <SettingRow label={t("shift.bugs.label")} choice={shift.bugs} says={t(shift.bugs.value ? "shift.bugs.says.on" : "shift.bugs.says.off")}>
+        <Switch aria-label={t("shift.bugs.label")} checked={shift.bugs.value} disabled={saving.pending} onChange={(event) => { set({ bugs: event.currentTarget.checked }); }} />
       </SettingRow>
       {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
     </Stack>

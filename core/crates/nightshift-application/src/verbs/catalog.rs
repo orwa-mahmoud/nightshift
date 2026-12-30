@@ -4,25 +4,39 @@
 //! catalog reads before it is saved. Exit 0 done, 1 usage or refused, 2 nothing at that key, 3
 //! the text fails its check.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::planning::label_pages;
+use crate::project::site::Site;
+use crate::record::ids;
+use crate::rules::catalog::{self, for_all, Reach, Scope};
+use crate::rules::catalog_shape::{self as shape, Stop};
+use crate::shift::punch_file;
+use crate::system::lock::LONG_WAIT;
 use nightshift_domain::catalog as cat;
 use nightshift_domain::plan;
 use nightshift_domain::punch;
 use nightshift_domain::template_copy;
-use nightshift_infra::catalog::{self, Reach, Scope};
-use nightshift_infra::catalog_shape::{self as shape, Stop};
-use nightshift_infra::labels::{PRIORITIES, TAGS};
-use nightshift_infra::lock::LONG_WAIT;
-use nightshift_infra::site::Site;
-use nightshift_infra::{ids, punch_file};
 
 const USAGE: &str = include_str!("../../usage/catalog.txt");
 const PREFIX: &str = "catalog";
 /// What can be done to a catalog's own folders.
-const ACTIONS: [&str; 10] = [
-    "folder", "move", "copy", "new", "save", "hide", "show", "delete", "use", "order",
+const ACTIONS: [&str; 13] = [
+    "folder",
+    "move",
+    "copy",
+    "new",
+    "save",
+    "hide",
+    "show",
+    "delete",
+    "use",
+    "order",
+    "add-folder",
+    "drop-folder",
+    "template",
 ];
 
 #[derive(Default)]
@@ -111,7 +125,7 @@ struct Ground {
 /// The project the call names, when it names one that has records.
 fn site_of(a: &Args) -> Option<Site> {
     (!a.project.is_empty())
-        .then(|| Site::open(Path::new(&a.project), super::named_shift()).ok())
+        .then(|| super::named_or_project(Path::new(&a.project)))
         .flatten()
 }
 
@@ -123,9 +137,9 @@ fn ground(a: &Args) -> Result<Ground, Stop> {
     let root = a
         .root
         .clone()
-        .or_else(nightshift_infra::plugin::root)
+        .or_else(crate::installed::plugin::root)
         .unwrap_or_default();
-    let root = nightshift_infra::paths::resolved(&root).unwrap_or(root);
+    let root = crate::system::fs::resolved(&root).unwrap_or(root);
     let site = site_of(a);
     let dir = catalog::scope_dir(site.as_ref(), &a.catalog, scope).ok_or_else(|| {
         Stop::Refused(match scope {
@@ -208,10 +222,19 @@ fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
     }
     let text = with_given(a, g, Path::new(&a.from))?;
     if g.row.rule == nightshift_domain::profile::RULE {
-        nightshift_infra::profile::patterns_work(&text).map_err(Stop::Refused)?;
+        crate::rules::profile::patterns_work(&text).map_err(Stop::Refused)?;
     }
     let file = shape::save(&g.dir, &a.key, &text, &g.row.rule)?;
-    Ok(format!("wrote {}", file.display()))
+    let mut said = format!("wrote {}", file.display());
+    if a.catalog == crate::rules::profile::PROFILES {
+        let person = g.scope == Scope::Person;
+        let project = g.site.as_ref().map(Site::workspace);
+        if let Some(line) = crate::rules::profile_review::uses_old_line(&a.key, project, person) {
+            said.push('\n');
+            said.push_str(&line);
+        }
+    }
+    Ok(said)
 }
 
 /// Put a catalog's entries in the order the call names.
@@ -266,7 +289,7 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
         .hold(LONG_WAIT)
         .ok_or_else(|| Stop::Refused("the lock is busy; run this again".into()))?;
     super::note_new_plan(site, &a.plan);
-    let started = nightshift_infra::plans::start_named(site, &a.plan)
+    let started = crate::planning::plans::start_named(site, &a.plan)
         .map_err(|why| Stop::Refused(format!("plan {} cannot take the item: {why}", a.plan)))?;
     let file = started.file().to_path_buf();
     let text = punch_file::read(&file)
@@ -295,7 +318,42 @@ fn note_hides_nothing(a: &Args, g: &Ground) {
     }
 }
 
+/// Set what the person reads a catalog from in every project: one more folder, one less, or the
+/// template a new entry starts from. `None` when the action is another.
+fn set_for_all(a: &Args) -> Option<Result<String, Stop>> {
+    let path = a.from.trim().to_owned();
+    let change: Box<dyn FnOnce(&mut for_all::ForAll)> = match a.action.as_str() {
+        "add-folder" | "drop-folder" if path.is_empty() => {
+            let why = format!("{} needs --from FOLDER", a.action);
+            return Some(Err(Stop::Refused(why)));
+        }
+        "add-folder" => Box::new(|set| set.paths.push(path)),
+        "drop-folder" => {
+            let is_there = for_all::read(&a.catalog).map(|set| set.paths.contains(&path));
+            match is_there {
+                Ok(true) => Box::new(move |set| set.paths.retain(|p| *p != path)),
+                Ok(false) => {
+                    let why = format!("{path} is not a folder {} reads", a.catalog);
+                    return Some(Err(Stop::Missing(why)));
+                }
+                Err(why) => return Some(Err(Stop::Refused(why))),
+            }
+        }
+        "template" => Box::new(|set| set.template = Some(path).filter(|p| !p.is_empty())),
+        _ => return None,
+    };
+    let wrote = for_all::change(&a.catalog, change).and_then(|_| for_all::file());
+    Some(
+        wrote
+            .map(|file| format!("wrote {}", file.display()))
+            .map_err(Stop::Refused),
+    )
+}
+
 fn work(a: &Args) -> Result<String, Stop> {
+    if let Some(done) = set_for_all(a) {
+        return done;
+    }
     let g = ground(a)?;
     let need_key = || {
         if a.key.is_empty() {
@@ -333,7 +391,7 @@ fn work(a: &Args) -> Result<String, Stop> {
         "new" => {
             need_key()?;
             let template = catalog::template(&g.root, g.site.as_ref(), &a.catalog)
-                .filter(|t| t.is_file())
+                .filter(|t| t.holds_file())
                 .ok_or_else(|| Stop::Refused("the catalog's template is not a file".into()))?;
             // What a template was made from is said by the template alone, never by an entry.
             let text = with_given(a, &g, &template)?;
@@ -384,33 +442,8 @@ fn refusal(kind: &str, why: &str) -> u8 {
 /// The pages that list records by their labels follow a change to the priorities or the tags: the
 /// project's, and for a person's own labels those of every project on their list.
 fn redraw(a: &Args) {
-    if ![PRIORITIES, TAGS].contains(&a.catalog.as_str()) {
-        return;
-    }
-    let mut sites: Vec<Site> = site_of(a).into_iter().collect();
-    if Scope::named(&a.scope) == Some(Scope::Person) {
-        // With no list there is no other project to bring up to date.
-        let listed = nightshift_infra::projects::Listed::read().unwrap_or_default();
-        let here = sites.first().map(|s| s.workspace().to_path_buf());
-        sites.extend(
-            listed
-                .projects()
-                .map(|project| PathBuf::from(&project.path))
-                .filter(|p| here.as_ref() != Some(p))
-                .filter_map(|p| Site::open(&p, None).ok())
-                .filter(|s| s.state().root().is_dir()),
-        );
-    }
-    for site in sites {
-        let built = nightshift_infra::decision_pages::build(&site)
-            .and_then(|()| nightshift_infra::drafts::build(&site));
-        if let Err(why) = built {
-            eprintln!(
-                "{PREFIX}: the labels changed, but the pages of {} that show them were not rebuilt; run ns pages there: {why}",
-                site.workspace().display()
-            );
-        }
-    }
+    let everywhere = Scope::named(&a.scope) == Some(Scope::Person);
+    label_pages::redraw(PREFIX, &a.catalog, site_of(a), everywhere);
 }
 
 /// `ns catalog <action> ...`.

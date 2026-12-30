@@ -6,17 +6,18 @@
 //! the key: it digests a fresh word and its own port under the key, which only the server that wrote
 //! the record can do.
 
-use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{ErrorKind, Read as _, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use nightshift_application::system::fs::{File, OpenOptions, TryLockError};
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{self, value};
+use nightshift_application::system::network;
+use nightshift_application::system::process::{self, Alive};
 use nightshift_domain::keyed_digest;
-use nightshift_infra::process::{self, Alive};
 
 use crate::guard;
 
@@ -34,7 +35,7 @@ const ONE_TRY: Duration = Duration::from_secs(2);
 const ALL_TRIES: Duration = Duration::from_secs(6);
 const PAUSE: Duration = Duration::from_millis(200);
 /// The most of an answer that is read: a proof is far shorter.
-const ANSWER_MAX: u64 = 16 * 1024;
+const ANSWER_MAX: usize = 16 * 1024;
 
 /// A server on record.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +54,7 @@ impl Instance {
     /// This process as the server on `port` with `key`.
     #[must_use]
     pub fn this(port: u16, key: &str) -> Self {
-        let pid = std::process::id().to_string();
+        let pid = nightshift_application::system::env::process_id().to_string();
         Self {
             port,
             key: key.to_owned(),
@@ -129,25 +130,17 @@ enum Told {
 
 /// Ask whatever listens on the recorded port to prove that it is `known`.
 fn ask(known: &Instance) -> Result<Told, String> {
-    let word = nightshift_infra::ids::secret(WORD_BYTES)
+    let word = nightshift_application::record::ids::secret(WORD_BYTES)
         .map(|b| nightshift_domain::base64::encode_url(&b))?;
-    let exchange = || -> std::io::Result<Vec<u8>> {
-        let at = SocketAddr::from((Ipv4Addr::LOCALHOST, known.port));
-        let mut stream = TcpStream::connect_timeout(&at, ONE_TRY)?;
-        stream.set_read_timeout(Some(ONE_TRY))?;
-        stream.set_write_timeout(Some(ONE_TRY))?;
-        let request = format!(
-            "GET {}?word={word} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
-            value("API_PATHS", "instance"),
-            guard::LOOPBACK,
-            known.port
-        );
-        stream.write_all(request.as_bytes())?;
-        let mut said = Vec::new();
-        stream.take(ANSWER_MAX).read_to_end(&mut said)?;
-        Ok(said)
-    };
-    let Ok(said) = exchange() else {
+    let at = SocketAddr::from((Ipv4Addr::LOCALHOST, known.port));
+    let request = format!(
+        "GET {}?word={word} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
+        value("API_PATHS", "instance"),
+        guard::LOOPBACK,
+        known.port
+    );
+    let answer = network::ask(at, request.as_bytes(), (ONE_TRY, ANSWER_MAX), |_| false);
+    let Ok(said) = answer else {
         return Ok(Told::Nothing);
     };
     if said.is_empty() {
@@ -163,11 +156,14 @@ fn ask(known: &Instance) -> Result<Told, String> {
 
 /// Ask until it answers or its time is up.
 fn asked(known: &Instance) -> Result<Told, String> {
-    let until = Instant::now() + ALL_TRIES;
+    let until = nightshift_application::system::clock::instant() + ALL_TRIES;
     loop {
         match ask(known)? {
-            Told::Nothing if Instant::now() < until && is_there(known) != Alive::No => {
-                std::thread::sleep(PAUSE);
+            Told::Nothing
+                if nightshift_application::system::clock::instant() < until
+                    && is_there(known) != Alive::No =>
+            {
+                nightshift_application::system::clock::sleep(PAUSE);
             }
             told => return Ok(told),
         }
@@ -178,26 +174,6 @@ fn is_there(known: &Instance) -> Alive {
     process::recorded(&known.pid, &known.started)
 }
 
-/// Whether only the person can have written the record at `path`.
-#[cfg(unix)]
-fn is_private(path: &Path) -> bool {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-    let owner = |p: &Path| std::fs::metadata(p).map(|m| m.uid());
-    std::fs::symlink_metadata(path).is_ok_and(|m| {
-        m.is_file()
-            && m.permissions().mode().trailing_zeros() >= 6
-            && path
-                .parent()
-                .is_some_and(|folder| owner(folder).is_ok_and(|uid| uid == m.uid()))
-    })
-}
-
-/// On Windows the person's folder and the record's own access list keep others out.
-#[cfg(not(unix))]
-fn is_private(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
-}
-
 impl Launch {
     /// Waits for any other start of the person's app in `folder` to finish, and holds the next one off.
     ///
@@ -206,7 +182,7 @@ impl Launch {
     pub fn begin(folder: &Path) -> Result<Self, String> {
         let file = folder.join(LOCK);
         let failed = |e: std::io::Error| format!("{} cannot be used: {e}", file.display());
-        std::fs::create_dir_all(folder).map_err(failed)?;
+        nightshift_application::system::fs::create_dir_all(folder).map_err(failed)?;
         let lock = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -237,12 +213,12 @@ impl Launch {
     /// The record is there and cannot be read, or the system gives no random bytes.
     pub fn find(&self) -> Result<Found, String> {
         let file = self.record();
-        let text = match std::fs::read_to_string(&file) {
+        let text = match nightshift_application::system::fs::read_to_string(&file) {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Found::None),
             Err(e) => return Err(format!("{} cannot be read: {e}", file.display())),
         };
-        if !is_private(&file) {
+        if !nightshift_application::system::fs::is_private(&file) {
             eprintln!(
                 "ns ui: {} is not a file only you can change, so it is not used",
                 file.display()
@@ -289,8 +265,11 @@ impl Launch {
     /// The record cannot be written.
     pub fn keep(self, now: &Instance) -> Result<(), String> {
         let file = self.record();
-        nightshift_infra::write::replace_private(&file, &format!("{}\n", now.to_json()))
-            .map_err(|e| format!("{} cannot be written: {e}", file.display()))
+        nightshift_application::system::write::replace_private(
+            &file,
+            &format!("{}\n", now.to_json()),
+        )
+        .map_err(|e| format!("{} cannot be written: {e}", file.display()))
     }
 }
 

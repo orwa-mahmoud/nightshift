@@ -10,7 +10,7 @@
     "worktree"
   ],
   "stdout": {
-    "text": "ok host claude\nok workspace <root0.c>\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 branch feature/x from 98e69d1 - work there; the owner's checkout stays untouched\nok keep This worktree is deleted whole once the shift is archived and its branch is merged, with every file Git ignores in it; its branch and commits stay. Commit what belongs to the code, and put anything else that must stay, such as the result of an experiment, in <root0.c>/.nightshift/shifts/night/keep/coordinator, which is archived with the shift.\n"
+    "text": "ok host claude\nok workspace <root0.c>\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 branch feature/x from 98e69d1 - work there; the owner's checkout stays untouched\nok keep This worktree is deleted once the shift is archived, with what a build or an install makes again; its branch and commits stay. Commit what belongs to the code, and put anything else that must stay, such as the result of an experiment, in <root0.c>/.nightshift/shifts/night/keep/coordinator, which is archived with the shift.\n"
   },
   "stderr": {
     "text": ""

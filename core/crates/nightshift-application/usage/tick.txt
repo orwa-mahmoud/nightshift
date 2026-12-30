@@ -1,11 +1,21 @@
-ns tick — tick one item of the shift's punch list.
+ns tick — tick one item of the shift's punch list, or mark an open item of a paused shift or of a shift that never armed.
 
   ns tick [--shift NAME] [--project DIR] <item>
       the item named by its number, its id, or its whole label
 
+  ns tick [--shift NAME] [--project DIR] --already-done <item>
+      marks an open item of a paused shift, or of a shift that never armed, as already done. The box stays as it was. A line under
+      the item says the owner marked it and when, so it is never taken for the agent's own tick.
+      It can be taken back until the shift is archived. When that was the last open item, the
+      shift is finished.
+
+  ns tick [--shift NAME] [--project DIR] --take-back <item>
+      takes back the owner's mark of that item. The item is open work again.
+
 Without --shift it works on the shift NIGHTSHIFT_SHIFT names, else on the only one that holds work.
-It reads that shift's items as the clock-out gate does, and changes only the box in the item's own
-file to `- [x]`: every other byte of that file, and every other item, stays as it was. An item
+Without --already-done or --take-back, it reads that shift's items as the clock-out gate does, and
+changes only the box in the item's own file to `- [x]`: every other byte of that file, and every
+other item, stays as it was. An item
 already ticked is said to be and left as it is. A stopped item (`- [-]`) is refused: its hard
 budget closed it. An unknown item is refused with the open items' numbers. A name more than one
 item answers to is refused with each one's id, or its whole label when it has no id.
@@ -14,8 +24,13 @@ An open item is ticked only once its closing records are there, the check the cl
 makes too: while receipts are on, its receipt must be there and hold text the worker wrote, not
 only the lines Nightshift writes into it; while the architecture diagram is on too, the shift's
 architecture.md must be there and not empty. Each missing record is refused on its own line with
-its repair, and the box stays open.
+its repair, and the box stays open. So it does while the Reviewers' last vote is against the work
+and `ns integrate` has not taken it in since.
+
+`--already-done` and `--take-back` are refused while the shift is at work or anyone works on it.
+`--already-done` needs a paused shift, or a shift that never armed, and an open item. `--take-back` needs an item the owner
+marked. If the home page or the shift log cannot be written, the mark or take-back is refused.
 
 The runtime follows a tick made here as it follows one made by hand, from the punch list.
 
-Exit: 0 ticked, or already ticked · 1 usage · 2 refused, with the reason and its repair
+Exit: 0 ticked, marked, taken back, or already ticked · 1 usage · 2 refused, with the reason and its repair

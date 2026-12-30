@@ -1,18 +1,20 @@
 //! The worktree and the branch an agent works on: made for it, and taken back when it could not start.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Command, Run as _, Stdio};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
-use nightshift_infra::{git, work_target};
+use crate::checkout::git;
+use crate::checkout::work_target;
 
 use super::Agent;
 
 /// Removes the worktree at `wt` that this start just made and no agent worked in, through the
 /// checkout `co` when it is there.
 pub(super) fn remove_worktree(co: &Path, wt: &Path) {
-    if co.as_os_str().is_empty() || !co.is_dir() {
+    if co.as_os_str().is_empty() || !co.holds_folder() {
         remove(wt);
         return;
     }
@@ -20,7 +22,7 @@ pub(super) fn remove_worktree(co: &Path, wt: &Path) {
         co,
         &["worktree", "remove", "--force", &wt.display().to_string()],
     );
-    if wt.exists() {
+    if wt.is_there() {
         remove(wt);
         // The folder is gone, so this only drops Git's record of it, and of no other.
         git::attempt(co, &["worktree", "remove", &wt.display().to_string()]);
@@ -44,13 +46,13 @@ fn tip(co: &Path, branch: &str) -> String {
 /// Deletes the agent's `branch` in the checkout `co` when it has no commit past `base` and is
 /// not checked out.
 pub(super) fn drop_branch(co: &Path, branch: &str, base: &str) {
-    if tip(co, branch) == base && nightshift_infra::git::branch(co).as_deref() != Some(branch) {
+    if tip(co, branch) == base && crate::checkout::git::branch(co).as_deref() != Some(branch) {
         git::attempt(co, &["branch", "-D", branch]);
     }
 }
 
 pub(super) fn remove(path: &Path) {
-    let gone = if path.is_dir() {
+    let gone = if path.holds_folder() {
         fs::remove_dir_all(path)
     } else {
         fs::remove_file(path)
@@ -71,14 +73,14 @@ pub(super) fn remove_empty(dir: &Path) {
 
 /// Whether the worktree at `wt` was made after `began`, by the link file Git writes with it.
 pub(super) fn made_since(wt: &Path, began: SystemTime) -> bool {
-    fs::symlink_metadata(wt.join(nightshift_infra::git::GIT_FOLDER))
+    fs::symlink_metadata(wt.join(crate::checkout::git::GIT_FOLDER))
         .and_then(|m| m.modified())
         .is_ok_and(|made| made >= began)
 }
 
 /// The agent's worktree, made by the Start worktree phase from the parent's current commit.
 pub(super) fn worktree(h: &Agent) -> Result<PathBuf, u8> {
-    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = crate::system::env::current_exe().unwrap_or_default();
     let out = Command::new(exe)
         .args(["start-preflight", "--project"])
         .arg(h.site.workspace())
@@ -87,10 +89,7 @@ pub(super) fn worktree(h: &Agent) -> Result<PathBuf, u8> {
         .stdin(Stdio::null())
         .output();
     let (good, text) = match out {
-        Ok(o) => (
-            o.status.success(),
-            nightshift_infra::process::all_it_said(&o),
-        ),
+        Ok(o) => (o.status.success(), crate::system::process::all_it_said(&o)),
         Err(e) => (false, e.to_string()),
     };
     for line in text.lines() {

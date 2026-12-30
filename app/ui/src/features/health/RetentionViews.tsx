@@ -8,12 +8,12 @@ import { useFormat } from "@shared/format";
 import { useLeftReason, useLeftReasons } from "@shared/records/left-reason";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { bytesOf } from "./clean";
+import { freedBy } from "@shared/freed";
 import { Folded } from "@shared/ui/Folded";
 import { SortHead } from "@shared/table/SortHead";
 import { useRowOrder } from "@shared/table/use-row-order";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
-import { Part, type Where } from "./parts";
+import { Part, type Where } from "@shared/ui/parts";
 import { rulePartsOf, useRetentionWords } from "./retention-words";
 
 /** Paths with the reason each was left, or nothing when none was. */
@@ -79,8 +79,8 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
             {rows.map((one) => (
               <Table.Tr key={one.category} data-testid="retention-storage-row">
                 <Table.Td>{t(`retention.categories.${one.category}`)}</Table.Td>
-                <Table.Td>{format.number(one.items)}</Table.Td>
-                <Table.Td>{format.number(one.files)}</Table.Td>
+                <Table.Td>{format.compact(one.items)}</Table.Td>
+                <Table.Td>{format.compact(one.files)}</Table.Td>
                 <Table.Td>{format.bytes(one.bytes)}</Table.Td>
               </Table.Tr>
             ))}
@@ -289,12 +289,12 @@ export const AppliedView = ({ applied, where }: Readonly<{ applied: RetentionApp
   return (
     <Alert color={partial ? "orange" : "teal"} variant="light" role="status" data-testid="retention-applied">
       <Stack gap="xs">
-        <Text size="sm">{t("retention.removed", { count: applied.removed.length, size: format.bytes(bytesOf(applied.removed)) })}</Text>
+        <Text size="sm">{t("retention.removed", { count: applied.removed.length, size: format.freed(freedBy(applied.removed)) })}</Text>
         {applied.removed.map((one) => (
           <Group key={one.path} gap="xs" wrap="wrap" data-testid="retention-removed">
             <WrappedPath path={where(one.path)} />
             <Text size="xs" c="dimmed">
-              {format.bytes(one.bytes)}
+              {format.freed(one.freed)}
             </Text>
             <Badge size="sm" variant="default" tt="none">
               {one.missing ? t("retention.wasMissing") : t("retention.expired")}

@@ -135,7 +135,7 @@ pub fn check(wanted: &Wanted) -> Result<Seat, String> {
             return Err(why);
         }
         nightshift_domain::worker_choice::launch_choice(
-            &nightshift_infra::hosts::spelling(&seat.host),
+            &crate::host::hosts::spelling(&seat.host),
             seat.model.as_deref().unwrap_or_default(),
             seat.effort.as_deref().unwrap_or_default(),
             &[],

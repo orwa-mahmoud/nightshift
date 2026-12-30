@@ -4,7 +4,7 @@ use nightshift_domain::character::{self as characters, Work, WorkKind};
 use nightshift_domain::council::{self as domain, Entry, Replace};
 
 use super::plan_files::{PlanText, Written};
-use super::{from_chat, now, Bound, Council, CouncilError, Councils};
+use super::{from_chat, Bound, Council, CouncilError, Councils};
 
 impl Councils {
     /// The character `id`, as a participant is given it now.
@@ -14,7 +14,7 @@ impl Councils {
         Ok(Bound {
             id: c.id.clone(),
             name: c.name.clone(),
-            at: now(),
+            at: crate::system::clock::utc_millis(),
         })
     }
 

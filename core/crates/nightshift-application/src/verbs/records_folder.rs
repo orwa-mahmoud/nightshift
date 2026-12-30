@@ -4,11 +4,11 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::paths::shown;
-use nightshift_infra::projects::records_before;
-use nightshift_infra::records_move::{self, Way};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{self, ChosenBy, WorkspaceError};
+use crate::project::paths::shown;
+use crate::project::projects::records_before;
+use crate::project::site::Site;
+use crate::project::workspace::{self, ChosenBy, WorkspaceError};
+use crate::record::records_move::{self, Way};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/records-folder.txt");

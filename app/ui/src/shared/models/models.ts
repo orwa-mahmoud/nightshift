@@ -31,20 +31,14 @@ export const modelColourOf = (model: string): string => {
   return best?.colour ?? FALLBACK;
 };
 
-const NOT_RECORDED = new Set(["", "-", "unknown"]);
+const NOT_RECORDED = new Set(["", "-", "unknown", "<synthetic>"]);
 const VERSION_PART = /^\d+(?:\.\d+)*$/;
 /** The day a model was released, which some ids carry after the version. */
 const RELEASE_DAY = /^20\d{6}$/;
 const ACRONYM_LENGTH = 3;
 const VENDOR_PREFIX = /^claude-/;
 
-/**
- * A model as a person names it: its family and version, so the spellings one model goes by read as
- * one. `claude-opus-5-5` is Opus 5.5, `grok-4.7-xhigh` and `Grok-4.7-256K-Extra-High` are both Grok
- * 4.7, `gpt-6.2-sol` is GPT 6.2, `claude-haiku-4-5-20251001` is Haiku 4.5, and `claude/opus` is Opus.
- * Null when no model was recorded, as in `claude/claude`.
- */
-export const modelNameOf = (model: string): string | null => {
+const oneNameOf = (model: string): string | null => {
   // A record may write the model as `host/model`; a model named only by its host is none recorded.
   const [host, named] = model.trim().toLowerCase().split("/", 2);
   const raw = named ?? host ?? "";
@@ -57,4 +51,16 @@ export const modelNameOf = (model: string): string | null => {
   }
   const shown = family.length <= ACRONYM_LENGTH ? family.toUpperCase() : `${family.charAt(0).toUpperCase()}${family.slice(1)}`;
   return version.length === 0 ? shown : `${shown} ${version.join(".")}`;
+};
+
+/**
+ * A model as a person names it: its family and version, so the spellings one model goes by read as
+ * one. `claude-opus-5-5` is Opus 5.5, `grok-4.7-xhigh` and `Grok-4.7-256K-Extra-High` are both Grok
+ * 4.7, `gpt-6.2-sol` is GPT 6.2, `claude-haiku-4-5-20251001` is Haiku 4.5, and `claude/opus` is Opus.
+ * A session that changed its model names each, joined by `+`. Null when no model was recorded, as in
+ * `claude/claude`.
+ */
+export const modelNameOf = (model: string): string | null => {
+  const names = model.split("+").map(oneNameOf).filter((name) => name !== null);
+  return names.length === 0 ? null : [...new Set(names)].join(" + ");
 };

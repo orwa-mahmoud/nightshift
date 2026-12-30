@@ -2,12 +2,13 @@
 //! what this computer keeps of it. Exit 0 printed, 1 not known on this computer, 2 usage; `--json`
 //! answers an unknown one with no agents.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::conversations::{self, Conversation};
-use nightshift_infra::hosts;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::host::conversations::{self, Conversation};
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 use serde_json::{json, Value};
 
 use crate::host_registry::title;
@@ -96,7 +97,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     let site = Site::open(&workspace, None)
         .ok()
-        .filter(|s| s.state().root().is_dir());
+        .filter(|s| s.state().root().holds_folder());
     let Some(site) = site else {
         eprintln!(
             "conversation: no Nightshift project at {}",

@@ -4,7 +4,7 @@ use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::character::Applied;
 use nightshift_domain::chat::{self as domain, Purpose, State};
 
-use super::{folder_for, now, token, Chat, ChatError, Live, Stored, Summary};
+use super::{folder_for, token, Chat, ChatError, Live, Stored, Summary};
 use crate::app::projects;
 
 /// How much of the first message becomes the conversation's title.
@@ -124,6 +124,40 @@ impl Chat {
         self.open(seat, Purpose::Assistant, project, None)
     }
 
+    /// Start the conversation of a reviewer of what agents are told, called `title`. It works in the
+    /// app's own folder, where no file of `project` is given to it.
+    ///
+    /// # Errors
+    /// The host offers no chat, the project is not in the person's list, or the session cannot be
+    /// kept.
+    pub(in crate::app) fn start_audit(
+        &self,
+        seat: &Seat,
+        project: Option<String>,
+        title: &str,
+    ) -> Result<Summary, ChatError> {
+        Self::check_seat(seat).map_err(ChatError::Invalid)?;
+        let id = self.open(seat, Purpose::Audit, project, None)?.id;
+        self.rename(&id, title)
+    }
+
+    /// Start the conversation that takes `title`'s files out of Git. It works in the project's
+    /// folder, and the person sees it and can write in it.
+    ///
+    /// # Errors
+    /// The host offers no chat, the project is not in the person's list, or the session cannot be
+    /// kept.
+    pub(in crate::app) fn start_untrack(
+        &self,
+        seat: &Seat,
+        project: Option<String>,
+        title: &str,
+    ) -> Result<Summary, ChatError> {
+        Self::check_seat(seat).map_err(ChatError::Invalid)?;
+        let id = self.open(seat, Purpose::Untrack, project, None)?.id;
+        self.rename(&id, title)
+    }
+
     /// Keeps a new conversation of `purpose` in `project`'s folder, or the app's own with none.
     pub(super) fn open(
         &self,
@@ -138,6 +172,11 @@ impl Chat {
             Some(id) => folder_for(Some(id))
                 .ok_or_else(|| ChatError::Invalid(crate::app::find::no_project(id)))?,
         };
+        let cwd = if purpose == Purpose::Audit {
+            self.own_folder()?
+        } else {
+            cwd
+        };
         let shift_id = if purpose == Purpose::Shift {
             Some(Self::shift_for(&cwd, shift)?)
         } else {
@@ -145,7 +184,7 @@ impl Chat {
         };
         let summary = Summary {
             shift_id,
-            id: nightshift_infra::ids::uuid().map_err(ChatError::Store)?,
+            id: crate::record::ids::uuid().map_err(ChatError::Store)?,
             host: seat.host.clone(),
             connection: seat.connection.clone(),
             model: seat.model.clone(),
@@ -154,7 +193,7 @@ impl Chat {
             project_id: project,
             title: starting_title(purpose, name.as_deref()),
             state: State::Idle,
-            created_at: now(),
+            created_at: crate::system::clock::utc_millis(),
             character: Applied::default(),
             ask_before: crate::app::settings::ask_before(&self.person_settings()?),
             skills: Vec::new(),

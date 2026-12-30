@@ -10,7 +10,7 @@ use std::os::unix::fs::{symlink, PermissionsExt as _};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 
-use nightshift_infra::clock::epoch_now;
+use nightshift_application::system::clock::epoch_now;
 
 use crate::support::{
     copy_tree, native_hook, native_watchman, plugin_root, set_modified, Fixture, HookCall,

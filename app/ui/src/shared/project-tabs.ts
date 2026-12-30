@@ -13,12 +13,9 @@ export const PROJECT_SHIFT_PATH = "/projects/:projectId/shifts/:shiftId";
 /** The address a shift's page had before, with whatever follows it; a saved link to it goes to the shift's page. */
 export const FORMER_SHIFT_PATH = "/projects/:projectId/runs/:shiftId/*";
 export const PROJECT_PLAN_PATH = "/projects/:projectId/plans/:planKey";
-export const PROJECT_TABS = ["shifts", "plans", "drafts", "decisions", "findings", "archive", "history", "usage", "health", "settings"] as const;
+export const PROJECT_TABS = ["shifts", "plans", "drafts", "decisions", "findings", "archive", "history", "usage", "catalogs", "health", "settings"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
-
-/** The tab a project page had for its catalogs, which now have a page of their own; a link that still names it goes there. */
-export const FORMER_CATALOGS_TAB = "catalogs";
 
 export const isProjectTab = (value: string | null): value is ProjectTab => value !== null && (PROJECT_TABS as readonly string[]).includes(value);
 
@@ -55,6 +52,14 @@ export const isHistoryUsageView = (value: string | null): value is (typeof HISTO
   value !== null && (HISTORY_USAGE_VIEWS as readonly string[]).includes(value);
 /** The link to what a project's shifts use of the computer. */
 export const projectComputerPath = (projectId: string): string => `${projectTabPath(projectId, "usage")}&${query({ [HISTORY_VIEW_PARAM]: HISTORY_COMPUTER_VIEW })}`;
+
+/** Names the part a project's Health or Settings shows. */
+export const PROJECT_PART_PARAM = "part";
+/** The parts of a project's settings: how its shifts work, and what the people on it get of its records. */
+export const SETTINGS_PARTS = { rules: "rules", team: "team" } as const;
+export type SettingsPart = (typeof SETTINGS_PARTS)[keyof typeof SETTINGS_PARTS];
+/** The part of Health that held what the team gets; a link that still names it opens that part of Settings. */
+export const FORMER_SHARING_PART = "sharing";
 
 /** Names the setting that a list of settings opens at. */
 export const SETTING_PARAM = "setting";

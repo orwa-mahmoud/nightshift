@@ -6,11 +6,10 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_application::attestation::{self as ops, ActionRequest, Context, Presence, Signer};
-use nightshift_application::ports::SshKeygen;
+use nightshift_application::planning::plan_record::revision;
+use nightshift_application::project::site::Site;
+use nightshift_application::record::attestation::Vault;
 use nightshift_domain::attestation::Role;
-use nightshift_infra::attestation::Vault;
-use nightshift_infra::plan_record::revision;
-use nightshift_infra::site::Site;
 
 use crate::archive_whole::{all, archive, git, links_open, night, ns, read, state, there};
 use crate::support::{git_identity, Fixture};
@@ -334,13 +333,17 @@ fn left_to_the_team(team: &Fixture, repository: &Path) {
     // Not even when somebody names it.
     let entry = format!(
         "staging/plan-record.md#{}",
-        &nightshift_domain::punch::digest_bytes(
-            book()
-                .split("---\n\n")
-                .nth(1)
-                .and_then(|t| t.split("\n\n").next())
-                .expect("the first entry")
-                .as_bytes()
+        &nightshift_domain::digest::sha256_hex(
+            nightshift_domain::archive::links(
+                book()
+                    .split("---\n\n")
+                    .nth(1)
+                    .and_then(|t| t.split("\n\n").next())
+                    .expect("the first entry"),
+                |_| String::new(),
+            )
+            .trim_end()
+            .as_bytes()
         )[..8]
     );
     for name in ["staging/records/night.md", entry.as_str()] {
@@ -415,8 +418,13 @@ fn filing_closed_entries_takes_only_the_shifts_own() {
     let file = || {
         let site = Site::open(&f.project, None).expect("the layout reads");
         let group = state(&f).join("archive/night");
-        nightshift_infra::archive_files::review_source(&site, "plan-record", &group, "night")
-            .expect("the notebook is read");
+        nightshift_application::filing::archive_files::review_source(
+            &site,
+            "plan-record",
+            &group,
+            "night",
+        )
+        .expect("the notebook is read");
     };
     // A notebook the project shares is its team's.
     git_identity();
@@ -511,7 +519,8 @@ fn start_takes_the_staged_record_that_is_its_plans_and_leaves_any_other() {
     let site =
         |f: &Fixture| Site::open(&f.project, Some("night".into())).expect("the layout reads");
     let take = |f: &Fixture| {
-        nightshift_infra::plan_record::take(&site(f), "night").expect("the record is taken");
+        nightshift_application::planning::plan_record::take(&site(f), "night")
+            .expect("the record is taken");
     };
     let f = night("older-start");
     let at = revision(&read(&f, "shifts/night/punch-list.md"));
@@ -653,6 +662,42 @@ fn a_migration_moves_a_started_plans_record_and_names_the_rest() {
     }
 }
 
+/// The command an apply prints for an entry files it afterwards, though the apply itself pointed the
+/// entry's link at the new place of the shift's list.
+#[test]
+fn the_command_a_migration_offers_still_names_the_entry_after_it() {
+    let f = Fixture::new("older-offered");
+    f.file("state-version", "4\n");
+    f.file("rules.json", "{}\n");
+    let night = state(&f).join("archive/night");
+    fs::create_dir_all(&night).expect("a filed shift");
+    fs::write(night.join(".shift-id"), "abcdef0123456789\n").expect("its id");
+    fs::write(
+        night.join("punch-list.md"),
+        "# Punch List — Night\n\n## Items\n\n- [x] **1. One** <!-- id: aa11 -->\n",
+    )
+    .expect("the one file");
+    f.file(
+        "staging/plan-record.md",
+        "# Plan Record\n\n---\n\n- **Night tools** · merged into [Night](../archive/night/punch-list.md).\n",
+    );
+    let (out, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        read(&f, "staging/plan-record.md").contains("(../archive/night/contract.md)"),
+        "{out}"
+    );
+    let line = out
+        .lines()
+        .find(|l| l.contains("\"Night tools\"") && l.contains("--file"))
+        .unwrap_or_else(|| panic!("the entry is named: {out}"));
+    let command = offered(line);
+    let args: Vec<&str> = command.iter().map(String::as_str).collect();
+    let (said, code) = repair(&f, &args);
+    assert_eq!(code, 0, "{said}");
+    assert!(read(&f, "archive/night/discussion.md").contains("**Night tools**"));
+}
+
 /// The last line an apply ends with, on a project where it has no record to move.
 fn migration_ends(f: &Fixture) -> String {
     let (out, code) = ns(f, &["migrate-state", "--apply"]);
@@ -690,12 +735,10 @@ fn signed_actions_verify_as_before_once_the_records_are_filed() {
     f.file("plans/night/punch-list.md", &planned("Night", "One", NIGHT));
     let vault = Vault::files(f.project.join(".home/.config/nightshift"));
     let site = Site::open(&f.project, None).expect("the layout reads");
-    let keys = SshKeygen(&vault);
     let clock = || "2026-12-01T00:00:00Z".to_owned();
     let ctx = Context {
         site: &site,
         vault: &vault,
-        signatures: &keys,
         writer: "attest-mina".to_owned(),
         clock: &clock,
     };

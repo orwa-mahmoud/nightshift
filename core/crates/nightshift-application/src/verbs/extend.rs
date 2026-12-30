@@ -2,16 +2,17 @@
 //!
 //! The deadline file and the shift policy change together, and the shift log gets one line with
 //! both times. What counts as the owner's request, and what it cannot prove, is
-//! [`nightshift_infra::owner_request`]'s. Exit 0 extended, 1 usage or refused.
+//! [`crate::rules::owner_request`]'s. Exit 0 extended, 1 usage or refused.
 
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::owner_request;
+use crate::rules::rule_change;
+use crate::shift::deadline::{self, Ask};
+use crate::system::clock;
 use nightshift_domain::owner_request::{self as domain, Change, Later, Proposal};
-use nightshift_infra::deadline::{self, Ask};
-use nightshift_infra::owner_request;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{clock, rule_change};
 
 const USAGE: &str = include_str!("../../usage/extend.txt");
 

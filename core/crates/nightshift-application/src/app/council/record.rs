@@ -2,14 +2,7 @@
 
 use serde_json::{json, Value};
 
-use nightshift_domain::council::{Action, Context, Entry};
-
-pub(super) fn context_key(c: Context) -> &'static str {
-    match c {
-        Context::Changes => "changes",
-        Context::Transcript => "transcript",
-    }
-}
+use nightshift_domain::council::{Action, Entry};
 
 pub(super) fn entry_json(e: &Entry, at: &str) -> Value {
     let mut v = match e {

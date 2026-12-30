@@ -13,8 +13,9 @@ commits still finishes (on Codex it then needs only the `workspace-write` sandbo
 
 **One file drives them all:** setup copies a ready template to `.nightshift/rules.json` —
 clean JSON, yours to edit: the tool-deny map, the guard patterns, the cadences, the watchman's
-revival orders, the gate's clock-out text. The hooks read the file directly on every tool call,
-so an edit applies from your very next action — no sync, no restart, no second copy. During a
+revival orders, the gate's clock-out text. A waiting plan and the project itself follow that file.
+When a shift starts, every setting in force is copied into it; a later edit of the project, the
+profile or the settings for all projects does not replace that copy, except a new ban. During a
 shift the file itself is guarded: the agents working the night are denied touching it, and a rule
 changes only [when you ask](shift-lifecycle.md#change-a-rule-during-a-shift). The env vars below remain as session-start overrides for tests and
 one-off exceptions.
@@ -75,10 +76,17 @@ ns shift-policy resolve --table
 ```
 
 Each row ends in its origin — `built-in`, `rules`, or `one-shift` — so a surprising value names
-the file to edit. Native Windows runs the same verb: `ns.ps1 shift-policy`.
+the file to edit. A shift that copied its settings at start prints `own`, `project`, `built-in`,
+or `profile` and the profile key. Native Windows runs the same verb: `ns.ps1 shift-policy`.
 
-An edit to the rules file applies from the next tool call; the hooks read it every time. The shift
-snapshot is frozen for the night. To change your mind during a shift, ask for
+A waiting plan follows an edit of the project's rules from the next read. A shift that started on
+this version keeps the copy it made, and each setting still says where it came from. A new ban in
+the project reaches that shift at once: a command it may not run, text it may not commit, a folder
+Git never touches, or a permission turned to deny where the shift took the project's answer. A
+profile's own allow is not overridden by a later project deny. Loosening a ban does not reach the
+shift. Changing a setting on the shift's own page, or asking its agent for another rule, still
+holds from the next command. A shift started before this version still reads the project live.
+The shift snapshot is frozen for the night. To change your mind during a shift, ask for
 [more time](shift-lifecycle.md#give-a-running-shift-more-time) or
 [another rule](shift-lifecycle.md#change-a-rule-during-a-shift): `ns extend` and `ns set-rule` change the
 snapshot with it. The watchman reads its settings each time it looks at the shift, and `watchMinutes` at
@@ -92,7 +100,7 @@ where it belongs.
 
 | It counts for | Settings |
 |---|---|
-| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `disk`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
+| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `conversations`, `disk`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
 | The project, and a plan that waits | `baselineGates`, `shift.hours`, `shift.isolation`, `shift.prepare` |
 | The project, a plan and a running shift | Every other setting of this page |
 
@@ -260,10 +268,38 @@ default — set it positive to have the shift log warn that a live unit has run 
 without progress. It never resets or replaces the stall counter. Edit both in
 `rules.json` between shifts.
 
+## Passwords and keys in shared records
+
+While a shift whose records are shared runs, Nightshift replaces a password, key or token in those
+records with `…`, at each ticked item and at the shift's end. Nobody is asked. The shift log says in
+which file it did so and of what kind, never the value. Records from before stay as they are until
+you choose to clean them: `ns share` and **Settings → What your team gets** list each shared file
+that seems to hold one, with its kind and line and never the value, and `--clean` writes the ones
+you name. Settings, files with signed lines and a shift's raw data are listed and not written
+again.
+
+Nightshift looks for common passwords and keys and can miss some. It can also take out harmless text
+that looks like one. Checking what goes in before a push stays your job. A secret already pushed must
+be changed: taking it out of the file does not take it out of Git's history.
+
+These four settings live in `rules.json` with the project's other settings, so a team shares them.
+They are patterns only, written like `neverCommitPatterns`. No setting names a script or a function.
+
+| Key | Default | Values |
+|---|---|---|
+| `takeOutSecrets` | `true` | `true` takes passwords and keys out of a running shift's shared records. `false` leaves them |
+| `useOwnSecretList` | `true` | `true` uses Nightshift's own list. `false` leaves only `alsoTakeOutSecrets` |
+| `alsoTakeOutSecrets` | `""` | A pattern for other text to take out, such as `ACME-[0-9]{12}`. Empty adds none |
+| `neverTakeOutSecrets` | `""` | A pattern for text that stays although it looks like a secret. Empty keeps none extra |
+
+A pattern that cannot be read is refused when it is saved, in the app and by `ns set-rule`, and the
+message names it. A pattern written into `rules.json` by hand that cannot be read is named by
+`ns share` while `takeOutSecrets` is true. Nightshift's own list still runs, and that unreadable pattern is not used.
+
 **What counts as progress.** The stall count, the long-unit warning and the watchman read the same
 thing: an item worked off, an evidence checkpoint, a new commit on the shift's branch or on the
 branch of an agent it handed an item to, merged or not, and anything new an agent wrote in a
-receipt, the snag log or the shift log. What the runtime writes itself never counts, and neither does
+receipt, a snag file or the shift log. What the runtime writes itself never counts, and neither does
 work on branches the shift does not own. When a worktree or a record cannot be read, the shift log
 and Doctor say which one and what to do, and no stop attempt counts as stuck until it can.
 
@@ -294,10 +330,36 @@ that moves again ends the hold. `0` waits for any reset. Missing or not whole ho
 **Signing** lives in the rules file under `signing`, and is opt-in: with nothing set every action is
 recorded unsigned, as before, and `ns verify` still classifies each one. `require` lists action keys
 that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits
-3 while one does not verify. `warn: true` reports every unsigned action as a warning. A key signs under the
+3 while one does not verify. When Sign what I do is on, `require` asks for the person's own signature:
+only their click or their yes counts. `warn: true` reports every unsigned action as a warning. A key signs under the
 name it was registered with, the one `ns person` keeps: after you change that name, what you signed stays
 yours, and `ns keys register` makes a key under the new one. A signature says who signed, not that the
 work is complete; a copy of the project knows only the revocations it has seen.
+
+**Sign what I do** is the person's own setting, off by default, for every project on that computer.
+They choose what is signed: answers to decisions, approvals of plans, starts of a shift, reviews of
+receipts. It is in the app's Settings, and `ns person --sign on` turns it on. Turning it on uses the
+key they hold, or makes one then, with nothing to type. The secret part stays on the computer; the
+public part goes into the project so the team can check a signature. Changing it in the app needs
+the person's own click; from a command it needs them at their own terminal.
+No key is made otherwise, and without one nothing is signed. While it is on, what the person clicks
+in the app is signed as them at once. What they say in a chat is signed as them after one yes: the
+act is saved, the agent signs that it recorded it for the person, and it asks one question that shows
+exactly what will be signed. A yes signs it as the person, for that one act as it was shown; anything
+else leaves it as it is. A start is asked about only when the shift runs in the background. What an agent decides is signed by that agent. No work waits for a signature, except
+where `signing.require` names the act. A click or a yes shows that the person's key signed it. A yes
+in a chat is a little weaker, since another program on the same computer could type it. Where a
+host's record cannot show that the message is the person's, the agent's own signature is used:
+always on Antigravity, and on Cursor when its record of the conversation holds no line of the person's.
+
+The first key a computer sees for a person is remembered in that person's user folder, beside the
+fingerprints they compared, and shown as known since that day, with who brought it in through Git.
+That key is trusted unless `signing.confirmedOnly` is `true`. When one of that person's keys vouches
+for another, the computer remembers the key no other of theirs vouches for. A later key under the
+same name is not trusted by itself: compare its fingerprint, or have a key already trusted vouch
+for it. Two keys of one name first seen together, a revoked key, and a recovery registration are
+not trusted by themselves. A key trusted as first seen may have been a false one from the start;
+comparing its fingerprint with the owner rules that out. Records from before stay unsigned.
 
 **Retention** lives in the same rules file under `retention`, and is not shift-scoped: only
 `ns retain-history`, which Nightshift Archive runs, applies it. Cleaner and Organize History never
@@ -353,6 +415,10 @@ own files, and the planning conversation cannot change `rules.json`.
   "blockedCommands": "git (commit|push|tag)|npm publish"
 }
 ```
+
+**Conversations.** `conversations.recordDecisions` is `true` unless you change it: a conversation, one that
+works a shift too, is told how to record what you decide in it, to write work you put off as a draft, and to write a bug it leaves unfixed
+in the snag log. `false` says nothing.
 
 ### How much room the Nightshift folder takes
 
@@ -487,7 +553,8 @@ the default in the table.
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied. Where a shift works in several repositories, a path that starts with a repository's name or folder is that repository's file, and any other is copied in each repository that has it |
 | `commit` | `true` | `true`: the agent commits its work, as many commits as it judges unless the contract says. `false` leaves every change uncommitted in the work tree for you to review |
 | `push` | `false` | `false` keeps every commit local; the agent pushes only where an item says to. `true` pushes the shift's commits to the branch's remote as they are made, never with force |
-| `autoRemoveMergedWorktrees` | `true` | `true` deletes a Builder's worktree [whole](agents.md#worktrees-leave-by-themselves) once its item is ticked and its work is reviewed, merged in every repository and checked, and the shift's own at Archive once its branch is merged. `false` keeps them all. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
+| `fixBugs` | `true` | `true`: the agent fixes every bug it finds on the way and records it in the snag log with its fix. `false` keeps it to what was asked: a bug outside the shift's own work is written in the snag log, stays open there for you, and its code is not touched. A bug in the shift's own work is fixed either way |
+| `autoRemoveMergedWorktrees` | `true` | `true` deletes a Builder's worktree [whole](agents.md#worktrees-leave-by-themselves) once its item is ticked and its work is reviewed, merged in every repository and checked, and the shift's own at Archive once a branch holds its commits, no file is only there and no program runs from it. `false` keeps them all. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `recordComputerUse` | `true` | Records what the shift [uses of the computer](app.md#what-a-shift-uses-of-the-computer): its memory, processor, disk and agents at work. `false` records nothing, for the project or for one shift with `ns set-rule shift.recordComputerUse false --scope shift`. A change holds from the next sample |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 | `freshSessionAboveTokens` | `150000` | How many tokens the conversation Start runs in may hold before Start offers, before anything else, to start the shift in a fresh session: in the background, or in a new chat when no worker can be started in the background or it would stop at its first prompt, as Codex's own worker may. Start reads the size from the host's own record of the conversation, on Claude Code and Codex. `0` never offers. Read each time Start runs, so a shift's policy keeps no copy |
@@ -501,14 +568,14 @@ plan's text. The app's plan page and Start window write it, and so does `ns plan
 ```bash
 ns plan-settings --plan "Night work" --checks "after every 3 items" \
   --questions "ask, wait 10 minutes, then use the default" --length "5 hours" \
-  --commit "leave uncommitted" --push "do not push"
+  --commit "leave uncommitted" --push "do not push" --bugs note
 ```
 
 `--checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
 minutes`. `--questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use
 the default`, `leave it open and go on` and `keep waiting`. `--length` is `no limit` or a number of
 hours, after which the shift starts nothing new. `--commit` is `commit` or `leave uncommitted`, and
-`--push` is `push` or `do not push`. `project` takes the plan's own choice off. A setting
+`--push` is `push` or `do not push`. `--bugs` is `fix` or `note`. `project` takes the plan's own choice off. A setting
 the plan leaves out keeps the project's. Start moves the file with the plan, so it is that shift's own
 rules file and the project's rules and other shifts stay as they are; the length becomes the shift's
 deadline. The same file records the plan contract and plan item template the plan started from:
@@ -527,11 +594,13 @@ settings that have an effect there, the ones people change most first and the ot
 settings. One that counts only with a choice shows under it while that choice is made. A setting
 shows its value, whose value it is and a way back to the project's or the built-in one; a plan or a
 shift starts from the project's settings, keeps a change for itself alone, and shows which ones
-differ. A running shift takes a change from its next step on; its length is its deadline, moved where
-the deadline is shown or with `ns extend`. A shift that has ended shows the values it worked by.
+differ. A running shift takes a change of its own from its next step on; a change of the project
+reaches it only when it is a new ban, or when the owner applies a profile. Its length is its
+deadline, moved where the deadline is shown or with `ns extend`. A shift that has ended shows the
+values it worked by.
 
 While the shift works, the agent is told the settings in force, read from the rules and the deadline
-at that moment, Commit and Push among them: with each item, as `ns punch-list next` prints them, when its work on the shift
+at that moment, Commit, Push and Bugs among them: with each item, as `ns punch-list next` prints them, when its work on the shift
 begins, and as soon as one changes, such as a deadline moved with `ns extend`. The shift log records
 the settings at the start and each change, with its time.
 
@@ -550,6 +619,10 @@ Receipt: careful
 Morning report: recommended
 Checks: languages/rust
 Checks run: after each item
+Skills: with personal/charts
+Brainstorming: none
+Evidence: lines, check report
+Review: after evidence
 Commands it may not run: `git push`
 Text it may not commit: `(api[_-]?key|secret|password)`
 Folders Git never touches: `.aws .env`
@@ -560,21 +633,48 @@ Daemons: project
 External services: project
 ```
 
+The sections stand in two groups: for the plan (`Plan item:`, `Plan contract:`, `Checks:`,
+`Skills:`, `Brainstorming:`, `Evidence:`, `Review:`) and for the shift (the rest).
+
 | Line | Values |
 |---|---|
 | `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. A line left out stays as the project has it |
 | `Checks:` | The key of an entry of the gates catalog, such as `languages/rust`. A plan whose `## Gates` names none takes that entry's item gate when it is made or takes the profile: its commands, or a line that names the entry when its words depend on the project. A plan that names its own checks keeps them |
 | `Checks run:` | `never`, `once, at the end`, `after each item`, `after every <n> items`, or `every <n> minutes` |
+| `Skills:` | The skills the shift's Coordinator works with, as `with SOURCE/KEY` for each, the same words as `ns plan-new --skills`. A plan made with the profile, or that takes one later, takes them; skills the plan already names stay, one switched off by hand stays off, and choosing another profile does not take skills off |
+| `Brainstorming:` | `none`, or one or more of `edge-cases`, `pre-mortem`, `ordering` and `research`. The plan room does not ask again what the profile answers |
+| `Evidence:` | `none`, `lines`, or `lines` with `check off`, `check report` or `check block`. A check named here is written into the plan's own rules as `receipts.evidence.check` |
+| `Review:` | `none`, `after evidence` or `without evidence`, each optionally followed by who reviews, such as `without evidence, codex`. A review that names who writes the plan's `Review:` line when it has none |
 | `Commands it may not run:`, `Text it may not commit:`, `Folders Git never touches:` | Patterns and folder names in backticks. These add to what the project already keeps. A profile never takes away something the project keeps |
 | `Sudo:`, `Containers:`, `Global packages:`, `Daemons:`, `External services:` | `allow`, `deny`, or `project` to leave the elevation category to the rules. A line left out stays as the project has it |
 
 A project chooses one with `plan.profile` in its rules file (`ns set-rule plan.profile <key>
 --scope project`); a plan chooses its own with `ns plan-new --profile` or `ns plan-settings
---profile`, kept beside its contract and item template. A plan's profile answers first, then the
-project's profile, then the project's own rules. A plan's or a shift's own setting answers over
-every profile. The profile in force picks the plan contract and plan item template a new plan is
-offered first, the receipt template an item follows when it names none and `receipts.templatePath`
-is empty, and the sections of the morning report when `handoff.sections` is empty. Its permissions
+--profile`, kept beside its contract and item template. The plan keeps a copy of that profile
+whole. Changing or deleting the catalog entry later changes no plan already made, and no shift
+started from it: a change reaches new plans, and others only when the owner applies it.
+`ns profile-review --profile <key>` shows what would change in each waiting plan, running shift
+and paused shift made from it whose copy is not already the catalog entry; `--apply plan:<key>`
+or `--apply shift:<name>` writes it there. What was changed by hand stays, and is named. On a
+waiting plan, apply also brings the gates, skills and contract the profile now picks when those
+are still what the last copy put there. A shift that has ended is never changed. The plan
+still says which profile it was made from, and everything copied can be changed on the plan until
+it runs. What the project itself sets is not copied into a waiting plan. A plan made before the
+copy keeps only the profile's name and still reads the catalog. A plan's profile answers first,
+then the project's profile, then the project's own rules. A plan's or a shift's own setting
+answers over every profile. What a profile holds answers before the project's own setting. What
+it leaves out is the project's. What the project forbids is added to, never taken away. When a
+waiting plan has no profile, the app's Start asks whether to choose one and lists the profiles
+there are. **No profile** is an answer too: no profile is laid over the shift, and what the owner
+set on this plan itself stays in force. A plan that has a profile starts without that
+question. Choosing one copies it into the plan; what was set on the plan by hand stays. The
+profile's skills are switched on for the plan's Coordinator; those the plan already names stay,
+one switched off by hand stays off, and choosing another profile does not take skills off. A start
+nobody watches, scheduled or from the command line, never waits for the question and goes on
+with no profile of the plan's own. The profile in force picks the plan contract and plan item template a new plan is
+offered first, the skills and plan-room answers a new plan takes, the receipt template an item
+follows when it names none and `receipts.templatePath` is empty, and the sections of the morning
+report when `handoff.sections` is empty. Its permissions
 answer over the project's `elevation` policies, and a policy the shift's own rules or member
 settings state still answers over them. With no profile chosen, each catalog's `recommended` entry
 is in use and the rules alone give the permissions. The shipped `recommended` profile picks the
@@ -618,7 +718,7 @@ With `isolation` set to `worktree`, and for every plan that does not set it to `
 Status and a revived session all follow it. A session that already runs in a linked worktree of the
 work target, as a host-made worktree does, is used as it is. The morning page names the branch, what
 it changed, and the command that merges it; merging stays yours. Archive deletes the shift's worktree
-once its branch is merged and never deletes the branch. Builders' worktrees
+once a branch holds its commits, no file is only there and no program runs from it. It never deletes the branch. Builders' worktrees
 [leave by themselves](agents.md#worktrees-leave-by-themselves) during the shift, unless
 `autoRemoveMergedWorktrees` is `false`. In a workspace of
 [several repositories](repositories.md#branches-and-worktrees), each repository has a worktree of its own. Hunt and Start can set `isolation` for one
@@ -707,12 +807,13 @@ is a filled example.
 | Key | Default | What it records |
 |---|---|---|
 | `host` | `""` | One of `claude`, `codex`, `cursor`, `antigravity`; for a Builder and a Reviewer also a name under `agents.custom`, with `model` and `effort` left empty |
+| `connection` | `""` | One of the host's connections, such as a second account; empty is its default one |
 | `model` | `""` | A model id from `ns hosts` for that host |
 | `effort` | `""` | An effort, in that host's own spelling |
 | `fallback` | `[]` | Later choices, in order. Each entry has its own `host`, `model` and `effort` |
 
 `agents.coordinator` is the role the resolved table shows for the shift. `ns start-shift` starts the
-host its own `--host` names; `--model` and `--effort` there apply to the headless agent
+host its own `--host` names, with one of its connections as `claude/work`; `--model` and `--effort` there apply to the headless agent
 `--background` starts. The watchman reads `agents.coordinator.fallback` when that host cannot
 continue, walks it forward, and starts the next entry. An entry with an empty host, or a host other
 than the four names, is skipped. When the host that owns the shift is absent from the list, the
@@ -808,10 +909,18 @@ same way. A catalog is a tree of Markdown entries in each of these places, highe
 precedence first:
 
 1. this project: `.nightshift/catalogs/<catalog>/`
-2. the folders `catalogs.<catalog>.paths` names, in the order given
-3. every project on the machine: `$XDG_CONFIG_HOME/nightshift/catalogs/<catalog>/` on POSIX
+2. the folders this project's `catalogs.<catalog>.paths` names, in the order given
+3. the folders you named for every project, in the order given
+4. your own entries, for every project: `$XDG_CONFIG_HOME/nightshift/catalogs/<catalog>/` on POSIX
    (`~/.config` when unset), `%APPDATA%\nightshift\catalogs\<catalog>\` on Windows
-4. the shipped catalog
+5. the ready-made entries that come with Nightshift
+
+Places 3 to 5 are one set for every project. A project holds an entry only when it was changed for that project
+alone, and a project set up later copies nothing.
+
+The ready-made entries are kept once for each user account of a computer, beside your own, whichever agents
+Nightshift is installed for. The newest version's are used: an update brings its own, an older install does
+not put earlier ones back, and your own entries are never touched.
 
 Every place holds the same tree. Folders group entries, to any depth, and a folder's `README.md`
 names its group. An entry is <name>.md, or a folder `<name>/` holding general.md with one more
@@ -826,8 +935,8 @@ its last segments when one entry alone ends with them, so `php/laravel` names
 the nearest entry above when the catalog holds none at that key. `ns migrate-state` offers to move
 each top-level entry of yours, in the project and in your user folder, into the folder its name or
 title matches, and names each one it leaves in place. Customize starts an entry from the template in force
-(`ns catalog-index --catalog <catalog> --template`), in the project or in your user folder for every
-project, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads
+(`ns catalog-index --catalog <catalog> --template`), in your user folder for every project or in this project
+alone, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads
 from it. The
 template is a starting point; an entry may use any headings.
 
@@ -835,18 +944,35 @@ template is a starting point; an entry may use any headings.
 project, and your own, in your user folder. It makes and moves folders, moves an entry, copies
 the entry in force so you can change it, starts one from the template, and saves a text only
 after the check passes. `ns catalog hide --catalog <catalog> --key <key>` takes an entry, or everything under a
-folder, out of what `ns catalog-index` lists: for the team, or with `--for me` for you alone. The
+folder, out of what `ns catalog-index` lists: in this project for the team, or with `--for me` for you in every project. The
 keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
 `ns catalog show` brings it back, by the key that was hidden: the entry, or its folder. A shipped entry cannot be deleted, only hidden. The app does all
 of this with the same command: profiles in Settings, every other catalog on the Catalogs page.
 
+The Catalogs page is the set for every project, and a change made on it is for all of them. What one project
+keeps for itself is under **Catalogs** in that project: its own entries, folders and template, and what it
+hides. **Everything it reads** shows the whole set there. Changing an entry in a project asks whether the
+change is for all your projects or only this one, and **Use the shared one again** gives a project's own
+version up.
+
+When projects hold copies that say the same as the common entry, or the same as each other, the page offers to
+keep one for all your projects and remove the copies. Folders and templates that projects set are offered the
+same way when every project that sets one agrees. A copy a team gets through Git starts unselected, and what
+differs is named and stays. `ns migrate-state` makes the same change for
+[one project](migrate.md#copies-from-the-catalogs).
+
+Folders of more entries, and the template a new entry starts from, are set for every project under **Your
+folders** on the page, or with `ns catalog add-folder`, `drop-folder` and `template`. A path is written in full
+or from `~`. A project can add its own in `rules.json`:
+
 | Key | Default | Values |
 |---|---|---|
 | `catalogs.<catalog>.paths` | `[]` | More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with `~`. Empty means none. The first folder wins when two of them hold the same key |
-| `catalogs.<catalog>.template` | `""` | The owner's template for a new entry, the same kinds of path. Empty uses the shipped template |
+| `catalogs.<catalog>.template` | `""` | The owner's template for a new entry, the same kinds of path. Empty uses the one set for every project, or the shipped one |
 
-The Catalogs page of the app sets both for a project under Your folders: a folder is added by picking
-it, shows the entries it brings or why it brings none, and is taken off again.
+A project's folders are read beside the ones for every project, and its template is used in place of theirs.
+The app sets both under **Catalogs** in the project: a folder is added by picking it, shows the entries it
+brings or why it brings none, and is taken off again.
 
 `<catalog>` is `shifts`, `evidence`, `gates`, `edge-cases`, or `receipts`. The keys and folders an earlier
 version read — `receipts.evidence.kindsPaths` and `kindTemplatePath`, `gates.stacksPaths` and
