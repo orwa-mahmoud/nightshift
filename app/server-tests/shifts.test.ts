@@ -368,6 +368,25 @@ describe("runs over HTTP", () => {
     expect(timeline.events.at(-1)).toMatchObject({ kind: "revival", at: "2026-12-01T22:45:00+04:00" });
   });
 
+  it("counts the time of an agent that reported no session from when its worker began and ended, and in the shift's time too", async () => {
+    root = await temporaryFolder("nightshift-agent-time-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const { url } = app;
+    const auth = headers(app);
+    const opened = async (): Promise<ShiftDetail> => (await (await fetch(`${url}/api/projects/${projectIdOf(project)}/shifts/tidy-logs`, { headers: auth })).json()) as ShiftDetail;
+    const before = await opened();
+    const agent = join(project, ".nightshift/shifts/tidy-logs/agents/builder-zz99/runtime");
+    await mkdir(agent, { recursive: true });
+    const first = "started=2026-12-01 20:00:00 (UTC+04:00)\nexit=0\nended=2026-12-01 20:10:00 +0400\n";
+    // The second start has no end yet.
+    const second = "started=2026-12-01 21:00:00 (UTC+04:00)\n";
+    await writeFile(join(agent, "worker-result"), `host=codex\nmodel=gpt-5.6\n${first}${second}`);
+    await expect.poll(async () => (await opened()).agents.find((each) => each.itemId === "zz99")?.time).toEqual({ workingSeconds: 600, pausedSeconds: 0 });
+    expect((await opened()).time.workingSeconds).toBe(before.time.workingSeconds + 600);
+  });
+
   it("tells a live subscriber of an allowance read in an agent's own folder, as it is written", async () => {
     root = await temporaryFolder("nightshift-timeline-records-");
     const project = join(root, "harbor");

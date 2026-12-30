@@ -10,6 +10,7 @@ use crate::carry::{self, Reference};
 use crate::item_closing::Closing;
 use crate::plan_records::{worker_in, worker_of_all};
 use crate::punch::{item_line, shift_name, ItemState};
+use crate::shift_timeline::instant;
 
 /// The mark between a filed shift's archive folder and its name, `2026-11-18~export-notes`. Neither
 /// holds it, so the two come apart again without looking at the disk.
@@ -662,6 +663,29 @@ impl SessionTime {
                 recorded == name || (theirs.is_some() && *theirs == parts)
             })
         }))
+    }
+
+    /// What an agent worked by its worker's result alone: each start with the end that follows it. A
+    /// worker still running has no end yet, and is not counted.
+    #[must_use]
+    pub fn by_worker(result: &str) -> Self {
+        let mut time = Self::default();
+        let mut from = None;
+        for line in result.lines() {
+            match line.split_once('=') {
+                Some(("started", at)) => from = instant(at),
+                Some(("ended", at)) => {
+                    let (Some(start), Some(end)) = (from.take(), instant(at)) else {
+                        continue;
+                    };
+                    time.working += u64::try_from(end - start).unwrap_or(0);
+                    time.first = time.first.into_iter().chain([start]).min();
+                    time.last = time.last.max(Some(end));
+                }
+                _ => {}
+            }
+        }
+        time
     }
 }
 

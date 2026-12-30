@@ -343,6 +343,11 @@ impl<'a> Sessions<'a> {
         }
     }
 
+    /// Whether a session names the agent called `name`.
+    fn tell_of(&self, name: &str) -> bool {
+        SessionTime::by_agent(&self.times, name) != SessionTime::default()
+    }
+
     /// The lines of the shift or the agent called `name`.
     fn of(&self, name: &str) -> Vec<&'a str> {
         self.lines
@@ -378,8 +383,9 @@ fn load(
 
     let segments = text(&at("usage")?.join(SEGMENTS_FILE))?;
     let (_, mut models) = records::segments(segments.as_deref());
+    let result = text(&at("worker-result")?)?;
     if models.is_empty() {
-        models = records::worker_model(text(&at("worker-result")?)?.as_deref());
+        models = records::worker_model(result.as_deref());
     }
     let read_with_path = |key: &str| -> Result<Option<(String, String)>, RecordError> {
         let file = at(key)?;
@@ -403,7 +409,11 @@ fn load(
     let own = worked.of(&who.live_name);
     let worked = match who.role {
         Role::Shift => SessionTime::by_shift(&worked.times),
-        Role::Agent(_) => SessionTime::by_agent(&worked.times, &who.live_name),
+        Role::Agent(_) if worked.tell_of(&who.live_name) => {
+            SessionTime::by_agent(&worked.times, &who.live_name)
+        }
+        // An agent whose program ran no hook of Nightshift's wrote no session.
+        Role::Agent(_) => SessionTime::by_worker(result.as_deref().unwrap_or_default()),
     };
     let kept: Vec<String> = segments.into_iter().collect();
     let tokens = session_spend::whole(&kept, &own);
@@ -500,6 +510,10 @@ fn shift_and_agents(
         };
         let agent = load(table, project, &folder, who, &worked)?;
         shift.last_work = shift.last_work.max(agent.last_work);
+        // The shift's own time counts what its agents worked, and no session told it of this one.
+        if !worked.tell_of(&agent.live_name) {
+            shift.working_seconds += agent.working_seconds;
+        }
         its_agents.push(agent);
     }
     let mut out = vec![shift];

@@ -53,6 +53,12 @@ pub(super) fn stamp(value: &str) -> Option<(i64, i64)> {
     stamp_parts(&STAMP.captures(value.trim())?)
 }
 
+/// The moment a runtime record's own stamp names, however it writes the offset, as a UNIX epoch.
+#[must_use]
+pub fn instant(value: &str) -> Option<i64> {
+    stamp(value).map(|(at, _)| at)
+}
+
 pub(super) fn stamp_in(value: &str) -> Option<(i64, i64)> {
     stamp_parts(&STAMP_IN.captures(value)?)
 }
