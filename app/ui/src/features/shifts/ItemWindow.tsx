@@ -26,7 +26,7 @@ import { ItemReviews, reviewsOfItem } from "./ItemReviews";
 import { ItemView } from "./ItemView";
 import classes from "./item-window.module.css";
 import { ShiftDecisionCards, type ShiftDecisions } from "./shift-decisions";
-import { Snags } from "./shift-records";
+import { ShiftFindings } from "./shift-findings";
 
 const TAB_ICONS: Readonly<Record<ItemTab, ReactNode>> = {
   [ITEM_TABS.plan]: <IconListDetails size={16} />,
@@ -138,7 +138,7 @@ const DecisionsTab = ({ from: { projectId, decisions, onOpenDecision, onFullDeci
 };
 
 const FindingsTab = ({ from: { projectId, shift }, records: { findings } }: Omit<TabProps, "item">) =>
-  findings.length === 0 ? <Nothing tab={ITEM_TABS.findings} /> : <Snags projectId={projectId} shift={shift} only={findings} />;
+  findings.length === 0 ? <Nothing tab={ITEM_TABS.findings} /> : <ShiftFindings projectId={projectId} shift={shift} only={findings} />;
 
 /** The checks the runtime recorded, then the commands the item's receipt holds. */
 const RanTab = ({ item, from: { projectId, shift }, records }: TabProps) => {

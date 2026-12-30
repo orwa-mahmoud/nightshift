@@ -52,5 +52,12 @@
   },
   "closed": "Closed as “{{as}}”. It stays in its log, with what became of it.",
   "closedMany": "{{number}} findings closed as “{{as}}”. Each stays in its log, with what became of it.",
-  "unread": "The findings of these projects could not be read: {{names}}"
+  "unread": "The findings of these projects could not be read: {{names}}",
+  "state": {
+    "open": "Open",
+    "settled": "Closed"
+  },
+  "view": {
+    "done": "What was done"
+  }
 }

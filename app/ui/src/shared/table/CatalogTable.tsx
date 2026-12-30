@@ -25,7 +25,7 @@ import { Box, Group, Paper, Stack, Text, useDirection } from "@mantine/core";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportError } from "../api/report-error";
-import { useMediaQuery } from "@mantine/hooks";
+import { useLocalStorage, useMediaQuery } from "@mantine/hooks";
 import { classNames } from "@core/class-names";
 import { LAYOUT } from "@core/constants";
 import { useCatalog } from "../catalog/context";
@@ -101,6 +101,15 @@ const cardsFirst = (left: { readonly key: string }, right: { readonly key: strin
 /** The table root the app's styles hang from; a class the stylesheet lacks is left out rather than set empty. */
 const TABLE_CLASSES = Object.fromEntries(Object.entries({ root: classes.root }).filter((entry): entry is [string, string] => entry[1] !== undefined));
 
+/** Where this browser keeps how one list was last shown, by the list's id. */
+const KEPT = "nightshift.list.";
+
+/** The layout the person picked for the list `tableId` in this browser; undefined until they pick one. */
+const useKeptLayout = (tableId: string): readonly [string | undefined, (mode: string) => void] => {
+  const [kept, keep] = useLocalStorage({ key: `${KEPT}${tableId}`, defaultValue: "", getInitialValueInEffect: false });
+  return [kept === CARDS || kept === TABLE ? kept : undefined, keep];
+};
+
 const LAYOUT_ICONS: Readonly<Record<string, ReactNode>> = {
   [CARDS]: <IconLayoutGrid size={16} />,
   [TABLE]: <IconTable size={16} />,
@@ -158,8 +167,6 @@ interface Props<TRow> {
    * brings its own, and the list shows only its rows.
    */
   readonly toolsIn?: "bar" | "list" | "none";
-  /** Told whether the list has room for its table, for a page that brings its own switch and hides it where there is nothing to switch. */
-  readonly onRoom?: (hasRoom: boolean) => void;
   /**
    * The layout to show, `cards` or `table`, when the page chooses it itself (and keeps it, say in
    * its address); the list's own layout switch is then left out, unless `onLayout` takes its choice.
@@ -171,6 +178,8 @@ interface Props<TRow> {
   readonly order?: PageOrder;
   /** The list is long and looked through by name: it opens as the table and its rows come in pages. */
   readonly paged?: boolean;
+  /** The list compares figures, so it opens as the table where that fits. */
+  readonly opensAsTable?: boolean;
   /** The list's title, on the panel its table stands on. */
   readonly title?: string;
   /** The order the list opens in, for a list whose tools sit in the page bar. */
@@ -251,12 +260,14 @@ const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ 
  * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
  * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing, onRoom }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing, opensAsTable = paged }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const { watch, tooNarrow } = useTableRoom();
   const narrow = useMediaQuery(`(max-width: ${String(LAYOUT.cardsMaxWidth)}px)`) || tooNarrow;
-  useEffect(() => { onRoom?.(!narrow); }, [onRoom, narrow]);
+  const [kept, keep] = useKeptLayout(tableId);
+  // A table that may not fit opens as cards. One the person asked for stays, and scrolls sideways.
+  const shownAs = layout ?? kept ?? (opensAsTable && !narrow ? TABLE : CARDS);
   const [session, setSession] = useState<AgentSession | null>(null);
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();
@@ -273,20 +284,18 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       link.feature,
       // The filter engine reads each column's own filter; the list declares none beyond them.
       ...(filterKeys.length === 0 ? [] : [filters<TRow>([])]),
-      ...(card === undefined ? [] : [views<TRow>({ defaultMode: layout ?? (paged ? TABLE : CARDS) })]),
+      ...(card === undefined ? [] : [views<TRow>({ defaultMode: shownAs })]),
     ],
-    [tableId, card, link.feature, filterKeys.length, paged, layout],
+    [tableId, card, link.feature, filterKeys.length, shownAs],
   );
   const { ready: layoutsReady, mode: layoutMode, setMode: setLayoutMode } = layouts;
   useEffect(() => {
-    if (layout !== undefined && layoutsReady && layoutMode !== layout) setLayoutMode(layout);
-  }, [layout, layoutsReady, layoutMode, setLayoutMode]);
+    if (layoutsReady && layoutMode !== shownAs) setLayoutMode(shownAs);
+  }, [shownAs, layoutsReady, layoutMode, setLayoutMode]);
   useTableInCatalog(tableId, session);
-  // A list too narrow for its table shows the cards whatever was picked, so there is nothing to switch.
-  const pick = layout === undefined ? layouts.setMode : onLayout;
-  const choice: LayoutChoice = { mode: layout ?? layouts.mode, onChange: narrow ? undefined : pick };
+  const choice: LayoutChoice = { mode: shownAs, onChange: layout === undefined ? keep : onLayout };
   // A card opens through its own title button, so every card is a Tab stop; the table's rows keep its row press.
-  const cardsShown = card !== undefined && (narrow || layouts.mode === CARDS);
+  const cardsShown = card !== undefined && layouts.mode === CARDS;
   const rowPress = onRowClick === undefined || cardsShown ? {} : { onRowClick: (row: TRow) => { if (!isCopying()) onRowClick(row); } };
   const renderCard = card === undefined ? undefined : openableCard(card, onRowClick);
   const listTools = <ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} choice={choice} />;
@@ -308,8 +317,8 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       locale={i18n.language}
       dir={dir}
       density="compact"
-      mobileBreakpoint={LAYOUT.cardsMaxWidth}
-      {...(tooNarrow ? { forceMobile: true } : {})}
+      // The app chooses between its cards and the table itself.
+      forceMobile={false}
       paginationMode={paged ? "paged" : "infinite"}
       pager={false}
       searchable={false}

@@ -14,7 +14,8 @@ import { ComputerUsePanel } from "./ComputerUsePanel";
 import { ITEM_TABS, type OpensItem } from "./item-records";
 import { ItemCards } from "./ItemCards";
 import { ShiftMoments } from "./ShiftMoments";
-import { LOG_RECORDS, type LogRecord, ReceiptList, Snags } from "./shift-records";
+import { ShiftFindings } from "./shift-findings";
+import { LOG_RECORDS, type LogRecord, ReceiptList } from "./shift-records";
 import type { useShiftDecisions } from "./shift-decisions";
 import { ShiftDecisionCards, ShiftNotices } from "./shift-decisions";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
@@ -110,15 +111,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
         </Section>
       )}
       {section === SECTIONS.findings && (
-        <Section>
-          {shift.snags !== null && (
-            <Group gap="xs">
-              <OpenFileLink projectId={projectId} path={shift.snags.path} />
-              {fullView(t("sections.snags"), () => { onOpenLog(LOG_RECORDS.snags); })}
-            </Group>
-          )}
-          <Snags projectId={projectId} shift={shift} onOpenItem={openFindings} {...lists} />
-        </Section>
+        <ShiftFindings projectId={projectId} shift={shift} onOpenItem={openFindings} {...lists} />
       )}
       {section === SECTIONS.log && (
         <Section>

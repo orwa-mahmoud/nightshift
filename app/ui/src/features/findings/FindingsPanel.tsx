@@ -10,8 +10,7 @@ import { useActionClicks } from "@shared/catalog/use-action-click";
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
 import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
-import { Blocks } from "@shared/markdown/Blocks";
-import { parseBlocks, plainWords } from "@shared/markdown/parse";
+import { plainWords } from "@shared/markdown/parse";
 import { projectTabPath } from "@shared/project-tabs";
 import { recordLinks } from "@shared/records/paths";
 import type { RecordEntry } from "@shared/records/RecordReader";
@@ -24,10 +23,11 @@ import { IconCheck, IconClockPause, IconBug } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { byProject, findingKey, type ProjectFinding, useFindingsOf } from "./api";
-import { CloseDialog } from "./CloseDialog";
-import { FINDING_ACTIONS } from "./FindingActions";
-import { FindingButtons, FindingCard, FindingPlace } from "./FindingCard";
+import { FINDING_ACTIONS } from "@shared/findings/actions";
+import { byProject, findingKey, type ProjectFinding, useFindingsOf } from "@shared/findings/api";
+import { CloseDialog } from "@shared/findings/CloseDialog";
+import { FindingCard, FindingPlace, FindingView } from "@shared/findings/FindingCard";
+import { FindingDeeds } from "@shared/findings/FindingDeeds";
 import { InOldLog } from "./InOldLog";
 
 const titleCell = nameCell((finding: ProjectFinding) => finding.title, 240);
@@ -64,7 +64,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId?: string }>) =
 
   /** Closes the reader once the finding it shows left the list, so the line that says where it went is in view. */
   const closeReader = useCallback((gone: readonly ProjectFinding[]) => { setOpenKey((now) => (gone.some((finding) => findingKey(finding) === now) ? null : now)); }, []);
-  const { send, pending, sent, problem } = keeping;
+  const { send, pending, problem } = keeping;
   const keep = useCallback(
     (these: readonly ProjectFinding[]) => {
       setKept([]);
@@ -81,10 +81,6 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId?: string }>) =
     },
     [closeReader, send],
   );
-  /** The one whose own button was pressed last; null when several were kept together. */
-  const sentKeys = (sent as ReturnType<typeof byProject> | undefined)?.flatMap((asked) => asked.findingIds.map((id) => `${asked.projectId}/${id}`)) ?? [];
-  const sentOne = sentKeys.length === 1 ? sentKeys[0] : null;
-  const keepingOne = pending ? sentOne : null;
   const pick = useCallback(
     (finding: ProjectFinding) => (
       <Checkbox size="sm" aria-label={t("pick.one", { title: plainWords(finding.title) })} checked={chosen.includes(findingKey(finding))} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, findingKey(finding), on)); }} />
@@ -92,12 +88,22 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId?: string }>) =
     [chosen, t],
   );
   const actions = useCallback(
-    (finding: ProjectFinding) => <FindingButtons keeping={keepingOne === findingKey(finding)} blocked={pending} onClose={() => { setClosing([finding]); }} onKeep={() => { keep([finding]); }} />,
-    [keep, keepingOne, pending],
+    (finding: ProjectFinding) => (
+      <FindingDeeds
+        finding={finding}
+        onClose={() => { setClosing([finding]); }}
+        onKept={() => {
+          setClosed(null);
+          setKept([finding]);
+          closeReader([finding]);
+        }}
+      />
+    ),
+    [closeReader],
   );
   const day = useCallback((finding: ProjectFinding) => (finding.day === "" ? "" : format.calendarDate(finding.day)), [format]);
 
-  const card = useCallback((finding: ProjectFinding) => <FindingCard showProject={showProject} finding={finding} pick={pick(finding)} actions={actions(finding)} />, [actions, pick, showProject]);
+  const card = useCallback((finding: ProjectFinding) => <FindingCard finding={{ ...finding, disposition: null }} place={<FindingPlace finding={finding} showProject={showProject} />} pick={pick(finding)} actions={actions(finding)} />, [actions, pick, showProject]);
 
   const shared = useListColumns();
   const columns = useMemo<ColumnInput<ProjectFinding>[]>(
@@ -119,16 +125,9 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId?: string }>) =
         key: findingKey(finding),
         title: finding.title,
         filePath: finding.path,
-        render: () => (
-          <Stack gap="md" data-testid="finding-view">
-            <FindingPlace finding={finding} showProject={showProject} />
-            <Blocks blocks={parseBlocks(finding.evidence === "" ? finding.title : finding.evidence)} context={recordLinks(finding.projectId, finding.path)} />
-            {actions(finding)}
-            {findingKey(finding) === sentOne && problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
-          </Stack>
-        ),
+        render: () => <FindingView finding={{ ...finding, disposition: null }} place={<FindingPlace finding={finding} showProject={showProject} />} links={recordLinks(finding.projectId, finding.path)} actions={actions(finding)} />,
       })),
-    [actions, findings, problem, sentOne, showProject],
+    [actions, findings, showProject],
   );
 
   const openOne = findings.find((finding) => findingKey(finding) === openKey);

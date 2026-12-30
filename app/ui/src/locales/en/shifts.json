@@ -62,7 +62,7 @@
     "none": {
       "review": "No other agent has reviewed or judged this item.",
       "decisions": "No decision came up on this item.",
-      "findings": "No finding names this item.",
+      "findings": "No finding belongs to this item.",
       "ran": "No command is on record for this item.",
       "usage": "No time or tokens are on record for this item."
     }
@@ -448,6 +448,7 @@
   "decisionMissing": "The record of this decision cannot be found. It may have been moved or deleted.",
   "noMoments": "No moments recorded yet.",
   "noItems": "This shift's list has no items.",
+  "noFindings": "This shift recorded no findings.",
   "modelNotRecorded": "Model not recorded",
   "receipt": {
     "when": "When",
