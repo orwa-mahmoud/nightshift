@@ -16,7 +16,7 @@ use nightshift_domain::helpers::Ended;
 use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::observed::{self, Observation, Outcome, Reported};
 use nightshift_domain::shared_text::labels;
-use nightshift_domain::shift_choices::RAN_GATES;
+use nightshift_domain::shift_choices::{RAN_GATES, STARTED};
 use serde_json::Value;
 
 use crate::crew::helpers;
@@ -113,6 +113,7 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
     let mut data = seen.data();
     if !gates.is_empty() {
         data.insert(RAN_GATES.to_owned(), gates.into());
+        data.insert(STARTED.to_owned(), true.into());
     }
     let note = crate::shift::events::Note {
         kind: Kind::Command,

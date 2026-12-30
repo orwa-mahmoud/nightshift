@@ -549,7 +549,7 @@
       "skipped": "Skipped",
       "pending": "Pending",
       "unavailable": "Unavailable",
-      "not-verified": "Not verified"
+      "not-verified": "Did not run"
     },
     "categories": {
       "formatLint": "Format and lint",
@@ -583,9 +583,8 @@
     "kinds": {
       "failed": "Failed",
       "needs-decision": "Needs a decision",
-      "unverified": "Not verified",
-      "finished": "Finished",
-      "unasked": "Not checked, as asked"
+      "unverified": "Did not run",
+      "finished": "Finished"
     },
     "showItems": "Show the items",
     "showDecisions": "Show the decisions",
@@ -594,9 +593,7 @@
       "finished": "The shift marked it done.",
       "stopped": "It was stopped before it was done.",
       "failed": "These checks failed:",
-      "noReceipt": "It has no receipt, so nothing says how it was checked.",
-      "unverified": "What was not checked:",
-      "unasked": "No check was asked for."
+      "unverified": "These checks were asked for and did not run:"
     }
   },
   "log": {

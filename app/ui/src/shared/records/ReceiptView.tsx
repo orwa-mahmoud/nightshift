@@ -1,6 +1,6 @@
 import { placeOf, useHostName } from "../agents/use-host-name";
 import type { ItemState, ReceiptDocument, ShiftDetail } from "@contracts/shifts";
-import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_STATES } from "@contracts/shifts";
+import { EVIDENCE_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { folderOf } from "@core/path-names";
 import { Badge, Group, Paper, Stack, Text } from "@mantine/core";
@@ -20,7 +20,6 @@ import { receiptContext } from "./receipt-context";
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { answeredCriteria, criteriaSection, RECEIPT_SECTIONS, receiptParts, saysNone } from "./receipt-parts";
 import { CommentedPart, commentsOn, ReviewBar } from "./ReceiptReview";
-import { asksForNoChecks } from "./shift-lines";
 import { WhatRan } from "./WhatRan";
 import { ReceiptEvidence } from "./ReceiptEvidence";
 import { hasUsage, ReceiptUsage } from "./ReceiptUsage";
@@ -136,7 +135,6 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt,
   const receiptIds = useMemo(() => new Set((receipts ?? []).map((entry) => entry.id)), [receipts]);
   const context = useMemo(() => receiptContext({ projectId, shiftId, folder, receiptIds, onOpenReceipt }), [projectId, shiftId, folder, receiptIds, onOpenReceipt]);
   const checks = (shift?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
-  const unverified = shift !== null && !asksForNoChecks(shift) && shift.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id);
   const gates = checks.length > 0 && {
     key: "gates",
     title: t("receipt.parts.gates"),
@@ -218,16 +216,14 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt,
     !hasChecksSection && gates,
     ...written.flatMap((section, index) => {
       const kind = kindOf(section);
-      const warns = kind === "notVerified" && unverified;
       return [
         {
           key: `${String(index)}-${section.heading}`,
           title: section.heading,
           icon: partIcon(kind === undefined ? IconAlignLeft : SECTION_ICONS[kind]),
-          warns,
           comments: commentsOn(review, section.heading).length,
           content: (
-            <CommentedPart target={target} title={section.heading} part={kind ?? "text"} warns={warns} review={review} canWrite={canWrite}>
+            <CommentedPart target={target} title={section.heading} part={kind ?? "text"} review={review} canWrite={canWrite}>
               {contentOf(kind, section)}
             </CommentedPart>
           ),

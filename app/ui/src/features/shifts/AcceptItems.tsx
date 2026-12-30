@@ -18,7 +18,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { groupOf, whyKey } from "./findings";
+import { toldFindings, whyKey } from "./findings";
 
 const ACCEPT_KEY = "shift.accept-items";
 
@@ -26,16 +26,16 @@ const ACCEPT_KEY = "shift.accept-items";
 interface Waiting {
   readonly receiptId: string;
   readonly label: string;
-  /** What its records say against taking it as it is: a check that failed, or what was not verified though a check was asked for; null when nothing does. */
+  /** What its records say against taking it as it is: a check that failed, or one that was asked for and did not run; null when nothing does. */
   readonly doubt: ShiftFinding | null;
 }
 
-/** The finished items of `shift` that wait for review: the ones with a failed check first, then the ones not verified, then the rest. */
+/** The finished items of `shift` that wait for review: the ones with a failed check first, then the ones that miss a check, then the rest. */
 export const waitingItems = (shift: ShiftDetail): readonly Waiting[] => {
   const all = shift.reviews.flatMap((review): Waiting[] => {
     const item = shift.items.find((candidate) => candidate.id === review.itemId);
     if (review.standing !== REVIEW_STANDINGS.waiting || item?.state !== ITEM_STATES.ticked) return [];
-    const found = (kind: FindingKind) => shift.review.findings.find((finding) => finding.itemId === item.id && groupOf(shift, finding) === kind);
+    const found = (kind: FindingKind) => toldFindings(shift).find((finding) => finding.itemId === item.id && finding.kind === kind);
     return [{ receiptId: review.receiptId, label: `${String(item.number)}. ${plainWords(item.title)}`, doubt: found(FINDING_KINDS.failed) ?? found(FINDING_KINDS.unverified) ?? null }];
   });
   const rank = ({ doubt }: Waiting) => {

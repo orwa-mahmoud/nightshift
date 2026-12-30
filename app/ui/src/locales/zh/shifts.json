@@ -542,7 +542,7 @@
       "skipped": "已跳过",
       "pending": "等待中",
       "unavailable": "不可用",
-      "not-verified": "未验证"
+      "not-verified": "未运行"
     },
     "categories": {
       "formatLint": "格式与代码检查",
@@ -576,9 +576,8 @@
     "kinds": {
       "failed": "失败",
       "needs-decision": "需要决定",
-      "unverified": "未验证",
-      "finished": "已完成",
-      "unasked": "按要求未检查"
+      "unverified": "未运行",
+      "finished": "已完成"
     },
     "showItems": "查看条目",
     "showDecisions": "查看决定",
@@ -587,9 +586,7 @@
       "finished": "班次已将其标记为完成。",
       "stopped": "在完成之前被停止。",
       "failed": "以下检查失败：",
-      "noReceipt": "它没有回执，因此无从得知是如何检查的。",
-      "unverified": "未检查的内容：",
-      "unasked": "没有要求做检查。"
+      "unverified": "以下检查有要求，但没有运行："
     }
   },
   "log": {

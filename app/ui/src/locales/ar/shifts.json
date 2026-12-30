@@ -577,7 +577,7 @@
       "skipped": "تُخطّي",
       "pending": "قيد الانتظار",
       "unavailable": "غير متاح",
-      "not-verified": "لم يُتحقَّق منه"
+      "not-verified": "لم يُنفَّذ"
     },
     "categories": {
       "formatLint": "التنسيق والتدقيق",
@@ -611,9 +611,8 @@
     "kinds": {
       "failed": "فشل",
       "needs-decision": "يحتاج قرارًا",
-      "unverified": "لم يُتحقَّق منه",
-      "finished": "انتهى",
-      "unasked": "لم يُفحص، كما طُلب"
+      "unverified": "لم يُنفَّذ",
+      "finished": "انتهى"
     },
     "showItems": "عرض البنود",
     "showDecisions": "عرض القرارات",
@@ -622,9 +621,7 @@
       "finished": "سجّلته الوردية مكتملًا.",
       "stopped": "أُوقف قبل أن يكتمل.",
       "failed": "فشلت هذه الفحوص:",
-      "noReceipt": "لا إيصال له، فلا شيء يبيّن كيف فُحص.",
-      "unverified": "ما لم يُفحص:",
-      "unasked": "لم يُطلب أي فحص."
+      "unverified": "هذه الفحوص طُلبت ولم تُنفَّذ:"
     }
   },
   "log": {

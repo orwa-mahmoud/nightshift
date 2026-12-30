@@ -1,6 +1,6 @@
 //! A shift's gate checks and its review summary, as the app shows them: every check the punch list
 //! names and every check the event log recorded, per item, with each attempt in order; then what
-//! finished, what failed, what waits for a decision, what no check covered, and where review
+//! finished, what failed, what waits for a decision, what misses a check, and where review
 //! starts. A check with no recorded attempt is pending or not verified, never passed.
 
 use std::sync::LazyLock;
@@ -17,15 +17,9 @@ use crate::shift_records::ShiftItem;
 const NOT_RUNNABLE: [i64; 2] = [126, 127];
 /// The morning page's section that records where review starts.
 const REVIEW_HEADING: &str = "## Review first";
-/// The receipt's section that names what no check ran against.
-const NOT_VERIFIED_HEADING: &str = "## Not verified";
-/// How the shipped receipt template opens that section when every change is covered.
-const ALL_COVERED: &str = "nothing";
 
 static RECEIPT_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\]\(\./([^)/\s]+)\.md\)").expect("compiles"));
-static COMMENT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("compiles"));
 
 /// How one check stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,22 +134,6 @@ fn asked_of(item: &ShiftItem, gates: &[String]) -> Vec<String> {
     asked
 }
 
-/// Every check the punch list asks for, plan gates and item Verify lines together.
-fn asked_all(punch: &str, items: &[ShiftItem], gates: &[String]) -> Vec<String> {
-    let mut asked = crate::gates::asked(punch);
-    if asked.is_empty() {
-        asked = gates.to_vec();
-        for item in items {
-            for command in crate::gates::of_item(&item.body) {
-                if !asked.contains(&command) {
-                    asked.push(command);
-                }
-            }
-        }
-    }
-    asked
-}
-
 /// Every check of the shift: the shift's own first, then each item's in list order, the gate
 /// commands the punch list names before any other the log recorded for that item.
 #[must_use]
@@ -163,7 +141,7 @@ pub fn checks(punch_list: Option<&str>, items: &[ShiftItem], events: &[Event]) -
     let punch_text = punch_list.unwrap_or("");
     let punch_items = punch::items(punch_text);
     let gates = gate_commands(punch_text);
-    let asked = asked_all(punch_text, items, &gates);
+    let asked = crate::gates::asked(punch_text);
     let mut recorded = recorded_checks(events, &asked, &punch_items, items);
     cover_earlier_items(&gates, events, &punch_items, items, &mut recorded);
     let mut out = Vec::new();
@@ -414,42 +392,6 @@ fn push_linked(line: &str, receipt_ids: &[String], out: &mut Vec<String>) {
     }
 }
 
-/// True when `line` opens a new list entry: a bullet or a numbered step.
-fn opens_entry(line: &str) -> bool {
-    let line = line.trim_start();
-    line.starts_with("- ")
-        || line.starts_with("* ")
-        || line
-            .split_once(". ")
-            .is_some_and(|(number, _)| crate::words::is_digits(number))
-}
-
-/// The first entry of a section's lines: its first line without a list mark, joined with the
-/// lines that wrap it, up to a blank line or the next entry.
-fn first_entry<'a>(mut lines: impl Iterator<Item = &'a str>) -> Option<String> {
-    let first = lines.by_ref().map(str::trim).find(|l| !l.is_empty())?;
-    let mut entry = first
-        .trim_start_matches(['-', '*', ' ', '\t'])
-        .trim()
-        .to_owned();
-    for line in lines.take_while(|l| !l.trim().is_empty() && !opens_entry(l)) {
-        entry.push(' ');
-        entry.push_str(line.trim());
-    }
-    (!entry.is_empty()).then_some(entry)
-}
-
-/// The first entry a receipt writes under its not-verified heading, wrapped lines joined, unless
-/// the section is absent, empty, or says every change is covered.
-#[must_use]
-pub fn not_verified(receipt: &str) -> Option<String> {
-    let visible = COMMENT.replace_all(receipt, "");
-    let mut lines = visible.lines().map(str::trim_end);
-    lines.find(|l| *l == NOT_VERIFIED_HEADING)?;
-    let first = first_entry(lines.take_while(|l| !l.starts_with("## ")))?;
-    (!first.to_lowercase().starts_with(ALL_COVERED)).then_some(first)
-}
-
 /// A finding about `item`.
 fn of_item(item: &ShiftItem, kind: FindingKind, note: Option<String>) -> Finding {
     Finding {
@@ -462,9 +404,8 @@ fn of_item(item: &ShiftItem, kind: FindingKind, note: Option<String>) -> Finding
     }
 }
 
-/// What the summary says about one item: failed, finished, and unverified when an asked check
-/// never ran, or when the item has no receipt. What the receipt writes under Not verified stays
-/// on the receipt.
+/// What the summary says about one item: failed, finished, and unverified when a check that was
+/// asked for never ran. What a receipt says was not verified stays on the receipt.
 fn item_findings(item: &ShiftItem, checks: &[Check], findings: &mut Vec<Finding>) {
     let own: Vec<&Check> = checks
         .iter()
@@ -488,11 +429,8 @@ fn item_findings(item: &ShiftItem, checks: &[Check], findings: &mut Vec<Finding>
     if item.state == ItemState::Open {
         return;
     }
-    let unrun = commands(CheckResult::NotVerified);
-    if let Some(note) = unrun {
+    if let Some(note) = commands(CheckResult::NotVerified) {
         findings.push(of_item(item, FindingKind::Unverified, Some(note)));
-    } else if item.receipt_id.is_none() {
-        findings.push(of_item(item, FindingKind::Unverified, None));
     }
 }
 
@@ -560,9 +498,7 @@ pub fn review(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        checks, not_verified, recorded_order, review, CheckResult, FindingKind, OpenDecision,
-    };
+    use super::{checks, recorded_order, review, CheckResult, FindingKind, OpenDecision};
     use crate::events::Event;
     use crate::punch::ItemState;
     use crate::shift_records::items;
@@ -677,36 +613,6 @@ mod tests {
     }
 
     #[test]
-    fn the_not_verified_line_is_the_receipts_own_and_absent_when_covered() {
-        assert_eq!(
-            not_verified("# 1\n\n## Not verified\n\n<!-- hint -->\n- The Windows path, no runner here.\n\n## Evidence\n"),
-            Some("The Windows path, no runner here.".to_owned())
-        );
-        assert_eq!(
-            not_verified(
-                "## Not verified\n\nNothing, every change is covered by the checks above.\n"
-            ),
-            None
-        );
-        assert_eq!(not_verified("## Not verified\n\n## Evidence\nshot\n"), None);
-        assert_eq!(not_verified("## Evidence\nshot\n"), None);
-    }
-
-    #[test]
-    fn a_not_verified_entry_wrapped_over_lines_is_read_whole() {
-        assert_eq!(
-            not_verified("## Not verified\n\n- The screen did not cover the\n  remaining kits.\n- Native Windows.\n"),
-            Some("The screen did not cover the remaining kits.".to_owned())
-        );
-        assert_eq!(
-            not_verified(
-                "## Not verified\n\nThe full suite has not run\non these changes.\n\nMore later.\n"
-            ),
-            Some("The full suite has not run on these changes.".to_owned())
-        );
-    }
-
-    #[test]
     fn the_summary_links_each_finding_to_its_record() {
         let mut list = items(Some(PUNCH));
         list[0].receipt_id = Some("01-write-the-export-w1ex".into());
@@ -776,10 +682,7 @@ mod tests {
             .iter()
             .find(|f| f.item_id.as_deref() == Some("s4ro") && f.kind == FindingKind::Unverified)
             .expect("the asked checks that never ran");
-        assert_eq!(
-            unverified.note.as_deref(),
-            Some("npm run lint · npm test")
-        );
+        assert_eq!(unverified.note.as_deref(), Some("npm run lint · npm test"));
         assert!(r
             .findings
             .iter()
@@ -806,22 +709,26 @@ mod tests {
             r#"{"id":"w","at":30,"kind":"command","item":"1. Write the export.","data":{"shown":"python3 - <<'EOF' (+14 lines)","outcome":"failed","exit":1,"gates":["npm run lint"]}}"#,
         )
         .expect("an event");
-        let ran = [
+        let gate_checks = [
             check("a", 20, "w1ex", "npm run lint", 0),
             check("b", 21, "w1ex", "npm test", 0),
             check("c", 22, "n2co", "npm run lint", 0),
             check("d", 23, "n2co", "npm test", 0),
         ];
         let mut events = vec![wrote];
-        events.extend(ran);
+        events.extend(gate_checks);
         let all = checks(Some(PUNCH), &list, &events);
-        let lint = all
+        let named = all
             .iter()
             .find(|c| c.item_id.as_deref() == Some("w1ex") && c.command == "npm run lint")
             .expect("the check");
-        assert_eq!(lint.result, CheckResult::Passed);
+        assert_eq!(named.result, CheckResult::Passed);
         let r = review(&list, &receipts, &all, &[], &[]);
-        assert!(r.findings.iter().all(|f| f.kind != FindingKind::Failed));
+        // The item that was stopped is the only one that failed.
+        assert!(r
+            .findings
+            .iter()
+            .all(|f| f.kind != FindingKind::Failed || f.item_id.as_deref() == Some("s4ro")));
         assert!(r
             .findings
             .iter()

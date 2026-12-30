@@ -100,7 +100,14 @@ const WRAPPERS: [&str; 6] = ["timeout", "gtimeout", "nice", "nohup", "sudo", "ca
 
 /// Shells whose `-c` script is a command of its own.
 const SHELLS: [&str; 8] = [
-    "bash", "sh", "dash", "zsh", "ksh", "ash", "pwsh", "powershell",
+    "bash",
+    "sh",
+    "dash",
+    "zsh",
+    "ksh",
+    "ash",
+    "pwsh",
+    "powershell",
 ];
 
 /// How deep a shell inside a shell is read.
@@ -111,8 +118,7 @@ const NEST: usize = 4;
 pub fn of_item(body: &[String]) -> Vec<String> {
     crate::plan_edit::parts(body)
         .verify
-        .map(|verify| crate::morning_read::named_commands(&verify))
-        .unwrap_or_default()
+        .map_or_default(|verify| crate::morning_read::named_commands(&verify))
 }
 
 /// Every check the punch list asks for: the plan's gates, and each item's own.
@@ -165,24 +171,36 @@ pub fn runs(command: &str, gate: &str) -> bool {
 }
 
 /// Whether a recorded command ran `gate`. `shown` is what the event kept; `recorded` is whether
-/// the event named the gate among those it ran. A later reader has only the first line, so the
-/// gates an earlier writer recorded still count when that line was cut short, unless the line is
-/// a write of data, whose body can name a check it never started.
+/// the event named the gate among those it ran. A reader has only the first line, so the gates that
+/// were recorded still count when that line was cut short, unless the line gives an interpreter a
+/// script, which can name a check it never started.
 #[must_use]
 pub fn ran(shown: &str, recorded: bool, gate: &str) -> bool {
     if runs(shown, gate) {
         return true;
     }
-    recorded && incomplete(shown) && !writes_data(shown)
+    recorded && incomplete(shown) && !gives_a_script(shown)
 }
 
 fn runs_at(command: &str, gate: &str, depth: usize) -> bool {
     let typed = crate::hardhat_powershell::without_here_strings(
         &crate::hardhat_heredoc::reduce_heredocs_read_as_data(command),
     );
-    segments(&typed)
-        .iter()
-        .any(|part| invokes(part, gate, depth))
+    let (parts, steps) = (segments(&typed), segments(gate));
+    // A gate may be several commands, such as `cd app && npm test`: they run one after another.
+    if steps.len() > 1 {
+        let run = |some: &[String]| {
+            let mut each = some.iter().zip(&steps);
+            each.all(|(part, step)| invokes(part, step, depth))
+        };
+        return parts.windows(steps.len()).any(run)
+            || depth < NEST
+                && parts
+                    .iter()
+                    .filter_map(|part| nested_script(part))
+                    .any(|script| runs_at(&script, gate, depth + 1));
+    }
+    parts.iter().any(|part| invokes(part, gate, depth))
 }
 
 /// Whether what is kept of a command to show is cut short: more lines, or a line clipped.
@@ -190,19 +208,19 @@ fn incomplete(shown: &str) -> bool {
     shown.ends_with('…') || shown.ends_with(" lines)")
 }
 
-/// Whether `shown` writes data rather than starting a check: an interpreter taking a script, or
-/// `cat` or `tee` writing a file. The body can name a check the command never ran.
-fn writes_data(shown: &str) -> bool {
+/// Whether `shown` gives an interpreter a script of its own. The script can name a check the command
+/// never ran.
+fn gives_a_script(shown: &str) -> bool {
     let line = shown
         .split(" (+")
         .next()
         .unwrap_or(shown)
         .trim_end_matches('…')
         .trim();
-    segments(line).iter().any(|part| writes_part(part))
+    segments(line).iter().any(|part| is_given_a_script(part))
 }
 
-fn writes_part(part: &str) -> bool {
+fn is_given_a_script(part: &str) -> bool {
     let Some(words) = crate::hardhat_text::split_tokens(part) else {
         return part.contains("<<")
             && crate::hardhat_lex::INTERPRETERS
@@ -215,9 +233,6 @@ fn writes_part(part: &str) -> bool {
             .next()
             .unwrap_or(word)
             .to_ascii_lowercase();
-        if matches!(program.as_str(), "cat" | "tee") {
-            return part.contains("<<") || part.contains('>');
-        }
         crate::hardhat_lex::INTERPRETERS.contains(&program.as_str())
             && words[at + 1..]
                 .iter()
@@ -267,8 +282,7 @@ fn invokes(part: &str, gate: &str, depth: usize) -> bool {
     } else if starts(part, gate) {
         return true;
     }
-    depth < NEST
-        && nested_script(part).is_some_and(|script| runs_at(&script, gate, depth + 1))
+    depth < NEST && nested_script(part).is_some_and(|script| runs_at(&script, gate, depth + 1))
 }
 
 /// Whether the remainder of `part`, once past a prefix that still names the command, is `gate`.
@@ -287,7 +301,8 @@ fn starts_phrase(part: &str, gate: &str) -> bool {
             continue;
         }
         wrapped = next && WRAPPERS.contains(&program);
-        next = wrapped || word.contains('=') || RUNNERS.contains(&word) || RUNNERS.contains(&program);
+        next =
+            wrapped || word.contains('=') || RUNNERS.contains(&word) || RUNNERS.contains(&program);
         rest = after;
         if rest.is_empty() {
             return false;
@@ -483,6 +498,11 @@ mod tests {
         assert!(runs("cd api && cargo test -p ns", "cargo test"));
         assert!(runs("uv run cargo test", "cargo test"));
         assert!(runs("bash -c 'npm run lint'", "npm run lint"));
+        assert!(runs(
+            "source env.sh && cd app && npm test -- --run",
+            "cd app && npm test"
+        ));
+        assert!(!runs("cd app && npm run lint", "cd app && npm test"));
         for other in [
             "echo npm run lint",
             "python3 -c \"open('r.md','w').write('npm run lint')\"",
@@ -499,11 +519,15 @@ mod tests {
     #[test]
     fn an_item_asks_for_the_commands_its_verify_line_names() {
         let punch = "## Gates\n\n- `npm test`\n\n## Items\n\n- [ ] **1. Lint it.** <!-- id: l1nt -->\n  - Verify: from `app/` run `npm run lint`.\n";
-        assert_eq!(of_item(&[
-            "  - Verify: from `app/` run `npm run lint`.".to_owned()
-        ]), ["npm run lint"]);
+        assert_eq!(
+            of_item(&["  - Verify: from `app/` run `npm run lint`.".to_owned()]),
+            ["npm run lint"]
+        );
         assert_eq!(asked(punch), ["npm run lint", "npm test"]);
-        assert_eq!(asked_for(punch, "1. Lint it."), ["npm run lint", "npm test"]);
+        assert_eq!(
+            asked_for(punch, "1. Lint it."),
+            ["npm test", "npm run lint"]
+        );
     }
 
     #[test]

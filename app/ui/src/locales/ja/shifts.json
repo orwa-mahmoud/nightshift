@@ -542,7 +542,7 @@
       "skipped": "スキップ",
       "pending": "待機中",
       "unavailable": "利用不可",
-      "not-verified": "未検証"
+      "not-verified": "未実行"
     },
     "categories": {
       "formatLint": "フォーマットとリント",
@@ -576,9 +576,8 @@
     "kinds": {
       "failed": "失敗",
       "needs-decision": "判断が必要",
-      "unverified": "未検証",
-      "finished": "完了",
-      "unasked": "指定どおり未チェック"
+      "unverified": "未実行",
+      "finished": "完了"
     },
     "showItems": "項目を表示",
     "showDecisions": "判断を表示",
@@ -587,9 +586,7 @@
       "finished": "シフトが完了にしました。",
       "stopped": "完了する前に停止されました。",
       "failed": "失敗したチェック:",
-      "noReceipt": "レシートがないため、どのようにチェックされたか分かりません。",
-      "unverified": "チェックされていないこと:",
-      "unasked": "チェックは求められていません。"
+      "unverified": "求められたのに実行されなかったチェック:"
     }
   },
   "log": {
