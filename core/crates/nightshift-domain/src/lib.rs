@@ -74,6 +74,7 @@ pub mod hardhat_lex;
 pub mod hardhat_place;
 pub mod hardhat_powershell;
 pub mod hardhat_text;
+pub mod helpers;
 pub mod history;
 pub mod history_entry;
 pub mod history_index;
