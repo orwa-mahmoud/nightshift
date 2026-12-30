@@ -2630,6 +2630,13 @@ fn a_message_sent_while_the_agent_of_a_gone_app_still_works_goes_once_it_has_lef
     agent.wait().expect("it is gone");
     thread.extend(events([(1, "interrupted"), (2, "message")]));
     comes_to_hold(&again, &id, &thread);
+    // The message is kept first and handed to the next agent after that.
+    for _ in 0..100 {
+        if received(&id).len() > 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
     let last = received(&id).last().expect("a message").1.clone();
     assert!(last.ends_with("two"), "{last}");
     assert_eq!(
