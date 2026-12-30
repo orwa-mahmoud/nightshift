@@ -387,9 +387,11 @@
     "noAgentRecorded": "没有智能体的工作记录。",
     "startToFinish": "从开始到结束",
     "agent": "智能体",
-    "untold_other": "{{count}} 个未记录词元数",
-    "timeUnknown": "时间未记录",
-    "untimed_other": "{{count}} 个未记录时间"
+    "untold_other": "有 {{count}} 个智能体没有记录词元，因此未计入此总计。",
+    "untimed_other": "有 {{count}} 个智能体没有记录时间，因此未计入这些时间。",
+    "tokens": "整个班次的词元",
+    "total": "总计",
+    "unsplit": "其中 {{amount}} 没有类别记录，只计入总计。"
   },
   "facts": {
     "when": "时间",

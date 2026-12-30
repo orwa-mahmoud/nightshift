@@ -390,11 +390,13 @@
     "noAgentRecorded": "No agent's work is on record.",
     "startToFinish": "From start to finish",
     "agent": "Agent",
-    "untold_one": "{{count}} left no token count",
-    "untold_other": "{{count}} left no token count",
-    "timeUnknown": "time not recorded",
-    "untimed_one": "{{count}} left no time",
-    "untimed_other": "{{count}} left no time"
+    "untold_one": "{{count}} agent recorded no tokens, so this total leaves it out.",
+    "untold_other": "{{count}} agents recorded no tokens, so this total leaves them out.",
+    "untimed_one": "{{count}} agent recorded no time, so these times leave it out.",
+    "untimed_other": "{{count}} agents recorded no time, so these times leave them out.",
+    "tokens": "Tokens of the whole shift",
+    "total": "Total",
+    "unsplit": "{{amount}} of them came without their kind, so only the total has them."
   },
   "facts": {
     "when": "When",

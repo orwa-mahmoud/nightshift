@@ -70,23 +70,77 @@
   font-size: var(--mantine-font-size-xs);
 }
 
-.agent {
+/* The tokens of the whole shift, each kind in a column of its own. */
+.tokens {
   display: grid;
-  grid-template-columns: minmax(0, 11rem) minmax(24px, 1fr) max-content;
-  align-items: center;
-  gap: 2px 12px;
+  gap: var(--mantine-spacing-xs);
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--mantine-color-default-border);
 }
 
-.agentMore { grid-column: 1 / -1; padding-inline-start: 20px; }
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  margin: 0;
+}
+
+.kinds dt { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+.kinds dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* One grid holds every model, so the same kind of number stands in the same column for each. */
+.models {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1fr) repeat(6, auto);
+  column-gap: 12px;
+}
+
+.modelsHead,
+.model {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+}
+
+.modelsHead {
+  align-items: end;
+  padding-bottom: 6px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+.modelsHead > :not(:first-child),
+.figure { text-align: end; }
+
+.model {
+  row-gap: 2px;
+  padding-block: 8px;
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.modelName { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+.figure {
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.figure[data-column="time"],
+.figure[data-column="total"] { font-weight: 600; }
+
+.modelMore { grid-column: 1 / -1; display: grid; gap: 6px; padding-inline-start: 20px; }
 
 .track {
-  height: 8px;
+  display: block;
+  height: 6px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
   overflow: hidden;
 }
 
-.fill { height: 100%; border-radius: 5px; }
+.fill { display: block; height: 100%; border-radius: 5px; }
 
 .swatch {
   width: 12px;
@@ -115,14 +169,17 @@
   .hero { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* On a phone an agent's name takes the line, and its bar and time the next. */
-@media (max-width: 600px) {
-  .agent {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 4px 12px;
-  }
+/* Where the figures of a model do not fit on one line, they stand under its name, each with its own word. */
+.modelsRoom { container-type: inline-size; }
 
-  .agent > :first-child { grid-column: 1 / -1; }
+@container (max-width: 470px) {
+  .models { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .modelsHead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .model { row-gap: 8px; }
+  .modelName { grid-column: 1 / -1; }
+  .modelMore { padding-inline-start: 0; }
+  .figure { display: grid; text-align: start; }
+  .figure::before { content: attr(data-label); font-size: var(--mantine-font-size-xs); font-weight: 400; color: var(--mantine-color-dimmed); white-space: normal; }
 }
 
 /* A ribbon on the corner has the first line of the card to itself. */

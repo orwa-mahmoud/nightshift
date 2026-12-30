@@ -387,9 +387,11 @@
     "noAgentRecorded": "エージェントの作業記録はありません。",
     "startToFinish": "開始から終了まで",
     "agent": "エージェント",
-    "untold_other": "{{count}} 件はトークン数の記録なし",
-    "timeUnknown": "時間の記録なし",
-    "untimed_other": "{{count}} 件は時間の記録なし"
+    "untold_other": "トークンを記録しなかったエージェントが {{count}} 件あり、この合計には含まれません。",
+    "untimed_other": "時間を記録しなかったエージェントが {{count}} 件あり、これらの時間には含まれません。",
+    "tokens": "シフト全体のトークン",
+    "total": "合計",
+    "unsplit": "うち {{amount}} は種類の記録がなく、合計にだけ含まれます。"
   },
   "facts": {
     "when": "期間",
