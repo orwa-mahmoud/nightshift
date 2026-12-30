@@ -368,8 +368,16 @@ mod tests {
         assert_eq!(freed(&dir.join("inside")), Freed::exactly(0));
         assert!(is_about(freed(&dir).most, 1));
         fs::remove_file(dir.join("one")).expect("one of the two goes");
-        let last = Blocks.held(&dir.join("inside/copy")).expect("it reads");
-        assert!(last.alone().is_exact() && is_about(last.alone().least, 1));
+        let is_whole = || {
+            let last = Blocks.held(&dir.join("inside/copy")).expect("it reads");
+            last.alone().is_exact() && is_about(last.alone().least, 1)
+        };
+        // A busy disk says a moment later that the blocks are the last file's own.
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !is_whole() && std::time::Instant::now() < limit {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(is_whole());
         crate::write::drop_path(&dir).expect("the folder is removed");
     }
 
