@@ -651,6 +651,33 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     agent(host)
 }
 
+/// When the kept list for the connection `body` names, or the default connection, does not name
+/// the model `body` names, ask that agent's CLI once more and answer with the agent as it then
+/// stands. A model the kept list already names is not asked for again.
+///
+/// # Errors
+/// No such agent or connection, or a model id that is not one.
+pub fn confirm_model(host: &str, body: &Value) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    let model = body["model"].as_str().unwrap_or_default();
+    if !nightshift_domain::worker_choice::name_ok(model) {
+        return Err(AgentError::Invalid(
+            refusal("modelId"),
+            format!("{model} is not a model id: one word, no spaces"),
+        ));
+    }
+    let config = config()?;
+    let named = body["connection"].as_str().filter(|id| !id.is_empty());
+    let connection = named.map_or_else(|| default_connection(host), str::to_owned);
+    connection_named(host, &connection, &config)?;
+    {
+        let slot = slot(host);
+        let _alone = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        host_registry::confirm_model(host, &connection, model);
+    }
+    agent(host)
+}
+
 /// The id of the account of `host` that `body` names, and what an environment gains to run on it;
 /// the host's own sign-in and nothing when it names none.
 fn account_in(host: &str, body: &Value) -> Result<(String, Vec<(String, String)>), AgentError> {

@@ -113,8 +113,15 @@ fn configured(call: &Call, path: &str) -> Option<Answer> {
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
     let answer = routed(call);
-    // A change to an agent shows on its next reading, once it is written.
-    if answer.is_some() && call.method != "GET" {
+    // A change to an agent shows on its next reading, once it is written. Confirming a model
+    // writes the kept list the next reading must use, so that list stays.
+    let confirming = call.method == "POST"
+        && path_match(
+            value("AGENT_PATHS", "confirmModel"),
+            crate::path_of(call.url),
+        )
+        .is_some();
+    if answer.is_some() && call.method != "GET" && !confirming {
         agents::forget_answers();
     }
     answer
@@ -148,6 +155,15 @@ fn routed(call: &Call) -> Option<Answer> {
         return Some(answered(
             "trying an agent",
             agents::try_agent(&h[0], &body(call)),
+        ));
+    }
+    if let (true, Some(h)) = (
+        call.method == "POST",
+        path_match(value("AGENT_PATHS", "confirmModel"), path),
+    ) {
+        return Some(answered(
+            "confirming a model an agent lists",
+            agents::confirm_model(&h[0], &body(call)),
         ));
     }
     if let (true, Some(h)) = (
