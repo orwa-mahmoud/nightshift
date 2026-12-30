@@ -165,19 +165,19 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
   if (shift.items.length === 0) return <Stack gap="sm"><StateView state={{ kind: "empty", message: t("noItems") }} /><AddItem projectId={projectId} shift={shift} /></Stack>;
   return (
     <Stack gap="sm">
-    <CatalogTable<ItemRow>
-      tableId={`shift-items-${shift.id}`}
-      label={t("sections.items")}
-      rows={rows}
-      rowKey={(row) => row.item.id}
-      onRowClick={(row) => { onOpen(row.item.id); }}
-      columns={columns}
-      card={itemCard(projectId, shift, work)}
-      toolsIn="list"
-      layout={layout}
-      onLayout={onLayout}
-    />
-    <AddItem projectId={projectId} shift={shift} />
+      <CatalogTable<ItemRow>
+        tableId={`shift-items-${shift.id}`}
+        label={t("sections.items")}
+        rows={rows}
+        rowKey={(row) => row.item.id}
+        onRowClick={(row) => { onOpen(row.item.id); }}
+        columns={columns}
+        card={itemCard(projectId, shift, work)}
+        toolsIn="list"
+        layout={layout}
+        onLayout={onLayout}
+      />
+      <AddItem projectId={projectId} shift={shift} />
     </Stack>
   );
 };

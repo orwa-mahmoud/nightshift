@@ -701,6 +701,13 @@ mod tests {
     }
 
     #[test]
+    fn an_item_with_two_receipt_lines_takes_the_first() {
+        let text = "# Punch List — Alpha\n\n## Items\n\n- [ ] Keep. <!-- id: aa11 -->\n  - Receipt: short\n  - Receipt: long\n";
+        let p = plan("alpha", text, None);
+        assert_eq!(p.items[0].receipt, "short");
+    }
+
+    #[test]
     fn a_list_names_workers_only_for_work_still_open() {
         let list = |contract: &str, items: &str| {
             format!("# Punch List — n\n\n## Workers\n\n{contract}\n\n## Items\n\n{items}\n")

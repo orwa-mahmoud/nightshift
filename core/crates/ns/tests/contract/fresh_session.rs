@@ -2496,6 +2496,32 @@ fn a_paused_shift_given_another_members_settings_is_refused_before_any_offer() {
     assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
 }
 
+/// A shift keeps the settings it started with. A member's settings named when it goes on are laid over
+/// them, and every other setting stays as it was.
+#[test]
+fn a_paused_shift_that_goes_on_with_a_members_settings_takes_them_and_keeps_the_rest() {
+    nightshift_application::connect(nightshift_infra::adapters());
+    let f = waiting("fresh-paused-member", "");
+    f.file("settings/mina.json", "{ \"watchMinutes\": 7 }");
+    start_and_pause(&f, &[]);
+    let value = |name: &str| {
+        let site = nightshift_application::project::site::Site::open(
+            &f.project,
+            Some("bank-file".to_owned()),
+        )
+        .expect("the shift opens");
+        let held = nightshift_application::rules::freeze::read(&site).expect("its settings");
+        let one = held.settings.iter().find(|setting| setting.name == name);
+        one.map(|setting| setting.value.clone()).expect("a setting")
+    };
+    let receipts = value("receipts.enabled");
+    assert_ne!(value("watchMinutes"), serde_json::json!(7));
+    f.file("rules.json", "{ \"receipts\": { \"enabled\": false } }");
+    start_and_pause(&f, &["--settings", "mina"]);
+    assert_eq!(value("watchMinutes"), serde_json::json!(7));
+    assert_eq!(value("receipts.enabled"), receipts);
+}
+
 /// Open-ended work needs an end. A paused shift given none is refused, with no offer; given one
 /// now, it is offered the fresh session, though the end is not kept before the owner answers.
 #[test]

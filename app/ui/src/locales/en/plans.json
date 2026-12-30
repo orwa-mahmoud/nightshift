@@ -728,7 +728,6 @@
     "countWithin": "Enter a whole number from {{min}} to {{max}}."
   },
   "team": {
-    "label": "Who works on what",
     "main": {
       "says": {
         "none": "You choose the agent when you start the plan. It runs the plan and hands items out.",
@@ -772,7 +771,6 @@
       }
     },
     "review": {
-      "label": "Review of every item",
       "says": "A Reviewer reads each finished item before it counts as done. Without one, no other agent reads it."
     },
     "directs": {

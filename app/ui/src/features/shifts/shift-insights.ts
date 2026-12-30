@@ -53,8 +53,6 @@ const peakOf = (intervals: readonly (readonly [number, number])[]): number => {
   return peak;
 };
 
-/** The shift's decisions as the server counted them from its records; an answer with no recorded time has no event, so events cannot count them. */
-
 /**
  * The shift's own moments. A person's answer may come days later, and a question parked while the plan was
  * written came before the shift: neither is the shift at work. A shift whose only moments are questions keeps them.
