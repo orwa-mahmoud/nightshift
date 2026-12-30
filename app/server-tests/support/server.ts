@@ -51,6 +51,12 @@ export const temporaryFolder = async (prefix: string): Promise<string> => {
  */
 export const removeFolder = (folder: string): Promise<void> => rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 
+/**
+ * Whether `name` is a lock a running command holds for a moment: `.lock.d`, `.settings.lock.d` and
+ * their like, or the folder beside one, such as `.lock.d.8976-2`, that it is made in and removed from.
+ */
+export const isLock = (name: string): boolean => /\.lock\.d(?:\.\d+-\d+)?$/.test(name);
+
 /** Every person, as Windows names them in a file's rights. */
 const EVERYBODY = "*S-1-1-0";
 
