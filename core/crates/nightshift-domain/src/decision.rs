@@ -178,7 +178,7 @@ pub const DECIDED_BY: &str = "decided-by";
 pub const HOW: &str = "how";
 /// The agent that wrote the record, by its program and model.
 pub const RECORDED_BY: &str = "recorded-by";
-/// The person a recorded decision was written down for.
+/// The person a recorded decision was written down for, or who asked the agent to choose.
 pub const FOR: &str = "for";
 /// The person who approved a decision an agent made.
 pub const CONFIRMED_BY: &str = "confirmed-by";
@@ -223,6 +223,14 @@ impl Maker {
     #[must_use]
     pub fn by_agent(&self) -> bool {
         self.decided_by == AGENT
+    }
+
+    /// Who answers a decision that an agent made and wrote down; `None` for a person's, or for an agent
+    /// nobody could name.
+    #[must_use]
+    pub fn answerer(&self) -> Option<crate::person::Actor> {
+        (self.by_agent() && !self.recorded_by.is_empty())
+            .then(|| crate::person::Actor::new(&*self.recorded_by, ""))
     }
 
     /// Whether the person has not confirmed a default the agent chose with nobody asked.

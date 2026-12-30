@@ -763,8 +763,10 @@ fn a_decision_the_agent_was_asked_to_choose_names_the_agent() {
     let text = crate::support::read_record(&file).expect("the decision reads");
     assert_eq!(record::get(&text, "decided-by"), "agent");
     assert_eq!(record::get(&text, "how"), "asked-to-choose");
-    assert_eq!(record::get(&text, "for"), "");
+    assert_eq!(record::get(&text, "for"), "Ana");
     assert_eq!(record::get(&text, "recorded-by"), "Claude Code (Opus 5.6)");
+    assert_eq!(record::get(&text, "by"), "Claude Code (Opus 5.6)");
+    assert!(!text.contains("answered by Ana"), "{text}");
 }
 
 /// Approving a default the agent chose keeps who made it first and names who confirmed it.

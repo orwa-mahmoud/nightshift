@@ -330,6 +330,8 @@ fn record_made(c: &Call) -> Result<(), u8> {
     } else {
         conversations::remember(&site, host, &session).map_err(|e| unwritten(&e))?
     };
+    // What the agent chose is its own answer: the record names the person as who asked for it.
+    let by = maker.answerer().unwrap_or(by);
     let made = decision::Made {
         title: &title,
         why: &why,

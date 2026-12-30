@@ -87,6 +87,7 @@ pub fn recorded(
             decided_by: nightshift_domain::decision::AGENT.to_owned(),
             how: nightshift_domain::decision::ASKED_TO_CHOOSE.to_owned(),
             recorded_by: agent,
+            for_person: person.to_owned(),
             ..nightshift_domain::decision::Maker::default()
         }
     } else {
