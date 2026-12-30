@@ -1,10 +1,9 @@
 import { MathUtils } from "three";
 import { type SeatedFigure, TABLE_POSES, type TablePose } from "./competition";
-import type { DirectedFigure, Posture, Swing } from "./figure";
+import { type DirectedFigure, posture, type Posture, type Swing } from "./figure";
 
 const REST: Swing = { raise: -0.5, out: 0 };
 const swing = (raise: number, out = 0): Swing => ({ raise, out });
-const posture = (left: Swing, right: Swing, lean = 0): Posture => ({ arms: [left, right], lean });
 
 /** The upper body in each pose of the judging table, `held` gestures after it began. What somebody holds is in the right hand. */
 const POSTURES: Readonly<Record<TablePose, (held: number) => Posture>> = {

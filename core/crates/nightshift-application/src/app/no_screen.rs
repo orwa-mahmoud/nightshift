@@ -5,8 +5,8 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use crate::rules::labels::{none_named, PRIORITIES};
 use nightshift_domain::fits;
-use nightshift_infra::labels::{none_named, PRIORITIES};
 
 use super::contract::{list, value};
 use super::drafts;
@@ -52,10 +52,10 @@ fn answer_fits(folder: &Path, id: &str, args: &Map<String, Value>) -> Result<(),
         return Ok(());
     }
     let site = plans::site(folder).map_err(|e| refused(id, e))?;
-    if nightshift_infra::plans::taking(&site, plan).is_some() {
+    if crate::planning::plans::taking(&site, plan).is_some() {
         return Ok(());
     }
-    let why = nightshift_infra::plans::no_plan(&site, plan);
+    let why = crate::planning::plans::no_plan(&site, plan);
     Err(format!(
         "{why}. To start a new one, give its name with newPlan"
     ))
@@ -104,11 +104,14 @@ pub fn run(key: &str, args: &Map<String, Value>) -> Result<Value, String> {
             .filter(|(_, v)| v != "")
             .collect();
         // Named, so an answer given before this one stays and this one is refused.
-        let name = nightshift_infra::ids::uuid()
+        let name = crate::record::ids::uuid()
             .map_err(|e| format!("the answer could not be named: {e}"))?;
         body.insert("submission".into(), json!(name));
-        decision =
-            Some(plans::answer(folder, id, &Value::Object(body)).map_err(|e| refused(id, e))?);
+        decision = Some(
+            plans::answer(folder, id, &Value::Object(body), false)
+                .map_err(|e| refused(id, e))?
+                .0,
+        );
     }
     let d = decision.ok_or_else(|| format!("{key} was given nothing to change"))?;
     Ok(

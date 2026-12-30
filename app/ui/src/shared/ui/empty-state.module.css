@@ -1,5 +1,16 @@
+/* A list's own: words never stand on the page's pattern, so it has a surface unless what it is in has one. */
 .small {
+  composes: glass from "./surfaces.module.css";
   padding: var(--mantine-spacing-xl) var(--mantine-spacing-md);
+  border-radius: calc(20px * var(--app-corner-scale, 1));
+}
+
+:is(:global(.mantine-Paper-root), [data-panel], [role="dialog"]) .small {
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0;
+  box-shadow: none;
 }
 
 /* A page's own empty state: a calm surface of its own, clear of the page's pattern. */

@@ -30,7 +30,7 @@ pub fn contract_text(entry: &str) -> String {
     let mut out = String::new();
     let mut skipping = false;
     for (at, raw) in entry.split_terminator('\n').enumerate() {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if at == 0 && line.starts_with("# ") {
             continue;
         }
@@ -94,7 +94,7 @@ pub fn with_contract(template: &str, contract: &str) -> String {
 pub fn new_from_template(name: &str, filled: &str) -> String {
     let mut out = format!("# Punch List — {name}\n");
     for line in filled.split_terminator('\n').skip(1) {
-        let plain = line.strip_suffix('\r').unwrap_or(line);
+        let plain = crate::line_ends::bare(line);
         if plain
             .strip_prefix("## Items")
             .is_some_and(|rest| rest.chars().all(char::is_whitespace))
@@ -122,7 +122,7 @@ pub fn insert_items(plan: &str, add: &str) -> String {
         }
     };
     for raw in plan.split_terminator('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if !items {
             out.push_str(raw);
             out.push('\n');
@@ -214,10 +214,12 @@ pub fn split_items(text: &str, split: Split<'_>) -> String {
         below: false,
         item: None,
         got: false,
+        held: Held::default(),
     };
     for raw in text.split_terminator('\n') {
         splitter.line(raw);
     }
+    splitter.flush_held();
     if splitter.head {
         splitter.out.push_str(&splitter.blanks);
     }
@@ -238,6 +240,16 @@ struct Splitter<'a> {
     item: Option<bool>,
     /// The one item a `One` split keeps was found.
     got: bool,
+    /// The item `Open` and `Rest` are still reading, kept or dropped once its closing is known.
+    held: Held,
+}
+
+/// An item whose lines wait until its closing is known.
+#[derive(Default)]
+struct Held {
+    text: String,
+    mark: Option<u8>,
+    closed: bool,
 }
 
 impl Splitter<'_> {
@@ -253,9 +265,13 @@ impl Splitter<'_> {
     }
 
     fn line(&mut self, raw: &str) {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        let line = crate::line_ends::bare(raw);
         if !self.below {
             self.contract(raw, line);
+            return;
+        }
+        if matches!(self.split, Split::Open | Split::Rest) {
+            self.held_line(raw, line);
             return;
         }
         if line.is_empty() {
@@ -274,6 +290,72 @@ impl Splitter<'_> {
             }
         }
         self.blanks.clear();
+    }
+
+    /// `Open` and `Rest` wait until the item's lines are read: a closed item is not open work.
+    fn held_line(&mut self, raw: &str, line: &str) {
+        if line.is_empty() {
+            self.blanks.push_str(raw);
+            self.blanks.push('\n');
+            return;
+        }
+        if let Some(mark) = item_mark(line) {
+            let lead = self.flush_held();
+            if self.blanks.is_empty() {
+                self.blanks = lead;
+            }
+            self.held.mark = Some(mark);
+            self.held.closed = false;
+            if self.head {
+                self.held.text.push_str(&self.blanks);
+            }
+            self.held.text.push_str(raw);
+            self.held.text.push('\n');
+            self.blanks.clear();
+            return;
+        }
+        if !line.starts_with(|c: char| c.is_whitespace()) {
+            self.flush_held();
+            if self.head {
+                self.push_after_blanks(raw);
+            }
+            self.blanks.clear();
+            return;
+        }
+        if self.held.mark.is_some() {
+            self.held.text.push_str(&self.blanks);
+            self.held.text.push_str(raw);
+            self.held.text.push('\n');
+            if crate::item_closing::in_body(&[line]).is_some() {
+                self.held.closed = true;
+            }
+        } else if self.head {
+            self.push_after_blanks(raw);
+        }
+        self.blanks.clear();
+    }
+
+    /// Keeps or drops the item in hand, and gives back the blank lines above one that was dropped, for
+    /// the item that takes its place.
+    fn flush_held(&mut self) -> String {
+        let Some(mark) = self.held.mark.take() else {
+            return String::new();
+        };
+        let open_work = mark == b' ' && !self.held.closed;
+        let kept = match self.split {
+            Split::Open => open_work,
+            Split::Rest => !open_work,
+            _ => false,
+        };
+        if kept {
+            self.out.push_str(&self.held.text);
+        }
+        self.held.closed = false;
+        let held = std::mem::take(&mut self.held.text);
+        if kept {
+            return String::new();
+        }
+        held.chars().take_while(|c| *c == '\n').collect()
     }
 
     /// A line above the items, which only the splits that keep the contract keep.
@@ -352,6 +434,21 @@ mod tests {
             list.replace(&format!("\n{item}"), "")
         );
         assert_eq!(split_items(list, Split::One("bb22")), item);
+    }
+
+    #[test]
+    fn a_closed_item_stays_with_the_rest_and_is_not_open_work() {
+        let list = "# P\n\n## Items\n\n- [ ] **1. A.** <!-- id: aa11 -->\n  - Closed as already done by the owner on 2026-12-29\n- [ ] **2. B.** <!-- id: bb22 -->\n";
+        let closed = "- [ ] **1. A.** <!-- id: aa11 -->\n  - Closed as already done by the owner on 2026-12-29\n";
+        let open = "- [ ] **2. B.** <!-- id: bb22 -->\n";
+        assert_eq!(
+            split_items(list, Split::Open),
+            format!("# P\n\n## Items\n\n{open}")
+        );
+        assert_eq!(
+            split_items(list, Split::Rest),
+            format!("# P\n\n## Items\n\n{closed}")
+        );
     }
 
     #[test]

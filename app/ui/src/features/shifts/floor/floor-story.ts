@@ -1,3 +1,4 @@
+import type { NightEvent } from "../night";
 import { SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
 import type { TimelineEvent } from "@contracts/timeline";
 import { standingOf } from "@shared/shifts/standing";
@@ -7,7 +8,7 @@ export const timesOf = (events: readonly Pick<TimelineEvent, "at">[]): readonly 
 
 /** What the scene shows: the moments up to an instant, and what no moment says of the shift by then: that its own agent was gone, or that it was over. */
 export interface ShownStory {
-  readonly events: readonly TimelineEvent[];
+  readonly events: readonly NightEvent[];
   readonly at: number;
   readonly deserted: boolean;
   readonly finished: boolean;

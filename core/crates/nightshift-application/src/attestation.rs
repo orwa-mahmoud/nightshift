@@ -5,33 +5,46 @@
 //! call. Authority is weighed apart from whether a signature holds, and verification never
 //! claims completeness.
 
+mod acting;
 mod actions;
 mod checking;
 mod devices;
+mod shown;
 
 use std::collections::BTreeSet;
 
+use crate::project::person;
+use crate::project::person::{Nameless, Setting};
+use crate::project::site::Site;
+use crate::record::attestation::{self as keys, HeldKey, Vault};
 use nightshift_domain::calendar::utc_epoch;
 use nightshift_domain::person::Actor;
 use nightshift_domain::roster::{Entry, KeyKind, Line, Op};
-use nightshift_infra::attestation::{self as infra, HeldKey, Vault};
-use nightshift_infra::person;
-use nightshift_infra::person::{Nameless, Setting};
-use nightshift_infra::site::Site;
 
-use crate::ports::Signatures;
 use devices::Read;
 
+pub use acting::{
+    after_act, after_verb, app_act, app_env, ask_after, before_act, before_verb,
+    confirm_in_terminal, did_in, did_of_call, grant_actions, request, seal, session_here,
+    setting_covers, sign_answered, tell, turn_on_key, warning_in, AfterAct, Did, SealError,
+    APP_ACT, CONFIRM_WORD, WARNING_MARK,
+};
 pub use actions::{dispute, grant, record, ActionRequest, GrantRequest, Recorded};
 pub use checking::{alerts_for, verify, Checked, Report};
-pub use devices::{endorse, keys, register, revoke, rotate, trust_key};
+pub use devices::{endorse, ensure_signing_device, keys, register, revoke, rotate, trust_key};
+pub use shown::{ask, on_app_message, on_prompt, shown_at, shown_of, Shown};
 
-/// How the person showed they were there: a click on the app's own screen, or their typed
-/// confirmation in a terminal. Only a transport that saw it constructs one.
+/// How the person showed they were there: a click on the app's own screen, their typed
+/// confirmation in a terminal, a bound yes in a chat, or the setting they turned on, which
+/// lets an agent be given a key of its own. Only a transport that saw it constructs one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
     Clicked,
     Confirmed,
+    /// A yes in a chat, bound to the act that was shown.
+    Said,
+    /// The person's own setting, "Sign what I do", which allows a grant and nothing else.
+    Setting,
 }
 
 /// Who signs an action.
@@ -77,7 +90,6 @@ fn failed(e: String) -> AttestError {
 pub struct Context<'a> {
     pub site: &'a Site,
     pub vault: &'a Vault,
-    pub signatures: &'a dyn Signatures,
     /// The stream this person's actions and roster entries go to on this machine.
     pub writer: String,
     /// Now, as a UTC moment.
@@ -87,7 +99,7 @@ pub struct Context<'a> {
 /// The stream the person's actions go to on this machine.
 #[must_use]
 pub fn writer() -> String {
-    nightshift_infra::events::writer("attest")
+    crate::shift::events::writer("attest")
 }
 
 fn unnamed(n: Nameless) -> AttestError {
@@ -143,7 +155,7 @@ fn now(ctx: &Context<'_>) -> Done<(String, i64)> {
 }
 
 fn new_id() -> Done<String> {
-    nightshift_infra::ids::uuid().map_err(failed)
+    crate::record::ids::uuid().map_err(failed)
 }
 
 /// The workspace id the roster names, written first when it names none.
@@ -168,7 +180,7 @@ fn workspace(ctx: &Context<'_>, read: &Read) -> Done<String> {
         replaced_by: None,
         signed_by: String::new(),
     };
-    infra::append_roster(
+    keys::append_roster(
         ctx.site,
         &ctx.writer,
         &Line {
@@ -181,5 +193,5 @@ fn workspace(ctx: &Context<'_>, read: &Read) -> Done<String> {
 }
 
 fn held(ctx: &Context<'_>) -> Done<Vec<HeldKey>> {
-    ctx.signatures.held().map_err(failed)
+    keys::held(ctx.vault).map_err(failed)
 }

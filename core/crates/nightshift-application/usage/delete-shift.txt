@@ -1,0 +1,25 @@
+ns delete-shift — delete one paused shift, finished shift, or shift that never armed, that the owner does not want to keep.
+
+  ns delete-shift --shift NAME --check
+      lists each worktree of the shift, the uncommitted files in it, each branch with whether it
+      is merged and into which branch, or how many commits would be lost, and what stays when a
+      box is left unticked. A branch is merged when its tip is in another local or remote-tracking
+      branch. Writes nothing.
+
+  ns delete-shift --shift NAME --name NAME [--worktree PATH]... [--uncommitted PATH]... [--branch NAME]...
+      [--shown-uncommitted PATH --shown-file FILE...]...
+      deletes the shift after the name is typed. Only a worktree, the uncommitted work of a
+      worktree, or a branch named here goes. A worktree that holds uncommitted work goes only
+      when --uncommitted names it too. When only --uncommitted names a worktree, each listed
+      tracked file is put back to HEAD, each listed untracked file is removed, and the worktree
+      and its branch stay. --shown-uncommitted with the --shown-file names the window showed
+      refuses the delete when those files are not the ones there now. What is not named stays.
+      Merged work stays in the branch it was merged into.
+
+Without --shift it uses NIGHTSHIFT_SHIFT; otherwise it refuses and asks for --shift.
+It is refused while the shift is at work, while anyone works on it, when the typed name is not the
+shift's folder, when a worktree or branch is not this shift's, when the uncommitted files are not
+the ones shown, when a path is a link, when Git cannot say what deleting a branch would lose, and
+for the owner's own checkout or its current branch.
+
+Exit: 0 listed or deleted · 1 usage · 2 refused, with the reason and its repair

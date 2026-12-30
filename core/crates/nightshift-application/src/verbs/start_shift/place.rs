@@ -1,18 +1,26 @@
 //! The plan as the shift's punch list, with rules and an end of its own.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::checkout::work_target;
+use crate::filing::archive;
+use crate::planning::plan_choice;
+use crate::project::scaffold;
+use crate::project::state_dir::is_plain_file;
+use crate::record::shared_text;
+use crate::record::trail;
+use crate::shift::deadline;
+use crate::shift::deadline::Ask;
+use crate::shift::fence;
+use crate::shift::shifts;
+use crate::system::clock;
 use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::punch::shift_name;
 use nightshift_domain::shift_choices::Choices;
-use nightshift_infra::deadline::Ask;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{
-    archive, clock, deadline, fence, plan_choice, scaffold, shared_text, shifts, trail, work_target,
-};
 
 use super::{ok, Opts, Run};
 
@@ -29,7 +37,7 @@ pub(super) fn place(r: &Run) -> Result<(), u8> {
     let text = r
         .site
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .unwrap_or_default();
     own_rules(r, &text)
 }
@@ -62,7 +70,7 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
     if let Some(from) = &r.moved_from {
         let active = rendered(r, from);
         if active != r.snapshot {
-            nightshift_infra::punch_file::change(&punch, &r.snapshot, &active).map_err(|e| {
+            crate::shift::punch_file::change(&punch, &r.snapshot, &active).map_err(|e| {
                 crate::verbs::refuse(
                     &format!("punch-list could not write {name}: {e}"),
                     Some(&crate::verbs::write_again(&r.site)),
@@ -70,7 +78,7 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
             })?;
         }
         // A plan written by hand starts with its items' names and links in order.
-        if let Err(e) = nightshift_infra::punch_file::tidy(&punch) {
+        if let Err(e) = crate::shift::punch_file::tidy(&punch) {
             eprintln!(
                 "start-shift: the links between the items were not written; run ns pages: {e}"
             );
@@ -89,7 +97,7 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
 /// is not a plain file.
 pub(super) fn list_in_place(r: &Run) -> Result<(), u8> {
     let punch = r.site.path("punch-list").unwrap_or_default();
-    if let Some(damage) = nightshift_infra::punch_file::unread(&punch) {
+    if let Some(damage) = crate::shift::punch_file::unread(&punch) {
         return Err(crate::verbs::refuse(
             &format!(
                 "punch-list {} cannot be read: {}",
@@ -99,7 +107,7 @@ pub(super) fn list_in_place(r: &Run) -> Result<(), u8> {
             Some(damage.repair),
         ));
     }
-    let held = nightshift_infra::punch_file::read(&punch).unwrap_or_default();
+    let held = crate::shift::punch_file::read(&punch).unwrap_or_default();
     if is_plain_file(&punch) && slug(&shift_name(&held)) == r.key {
         return Ok(());
     }
@@ -177,13 +185,13 @@ fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
     let Some(file) = r.site.path("deadline") else {
         return Ok(());
     };
-    if fs::symlink_metadata(&file).is_ok() && !fence::deadline_passed(&r.site) {
+    if file.is_named() && !fence::deadline_passed(&r.site) {
         return Ok(());
     }
-    let until = nightshift_infra::clock::epoch_now()
+    let until = crate::system::clock::epoch_now()
         + i64::try_from(hours.saturating_mul(3600)).unwrap_or(i64::MAX);
     let made = file.parent().map_or(Ok(()), fs::create_dir_all);
-    made.and_then(|()| nightshift_infra::write::replace(&file, &format!("{until}\n")))
+    made.and_then(|()| crate::system::write::replace(&file, &format!("{until}\n")))
         .map_err(|e| {
             crate::verbs::refuse(
                 &format!("deadline could not write {}: {e}", file.display()),

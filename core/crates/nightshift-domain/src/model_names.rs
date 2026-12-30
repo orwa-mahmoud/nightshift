@@ -28,10 +28,7 @@ pub fn shown(model: &str) -> String {
         return model.to_owned();
     };
     let version: Vec<&str> = parts
-        .take_while(|p| {
-            p.split('.')
-                .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        })
+        .take_while(|p| p.split('.').all(crate::words::is_digits))
         .collect();
     let mut out = if family.chars().count() <= ACRONYM_LENGTH {
         family.to_uppercase()

@@ -216,7 +216,7 @@ impl LayoutTable {
         let mut paths = HashMap::new();
         let mut parent_keys = HashSet::new();
         for (index, line) in text.lines().enumerate() {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+            let line = crate::line_ends::bare(line);
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -295,7 +295,7 @@ pub trait StateView {
 #[must_use]
 pub fn layout_version(view: &dyn StateView) -> u32 {
     let line = view.state_version_line().unwrap_or_default();
-    let line = line.strip_suffix('\r').unwrap_or(&line);
+    let line = crate::line_ends::bare(&line);
     let well_formed = !line.is_empty()
         && line.bytes().all(|b| b.is_ascii_digit())
         && !(line.len() > 1 && line.starts_with('0'))
@@ -370,10 +370,14 @@ pub fn shifts(view: &dyn StateView) -> Vec<String> {
 /// item's agent `shifts/<parent>/agents/<role>-<item>` when that folder exists.
 #[must_use]
 pub fn shift_dir(view: &dyn StateView, name: &str) -> Option<String> {
+    shift_dir_at(view, layout_version(view), name)
+}
+
+/// [`shift_dir`] in a state folder known to be of layout `version`.
+fn shift_dir_at(view: &dyn StateView, version: u32, name: &str) -> Option<String> {
     if !shift_name_ok(name) {
         return None;
     }
-    let version = layout_version(view);
     let root = shifts_folder_at(version);
     let top = format!("{root}/{name}");
     if view.is_folder(&top) {
@@ -430,13 +434,11 @@ impl Layout<'_> {
         let rel = format!("{dir}/{}", shift_tail(record).unwrap_or(record));
         let text = self.view.read_text(&rel)?;
         let prefix = format!("{field}=");
-        text.lines()
-            .map(|line| line.strip_suffix('\r').unwrap_or(line))
-            .find_map(|line| {
-                line.strip_prefix(&prefix)
-                    .filter(|v| !v.is_empty())
-                    .map(str::to_owned)
-            })
+        text.lines().map(crate::line_ends::bare).find_map(|line| {
+            line.strip_prefix(&prefix)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned)
+        })
     }
 
     /// The path of `key` relative to the state folder, `instance` filling a family's `*`.
@@ -456,7 +458,8 @@ impl Layout<'_> {
                     shift = parent;
                 }
             }
-            rel = match shift_dir(self.view, &shift).filter(|_| shift != UNNAMED_SHIFT) {
+            rel = match shift_dir_at(self.view, version, &shift).filter(|_| shift != UNNAMED_SHIFT)
+            {
                 Some(dir) => format!("{dir}/{tail}"),
                 None => format!("{}/{shift}/{tail}", shifts_folder_at(version)),
             };

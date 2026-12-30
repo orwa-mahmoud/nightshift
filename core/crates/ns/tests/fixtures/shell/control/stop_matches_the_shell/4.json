@@ -29,7 +29,7 @@
       "root": 0,
       "path": ".home/.config/nightshift/machine-id",
       "bytes": {
-        "text": "ukwc\n"
+        "text": "tlb3\n"
       }
     },
     {
@@ -43,14 +43,14 @@
       "root": 0,
       "path": ".nightshift/STOP",
       "bytes": {
-        "text": "stopped by owner · 2026-12-12 04:44:20 (UTC+04:00)\n"
+        "text": "stopped by owner · 2026-12-12 00:47:17 (UTC+04:00)\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 04:44:20 (UTC+04:00) · stopped by owner\n"
+        "text": "2026-12-12 00:47:17 (UTC+04:00) · stopped by owner\n"
       }
     },
     {
@@ -64,7 +64,7 @@
       "root": 0,
       "path": ".nightshift/usage/pauses.tsv",
       "bytes": {
-        "text": "1797727460\towner stop-work\n"
+        "text": "1798577237\towner stop-work\n"
       }
     }
   ]

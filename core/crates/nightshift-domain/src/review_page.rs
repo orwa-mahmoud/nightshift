@@ -13,6 +13,8 @@ pub const FINDINGS: &str = "## Findings";
 const VERDICT: &str = "- Verdict: ";
 /// The line of a page that says who reviews.
 pub const REVIEWER: &str = "- Reviewer: ";
+const ROUND: &str = "- Round: ";
+const BY_REVIEWER: &str = " \u{b7} Reviewer ";
 const FIXED: &str = "fixed, as review ";
 const SET_ASIDE: &str = "set aside by the Coordinator: ";
 const SERIOUS: &str = "serious";
@@ -141,11 +143,48 @@ impl Finding {
     }
 }
 
+/// Which Reviewer of an item gives a review, and in which round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Turn {
+    /// From 1; every Reviewer reads the same work once in a round.
+    pub round: u32,
+    /// The Reviewer's number, as the plan lists them.
+    pub reviewer: usize,
+}
+
+impl Turn {
+    /// Its line on the page, for one of `of` Reviewers.
+    #[must_use]
+    pub fn line(self, of: usize) -> String {
+        if of < 2 {
+            return format!("{ROUND}{}", self.round);
+        }
+        format!(
+            "{ROUND}{}{BY_REVIEWER}{} of {of}",
+            self.round, self.reviewer
+        )
+    }
+
+    fn parse(line: &str) -> Option<Self> {
+        let said = line.strip_prefix(ROUND)?;
+        let (round, reviewer) = match said.split_once(BY_REVIEWER) {
+            Some((round, rest)) => (round, rest.split_whitespace().next()?.parse().ok()?),
+            None => (said, 1),
+        };
+        Some(Self {
+            round: round.trim().parse().ok()?,
+            reviewer,
+        })
+    }
+}
+
 /// What a page says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Page {
     /// Who reviews, as the page names it; empty where it does not.
     pub reviewer: String,
+    /// Where the page says none, the one Reviewer of its item gave it, in a round of its own.
+    pub turn: Option<Turn>,
     /// `None` while the review gave none.
     pub verdict: Option<Verdict>,
     /// When it was given, as the page writes it; empty where it does not.
@@ -156,6 +195,15 @@ pub struct Page {
 }
 
 impl Page {
+    /// Its turn, for the review `number`.
+    #[must_use]
+    pub fn turn_of(&self, number: u32) -> Turn {
+        self.turn.unwrap_or(Turn {
+            round: number,
+            reviewer: 1,
+        })
+    }
+
     /// The findings nobody settled yet.
     pub fn open(&self) -> impl Iterator<Item = &Finding> {
         self.findings.iter().filter(|f| !f.settled)
@@ -297,6 +345,7 @@ pub fn parse(text: &str) -> Page {
             .lines()
             .find_map(|line| line.strip_prefix(REVIEWER))
             .map_or_default(|who| who.trim().to_owned()),
+        turn: text.lines().find_map(Turn::parse),
         verdict,
         decided: decided.map_or_default(str::to_owned),
         ..Page::default()
@@ -403,6 +452,21 @@ mod tests {
         let (text, two) = add(&text, false, "A name");
         let text = decide(&text, Verdict::ChangesRequested, "2026-12-20 05:00");
         assert_eq!((one, two), (1, 2));
+        assert_eq!(parse(&text).turn_of(4).round, 4);
+        let turn = Turn {
+            round: 2,
+            reviewer: 3,
+        };
+        let one_of_three = format!("{text}\n{}\n", turn.line(3));
+        assert_eq!(parse(&one_of_three).turn, Some(turn));
+        let alone = format!("{text}\n{}\n", turn.line(1));
+        assert_eq!(
+            parse(&alone).turn_of(9),
+            Turn {
+                round: 2,
+                reviewer: 1
+            }
+        );
         assert!(text.contains("- Reads: the work of b, commit abc\n- Verdict: changes requested · 2026-12-20 05:00\n\n## Findings\n\n- [ ] 1. serious · It loses the file\n- [ ] 2. minor · A name\n"), "{text}");
         assert!(text.contains("\nIn my own words.\n"), "{text}");
         let page = parse(&text);

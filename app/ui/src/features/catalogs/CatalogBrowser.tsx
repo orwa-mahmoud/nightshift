@@ -22,7 +22,6 @@ import { EntryView } from "./EntryView";
 import { Taken, type TakenBy } from "./Taken";
 import { type TreeFilter, buildTree, entriesUnder, parentOf } from "./tree";
 import { FolderBody, type MoveEntry, type Sort, SORTS } from "./CatalogTree";
-import { ProjectSelect, useChosenProject } from "./ProjectSelect";
 import { CatalogTools } from "./CatalogTools";
 import { SearchResults } from "./SearchResults";
 
@@ -36,16 +35,28 @@ interface Open {
   readonly fresh?: boolean;
 }
 
+interface Props {
+  readonly place: CatalogPlace;
+  readonly catalogs: readonly Catalog[];
+  readonly name: string;
+  readonly onName: (name: string) => void;
+  /** Whether only what the project keeps for itself shows. */
+  readonly ownOnly?: boolean;
+  /** Shows everything the project reads. */
+  readonly onEverything?: () => void;
+}
+
 /**
- * The catalogs of one project, as the catalogs page shows them: the kind the rail picked, as its
+ * The catalogs of one place, every project's or one project's: the kind the rail picked, as its
  * folders of entry cards, or, while words are searched, every kind's matches together, the profiles
  * in Settings among them. Search, sources, hidden entries and the order reach every level; an entry opens in the full view; every
  * change is made by `ns catalog`.
  */
-export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ place: CatalogPlace; catalogs: readonly Catalog[]; name: string; onName: (name: string) => void }>) => {
+export const CatalogBrowser = ({ place, catalogs, name, onName, ownOnly = false, onEverything }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const catalog = catalogs.find((candidate) => candidate.name === name);
-  const [filter, setFilter] = useState<TreeFilter>(NO_FILTER);
+  const [asked, setAsked] = useState<TreeFilter>(NO_FILTER);
+  const filter = useMemo<TreeFilter>(() => ({ ...asked, ownOnly }), [asked, ownOnly]);
   const [chosenSort, setChosenSort] = useState<Sort | null>(null);
   // A catalog a person puts in order opens in that order; any other by name.
   const sorts = SORTS.filter((each) => each !== "order" || catalog?.ordered === true);
@@ -59,8 +70,6 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const typed = useRef<{ readonly key: string; readonly draft: EntryDraft } | null>(null);
   /** The move that waits for the person's word, since it would lose what is typed. */
   const [leaving, setLeaving] = useState<{ readonly go: () => void } | null>(null);
-  /** The project whose own folders are shown. */
-  const chosen = useChosenProject(place);
   const send = useCatalogChange(place, name);
   const scopes = scopesFor(place);
   const searching = filter.text.trim() !== "";
@@ -78,9 +87,9 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     else setLeaving({ go });
     return typed.current === null;
   };
-  /** Shows a kind, or one of its entries, and says whether it is shown. The profiles live in Settings, so that is where one opens. */
+  /** Shows a kind, or one of its entries, and says whether it is shown. The profiles of every project live in Settings, so that is where one opens. */
   const show = (catalogName: string, key: string | null): boolean => {
-    if (catalogName === PROFILES_CATALOG) {
+    if (place === null && catalogName === PROFILES_CATALOG) {
       void navigate(profilePath(key));
       return true;
     }
@@ -109,6 +118,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         <EntryView
           place={place}
           catalog={from}
+          catalogs={catalogs}
           entryKey={key}
           fresh={open?.fresh === true && open.key === key}
           onAsk={askHere}
@@ -118,7 +128,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         />
       ),
     }),
-    [place, open, askHere, taken],
+    [place, catalogs, open, askHere, taken],
   );
   const reading = useMemo<readonly RecordEntry[]>(() => {
     if (openCatalog === undefined || open === null) return [];
@@ -161,14 +171,15 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const onAsk = (catalogName: string, made: Ask) => { setAsk({ catalog: catalogName, ask: made }); };
   /** Why a catalog shows nothing: it holds nothing, everything in it is hidden, or nothing passes the filter. */
   const nothingShown = (of: Catalog): ViewState => {
+    if (ownOnly) return { kind: "empty", message: t("ofProject.none"), ...(onEverything === undefined ? {} : { action: { label: t("ofProject.everything"), onClick: onEverything } }) };
     if (of.entries.length === 0 && of.groups.length === 0) return { kind: "empty", message: t("filter.nothingYet"), action: { label: t("add.entry"), onClick: () => { onAsk(of.name, { kind: "newEntry", inside: "" }); } } };
-    if (filter.sources.length === 0 && !filter.showHidden) return { kind: "empty", message: t("filter.allHidden"), action: { label: t("filter.hidden"), onClick: () => { setFilter({ ...filter, showHidden: true }); } } };
+    if (filter.sources.length === 0 && !filter.showHidden) return { kind: "empty", message: t("filter.allHidden"), action: { label: t("filter.hidden"), onClick: () => { setAsked({ ...filter, showHidden: true }); } } };
     return { kind: "empty", message: t("filter.none") };
   };
 
   return (
     <Stack gap="md">
-      <CatalogTools catalogs={catalogs} listed={searching ? catalogs : catalogs.filter((each) => each === catalog)} filter={filter} onFilter={setFilter} sorts={sorts} sort={sort} onSort={setChosenSort} />
+      <CatalogTools catalogs={catalogs} listed={searching ? catalogs : catalogs.filter((each) => each === catalog)} filter={filter} onFilter={setAsked} sorts={sorts} sort={sort} onSort={setChosenSort} />
       <InPageBar slot="primary">
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
@@ -188,7 +199,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         catalog !== undefined &&
         root !== null && (
           <Stack gap="lg" data-testid="catalog-tree" data-catalog={catalog.name}>
-            <YourFolders catalog={catalog.name} projectId={chosen.projectId} project={<ProjectSelect label={t("dialog.project")} chosen={chosen} />} />
+            <YourFolders catalog={catalog.name} place={place} />
             <Problems problems={catalog.problems} onOpen={(key) => { openNow({ catalog: catalog.name, key }); }} />
             {root.entries.length === 0 && root.folders.length === 0 ? (
               <StateView state={nothingShown(catalog)} />

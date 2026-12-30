@@ -32,6 +32,7 @@ export const useActiveDecisionFilters = ({ filters, options, set, clear }: Reado
     ...labels,
     ...day("parkedFrom"),
     ...day("parkedTo"),
+    ...activeWhen(filters.decidedBy !== "", () => ({ id: "decidedBy", name: t("filters.decidedBy"), value: filters.decidedBy === "" ? "" : t(`maker.kind.${filters.decidedBy}`), remove: () => { set({ decidedBy: "" }); } })),
     ...picked("by", options.people, (person) => person),
     ...day("answeredFrom"),
     ...day("answeredTo"),

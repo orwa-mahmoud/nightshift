@@ -3,7 +3,9 @@
     "working": "工作时长",
     "paused": "暂停时长",
     "input": "输入",
-    "output": "输出"
+    "cache": "缓存",
+    "output": "输出",
+    "reasoning": "推理"
   },
   "unnamed": "未记录",
   "title": "用量",
@@ -18,11 +20,15 @@
     "working": "工作时长",
     "paused": "暂停时长",
     "input": "输入词元",
+    "cache": "缓存词元",
     "output": "输出词元",
+    "reasoning": "推理词元",
     "workingNote": "智能体工作所用的时间",
     "pausedNote": "班次暂停的时间",
     "inputNote": "新读取的内容，不含缓存",
-    "outputNote": "由智能体写出"
+    "cacheNote": "读取 {{read}}，写入 {{written}}",
+    "outputNote": "由智能体写出",
+    "reasoningNote": "已计入输出"
   },
   "board": {
     "order": "最长在前",
@@ -75,6 +81,10 @@
     "noFigures": "暂无数据",
     "off": "这个项目的记录已关闭。",
     "nothing": "这个项目还没有班次记录过电脑占用。",
-    "none": "这个班次没有数据。"
+    "none": "这个班次没有数据。",
+    "highestIdle": "单个班次的最高值；目前没有班次在运行",
+    "atMostMeans": "“最多”：多个程序共享的内存在每个程序中都计算了一次，因此班次的实际占用更低。",
+    "unrecorded_other": "另有 {{count}} 个班次没有数据。记录始于 {{when}}。",
+    "allUnrecorded_other": "这个项目的 {{count}} 个班次运行时没有记录电脑占用。"
   }
 }

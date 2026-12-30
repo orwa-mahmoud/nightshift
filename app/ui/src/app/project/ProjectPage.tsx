@@ -1,7 +1,7 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { DraftsPanel } from "@features/drafts/DraftsPanel";
-import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
+import { ProjectCatalogs } from "@features/catalogs/ProjectCatalogs";
 import { FindingsPanel } from "@features/findings/FindingsPanel";
 import { HealthPanel } from "@features/health/HealthPanel";
 import { WithArchiving } from "@features/shifts/use-archiving";
@@ -20,12 +20,10 @@ import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_CATALOGS_TAB, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, type ProjectTab } from "@shared/project-tabs";
-import { IconAdjustments, IconArchive, IconBug, IconChartBar, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes, IconRocket } from "@tabler/icons-react";
+import { FORMER_SHARING_PART, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_PART_PARAM, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, SETTINGS_PARTS, type ProjectTab } from "@shared/project-tabs";
+import { IconAdjustments, IconArchive, IconBooks, IconBug, IconChartBar, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes, IconRocket } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
-import { RuleSettings } from "@shared/settings/RuleSettings";
-import { PROJECT_SETTINGS } from "@shared/settings/rules";
 import { NotFound } from "../errors/NotFound";
 import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
@@ -38,6 +36,7 @@ import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
+import { ProjectSettingsTab } from "./ProjectSettingsTab";
 import { useProjectNames } from "@shared/project-names";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 
@@ -50,6 +49,7 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   archive: <IconArchive size={16} />,
   history: <IconHistory size={16} />,
   usage: <IconChartBar size={16} />,
+  catalogs: <IconBooks size={16} />,
   health: <IconStethoscope size={16} />,
   settings: <IconAdjustments size={16} />,
 };
@@ -101,7 +101,7 @@ const ProjectUsage = ({ projectId }: Readonly<{ projectId: string }>) => {
   return <UsagePanel projectId={projectId} running={now !== undefined && now.running.length > 0} />;
 };
 
-/** One project: its shifts, plans, drafts, decisions, open findings, archive, history, usage, health and settings, one view at a time; its catalogs have a page of their own. */
+/** One project: its shifts, plans, drafts, decisions, open findings, archive, history, usage, what it keeps of the catalogs, health and settings, one view at a time. */
 const OpenProject = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
@@ -126,6 +126,9 @@ const OpenProject = () => {
       { replace: true },
     );
   };
+  const now = useProjectsNow().of(projectId);
+  /** The parts that say how many in them wait for the person. */
+  const openIn: Readonly<Partial<Record<ProjectTab, number>>> = { decisions: now?.openDecisions.total ?? 0, findings: now?.openFindings.total ?? 0 };
   const { t: tHealth } = useTranslation(NAMESPACES.health);
   const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const panel = useChatPanel();
@@ -154,7 +157,7 @@ const OpenProject = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history (summaries and the decisions still in force), usage (time, tokens, models and computer use), health or settings. Its catalogs open on the catalogs page.",
+        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history (summaries and the decisions still in force), usage (time, tokens, models and computer use), catalogs (what it keeps for itself of them), health or settings.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -237,8 +240,10 @@ const OpenProject = () => {
       </Stack>
     );
   }
-  // A saved link to the project's old catalogs tab opens the catalogs page.
-  if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
+  // A saved link to what the project shares, once a part of Health, opens it in Settings.
+  if (requested === "health" && search.get(PROJECT_PART_PARAM) === FORMER_SHARING_PART) {
+    return <Navigate to={{ search: `?${new URLSearchParams({ [PROJECT_TAB_PARAM]: "settings", [PROJECT_PART_PARAM]: SETTINGS_PARTS.team }).toString()}` }} replace />;
+  }
   // A saved link that opened a usage view on History opens that view on Usage.
   if (requested === "history" && isHistoryUsageView(search.get(HISTORY_VIEW_PARAM))) {
     const next = new URLSearchParams(search);
@@ -253,7 +258,7 @@ const OpenProject = () => {
         <Stack gap="lg">
           {heading}
           <InPageBar slot="sections">
-            <ViewSwitch inBar label={name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
+            <ViewSwitch inBar label={name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value], open: openIn[value] }))} />
           </InPageBar>
           <SessionActions tab={tab} />
           {tab !== "health" && <SettingsDamaged projectId={projectId} />}
@@ -270,12 +275,9 @@ const OpenProject = () => {
           )}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "usage" && <ProjectUsage projectId={projectId} />}
+          {tab === "catalogs" && <ProjectCatalogs projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} withArchiving={WithArchiving} />}
-          {tab === "settings" && (
-            <Section title={t("project.tabs.settings")}>
-              <RuleSettings projectId={projectId} place={PROJECT_SETTINGS} opensAt={search.get(SETTING_PARAM)} />
-            </Section>
-          )}
+          {tab === "settings" && <ProjectSettingsTab projectId={projectId} opensAt={search.get(SETTING_PARAM)} />}
         </Stack>
       )}
     </QueryState>

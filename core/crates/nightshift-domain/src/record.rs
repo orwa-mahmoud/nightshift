@@ -2,11 +2,8 @@
 //! lines `key: value` (or `key:` when empty), then a line `---`. A file that does not open and close
 //! that way has no header, so every field is empty and so is the body.
 
+use crate::line_ends::bare;
 use crate::line_ends::without_mark;
-
-fn bare(line: &str) -> &str {
-    line.strip_suffix('\r').unwrap_or(line)
-}
 
 fn cr(line: &str) -> &'static str {
     if line.ends_with('\r') {

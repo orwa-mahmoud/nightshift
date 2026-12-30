@@ -6,13 +6,14 @@
 //! nearest entry above it. Reads and decides nothing else. Exit 0 listed, 1 usage or a draft that
 //! fails its check, 2 no catalog, no such key, or a template that is not a file.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::rules::catalog::{self, Reach};
 use nightshift_domain::catalog::{opening, problems, shift_line, Catalog};
-use nightshift_infra::catalog::{self, Reach};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
 
 const USAGE: &str = include_str!("../../usage/catalog-index.txt");
 const PREFIX: &str = "catalog-index";
@@ -71,10 +72,10 @@ pub fn run(args: &[String]) -> u8 {
         i += 2;
     }
     let root = root
-        .or_else(nightshift_infra::plugin::root)
+        .or_else(crate::installed::plugin::root)
         .unwrap_or_default();
-    let root = if root.is_dir() {
-        nightshift_infra::paths::resolved(&root).unwrap_or(root)
+    let root = if root.holds_folder() {
+        crate::system::fs::resolved(&root).unwrap_or(root)
     } else {
         root
     };
@@ -82,7 +83,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&catalog::no_catalog(&name), 1);
     };
     let site = (!project.is_empty())
-        .then(|| Site::open(Path::new(&project), super::named_shift()).ok())
+        .then(|| super::named_or_project(Path::new(&project)))
         .flatten();
     match mode {
         Mode::Template => {
@@ -105,7 +106,7 @@ pub fn run(args: &[String]) -> u8 {
 /// The shipped folder of a catalog, or the refusal when the plugin root holds none.
 fn shipped(root: &Path, row: &Catalog) -> Result<(), u8> {
     let dir = root.join(&row.shipped);
-    if dir.is_dir() {
+    if dir.holds_folder() {
         Ok(())
     } else {
         Err(fail(&format!("no catalog at {}", dir.display()), 2))

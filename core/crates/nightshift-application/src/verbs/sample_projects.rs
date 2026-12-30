@@ -2,21 +2,25 @@
 //! What each holds is in `samples/projects.json`; every record is written by the code that writes it
 //! for a real project, so a sample never drifts from the format.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::process::{Command, Run as _, Stdio};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
+use crate::planning::drafts;
+use crate::planning::plans::start_named;
+use crate::project::projects::{self, Change};
+use crate::project::site::Site;
+use crate::record::decision_pages;
+use crate::record::ids;
+use crate::record::named_files;
+use crate::system::clock::{local_now, Precision};
+use crate::system::write;
 use nightshift_domain::decision::{decision_file, parse, Context};
 use nightshift_domain::draft::{Draft, Kind};
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::plan_edit::{apply, Edit, Parts};
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::plans::start_named;
-use nightshift_infra::projects::{self, Change};
-use nightshift_infra::site::Site;
-use nightshift_infra::{decision_pages, drafts, ids, named_files, write};
 
 const USAGE: &str = include_str!("../../usage/sample-projects.txt");
 const PROJECTS: &str = include_str!("../../samples/projects.json");
@@ -71,8 +75,7 @@ fn ran(command: &mut Command, what: &str) -> Result<(), String> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
-    let mut command = Command::new("git");
-    command.arg("-C").arg(dir);
+    let mut command = crate::checkout::git::command(dir, &[]);
     for set in AUTHOR.into_iter().chain(["commit.gpgsign=false"]) {
         command.args(["-c", set]);
     }
@@ -80,7 +83,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
 }
 
 fn ns(args: &[&str], project: &Path) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = crate::system::env::current_exe().map_err(|e| e.to_string())?;
     let mut command = Command::new(exe);
     command.args(args).arg("--project").arg(project);
     ran(command.env_remove("NIGHTSHIFT_SHIFT"), args[0])
@@ -107,6 +110,7 @@ fn decide(site: &Site, p: &Value) -> Result<(), String> {
             item: String::new(),
             created: local_now(Precision::Minute),
             answered: String::new(),
+            maker: crate::host::who::parked(site),
         };
         let file = named_files::new_file(site, &dir, title)?;
         write::replace(&file, &decision_file(&bullet, &context)).map_err(|e| e.to_string())?;
@@ -140,7 +144,7 @@ fn plan(site: &Site, p: &Value) -> Result<(), String> {
     for one in list(p, "plans") {
         let name = text(one, "name");
         let file = start_named(site, name)?.file().to_path_buf();
-        let empty = nightshift_infra::punch_file::read(&file)
+        let empty = crate::shift::punch_file::read(&file)
             .map_err(|e| format!("{}: {e}", file.display()))?;
         let mut plan = empty.clone();
         let mut edits = vec![Edit::Gates {
@@ -156,8 +160,8 @@ fn plan(site: &Site, p: &Value) -> Result<(), String> {
                 parts: Parts {
                     what: Some(text(item, "what").to_owned()),
                     verify: Some(text(item, "verify").to_owned()),
-                    evidence: None,
                     commit: Some(text(item, "commit").to_owned()),
+                    ..Parts::default()
                 },
                 place: None,
             });
@@ -165,7 +169,7 @@ fn plan(site: &Site, p: &Value) -> Result<(), String> {
         for edit in &edits {
             plan = apply(&plan, edit).map_err(|e| format!("{name}: {e:?}"))?;
         }
-        nightshift_infra::punch_file::change(&file, &empty, &plan).map_err(|e| e.to_string())?;
+        crate::shift::punch_file::change(&file, &empty, &plan).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -181,7 +185,11 @@ fn find(site: &Site, p: &Value) -> Result<(), String> {
     let file = site
         .path("project-snag-log")
         .ok_or("the layout keeps no snag log for the project")?;
-    put(&file, &format!("# Snag Log\n\n{}\n", bullets.join("\n")))
+    put(
+        &file,
+        &format!("# Snag log\n\n---\n\n{}\n", bullets.join("\n")),
+    )?;
+    crate::record::snags::draw(site)
 }
 
 /// Makes one project under `root`.
@@ -251,7 +259,7 @@ pub fn run(args: &[String]) -> u8 {
     for p in &samples {
         let made = fs::create_dir_all(&to)
             .map_err(|e| e.to_string())
-            .and_then(|()| nightshift_infra::paths::resolved(&to).map_err(|e| e.to_string()))
+            .and_then(|()| crate::system::fs::resolved(&to).map_err(|e| e.to_string()))
             .and_then(|root| make(&root, p));
         let dir = match made {
             Ok(dir) => dir,

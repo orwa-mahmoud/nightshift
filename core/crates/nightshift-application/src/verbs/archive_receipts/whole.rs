@@ -1,14 +1,19 @@
 //! An ended shift filed whole, in one move of its folder.
 
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 
-use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{
-    archive_files as files, archive_journal, receipts, receipts_index, shift_folder, shift_history,
-    shift_page, unfinished,
-};
+use crate::filing::archive_files as files;
+use crate::filing::archive_filing::{Fatal, Filing, Leaves};
+use crate::filing::archive_journal;
+use crate::filing::shift_folder;
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::receipt::receipts;
+use crate::receipt::receipts_index;
+use crate::shift::shift_history;
+use crate::shift::shift_page;
+use crate::shift::unfinished;
 
 use super::parts::{
     file_own, file_punch_list, file_receipts, file_set_aside, file_set_aside_closed, open_count,
@@ -63,7 +68,7 @@ pub(super) fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     rebuild(site);
     let t = target(site, &date, rotate, begun.as_ref())?;
     if rotate {
-        if let Err(why) = nightshift_infra::resources::release_all(site, &run) {
+        if let Err(why) = crate::crew::resources::release_all(site, &run) {
             eprintln!("{VERB}: {why}");
         }
     }
@@ -269,7 +274,7 @@ fn file_closed_records(
     let unnoted = |e: std::io::Error| (2, format!("{VERB}: the copies were not noted: {e}"));
     repoint(f, site, &prefiled, &repointed);
     f.copies.renew(&copies).map_err(unnoted)?;
-    if f.dest.is_dir() {
+    if f.dest.holds_folder() {
         if let Err(e) = receipts_index::write_archive_index(
             site,
             &f.dest,
@@ -297,15 +302,15 @@ fn prepare(
     (date, o): (&str, &Opts),
     (rotate, whole): (bool, bool),
 ) {
-    if let Err(e) = nightshift_infra::receipts_ignore::complete(site) {
+    if let Err(e) = crate::receipt::receipts_ignore::complete(site) {
         eprintln!(
             "{VERB}: {} could not be completed, so the receipts repository may take in the raw data of filed shifts ({e})",
             site.name("gitignore")
         );
     }
     // The end of a shift does this too, and a shift can be filed without one.
-    if !site.path("ended").is_some_and(|f| f.is_file()) {
-        nightshift_infra::shared_records::settle(site);
+    if !site.path("ended").is_some_and(|f| f.holds_file()) {
+        crate::record::shared_records::settle(site);
     }
     if !rotate {
         return;

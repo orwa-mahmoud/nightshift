@@ -2,6 +2,11 @@
 //! and the app call, against CLIs that print known text. Every registered host is asked for what
 //! it offers, and a host registered only here, with a subset of capabilities, must do what it
 //! registered and refuse the rest without disturbing the others.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "a test prepares and reads the disk from outside the program"
+)]
 #![cfg(unix)]
 
 use std::fmt::Write as _;
@@ -19,15 +24,17 @@ use nightshift_application::app::connectors::{
 };
 use nightshift_application::app::schedules::{self, Launcher as _, Wanted};
 use nightshift_application::app::{agents, plugin};
+use nightshift_application::crew::tool_selection;
+use nightshift_application::crew::worker;
+use nightshift_application::host::accounts::Settings;
+use nightshift_application::host::host_adapter::{HostAdapter, Places};
+use nightshift_application::host::hosts::{self, Registration};
 use nightshift_application::host_registry::{self, Capabilities, EffortSupport};
+use nightshift_application::installed::installs::{self, Integration};
+use nightshift_application::project::site::Site;
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Purpose};
-use nightshift_infra::host_adapter::{HostAdapter, Places};
-use nightshift_infra::hosts::{self, Registration};
-use nightshift_infra::installs::{self, Integration};
-use nightshift_infra::site::Site;
-use nightshift_infra::{tool_selection, worker};
 
 #[path = "../../ns/tests/lists/mod.rs"]
 mod lists;
@@ -66,8 +73,8 @@ impl HostAdapter for ProbeAdapter {
     fn name(&self) -> &'static str {
         PROBE
     }
-    fn install_places(&self, home: &Path) -> Places {
-        probe_places(home, PROBE)
+    fn install_places(&self, at: &Settings) -> Places {
+        probe_places(&at.home, PROBE)
     }
 }
 
@@ -107,8 +114,8 @@ impl HostAdapter for ProbeTwoAdapter {
     fn name(&self) -> &'static str {
         PROBE_TWO
     }
-    fn install_places(&self, home: &Path) -> Places {
-        probe_places(home, PROBE_TWO)
+    fn install_places(&self, at: &Settings) -> Places {
+        probe_places(&at.home, PROBE_TWO)
     }
 }
 
@@ -168,6 +175,7 @@ impl Agent for Quiet {
 
 fn register_probe() {
     static ONCE: Once = Once::new();
+    nightshift_application::connect(nightshift_infra::adapters());
     ONCE.call_once(|| {
         let chat = Arc::new(|_: &Spawner, launch: Launch, hooks: &Arc<Hooks>| {
             let address = launch.mcp_url.clone();
@@ -435,7 +443,7 @@ fn quiet_hooks() -> Arc<Hooks> {
         host_session: Box::new(|_| {}),
         gone: Box::new(|| {}),
         exit: Box::new(|_, _| {}),
-        ask: Box::new(|_, _| Answer::Deny(String::new())),
+        ask: Box::new(|_, _, _| Answer::Deny(String::new())),
     })
 }
 
@@ -561,6 +569,7 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
                 scope: "host-default",
                 project: &computer.root,
                 plan: true,
+                account: None,
                 model: "",
                 effort: "",
             },
@@ -665,7 +674,7 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
         why.contains("Probe Host") && why.contains("unattended"),
         "{why}"
     );
-    let refused = agents::install_plugin(PROBE).expect_err("no plugin commands");
+    let refused = agents::install_plugin(PROBE, &Value::Null).expect_err("no plugin commands");
     assert!(
         format!("{refused:?}").contains("cannot install"),
         "{refused:?}"
@@ -799,8 +808,8 @@ fn a_needed_tool_is_missing_only_when_the_list_can_name_it() {
 }
 
 /// The rules `text` holds, read as the only rules file.
-fn rules_of(text: &str) -> nightshift_infra::rules_loader::Rules {
-    nightshift_infra::rules_loader::Rules {
+fn rules_of(text: &str) -> nightshift_application::rules::rules_loader::Rules {
+    nightshift_application::rules::rules_loader::Rules {
         rows: nightshift_domain::rules::scan(text).expect("the rules read"),
     }
 }
@@ -1020,7 +1029,8 @@ fn two_connections_on_one_host_keep_their_models_and_their_keys_apart() {
         assert!(!agent.to_string().contains(secret) && !kept.contains(secret));
     }
     // The session is kept in the app's store; no file of the store holds the key.
-    for file in nightshift_infra::sqlite::files(&computer.root.join("app/app.db")) {
+    let beside = std::fs::read_dir(computer.root.join("app")).expect("the store's folder");
+    for file in beside.map(|entry| entry.expect("a file").path()) {
         let Ok(bytes) = std::fs::read(&file) else {
             continue;
         };
@@ -1259,6 +1269,7 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
                 scope: "host-default",
                 project: &computer.root,
                 plan: true,
+                account: None,
                 model: seat.model.as_deref().unwrap_or_default(),
                 effort: seat.effort.as_deref().unwrap_or_default(),
             },
@@ -1545,7 +1556,7 @@ fn hooks_count_only_for_the_copy_and_the_host_that_recorded_them() {
 
 #[test]
 fn a_host_with_no_hooks_is_broken_with_its_fix_and_the_fix_clears_it() {
-    use nightshift_infra::doctor::{host_hooks, Level};
+    use nightshift_application::shift::doctor::{host_hooks, Level};
     let computer = Computer::new("health-hooks");
     let home = computer.home();
     let copy = home.join(".claude/plugins/cache/nightshift/nightshift/9.9.9");
@@ -2158,7 +2169,8 @@ const GONE_APP: &str = "999999 Thu Jan  1 00:00:00 1970";
 
 /// Name `app` as the one that holds every turn this process holds, as if it had run them.
 fn run_by(app_folder: &std::path::Path, app: &str) {
-    use nightshift_infra::{agent_process::this_app, app_store::AppStore};
+    use nightshift_application::crew::agent_process::this_app;
+    use nightshift_application::system::app_store::AppStore;
     let store = AppStore::open(app_folder).expect("the store opens");
     for (id, holder) in store.held_turns().expect("the turns read") {
         if holder == this_app() {
@@ -2175,7 +2187,10 @@ fn another_process() -> (std::process::Child, String) {
         .spawn()
         .expect("another process");
     let pid = other.id().to_string();
-    let named = format!("{pid} {}", nightshift_infra::process::start_time(&pid));
+    let named = format!(
+        "{pid} {}",
+        nightshift_application::system::process::start_time(&pid)
+    );
     (other, named)
 }
 
@@ -2201,7 +2216,7 @@ fn opened(computer: &Computer) -> Arc<Chat> {
 /// first three waiting messages, one the conversation never took, one it took with nothing
 /// after, and one the agent answered.
 fn stopped_while_handing_over(computer: &Computer, id: &str) {
-    use nightshift_infra::app_store::{AppStore, KeptEvent, Line, Queued};
+    use nightshift_application::system::app_store::{AppStore, KeptEvent, Line, Queued};
     let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
     let line = store.line(id).expect("the line reads");
     let going = |m: &Queued, turn: i64| Queued {
@@ -2382,8 +2397,12 @@ fn a_reply_the_app_ended_in_the_middle_of_is_closed_once_when_it_opens_again() {
 }
 
 /// One event of the person's or the agent's as the store keeps it.
-fn stored_event(seq: i64, turn: i64, event: &Value) -> nightshift_infra::app_store::KeptEvent {
-    nightshift_infra::app_store::KeptEvent {
+fn stored_event(
+    seq: i64,
+    turn: i64,
+    event: &Value,
+) -> nightshift_application::system::app_store::KeptEvent {
+    nightshift_application::system::app_store::KeptEvent {
         seq,
         turn,
         at: "2026-12-13T02:00:00Z".into(),
@@ -2394,7 +2413,7 @@ fn stored_event(seq: i64, turn: i64, event: &Value) -> nightshift_infra::app_sto
 #[test]
 fn a_turn_another_app_is_in_the_middle_of_is_followed_and_not_closed() {
     use nightshift_application::app::chat::line::{LineChange, Went};
-    use nightshift_infra::app_store::{AppStore, Line};
+    use nightshift_application::system::app_store::{AppStore, Line};
     let computer = Computer::new("left-elsewhere");
     computer.install_all();
     let first = opened(&computer);
@@ -2540,7 +2559,7 @@ fn a_turn_is_closed_when_its_app_ended_while_its_agent_was_being_started() {
 
 #[test]
 fn a_turn_another_app_began_after_a_gone_one_is_not_closed_in_its_middle() {
-    use nightshift_infra::app_store::AppStore;
+    use nightshift_application::system::app_store::AppStore;
     let computer = Computer::new("left-taken-over");
     computer.install_all();
     let app = computer.root.join("app");
@@ -2611,6 +2630,13 @@ fn a_message_sent_while_the_agent_of_a_gone_app_still_works_goes_once_it_has_lef
     agent.wait().expect("it is gone");
     thread.extend(events([(1, "interrupted"), (2, "message")]));
     comes_to_hold(&again, &id, &thread);
+    // The message is kept first and handed to the next agent after that.
+    for _ in 0..100 {
+        if received(&id).len() > 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
     let last = received(&id).last().expect("a message").1.clone();
     assert!(last.ends_with("two"), "{last}");
     assert_eq!(
@@ -3151,7 +3177,7 @@ fn a_pasted_image_reaches_claude_as_an_image_and_one_past_its_limit_as_a_path() 
     let png = b"\x89PNG\r\n\x1a\nnot really a picture";
     let pasted = attach(&chat, &id, "Screenshot 1.png", "image/png", png);
     let notes = attach(&chat, &id, "notes.txt", "text/plain", b"line one\n");
-    chat.say_with(&id, "what is this?", &[pasted.clone(), notes.clone()])
+    chat.say_with(&id, "what is this?", &[pasted.clone(), notes.clone()], true)
         .expect("it is sent");
     let message = &heard(&lines, 1)[0]["message"]["content"];
     assert_eq!(message[1]["type"], "image");
@@ -3205,7 +3231,7 @@ fn a_pasted_image_reaches_claude_as_an_image_and_one_past_its_limit_as_a_path() 
 
 #[test]
 fn a_limit_the_person_set_is_applied_and_named_and_nothing_past_it_is_kept() {
-    use nightshift_infra::app_store::{AppStore, SETTINGS};
+    use nightshift_application::system::app_store::{AppStore, SETTINGS};
     let computer = Computer::new("attach-limit");
     computer.install_all();
     let (spawner, _) = recording_spawner();
@@ -3243,7 +3269,7 @@ fn a_limit_the_person_set_is_applied_and_named_and_nothing_past_it_is_kept() {
     // Within the limit it is kept; once the limit is lowered past it, it cannot go.
     let fits = attach(&chat, &id, "small.log", "text/plain", &over[..1000]);
     set_limit(500);
-    let refused = chat.say_with(&id, "here", std::slice::from_ref(&fits));
+    let refused = chat.say_with(&id, "here", std::slice::from_ref(&fits), true);
     let Err(ChatError::Refused(views)) = refused else {
         panic!("a message past the limit went: {refused:?}");
     };
@@ -3273,10 +3299,10 @@ fn a_queued_attachment_waits_with_its_message_through_a_restart_and_a_missing_on
     let notes = attach(&chat, &id, "notes.txt", "text/plain", b"notes");
     let plan = attach(&chat, &id, "plan.txt", "text/plain", b"plan");
     assert!(chat
-        .say_with(&id, "two", std::slice::from_ref(&notes))
+        .say_with(&id, "two", std::slice::from_ref(&notes), true)
         .expect("it waits"));
     assert!(chat
-        .say_with(&id, "three", std::slice::from_ref(&plan))
+        .say_with(&id, "three", std::slice::from_ref(&plan), true)
         .expect("it waits"));
     assert!(chat.say(&id, "four").expect("it waits"));
     drop(chat);
@@ -3412,7 +3438,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         receipt["id"].as_str().unwrap().to_owned(),
         evidence["id"].as_str().unwrap().to_owned(),
     ];
-    chat.say_with(&id, "", &ids)
+    chat.say_with(&id, "", &ids, true)
         .expect("a message of records alone is sent");
     let words = received(&id)[0].1.clone();
     let real = receipts
@@ -3453,14 +3479,14 @@ fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_sta
     chat.detach(&id, &draft).expect("it is taken off");
     assert!(!folder.exists());
     assert!(matches!(
-        chat.say_with(&id, "x", &[draft]),
+        chat.say_with(&id, "x", &[draft], true),
         Err(ChatError::Unknown(_))
     ));
     // One a waiting message carries is not taken off under it.
     chat.say(&id, "busy").expect("it is sent");
     let held = attach(&chat, &id, "held.txt", "text/plain", b"held");
     assert!(chat
-        .say_with(&id, "later", std::slice::from_ref(&held))
+        .say_with(&id, "later", std::slice::from_ref(&held), true)
         .expect("it waits"));
     assert!(matches!(
         chat.detach(&id, &held),
@@ -3469,7 +3495,7 @@ fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_sta
     // Another conversation cannot name it.
     let other = probe_session(&chat);
     assert!(matches!(
-        chat.say_with(&other, "x", &[held]),
+        chat.say_with(&other, "x", &[held], true),
         Err(ChatError::Unknown(_))
     ));
 }
@@ -3513,7 +3539,7 @@ impl nightshift_application::app::council::PlanFiles for MemoryPlans {
     ) -> Result<nightshift_application::app::council::PlanText, String> {
         let text = self.text.lock().unwrap().clone();
         Ok(nightshift_application::app::council::PlanText {
-            revision: nightshift_infra::plan_record::revision(&text),
+            revision: nightshift_application::planning::plan_record::revision(&text),
             text,
         })
     }
@@ -3533,9 +3559,9 @@ impl nightshift_application::app::council::PlanFiles for MemoryPlans {
             return Ok(Written::Stale(now));
         }
         next.clone_into(&mut self.text.lock().unwrap());
-        Ok(Written::Saved(nightshift_infra::plan_record::revision(
-            next,
-        )))
+        Ok(Written::Saved(
+            nightshift_application::planning::plan_record::revision(next),
+        ))
     }
 
     fn decide(&self, _: &Path, _: &str, _: &str, note: &str) -> Result<(), String> {
@@ -3877,7 +3903,7 @@ fn two_editors_take_the_lock_in_turn_and_the_stale_one_is_shown_the_newer_plan()
         .map(|p| p["id"].as_str().unwrap().to_owned())
         .collect();
     let sessions = members(&councils, &id);
-    let read = nightshift_infra::plan_record::revision(COUNCIL_PLAN);
+    let read = nightshift_application::planning::plan_record::revision(COUNCIL_PLAN);
     let edit = |who: String, words: &'static str| {
         let (councils, id, read) = (Arc::clone(&councils), id.clone(), read.clone());
         std::thread::spawn(move || {
@@ -3960,7 +3986,7 @@ fn an_edit_of_the_plan_that_is_not_whole_writes_nothing_of_the_call() {
         .expect("the council starts");
     let (session, _) = &members(&councils, &id)[0];
     let args = json!({
-        "revision": nightshift_infra::plan_record::revision(COUNCIL_PLAN),
+        "revision": nightshift_application::planning::plan_record::revision(COUNCIL_PLAN),
         "edits": [{ "find": "- Work.", "replace": "- Rest." }, { "find": "Items" }],
     });
     let said = councils.call(session, "council_plan_edit", args.as_object().unwrap());
@@ -4061,14 +4087,14 @@ fn a_council_asks_a_participant_once_the_persons_own_turns_with_it_are_over() {
 
 #[test]
 fn a_record_of_a_newer_version_does_not_keep_the_app_from_opening() {
-    use nightshift_infra::app_store::AppStore;
+    use nightshift_application::system::app_store::{AppStore, Records};
     let computer = Computer::new("newer-record");
     computer.install_all();
     let kept = probe_session(&opened(&computer));
     let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
     let newer = r#"{"summary":{"id":"newer","purpose":"not-known-yet"}}"#;
     store.put_session("newer", newer).expect("kept");
-    store.put_council("newer", "{}").expect("kept");
+    store.put(Records::Councils, "newer", "{}").expect("kept");
 
     let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
     chat.load().expect("the conversations load");
@@ -4145,7 +4171,7 @@ fn a_verifier_reads_the_edited_plan_back_and_its_report_names_what_was_missed() 
         .as_str()
         .unwrap()
         .to_owned();
-    let rev = nightshift_infra::plan_record::revision(COUNCIL_PLAN);
+    let rev = nightshift_application::planning::plan_record::revision(COUNCIL_PLAN);
     councils
         .edit_plan(
             &id,
@@ -4964,9 +4990,13 @@ fn a_character_kept_before_it_had_one_text_opens_with_all_of_it_and_is_saved_in_
         "specialties": ["storage"], "style": "terse", "avatar": "O", "preferredSeats": [],
         "example": null, "retired": false,
     });
-    nightshift_infra::app_store::AppStore::open(&app)
+    nightshift_application::system::app_store::AppStore::open(&app)
         .expect("the store opens")
-        .put_character("older", &older.to_string())
+        .put(
+            nightshift_application::system::app_store::Records::Characters,
+            "older",
+            &older.to_string(),
+        )
         .expect("it is kept");
     let read = characters.book().expect("it reads");
     let old = read.find("older").expect("it is there");
@@ -4977,9 +5007,9 @@ fn a_character_kept_before_it_had_one_text_opens_with_all_of_it_and_is_saved_in_
     characters
         .change("older", &json!({ "avatar": "OL" }))
         .expect("it is saved");
-    let kept: Value = nightshift_infra::app_store::AppStore::open(&app)
+    let kept: Value = nightshift_application::system::app_store::AppStore::open(&app)
         .unwrap()
-        .characters()
+        .all(nightshift_application::system::app_store::Records::Characters)
         .unwrap()
         .into_iter()
         .find(|(id, _)| id == "older")
@@ -5300,8 +5330,9 @@ fn a_character_another_program_changes_is_seen_by_the_app_once() {
     let id = probe_session(&chat);
     choose(&characters, Scope::Session, Some(&id), Some(&ada));
     characters.look_again().expect("the app's own changes");
-    let store = nightshift_infra::app_store::AppStore::open(&computer.root.join("app"))
-        .expect("the store opens beside the app");
+    let store =
+        nightshift_application::system::app_store::AppStore::open(&computer.root.join("app"))
+            .expect("the store opens beside the app");
     change_in(&store, &skills, &ada, &json!({ "retired": true })).expect("it is changed");
     assert_eq!(acting_of(&chat, &id)["character"], ada.as_str());
     assert_eq!(characters.look_again(), Ok(true));
@@ -5534,7 +5565,7 @@ struct Starting {
 }
 
 impl Starts for Starting {
-    fn start(&self, _: &Path, request: &Start) -> Result<String, String> {
+    fn start(&self, _: &Path, request: &Start, _: bool) -> Result<String, String> {
         let mut all = self.started.lock().unwrap();
         all.push(request.clone());
         Ok(format!("run-{}", all.len()))
@@ -6022,10 +6053,12 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
     );
     assert_eq!(
         fetched["planRevision"],
-        json!(nightshift_infra::plan_record::revision(&now))
+        json!(nightshift_application::planning::plan_record::revision(
+            &now
+        ))
     );
     // A move made from the plan revision before Fetch moved is refused with the plan as it stands.
-    let before_move = nightshift_infra::plan_record::revision(plan);
+    let before_move = nightshift_application::planning::plan_record::revision(plan);
     let Err(BoardError::PlanChanged { plan: current, .. }) = app.change(
         json!({ "op": "moveItem", "itemId": "dd44", "to": 2, "planRevision": before_move }),
     ) else {
@@ -6112,17 +6145,22 @@ fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a
 
 /// The project's plan at `key` titled `title`, and its folder's name after.
 fn retitled(computer: &Computer, key: &str, title: &str) -> String {
-    let site = nightshift_infra::site::Site::open(&computer.root.join("harbor"), None).unwrap();
-    let plan = nightshift_infra::plans::exact(&site, key).expect("the plan waits");
+    let site =
+        nightshift_application::project::site::Site::open(&computer.root.join("harbor"), None)
+            .unwrap();
+    let plan = nightshift_application::planning::plans::exact(&site, key).expect("the plan waits");
     std::fs::write(plan.list(&site), COUNCIL_PLAN.replacen("night", title, 1)).unwrap();
-    nightshift_infra::plans::follow_title(&site, &plan)
+    nightshift_application::planning::plans::follow_title(&site, &plan)
         .expect("the folder follows")
         .key
 }
 
 fn plan_folder(computer: &Computer, key: &str) {
-    let site = nightshift_infra::site::Site::open(&computer.root.join("harbor"), None).unwrap();
-    nightshift_infra::plans::create(&site, key, COUNCIL_PLAN, None).expect("the plan is made");
+    let site =
+        nightshift_application::project::site::Site::open(&computer.root.join("harbor"), None)
+            .unwrap();
+    nightshift_application::planning::plans::create(&site, key, COUNCIL_PLAN, None)
+        .expect("the plan is made");
 }
 
 #[test]
@@ -6173,11 +6211,22 @@ fn what_the_app_keeps_for_a_plan_goes_with_it_whoever_renames_it() {
     holds(&app, &now);
 
     // Kept before either recorded whose plan it is.
-    let store = nightshift_infra::app_store::AppStore::open(&computer.root.join("app")).unwrap();
-    let (_, record) = store.councils().unwrap().remove(0);
+    let store =
+        nightshift_application::system::app_store::AppStore::open(&computer.root.join("app"))
+            .unwrap();
+    let (_, record) = store
+        .all(nightshift_application::system::app_store::Records::Councils)
+        .unwrap()
+        .remove(0);
     let mut record: Value = serde_json::from_str(&record).unwrap();
     let plan = record.as_object_mut().unwrap().remove("planId").unwrap();
-    store.put_council(&council, &record.to_string()).unwrap();
+    store
+        .put(
+            nightshift_application::system::app_store::Records::Councils,
+            &council,
+            &record.to_string(),
+        )
+        .unwrap();
     store
         .move_board(&app.project, plan.as_str().unwrap(), &now)
         .unwrap();
@@ -6198,8 +6247,8 @@ fn a_started_plan_is_told_from_one_that_waits_under_the_same_words() {
     project_with_a_run(&computer);
     let folder = computer.root.join("harbor");
     plan_folder(&computer, "c-2");
-    let site = nightshift_infra::site::Site::open(&folder, None).unwrap();
-    let waits = nightshift_infra::plans::exact(&site, "c-2").unwrap();
+    let site = nightshift_application::project::site::Site::open(&folder, None).unwrap();
+    let waits = nightshift_application::planning::plans::exact(&site, "c-2").unwrap();
     std::fs::write(waits.list(&site), COUNCIL_PLAN.replacen("night", "C++", 1)).unwrap();
     let shift = folder.join(".nightshift/shifts/c");
     std::fs::create_dir_all(&shift).unwrap();
@@ -6435,7 +6484,7 @@ fn projects_page(computer: &Computer) {
         .path("computer-use")
         .expect("a place");
     std::fs::create_dir_all(&used).unwrap();
-    let now = nightshift_infra::clock::epoch_millis();
+    let now = nightshift_application::system::clock::epoch_millis();
     let sample = format!("{now}\t5000\t150\t-\t2\t0\n");
     std::fs::write(used.join("samples.tsv"), sample).unwrap();
     let page = nightshift_application::app::overview::every_project().expect("the list reads");
@@ -6443,7 +6492,7 @@ fn projects_page(computer: &Computer) {
     assert_eq!(page["unreadable"][0]["project"], "wreck");
     for project in page["projects"].as_array().unwrap() {
         let expected = if project["project"] == "harbor" {
-            json!({ "memory": 5000, "processor": 1.5, "agents": 2 })
+            json!({ "memory": 5000, "processor": 1.5, "agents": 2, "memoryAtMost": true })
         } else {
             Value::Null
         };
@@ -7255,7 +7304,8 @@ fn what_a_try_said_of_a_key_stands_until_the_connection_changes() {
 fn a_key_saved_before_entries_were_kept_is_one_and_stays_when_the_key_goes() {
     let computer = Computer::new("entries-earlier-key");
     computer.install_all();
-    nightshift_infra::keychain::save("claude", "sk-ant-earlier-secret").expect("saved");
+    nightshift_application::system::keychain::save("claude", "sk-ant-earlier-secret")
+        .expect("saved");
     let found = agents::agent("claude").expect("read");
     assert_eq!(entry_in(&found, "api-key").as_deref(), Some("added"));
     assert_eq!(found["defaultConnection"], json!("api-key"));

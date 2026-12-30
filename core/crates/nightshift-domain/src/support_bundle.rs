@@ -5,12 +5,14 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// The four owner free-form rule patterns, which always ship as their length.
-const FREE_FORM: [&str; 4] = [
+/// The owner free-form rule patterns, which always ship as their length.
+const FREE_FORM: [&str; 6] = [
     "forbiddenCommands",
     "protectedDirs",
     "neverCommitPatterns",
     "expectedEmail",
+    "alsoTakeOutSecrets",
+    "neverTakeOutSecrets",
 ];
 
 /// A setting value longer than this ships as its length too.

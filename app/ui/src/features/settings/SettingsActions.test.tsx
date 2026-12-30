@@ -41,7 +41,7 @@ const start = async () => {
 describe("the settings an agent changes", () => {
   beforeEach(() => {
     current = {
-      settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, askBefore: "writes", contextThresholds: { amber: 60, red: 80 }, models: NO_MODEL_PREFERENCES, assistantPlace: DEFAULT_ASSISTANT_PLACE, ...DEFAULT_APPEARANCE, voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT },
+      settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", chatPanels: {}, showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, askBefore: "writes", contextThresholds: { amber: 60, red: 80 }, models: NO_MODEL_PREFERENCES, assistantPlace: DEFAULT_ASSISTANT_PLACE, ...DEFAULT_APPEARANCE, voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT },
       hasOwnBackground: false,
     };
     saved = [];

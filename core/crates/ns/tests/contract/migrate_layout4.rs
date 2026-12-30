@@ -549,7 +549,7 @@ fn waiting(f: &Fixture) {
     f.file("rules.json", &layout_3_rules("name", "archive"));
     let plan = "# Punch List — Export\n\n## Items\n\n- [ ] **1. Write it.**\n";
     f.file("staging/plans/export.md", plan);
-    let revision = nightshift_infra::plan_record::revision(plan);
+    let revision = nightshift_application::planning::plan_record::revision(plan);
     f.file(
         "staging/records/export.md",
         &format!("# Record — Export\n\n- proposed · Mina · 2026-12-01 10:00 (UTC+04:00) · revision {revision}\n"),
@@ -795,7 +795,18 @@ fn words_of_a_live_shift_stay_words_and_the_preview_is_what_apply_does() {
             list.replace("run/evidence/a.txt", "runtime/evidence/a.txt"),
             "only the real path changes"
         );
-        assert_eq!(read(&f, &format!("shifts/{name}/inbox/snag-log.md")), snags);
+        let files = f
+            .project
+            .join(format!(".nightshift/shifts/{name}/inbox/snags"));
+        let files: Vec<String> = std::fs::read_dir(files)
+            .expect("the snag has a file")
+            .map(|e| crate::support::read_record(e.expect("an entry").path()).expect("it reads"))
+            .collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        assert!(
+            files[0].contains("# The second run failed under usage limits.\n"),
+            "{files:?}"
+        );
         let paths = preview.lines().filter(|l| l.starts_with("  path"));
         assert_eq!(paths.count(), 1, "{preview}");
     }
@@ -1075,10 +1086,11 @@ fn an_owner_who_keeps_merged_worktrees_still_does_after_the_move() {
     let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(read(&f, "rules.json").contains("\"autoRemoveMergedWorktrees\": false"));
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
-        .expect("the site opens");
+    let site =
+        nightshift_application::project::site::Site::open(&f.project, Some("night".to_owned()))
+            .expect("the site opens");
     assert_eq!(
-        nightshift_infra::worktree_cleanup::enabled(&site),
+        nightshift_application::checkout::worktree_cleanup::enabled(&site),
         Ok(false)
     );
 }

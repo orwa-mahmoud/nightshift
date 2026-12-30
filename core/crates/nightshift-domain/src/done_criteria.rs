@@ -4,6 +4,7 @@
 
 use std::sync::LazyLock;
 
+use crate::competition::indent;
 use regex::Regex;
 
 use crate::punch::item_label;
@@ -17,10 +18,6 @@ static NUMBERED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:[-*]\s+)?([0-9]{1,3})[.)]\s+(\S.*)$").expect("compiles"));
 static ITEM_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^- \[[ xX-]\] ").expect("compiles"));
-
-fn indent(line: &str) -> usize {
-    line.len() - line.trim_start_matches([' ', '\t']).len()
-}
 
 /// The criteria among the lines under an item's own line, in the order written. Each is one
 /// numbered line below a `Done when:` line and deeper than it; a line that follows a criterion,
@@ -59,10 +56,7 @@ pub fn in_body(body: &[&str]) -> Vec<String> {
 /// none for a label the list does not hold.
 #[must_use]
 pub fn body_of<'a>(punch: &'a str, label: &str) -> Vec<&'a str> {
-    let lines: Vec<&str> = punch
-        .lines()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
-        .collect();
+    let lines: Vec<&str> = punch.lines().map(crate::line_ends::bare).collect();
     let Some(at) = lines
         .iter()
         .position(|l| ITEM_LINE.is_match(l) && item_label(l) == label)

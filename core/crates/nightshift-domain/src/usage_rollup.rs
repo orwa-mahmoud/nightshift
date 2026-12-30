@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use crate::session_spend::Spend;
+use crate::session_spend::{Spend, UNNAMED};
 
 /// Figures summed from sessions.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -85,6 +85,8 @@ pub struct Placed {
     pub filed: bool,
     pub teammate: Option<String>,
     pub host: Option<String>,
+    /// The connection of the host it ran on; `None` when its line names none.
+    pub connection: Option<String>,
     pub model: Option<String>,
     pub started_at: Option<u64>,
     pub totals: Totals,
@@ -117,6 +119,7 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
         filed: at.filed,
         teammate: at.teammate.clone(),
         host: s.host.clone(),
+        connection: s.connection.clone(),
         model: s.model.clone(),
         started_at: s.started_at,
         totals: Totals::of(s),
@@ -135,6 +138,17 @@ pub struct ShiftTotals {
     pub totals: Totals,
 }
 
+/// A model's usage on one connection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelTotals {
+    pub model: String,
+    /// The host, when every session named one host.
+    pub host: Option<String>,
+    /// `None` for the sessions that name none, which ran on the host's default one.
+    pub connection: Option<String>,
+    pub totals: Totals,
+}
+
 /// Everything added up.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Overview {
@@ -142,8 +156,8 @@ pub struct Overview {
     /// `(project id, name, totals)`, by name.
     pub by_project: Vec<(String, String, Totals)>,
     pub by_shift: Vec<ShiftTotals>,
-    /// `(model, host when every session named one host, totals)`, by model.
-    pub by_model: Vec<(String, Option<String>, Totals)>,
+    /// By model, each connection it ran on apart.
+    pub by_model: Vec<ModelTotals>,
     /// By teammate, the sessions no teammate ran last.
     pub by_teammate: Vec<(Option<String>, Totals)>,
     /// Every model, project `(id, name)` and teammate of the period's sessions, before those filters
@@ -153,8 +167,8 @@ pub struct Overview {
     pub teammates: Vec<String>,
 }
 
-/// The sessions added up. A session with no model counts in the totals and stays out of the
-/// model list, so the list never names a model no line did.
+/// The sessions added up. What sessions with no model spent is a row of its own, [`UNNAMED`], so the
+/// models add up to the total; the models to choose from never name one no line did.
 #[must_use]
 pub fn roll_up(sessions: &[Placed]) -> Overview {
     let mut o = Overview {
@@ -169,9 +183,7 @@ pub fn roll_up(sessions: &[Placed]) -> Overview {
         o.total = o.total.plus(&s.totals);
         add_project(&mut o, s);
         add_run(&mut o, s);
-        if let Some(model) = &s.model {
-            add_model(&mut o, model, s);
-        }
+        add_model(&mut o, s.model.as_deref().unwrap_or(UNNAMED), s);
         match &s.teammate {
             None => unassigned = Some(unassigned.unwrap_or_default().plus(&s.totals)),
             Some(t) => add_teammate(&mut teammates, t, s),
@@ -182,7 +194,8 @@ pub fn roll_up(sessions: &[Placed]) -> Overview {
     o.by_shift.sort_by(|a, b| {
         by_text(&a.shift, &b.shift).then_with(|| by_text(&a.project_id, &b.project_id))
     });
-    o.by_model.sort_by(|a, b| by_text(&a.0, &b.0));
+    o.by_model
+        .sort_by(|a, b| by_text(&a.model, &b.model).then_with(|| a.connection.cmp(&b.connection)));
     teammates.sort_by(|a, b| by_text(&a.0, &b.0));
     o.by_teammate = teammates
         .into_iter()
@@ -212,12 +225,12 @@ fn add_project(o: &mut Overview, s: &Placed) {
     }
 }
 
-/// Adds a session to its shift's totals.
+/// Adds a session to its shift's totals. Two shifts may have had the same name.
 fn add_run(o: &mut Overview, s: &Placed) {
     match o
         .by_shift
         .iter_mut()
-        .find(|r| r.project_id == s.project_id && r.shift == s.shift)
+        .find(|r| r.project_id == s.project_id && r.shift_id == s.shift_id)
     {
         Some(r) => r.totals = r.totals.plus(&s.totals),
         None => o.by_shift.push(ShiftTotals {
@@ -234,16 +247,23 @@ fn add_run(o: &mut Overview, s: &Placed) {
 
 /// Adds a session to its model's totals; the host stays only while every session names it.
 fn add_model(o: &mut Overview, model: &str, s: &Placed) {
-    match o.by_model.iter_mut().find(|(m, _, _)| m == model) {
+    match o
+        .by_model
+        .iter_mut()
+        .find(|m| m.model == model && m.connection == s.connection)
+    {
         Some(m) => {
-            if m.1 != s.host {
-                m.1 = None;
+            if m.host != s.host {
+                m.host = None;
             }
-            m.2 = m.2.plus(&s.totals);
+            m.totals = m.totals.plus(&s.totals);
         }
-        None => o
-            .by_model
-            .push((model.to_owned(), s.host.clone(), s.totals.clone())),
+        None => o.by_model.push(ModelTotals {
+            model: model.to_owned(),
+            host: s.host.clone(),
+            connection: s.connection.clone(),
+            totals: s.totals.clone(),
+        }),
     }
 }
 

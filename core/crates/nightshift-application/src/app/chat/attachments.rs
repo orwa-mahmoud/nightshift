@@ -5,17 +5,18 @@
 //! folder. Each is checked again when its message goes out, so a message is never sent without a
 //! file it names.
 
+use crate::system::fs::OnDisk as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::project::uploads::{self, Kept};
+use crate::project::workspace::records_folder;
 use nightshift_domain::attachment::{
     self as domain, Attachment, Delivery, Going, ImageBy, Kind, Outgoing, Refusal, Takes,
 };
 use nightshift_domain::layout::STATE_FOLDER;
-use nightshift_infra::uploads::{self, Kept};
-use nightshift_infra::workspace::records_folder;
 
 use super::super::contract::{entries, value, values};
 use super::super::records::{inside, relative};
@@ -87,7 +88,7 @@ fn view_json(a: &Attachment, present: bool, went: Result<Delivery, Refusal>) -> 
 
 /// The media type a record is named by, from what it is.
 fn record_type(path: &Path) -> String {
-    if path.is_dir() {
+    if path.holds_folder() {
         return FOLDER_TYPE.to_owned();
     }
     let ext = path
@@ -107,9 +108,9 @@ fn record_type(path: &Path) -> String {
 /// A record's path inside `project`'s records folder, as the record views name it (from the
 /// project or from the records folder), checked to stay inside it, links followed.
 fn record_path(project: &Path, given: &str) -> Option<PathBuf> {
-    let root = nightshift_infra::paths::resolved(records_folder(project)).ok()?;
+    let root = crate::system::fs::resolved(records_folder(project)).ok()?;
     let place = inside(project, &root, given.trim_end_matches('/'))?;
-    let real = nightshift_infra::paths::resolved(root.join(place)).ok()?;
+    let real = crate::system::fs::resolved(root.join(place)).ok()?;
     real.starts_with(&root).then_some(real)
 }
 
@@ -127,7 +128,7 @@ fn upload_media_type(given: &str) -> String {
 impl Chat {
     /// Where a conversation's uploads are kept: a folder of the app's own, one per conversation,
     /// which its agent is given to read.
-    pub(super) fn attachments_folder(&self, id: &str) -> PathBuf {
+    pub(in crate::app) fn attachments_folder(&self, id: &str) -> PathBuf {
         self.folder.join(FOLDER).join(id)
     }
 
@@ -170,7 +171,7 @@ impl Chat {
             Some((session, text)) if session == id => from_stored(attachment, &text)?,
             _ => return Err(ChatError::Unknown(attachment.to_owned())),
         };
-        if let Some(place) = place.filter(|_| !Path::new(&a.path).exists()) {
+        if let Some(place) = place.filter(|_| !Path::new(&a.path).is_there()) {
             if let Some(found) = record_path(&self.project_of(id)?, &place) {
                 a.path = found.display().to_string();
             }
@@ -182,7 +183,7 @@ impl Chat {
     fn view_of(a: &Attachment, takes: &Takes, limit: Option<u64>) -> Value {
         view_json(
             a,
-            Path::new(&a.path).exists(),
+            Path::new(&a.path).is_there(),
             domain::deliver(a, takes, limit),
         )
     }
@@ -247,7 +248,7 @@ impl Chat {
                 return Err(refused(len, max));
             }
         }
-        let attachment = nightshift_infra::ids::random_id();
+        let attachment = crate::record::ids::random_id();
         let dir = self.attachments_folder(id).join(&attachment);
         let (path, bytes) = match uploads::keep(&dir, &named, body, limit) {
             Ok(Kept::Whole(path, bytes)) => (path, bytes),
@@ -292,10 +293,10 @@ impl Chat {
         let project = self.project_of(id)?;
         let real =
             record_path(&project, path).ok_or_else(|| ChatError::Unknown(path.to_owned()))?;
-        let bytes = if real.is_dir() {
+        let bytes = if real.holds_folder() {
             0
         } else {
-            std::fs::metadata(&real)
+            crate::system::fs::metadata(&real)
                 .map_err(|e| ChatError::Store(format!("reading {} failed: {e}", real.display())))?
                 .len()
         };
@@ -306,7 +307,7 @@ impl Chat {
         self.keep(
             id,
             &Attachment {
-                id: nightshift_infra::ids::random_id(),
+                id: crate::record::ids::random_id(),
                 kind: Kind::Record,
                 name: called.unwrap_or_else(|| {
                     real.file_name()
@@ -411,7 +412,7 @@ impl Chat {
         let mut refused = Vec::new();
         for named in attachments {
             let a = self.attachment_of(id, named)?;
-            let present = Path::new(&a.path).exists();
+            let present = Path::new(&a.path).is_there();
             match (present, domain::deliver(&a, &takes, limit)) {
                 (true, Ok(delivery)) => going.push((a, delivery)),
                 (present, went) => refused.push(view_json(&a, present, went)),

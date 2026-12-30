@@ -1,4 +1,4 @@
-import { MINUTE_MS, SECOND_MS } from "./time";
+import { MINUTE_MS, SECOND_MS, twoDigits } from "./time";
 /** Dates, numbers and durations in the active language, always with the digits 0–9. */
 const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 
@@ -60,7 +60,7 @@ export const formatTime = (language: string, value: Date | string): string =>
 /** The local calendar day an instant falls on, as a key two instants of one day share. */
 export const dayKey = (value: Date | string): string => {
   const date = momentOf(value);
-  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return `${String(date.getFullYear())}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
 };
 
 /** From one instant to another, the day said once when both fall on it, as the language writes a range. */
@@ -81,6 +81,13 @@ export const formatDuration = (language: string, milliseconds: number, unitDispl
   const hours = Math.floor(totalMinutes / HOUR_MINUTES);
   const minutes = totalMinutes % HOUR_MINUTES;
   return hours > 0 ? `${unit(hours, "hour")} ${unit(minutes, "minute")}` : unit(minutes, "minute");
+};
+
+/** A duration to the second, for one a person set: the seconds follow the minutes when there are any. */
+export const formatExactDuration = (language: string, milliseconds: number): string => {
+  const rest = milliseconds % MINUTE_MS;
+  const parts = [milliseconds - rest, rest].filter((part) => part >= SECOND_MS);
+  return parts.length === 0 ? formatDuration(language, 0) : parts.map((part) => formatDuration(language, part)).join(" ");
 };
 
 /** The bytes each unit a size is written in holds. */

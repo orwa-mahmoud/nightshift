@@ -2,7 +2,7 @@
 //! that repository's own remote, Builders with worktrees only where their item works, and nothing
 //! else in the folder touched.
 
-use nightshift_infra::paths::shown;
+use nightshift_application::project::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -252,6 +252,52 @@ fn a_base_that_is_not_known_is_named_before_anything_is_made() {
 }
 
 #[test]
+fn deleting_a_shift_takes_its_branch_out_of_every_repository_it_worked_in() {
+    let f = started("shift-deleted", ITEMS);
+    let (said, code) = ns(&f, &["stop-shift"]);
+    assert_eq!(code, 0, "{said}");
+    commit(&place(&f, "", "web"), "web.txt", "work in web");
+    commit(&place(&f, "", "api"), "api.txt", "work in api");
+    let (said, code) = ns(&f, &["delete-shift", "--check"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("feat/later") && said.contains('2'), "{said}");
+
+    let trees = ["api", "web"].map(|name| place(&f, "", name).display().to_string());
+    let refused = [
+        "delete-shift",
+        "--name",
+        "later",
+        "--worktree",
+        &trees[0],
+        "--branch",
+        "feat/later",
+    ];
+    let (said, code) = ns(&f, &refused);
+    assert_eq!(code, 2, "a worktree that stays needs it: {said}");
+    let (said, code) = ns(
+        &f,
+        &[
+            "delete-shift",
+            "--name",
+            "later",
+            "--worktree",
+            &trees[0],
+            "--worktree",
+            &trees[1],
+            "--branch",
+            "feat/later",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    for dir in ["api", "web app"] {
+        let top = f.project.join(dir);
+        assert_eq!(git(&top, &["branch", "--list", "feat/later"]).trim(), "");
+        assert_eq!(worktrees(&top), 1);
+        assert!(top.join("mine.txt").is_file(), "the owner's file stays");
+    }
+}
+
+#[test]
 fn a_file_to_copy_is_found_by_the_folder_of_its_repository() {
     let (f, _) = planned("shift-copies", ITEMS);
     known(&f);
@@ -326,7 +372,7 @@ fn the_shift_and_its_builders_work_in_worktrees_of_the_repositories_in_scope() {
         format!("worktree api {} branch feat/later\n", shown(&api)),
         format!(
             "worktree web {} branch feat/later\n",
-            nightshift_infra::paths::shown(&web)
+            nightshift_application::project::paths::shown(&web)
         ),
     ] {
         assert!(status.contains(&line), "{status}");
@@ -394,20 +440,21 @@ fn work_in_one_repository_alone_is_progress_of_the_shift() {
     let f = started("shift-progress", ITEMS);
     hand_out(&f, "bb22", &["--custom", "quick"]);
     ended(&runtime(&f, "builder-bb22"));
-    let site = nightshift_infra::site::Site::open(&f.project, Some("later".to_owned()))
-        .expect("the site opens");
-    let mut before = nightshift_infra::progress::read(&site);
+    let site =
+        nightshift_application::project::site::Site::open(&f.project, Some("later".to_owned()))
+            .expect("the site opens");
+    let mut before = nightshift_application::shift::progress::read(&site);
     for (agent, repository) in [
         ("", "web"),
         ("builder-bb22", "web"),
         ("builder-bb22", "api"),
     ] {
         commit(&place(&f, agent, repository), "d.txt", "more");
-        let now = nightshift_infra::progress::read(&site);
+        let now = nightshift_application::shift::progress::read(&site);
         assert!(now.since(&before.snapshot).moved(), "{agent} {repository}");
         before = now;
     }
-    let now = nightshift_infra::progress::read(&site);
+    let now = nightshift_application::shift::progress::read(&site);
     assert!(now.since(&before.snapshot).proven_still());
 }
 
@@ -589,14 +636,13 @@ fn a_filed_shift_lets_each_repositorys_worktrees_go_by_themselves() {
     assert_eq!(code, 0, "{said}");
     assert_eq!(worktrees(&api), 1, "{said}");
     assert!(!theirs.exists());
-    assert!(web.is_dir(), "{said}");
-    assert!(
-        said.contains(&format!(
-            "kept the shift worktree {}",
-            nightshift_infra::paths::shown(&web)
-        )),
-        "{said}"
+    // Unmerged work goes on being held by its branch, so its folder goes too.
+    assert!(!web.exists(), "{said}");
+    let held = git(
+        &f.project.join("web app"),
+        &["ls-tree", "--name-only", "feat/later"],
     );
+    assert!(held.lines().any(|name| name == "b.txt"), "{held}");
     assert_eq!(databases(&f), Vec::<String>::new());
     let branches = git(&api, &["branch", "--list", "feat/*"]);
     assert_eq!(branches.lines().count(), 2, "branches stay: {branches}");

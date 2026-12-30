@@ -5,8 +5,8 @@
 
 use std::time::{Duration, Instant};
 
-use nightshift_infra::site::Site;
-use nightshift_infra::worker::{start_background, Spec};
+use nightshift_application::crew::worker::{start_background, Spec};
+use nightshift_application::project::site::Site;
 
 use crate::support::{Fixture, POLICY};
 
@@ -740,6 +740,11 @@ pub(crate) fn turn_tool_selection_on(f: &Fixture) {
     );
     crate::support::write_record(&rules, text.replace(off, "\"enabled\": true,\n"))
         .expect("turned on");
+    // The shift `night` has started, so it is told for itself.
+    for host in ["claude", "codex"] {
+        let enabled = ["agents", "toolSelection", host, "enabled"];
+        crate::support::shift_rule(f, "night", &enabled, true.into());
+    }
 }
 
 /// `ns` on the shift `night`, with the stand-ins first on the `PATH`.
@@ -879,21 +884,9 @@ printf 'built\n' > built.txt
 sleep 3
 "#;
 
-/// The texts of the notices parked for `f`'s shift `shift` that say `words`.
-#[cfg(unix)]
-fn parked_saying(f: &Fixture, shift: &str, words: &str) -> Vec<String> {
-    std::fs::read_dir(kept(f, shift, "parked"))
-        .expect("the parked notices")
-        .map(|entry| {
-            crate::support::read_record(entry.expect("a notice").path()).unwrap_or_default()
-        })
-        .filter(|text| text.contains(words))
-        .collect()
-}
-
 #[cfg(unix)]
 #[test]
-fn an_agent_resumed_after_the_team_rules_go_missing_is_started_with_the_last_rules_tools() {
+fn an_agent_resumed_after_the_team_rules_go_missing_keeps_the_tools_of_its_shift() {
     let f = mixed_hosts("tools-rules-missing", true);
     let codex_cli = f.project.join(".home/bin/codex");
     crate::agents_gone::stand_in(&f, &codex_cli, LEAVES_WORK);
@@ -918,8 +911,5 @@ fn an_agent_resumed_after_the_team_rules_go_missing_is_started_with_the_last_rul
         "{again:?}"
     );
     let log = crate::support::read_record(kept(&f, agent, "shift-log")).expect("the shift log");
-    let broke = "rules.json could not be read (missing); the shift keeps the last rules that read correctly";
-    assert_eq!(log.matches(broke).count(), 1, "{log}");
-    let notices = parked_saying(&f, agent, "rules.json broke (missing)");
-    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(!log.contains("could not be read"), "{log}");
 }

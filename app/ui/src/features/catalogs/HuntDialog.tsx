@@ -1,14 +1,14 @@
 import type { CatalogEntry } from "@contracts/catalogs";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { Button, Stack } from "@mantine/core";
+import { Button, Stack, Text } from "@mantine/core";
 import type { CatalogPlace } from "@shared/catalogs/scopes";
 import { useProjectSession } from "@shared/chat/use-project-session";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { ProjectSelect, useChosenProject } from "./ProjectSelect";
+import { ProjectSelect, useChosenProject } from "@shared/catalogs/ProjectSelect";
 
 /** Asks which project a hunt from a ready shift is for, then has an agent compose it in a conversation of its own. */
 export const HuntDialog = ({ place, entry, onClose, onStarted }: Readonly<{ place: CatalogPlace; entry: CatalogEntry; onClose: () => void; onStarted: () => void }>) => {
@@ -18,7 +18,7 @@ export const HuntDialog = ({ place, entry, onClose, onStarted }: Readonly<{ plac
   return (
     <Dialog opened onClose={onClose} title={t("hunt.title", { title: entry.title })} centered data-testid="hunt-dialog">
       <Stack gap="sm">
-        <ProjectSelect label={t("dialog.project")} chosen={chosen} />
+        {place === null ? <ProjectSelect label={t("dialog.project")} chosen={chosen} /> : <Text size="sm">{t("hunt.here")}</Text>}
         <DialogFooter note={failure !== null && <StateView state={{ kind: "failed", message: failure }} />}>
           <Button variant="default" onClick={onClose} disabled={start.isPending}>
             {t("dialog.cancel")}

@@ -8,6 +8,10 @@
   },
   "forbiddenCommands": "",
   "neverCommitPatterns": "",
+  "takeOutSecrets": true,
+  "useOwnSecretList": true,
+  "alsoTakeOutSecrets": "",
+  "neverTakeOutSecrets": "",
   "expectedEmail": "",
   "protectedDirs": "",
   "elevation": {

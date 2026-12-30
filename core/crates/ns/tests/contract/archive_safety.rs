@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use nightshift_infra::drafts;
-use nightshift_infra::site::Site;
+use nightshift_application::planning::drafts;
+use nightshift_application::project::site::Site;
 
 use crate::archive_whole::{
-    all, archive, filed_once, git, links_open, night, ns, read, repair, state, there, INCOMPLETE,
-    LIST,
+    all, archive, filed_once, git, links_open, night, ns, read, repair, snag, snags, state, there,
+    INCOMPLETE, LIST,
 };
 use crate::support::{sleeper, Fixture};
 
@@ -75,7 +75,7 @@ fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
         let f = night(&format!("safety-busy-{kind}"));
         let mut worker = sleeper();
         let pid = worker.id();
-        let start = nightshift_infra::process::start_time(&pid.to_string());
+        let start = nightshift_application::system::process::start_time(&pid.to_string());
         let own = worktree(&f, "shifts/night/runtime/shift-worktree", "shift");
         match kind {
             "custom" => agent(
@@ -154,9 +154,13 @@ fn add(path: &Path, line: &str) -> bool {
 
 /// Every file under the state folder whose text holds `words`, once for each time it does.
 fn places(f: &Fixture, words: &str) -> Vec<String> {
-    all(f)
-        .into_iter()
-        .flat_map(|(path, text)| vec![path; text.matches(words).count()])
+    places_in(&all(f), words)
+}
+
+/// As [`places`], in the files `held` that were read once for many words.
+fn places_in(held: &[(String, String)], words: &str) -> Vec<String> {
+    held.iter()
+        .flat_map(|(path, text)| vec![path.clone(); text.matches(words).count()])
         .collect()
 }
 
@@ -227,15 +231,31 @@ fn file_until_whole(f: &Fixture) -> usize {
     tries
 }
 
-/// `line` is in one record, the one it belongs to, with the project's snag log being `project`.
-fn kept_once(f: &Fixture, line: &str, project: &str) {
-    assert_eq!(places(f, line).len(), 1, "{line}: {:?}", places(f, line));
-    if line.contains("· seen") {
-        assert!(project.contains(line), "{line}");
+/// `line` is in one record, the one it belongs to: a snag in a file of its own, which the `project`
+/// log leads to once.
+fn kept_once(all: &[(String, String)], line: &str, project: &str) {
+    if let Some((title, _)) = line.trim_start_matches("- ").split_once(" · seen") {
+        let own = format!("\n# {title}\n");
+        let held = places_in(all, &own);
+        assert!(
+            held.len() == 1 && held[0].starts_with("inbox/snags/"),
+            "{title}: {held:?}, and as typed in {:?}",
+            places_in(all, line)
+        );
+        let row = format!("| [{title}](snags/");
+        assert_eq!(project.matches(&row).count(), 1, "{title}");
+        assert_eq!(places_in(all, line), [] as [&str; 0], "{title}");
+        return;
     }
+    assert_eq!(
+        places_in(all, line).len(),
+        1,
+        "{line}: {:?}",
+        places_in(all, line)
+    );
     if line.starts_with("# Question") {
-        assert!(places(f, line)[0].contains("inbox/decisions/"));
-        assert!(!places(f, line)[0].contains("archive/"), "{line}");
+        assert!(places_in(all, line)[0].contains("inbox/decisions/"));
+        assert!(!places_in(all, line)[0].contains("archive/"), "{line}");
     }
 }
 
@@ -274,14 +294,18 @@ fn what_is_written_while_a_shift_is_filed_is_kept_exactly_once() {
         // What the last write left is told by the next look, and filed.
         let (out, code) = repair(&f);
         assert_eq!(code, 0, "after {tries} tries: {out}");
+        // A line typed into the project's log after the filing gets its file with the next pages.
+        let (out, code) = ns(&f, &["pages"]);
+        assert_eq!(code, 0, "{out}");
         assert!(!there(&f, "shifts/night"));
         assert!(written.len() > 3, "{written:?}");
         let project = read(&f, "inbox/snag-log.md");
+        let held = all(&f);
         for line in written
             .into_iter()
             .chain((0..60).map(|n| format!("- first {n}. · seen\n")))
         {
-            kept_once(&f, &line, &project);
+            kept_once(&held, &line, &project);
         }
         assert_eq!(half_moved(&f), [] as [&str; 0]);
     }
@@ -308,7 +332,8 @@ fn what_came_along_with_the_folder_is_carried_from_the_archive() {
     assert_eq!(code, INCOMPLETE, "{out}");
     let (out, code) = repair(&f);
     assert_eq!(code, 0, "{out}");
-    assert_eq!(read(&f, "inbox/snag-log.md").matches("- a drip").count(), 3);
+    snag(&f, "inbox", "a-drip-");
+    snag(&f, "inbox", "a-crack-");
     assert!(there(&f, "inbox/decisions/colour-ab12.md"));
     let asked: Vec<String> = places(&f, "Which brush is next?")
         .into_iter()
@@ -451,60 +476,27 @@ fn an_item_an_earlier_shift_carried_is_carried_again_when_it_is_open_again() {
 }
 
 #[test]
-fn a_snag_edited_between_its_copy_and_its_reference_stands_once_in_its_newest_words() {
-    let log = "shifts/night/inbox/snag-log.md";
+fn a_snag_edited_after_it_was_copied_is_not_overwritten_or_doubled() {
     let claim = "archive/night/.shift-id";
-    let cut = |name: &str| {
-        let f = night(name);
-        let original = read(&f, log);
-        f.file(claim, "fedcba9876543210\n");
-        f.file(
-            "runtime/filing-night.journal",
-            "run=night\nshift=abcdef0123456789\ndest=archive/night\ndate=2026-12-12\ncarry=true\nwhole=true\nstarted=x\n",
-        );
-        assert_eq!(archive(&f).1, INCOMPLETE);
-        f.file(claim, "abcdef0123456789\n");
-        (f, original)
-    };
-    let (f, original) = cut("safety-edited");
-    let edited = original.replacen(
-        "- a drip · on item 2\n",
-        "- a drip · on item 2, worse now\n",
-        1,
+    let f = night("safety-edited");
+    assert_eq!(ns(&f, &["pages"]).1, 0);
+    let (file, original) = snags(&f, "shifts/night/inbox", "a-crack-").remove(0);
+    f.file(claim, "fedcba9876543210\n");
+    f.file(
+        "runtime/filing-night.journal",
+        "run=night\nshift=abcdef0123456789\ndest=archive/night\ndate=2026-12-12\ncarry=true\nwhole=true\nstarted=x\n",
     );
-    f.file(log, &edited);
-    let (out, code) = repair(&f);
-    assert_eq!(code, 0, "{out}");
-    let project = read(&f, "inbox/snag-log.md");
-    // The project's own, the one left as it was, and the edited one.
-    assert_eq!(
-        project.matches("- a drip · on item 2\n").count(),
-        2,
-        "{project}"
-    );
-    assert_eq!(project.matches("worse now").count(), 1, "{project}");
-    assert_eq!(project.matches("  From: [night").count(), 2, "{project}");
-    let filed = read(&f, "archive/night/inbox/snag-log.md");
-    for line in filed.lines().filter(|l| l.starts_with("Carried forward:")) {
-        let (_, id) = line.split_once('#').expect("an anchor");
-        let id = id.split(')').next().expect("its end");
-        assert_eq!(project.matches(id).count(), 1, "{id}: {project}");
-    }
-
-    // Edited on both sides: neither is overwritten, and the filing says so.
-    let (f, original) = cut("safety-edited-both");
-    let ours = original.replace("- a drip · on item 2\n", "- a drip · on item 2, ours\n");
-    f.file(log, &ours);
-    let theirs = read(&f, "inbox/snag-log.md").replace(
-        "- a drip · on item 2\n  From",
-        "- a drip · on item 2, theirs\n  From",
-    );
-    f.file("inbox/snag-log.md", &theirs);
+    assert_eq!(archive(&f).1, INCOMPLETE);
+    f.file(claim, "abcdef0123456789\n");
+    // As if the filing had ended before the reference was written, and the snag was edited since.
+    let edited = original.replace("in the wall", "in the wall, worse now");
+    fs::write(&file, &edited).expect("the snag is edited");
     let (out, code) = repair(&f);
     assert_eq!(code, INCOMPLETE, "{out}");
-    assert!(out.contains("both were edited"), "{out}");
-    assert_eq!(read(&f, log), ours);
-    assert_eq!(read(&f, "inbox/snag-log.md"), theirs);
+    assert!(out.contains("it changed after it was copied to"), "{out}");
+    assert_eq!(fs::read_to_string(&file).expect("it reads"), edited);
+    let copy = snag(&f, "inbox", "a-crack-");
+    assert!(copy.contains("in the wall, item 2"), "{copy}");
 }
 
 #[test]

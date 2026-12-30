@@ -127,11 +127,11 @@ export const WalkActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBehalf) 
         projectArgument: "projectId",
         arguments: { type: "object", properties: { projectId: { ...projectIdField(), description: "The project being gone through, as its answer gives it; empty for every project." } }, required: ["projectId"], additionalProperties: false },
       },
-      run: async (args) => {
+      run: async (args, _signal, _onBehalf, byPerson) => {
         const walk = walkOpen();
         if (walk.projectId !== textArgument(args.projectId)) throw new Error(`the decisions gone through are those of ${walk.projectId === "" ? "every project" : walk.projectId}`);
         const rest = leftIn(walk, await readDecisions(client, walk.projectId));
-        const { failed } = await answerEach(rest, "later");
+        const { failed } = await answerEach(rest, "later", byPerson);
         await Promise.all([...new Set(rest.map((decision) => decision.projectId))].map((projectId) => refreshDecisions(client, projectId)));
         const decisions = await readDecisions(client, walk.projectId);
         const over = stepped(walkNow() ?? walk, "stop", decisions);

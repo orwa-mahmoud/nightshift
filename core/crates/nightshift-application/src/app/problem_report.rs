@@ -6,8 +6,11 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
+use crate::checkout::git;
+use crate::project::paths;
+use crate::project::person;
+use crate::system::process;
 use nightshift_domain::problem_report::{self, Facts, Private};
-use nightshift_infra::{git, paths, person, process};
 
 use super::contract::{number, text};
 use super::projects::{self, Summary};
@@ -198,8 +201,8 @@ fn environment() -> String {
 }
 
 fn shell_name() -> String {
-    let raw = std::env::var("SHELL")
-        .or_else(|_| std::env::var("ComSpec"))
+    let raw = crate::system::env::var("SHELL")
+        .or_else(|_| crate::system::env::var("ComSpec"))
         .unwrap_or_default();
     Path::new(&raw)
         .file_name()
@@ -252,7 +255,7 @@ fn private_of(project: &Summary) -> Result<Private, ReportError> {
         }
     }
     for key in ["USER", "USERNAME", "LOGNAME", "HOSTNAME", "COMPUTERNAME"] {
-        if let Ok(value) = std::env::var(key) {
+        if let Ok(value) = crate::system::env::var(key) {
             private.people.push(value);
         }
     }

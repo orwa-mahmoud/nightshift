@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::decisions_table::{paths, rows, Page, Table};
-use nightshift_infra::labels::Labels;
+use nightshift_application::record::decisions_table::{paths, rows, Page, Table};
+use nightshift_application::rules::labels::Labels;
 
 fn shell(root: &Path, under: &[&str], page: &str, mode: &str) -> (String, String) {
     let program = Path::new(env!("CARGO_MANIFEST_DIR"))

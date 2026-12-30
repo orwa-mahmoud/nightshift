@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 
 /// The project, the shift and the shape of the answer a command names.
 pub(super) struct Asked {
@@ -45,7 +45,7 @@ pub(super) fn asked(args: &[String], json: bool) -> Result<Option<Asked>, String
 /// # Errors
 /// The folder or its records cannot be read, or there is no such shift.
 pub(super) fn site_of(project: &Path, named: Option<String>) -> Result<Site, String> {
-    let host = nightshift_infra::paths::resolved(project)
+    let host = crate::system::fs::resolved(project)
         .map_err(|_| format!("cannot cd to {}", project.display()))?;
     let workspace = workspace_root(&host).map_err(|e| e.to_string())?;
     let site = Site::open(&workspace, named)

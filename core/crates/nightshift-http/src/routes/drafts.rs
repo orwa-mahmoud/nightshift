@@ -8,7 +8,7 @@ use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::drafts::{self, Listed, Waiting};
 use nightshift_application::app::issues::{self, Issue, IssuesError};
 use nightshift_application::app::plans::PlansError;
-use nightshift_infra::labels::Labels;
+use nightshift_application::rules::labels::Labels;
 
 use super::plans::{failed, ok, project, with_body};
 use super::Call;

@@ -1,4 +1,4 @@
-import { PERMISSION_WORDS, PROFILE_CHECKS, PROFILE_KEPT, PROFILE_PERMISSIONS, PROFILE_PICKS } from "@contracts/catalogs";
+import { PERMISSION_WORDS, PROFILE_BRAINSTORM, PROFILE_CHECKS, PROFILE_EVIDENCE, PROFILE_KEPT, PROFILE_PERMISSIONS, PROFILE_PICKS, PROFILE_REVIEW, PROFILE_SKILLS } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { useTranslation } from "react-i18next";
 
@@ -15,6 +15,10 @@ const FACT_NAMES = [
   "type",
   "color",
   ...PROFILE_PICKS.map((pick) => pick.fact),
+  PROFILE_SKILLS,
+  PROFILE_BRAINSTORM,
+  PROFILE_EVIDENCE,
+  PROFILE_REVIEW,
   PROFILE_CHECKS,
   ...PROFILE_KEPT,
   ...PROFILE_PERMISSIONS,

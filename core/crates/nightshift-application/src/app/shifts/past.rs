@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
+use crate::shift::shift_history;
 use nightshift_domain::layout::LayoutTable;
 use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::shift_review as review;
-use nightshift_infra::shift_history;
 
 use super::papers::receipts_of;
 use super::{one, open_decisions, Role, Shift};
@@ -40,9 +40,9 @@ pub fn insight(
     agents: &[Shift],
 ) -> Result<(Vec<review::Check>, review::Review), RecordError> {
     let table = layout()?;
-    let mut streams = event_streams(&table, &shift.dir)?;
+    let mut streams = event_streams(table, &shift.dir)?;
     for agent in agents {
-        for (name, stream) in event_streams(&table, &agent.dir)? {
+        for (name, stream) in event_streams(table, &agent.dir)? {
             streams.push((format!("{}/{name}", agent.live_name), stream));
         }
     }
@@ -53,13 +53,13 @@ pub fn insight(
             shift.id
         );
     }
-    let punch = list_text(&in_folder(&table, &shift.dir, "punch-list")?)?;
+    let punch = list_text(&in_folder(table, &shift.dir, "punch-list")?)?;
     let checks = review::checks(punch.as_deref(), &shift.items, &merged.events);
-    let receipts: Vec<(String, String)> = receipts_of(&table, project, &shift.dir)?
+    let receipts: Vec<(String, String)> = receipts_of(table, project, &shift.dir)?
         .into_iter()
         .map(|(id, _, markdown)| (id, markdown))
         .collect();
-    let receipts_dir = in_folder(&table, &shift.dir, "receipts")?;
+    let receipts_dir = in_folder(table, &shift.dir, "receipts")?;
     let mut mornings = Vec::new();
     for name in crate::app::records::file_names(&receipts_dir, crate::app::timeline::is_morning)? {
         mornings.extend(text(&receipts_dir.join(name))?);
@@ -78,12 +78,12 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
         return Ok(None);
     }
     let table = layout()?;
-    let at = |key: &str| in_folder(&table, &shift.dir, key);
+    let at = |key: &str| in_folder(table, &shift.dir, key);
     Ok(Some(shift_history::read_files(&shift_history::Files {
         usage: &at("usage")?,
         policy: &at("shift-policy")?,
         ended: &at("ended")?,
-        finished: shift.state == ShiftState::Ended,
+        finished: shift.standing() == ShiftState::Ended,
     })))
 }
 
@@ -110,7 +110,7 @@ pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
     }
     let paused = history.open().map_or(i64::MAX, |pause| pause.from);
     Ok(Worked {
-        started: history.started.or(shift.first_session),
+        started: history.started.into_iter().chain(shift.first_session).min(),
         last: shift
             .last_work
             .or(history.finished)

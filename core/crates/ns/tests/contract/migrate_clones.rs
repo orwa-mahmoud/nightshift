@@ -279,7 +279,7 @@ fn team_with(name: &str, ignores: &str, apart: bool) -> (Team, Clone, Clone) {
     let root = std::env::temp_dir().join(format!("ns-clones-{}-{name}", std::process::id()));
     clean(&root);
     fs::create_dir_all(&root).expect("the folder is made");
-    let root = nightshift_infra::paths::resolved(&root).expect("it resolves");
+    let root = nightshift_application::system::fs::resolved(&root).expect("it resolves");
     git(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
     let a = Clone::of(&root, "a", apart);
     a.file("state-version", "3\n");
@@ -638,7 +638,7 @@ fn paths_written_whole_open_after_the_migration_wherever_the_project_is() {
     let root = std::env::temp_dir().join(format!("ns-clones-{}-whole", std::process::id()));
     clean(&root);
     fs::create_dir_all(&root).expect("the folder is made");
-    let root = nightshift_infra::paths::resolved(&root).expect("it resolves");
+    let root = nightshift_application::system::fs::resolved(&root).expect("it resolves");
     let team = Team { root: root.clone() };
     let real = root.join("a & b's (one)");
     let moved = root.join("moved");

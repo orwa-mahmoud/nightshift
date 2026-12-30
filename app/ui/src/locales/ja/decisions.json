@@ -1,8 +1,7 @@
 {
   "table": "判断",
   "columns": {
-    "project": "プロジェクト",
-    "shift": "シフト",
+    "where": "場所",
     "item": "項目",
     "status": "状態",
     "labels": "優先度とタグ"
@@ -60,10 +59,12 @@
   "card": {
     "question": "質問",
     "options": "選択肢",
+    "reasons": "決定の背景",
     "answer": "回答",
     "by": "回答者",
     "answered": "回答済み",
     "parkedOn": "{{when}} に保留",
+    "decidedOn": "{{when}} に決定",
     "answeredOn": "{{when}} に回答",
     "answeredBy": "{{who}}",
     "answeredUnknown": "回答済み（時刻の記録なし）",
@@ -75,6 +76,19 @@
     "moved": "プロジェクトの判断へ移動済み",
     "default": "既定の回答:",
     "openItem": "項目を開く"
+  },
+  "maker": {
+    "by": "決定: {{name}}",
+    "recorded": "記録: {{name}}",
+    "asked": "決定: {{name}}（{{person}} が選択を依頼）",
+    "confirmed": "承認: {{name}}",
+    "unconfirmed": "未確認",
+    "anAgent": "エージェント",
+    "aPerson": "担当者",
+    "kind": {
+      "person": "人",
+      "agent": "エージェント"
+    }
   },
   "emptyFound": "選んだ条件に合う判断はありません。",
   "unread": "次のプロジェクトの判断を読み込めませんでした: {{names}}",
@@ -105,7 +119,8 @@
     "none": "ここの判断には記録されていません。",
     "daysReversed": "開始日より前の日付です。",
     "clearAll": "絞り込みをすべて解除",
-    "gone": "一覧にもうありません"
+    "gone": "一覧にもうありません",
+    "decidedBy": "決めた人"
   },
   "sort": {
     "parked": "作成日",

@@ -40,10 +40,10 @@ without them:
 
 - `Verify:` — the commands or the look that must pass before the item is ticked.
 - `Evidence:` — what shows the work to a reviewer at a glance. A file it names is a backtick name in
-  the item's evidence folder. check off leaves the tick alone, report names a missing file, and
-  block keeps the stop open.
+  the item's evidence folder. `kind: <key>` names an entry of the evidence catalog. check off leaves
+  the tick alone, report names a missing file, and block keeps the stop open.
 - `Commit:` — the conventional commit subject.
-- `Budget:`, `Receipt:`, `Builder:`, `Review:`, `Fallback:`, `Touches:`, `Repositories:` — as the
-  guides for each say.
+- `Budget:`, `Receipt:`, `Priority:`, `Builder:`, `Review:`, `Reviewing:`, `Review rounds:`, `Review message:`, `Fallback:`,
+  `Touches:`, `Repositories:` — as the guides for each say.
 
 Order is dependency order: top to bottom, nothing is built twice.

@@ -2,14 +2,35 @@
 //! the app call. They sit above the core's domain and its infrastructure adapters; the `ns`
 //! executable and the app reach the core only through them.
 
+#![cfg_attr(
+    test,
+    allow(
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        reason = "a test prepares and reads the disk from outside the program"
+    )
+)]
+
 #[macro_use]
 extern crate nightshift_domain;
 
 pub mod app;
 pub mod attestation;
 pub mod casting;
+pub mod checkout;
+pub mod crew;
+pub mod filing;
+pub mod host;
+pub mod installed;
+pub mod planning;
+pub mod project;
+pub mod receipt;
+pub mod record;
+pub mod rules;
+pub mod shift;
+pub mod system;
 
-pub use nightshift_infra::process::keep_own_handles;
+pub use crate::system::connect;
 
 /// The verb that serves the app; the core's HTTP server answers it, not the dispatcher.
 pub const UI_VERB: &str = "ui";
@@ -33,7 +54,6 @@ mod dispatch;
 mod hooks;
 pub mod host_registry;
 pub mod left_worktrees;
-pub mod ports;
 mod verbs;
 mod watchman;
 

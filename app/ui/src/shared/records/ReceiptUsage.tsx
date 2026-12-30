@@ -1,6 +1,6 @@
+import { placeOf, useHostName } from "../agents/use-host-name";
 import type { TokenCount } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { isoOfEpoch } from "@core/time";
 import { Group, Stack, Text, Tooltip } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
@@ -46,14 +46,13 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
 /** The receipt's sessions on one bar, each placed by when it ran and coloured by its model. */
 const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[] }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const hostName = useHostName();
   const format = useFormat();
   const from = Math.min(...sessions.map((session) => session.start));
   const to = Math.max(...sessions.map((session) => session.end));
   const span = Math.max(1, to - from);
-  const between = (start: number, end: number) => format.range(isoOfEpoch(start), isoOfEpoch(end));
   const who = (session: ReceiptSession) =>
-    [session.host === null ? null : tAgents(`hosts.${session.host}`, { defaultValue: session.host }), modelNameOf(session.model ?? "") ?? t("modelNotRecorded")].filter((part) => part !== null).join(" · ");
+    [session.host === null ? null : hostName(placeOf({ ...session, host: session.host })), modelNameOf(session.model ?? "") ?? t("modelNotRecorded")].filter((part) => part !== null).join(" · ");
   const pausedText = (session: ReceiptSession): string => {
     const reason = session.pauseReason === null ? "" : ` (${session.pauseReason})`;
     return ` · ${t("receipt.paused", { time: format.duration(session.pausedSeconds) })}${reason}`;
@@ -86,7 +85,7 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
           <Group key={session.id} component="li" gap="xs" wrap="nowrap">
             <span style={{ width: 8, height: 8, borderRadius: "50%", flex: "none", background: modelColourOf(session.model ?? "") }} />
             <Text size="xs" style={{ overflowWrap: "anywhere" }}>
-              {between(session.start, session.end)} · {who(session)} · {t("receipt.worked", { time: format.duration(session.workingSeconds) })}
+              {format.epochRange(session.start, session.end)} · {who(session)} · {t("receipt.worked", { time: format.duration(session.workingSeconds) })}
               {session.pausedSeconds > 0 && pausedText(session)}
               {session.ended !== "" && endedText(session)}
             </Text>

@@ -1,12 +1,15 @@
 //! What an agent's worker is told when it starts: its item, where it works or reads, who commits,
 //! and for one that goes on, what is asked of it now and what its reviews found.
 
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
+use crate::crew::review_record;
+use crate::receipt::receipts;
+use crate::shift::keep_folder;
+use crate::system::clock::{local_now, Precision};
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::shift_records::AgentRole;
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::{keep_folder, receipts, review_record};
 
 use super::Agent;
 
@@ -22,7 +25,7 @@ impl Agent<'_> {
         let Some(file) = self.follow_ups().filter(|_| !self.o.follow_up.is_empty()) else {
             return Ok(());
         };
-        nightshift_infra::write::append(
+        crate::system::write::append(
             &file,
             &format!(
                 "## {}\n\n{}\n\n",
@@ -36,10 +39,7 @@ impl Agent<'_> {
         match self.role {
             AgentRole::Candidate(number) => self.candidate_prompt(number),
             AgentRole::Judge(number) => self.judge_prompt(number),
-            AgentRole::Review(_) => {
-                let snags = self.parent.path("snag-log").unwrap_or_default();
-                self.review_prompt(&snags.display().to_string())
-            }
+            AgentRole::Review(_) => self.review_prompt(),
             AgentRole::Builder => self.builder_prompt(),
         }
     }
@@ -55,7 +55,7 @@ impl Agent<'_> {
 
     /// Where a workspace's Builder finds its repositories; nothing in a project with one.
     fn repositories(&self) -> String {
-        let own = nightshift_infra::checkouts::recorded(&self.site).unwrap_or_default();
+        let own = crate::checkout::checkouts::recorded(&self.site).unwrap_or_default();
         let names: Vec<&str> = own
             .iter()
             .map(|c| c.repository.as_str())
@@ -80,7 +80,7 @@ impl Agent<'_> {
             out.push_str(&pages.join(", "));
             out.push('.');
         }
-        if let Some(file) = self.follow_ups().filter(|f| f.is_file()) {
+        if let Some(file) = self.follow_ups().filter(|f| f.holds_file()) {
             out.push_str(" Read everything asked since it was first built, oldest first, in ");
             out.push_str(&file.display().to_string());
             out.push('.');
@@ -133,6 +133,6 @@ impl Agent<'_> {
 
     fn judge_prompt(&self, number: u32) -> String {
         let (you, item) = (self.you(), &self.o.item);
-        format!("{you}. You compare the candidates of the item's competition, as the Agents section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. {} Then stop.", self.judge_places(), nightshift_infra::judging::orders(&self.parent, &self.shift(), item, number))
+        format!("{you}. You compare the candidates of the item's competition, as the Agents section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. {} Then stop.", self.judge_places(), crate::crew::judging::orders(&self.parent, &self.shift(), item, number))
     }
 }

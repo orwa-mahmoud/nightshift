@@ -267,7 +267,7 @@ fn helped(name: &str, more: &str) -> Fixture {
 fn headless_let_go(f: &Fixture) -> bool {
     let mut watchman = crate::support::sleeper();
     let pid = watchman.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
+    let start = nightshift_application::system::process::start_time(&pid);
     f.file(
         "shifts/night/runtime/.watchman",
         &format!("{pid}\nstart:{start}\nscript:/x/watchman.sh\n"),
@@ -366,9 +366,9 @@ fn a_competition_waits_only_once_no_candidate_could_start() {
 
 #[test]
 fn a_candidate_nobody_can_start_or_needs_does_not_hold_the_coordinator() {
+    use nightshift_application::crew::competition;
     use nightshift_domain::competition::{Record, Standing, Verdict};
     use nightshift_domain::judging::{Judging, Without};
-    use nightshift_infra::competition;
 
     let f = helped("gate-candidates-left", "");
     f.file("shifts/night-builder-bb22/runtime/.ended", "");
@@ -391,7 +391,7 @@ fn a_candidate_nobody_can_start_or_needs_does_not_hold_the_coordinator() {
             &format!("host=quick\nworker=quick\npid={me}\n"),
         );
     }
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()))
+    let site = nightshift_application::project::site::Site::open(&f.project, Some("night".into()))
         .expect("the site opens");
     assert!(!headless_let_go(&f), "nobody tried to start the third");
     competition::note_start(&site, "bb22", 3, "missing", false).expect("noted");
@@ -400,7 +400,7 @@ fn a_candidate_nobody_can_start_or_needs_does_not_hold_the_coordinator() {
     assert!(!headless_let_go(&f), "on another seat it can be tried");
 
     let label = "1. Best of three.";
-    let base = nightshift_infra::receipts::base(&site, label, Some("bb22"));
+    let base = nightshift_application::receipt::receipts::base(&site, label, Some("bb22"));
     let file = competition::file(&site, &base);
     let mut judging = Judging::default();
     let decided = Without {
@@ -495,7 +495,7 @@ fn an_open_conversation_waits_for_agents_only_while_a_watchman_watches() {
     assert!(!let_go(), "nothing would bring the conversation back");
     let mut watchman = crate::support::sleeper();
     let pid = watchman.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
+    let start = nightshift_application::system::process::start_time(&pid);
     f.file(
         "shifts/night/runtime/.watchman",
         &format!("{pid}\nstart:{start}\nscript:/x/watchman.sh\n"),
@@ -774,7 +774,7 @@ fn a_shift_whose_list_is_damaged_is_held_and_told_which_line() {
     let f = Fixture::new("gate-damaged-list");
     done_shift(&f, written(), &one_ticked());
     let list = f.project.join(".nightshift/shifts/night/contract.md");
-    let item = nightshift_infra::punch_file::files(&list).remove(1);
+    let item = nightshift_application::shift::punch_file::files(&list).remove(1);
     let mut bytes = std::fs::read(&item).expect("the item's file");
     let line = bytes.split(|b| *b == b'\n').count();
     bytes.push(0xe2);
@@ -805,8 +805,9 @@ fn a_shift_whose_items_heading_was_renamed_is_held_and_told_to_put_it_back() {
 #[cfg(unix)]
 #[test]
 fn a_person_who_writes_takes_a_held_done_shift_back_from_its_background_session() {
-    use nightshift_infra::process::{self, Signal};
-    use nightshift_infra::{lease, site::Site};
+    use nightshift_application::project::site::Site;
+    use nightshift_application::shift::lease;
+    use nightshift_application::system::process::{self, Signal};
     let f = Fixture::new("gate-held-handover");
     done_shift(&f, case("receipt-missing"), &one_ticked());
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");

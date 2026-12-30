@@ -21,8 +21,10 @@
 
 .facts:empty { display: none; }
 
+/* What stands at the foot of a card, level with the feet of the cards beside it. */
+.foot,
 .facts:not(:first-child) {
-  margin-top: 4px;
+  margin-top: auto;
   padding-top: var(--mantine-spacing-sm);
   border-top: 1px solid var(--mantine-color-default-border);
 }
@@ -120,3 +122,6 @@
 
   .agent > :first-child { grid-column: 1 / -1; }
 }
+
+/* A ribbon on the corner has the first line of the card to itself. */
+.itemCard[data-ribbon="true"] { margin-block-start: 22px; }

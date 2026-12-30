@@ -1,20 +1,19 @@
 //! Where a shift's records are filed: the archive folder it gets, and one that is there already.
 
+use crate::receipt::morning::ended_field;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::paths::shown;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::files_below;
-use nightshift_infra::{archive, archive_journal, drafts, receipts, records, work_target};
+use crate::checkout::work_target;
+use crate::filing::archive;
+use crate::filing::archive_journal;
+use crate::planning::drafts;
+use crate::project::paths::shown;
+use crate::project::site::Site;
+use crate::project::state_dir::files_below;
+use crate::receipt::receipts;
 
 use super::fail;
-use crate::verbs::is_link;
-
-fn ended_field(site: &Site, key: &str) -> String {
-    site.path("ended")
-        .and_then(|e| records::field(&e, key))
-        .unwrap_or_default()
-}
 
 pub(super) fn rel(site: &Site, key: &str) -> String {
     site.layout().relative(key, "").unwrap_or_default()
@@ -28,7 +27,10 @@ pub(super) fn filed(site: &Site, key: &str) -> String {
 /// Every `.md` page under `group` that is not hidden, relative to it.
 pub(super) fn pages_under(group: &Path, only_md: bool) -> Vec<String> {
     let mut out: Vec<String> = files_below(group)
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| {
+            e.file_type()
+                .is_ok_and(nightshift_domain::ports::files::Kind::is_file)
+        })
         .filter(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             let md = Path::new(&name).extension().is_some_and(|x| x == "md");
@@ -117,18 +119,18 @@ pub(super) fn target(
     let group = destination(site, date, &shift_id, (rotate, begun))?;
     let dest = group.join(filed(site, "receipts"));
     let src = receipts::dir(site);
-    if is_link(&src) {
+    if src.is_link() {
         return Err(fail("refuse to write through a symlink receipts path", 2));
     }
-    if src.exists() && !src.is_dir() {
+    if src.is_there() && !src.holds_folder() {
         return Err(fail("receipts path is not a directory", 2));
     }
-    if [&root, &group, &dest].iter().any(|p| is_link(p)) {
+    if [&root, &group, &dest].iter().any(|p| p.is_link()) {
         return Err(fail("refuse to write through a symlink archive path", 2));
     }
     if [&root, &group, &dest]
         .iter()
-        .any(|p| p.exists() && !p.is_dir())
+        .any(|p| p.is_there() && !p.holds_folder())
     {
         return Err(fail(
             "refuse to write through a non-directory archive path",

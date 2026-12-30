@@ -5,8 +5,8 @@
 
 use std::fs;
 
-use nightshift_infra::history_rules::{self, BUILT_IN, SETTING};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::rules::history_rules::{self, BUILT_IN, SETTING};
 use serde_json::{json, Value};
 
 use crate::support::{native, plugin_root, Fixture};

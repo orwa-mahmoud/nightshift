@@ -94,8 +94,8 @@ const pick = async (field: string | RegExp, option: string | RegExp) => {
 
 /** Says which conversation the screen has opened. */
 const OpenConversation = () => {
-  const { opened, target } = useChatPanel();
-  return opened ? <p>open: {target.sessionId}</p> : null;
+  const { opened, chats } = useChatPanel();
+  return opened ? <p>open: {chats.at(-1)?.sessionId}</p> : null;
 };
 
 const start = (entry = "/schedules", beside: ReactNode = null) => {

@@ -2,14 +2,20 @@
 //! command the person is signed in to, and kept as quoted material. Nothing on GitHub changes, and
 //! nothing an issue says is followed.
 
+use crate::system::process::Command;
 use std::path::Path;
-use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use nightshift_infra::hosts::on_path;
-use nightshift_infra::site::Site;
-use nightshift_infra::{clock, drafts, git, process, punch_file, work_target, write};
+use crate::checkout::git;
+use crate::checkout::work_target;
+use crate::planning::drafts;
+use crate::project::site::Site;
+use crate::shift::punch_file;
+use crate::system::clock;
+use crate::system::process;
+use crate::system::process::on_path;
+use crate::system::write;
 use regex::Regex;
 use serde_json::Value;
 
@@ -132,11 +138,11 @@ fn kept(project: &Path) -> Vec<(String, String)> {
             )
         })
         .collect();
-    let lists = nightshift_infra::plans::waiting(&site)
+    let lists = crate::planning::plans::waiting(&site)
         .into_iter()
-        .map(|w| nightshift_infra::punch_file::read(&w.list(&site)).unwrap_or_default())
+        .map(|w| crate::shift::punch_file::read(&w.list(&site)).unwrap_or_default())
         .chain(
-            nightshift_infra::shifts::names(&site)
+            crate::shift::shifts::names(&site)
                 .into_iter()
                 .map(|run| punch_file::text(&site.for_shift(&run))),
         );
@@ -300,10 +306,10 @@ pub fn bring_in(project: &Path, body: &Value) -> Result<Vec<String>, IssuesError
             continue;
         }
         // By file: an issue can be longer than a command line.
-        let file = std::env::temp_dir().join(format!(
+        let file = crate::system::env::temp_dir().join(format!(
             "nightshift-issue-{}-{}.md",
-            std::process::id(),
-            nightshift_infra::ids::random_id()
+            crate::system::env::process_id(),
+            crate::record::ids::random_id()
         ));
         write::replace_private(&file, &draft_body(&issue)).map_err(|e| {
             PlansError::NotSaved(format!("{} was not written: {e}", file.display()))
@@ -313,7 +319,7 @@ pub fn bring_in(project: &Path, body: &Value) -> Result<Vec<String>, IssuesError
         args.extend(["new", "--title", &title, "--from", &issue.url, "--body"].map(str::to_owned));
         args.push(file.display().to_string());
         let done = verbs::run_accepted(project, &args, &[], |c| c == 0);
-        if let Err(e) = std::fs::remove_file(&file) {
+        if let Err(e) = crate::system::fs::remove_file(&file) {
             eprintln!("ns ui: {} stayed: {e}", file.display());
         }
         done.map_err(PlansError::from)?;

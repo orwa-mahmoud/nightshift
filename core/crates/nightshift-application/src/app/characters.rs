@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use serde_json::{json, Value};
 
+use crate::host::hosts;
+use crate::system::app_store::{AppStore, CharacterChoice, Lazy, Records};
 use nightshift_domain::character::{self as domain, Book, Character, Scope, Work, WorkKind};
 use nightshift_domain::chosen_skills::Chosen;
 use nightshift_domain::skill::SkillRef;
-use nightshift_infra::app_store::{AppStore, CharacterChoice, Lazy};
-use nightshift_infra::hosts;
 
 use super::chat::{CharacterSource, Chat, ChatError};
 use super::contract::values;
@@ -76,18 +76,18 @@ fn from_skills(e: SkillError) -> CharacterError {
 
 /// The records a screen of characters shows, as the store keeps them.
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Records {
+struct Held {
     characters: Vec<(String, String)>,
     choices: Vec<CharacterChoice>,
     libraries: Vec<(String, String)>,
 }
 
-impl Records {
+impl Held {
     fn read(store: &AppStore) -> Result<Self, String> {
         Ok(Self {
-            characters: store.characters()?,
+            characters: store.all(Records::Characters)?,
             choices: store.character_choices()?,
-            libraries: store.skill_libraries()?,
+            libraries: store.all(Records::SkillLibraries)?,
         })
     }
 }
@@ -99,7 +99,7 @@ pub struct Characters {
     skills: Arc<Skills>,
     store: Lazy,
     /// The records at the last look.
-    seen: Mutex<Records>,
+    seen: Mutex<Held>,
 }
 
 /// An example a change names must be one of the contract's.
@@ -125,7 +125,7 @@ fn record(c: &Character) -> Result<String, CharacterError> {
 /// A character or a choice cannot be read.
 pub fn book_in(store: &AppStore) -> Result<Book, String> {
     let mut characters = store
-        .characters()?
+        .all(Records::Characters)?
         .iter()
         .map(|(id, text)| {
             serde_json::from_str::<Value>(text)
@@ -167,11 +167,11 @@ pub fn book_in(store: &AppStore) -> Result<Book, String> {
 /// A character made from `change` under an id `book` does not have.
 fn made(book: &Book, change: &Value) -> Result<Character, CharacterError> {
     check_example(change)?;
-    let mut id = nightshift_infra::ids::random_id();
+    let mut id = crate::record::ids::random_id();
     while book.find(&id).is_some() {
-        id = nightshift_infra::ids::random_id();
+        id = crate::record::ids::random_id();
     }
-    Character::create(&id, &nightshift_infra::clock::utc_millis(), change)
+    Character::create(&id, &crate::system::clock::utc_millis(), change)
         .map_err(CharacterError::Invalid)
 }
 
@@ -225,7 +225,7 @@ fn check_added_seats(was: Option<&Character>, now: &Character) -> Result<(), Cha
 
 fn put(store: &AppStore, c: &Character) -> Result<(), CharacterError> {
     store
-        .put_character(&c.id, &record(c)?)
+        .put(Records::Characters, &c.id, &record(c)?)
         .map_err(CharacterError::Store)
 }
 
@@ -324,7 +324,7 @@ impl Characters {
     /// Whether the records are other than at the last look, which this one becomes.
     fn is_news(&self) -> Result<bool, CharacterError> {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        let now = self.with_store(Records::read)?;
+        let now = self.with_store(Held::read)?;
         let news = *seen != now;
         *seen = now;
         Ok(news)

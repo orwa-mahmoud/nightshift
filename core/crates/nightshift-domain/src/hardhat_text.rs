@@ -4,6 +4,7 @@
 
 use std::sync::LazyLock;
 
+use crate::words::pattern;
 use regex::Regex;
 
 use crate::hardhat_data::without_data;
@@ -12,48 +13,44 @@ use crate::layout::{
     WORKTREES_FOLDER,
 };
 
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("a fixed pattern compiles")
-}
-
 /// The default name of the records folder, as a pattern.
 static NS: LazyLock<String> = LazyLock::new(|| regex::escape(STATE_FOLDER));
 static NS_WORD: LazyLock<Regex> =
-    LazyLock::new(|| re(&format!(r"{}([/[:space:];&]|$)", NS.as_str())));
+    LazyLock::new(|| pattern(&format!(r"{}([/[:space:];&]|$)", NS.as_str())));
 static CD_NS: LazyLock<Regex> = LazyLock::new(|| {
-    re(&format!(
+    pattern(&format!(
         r"(^|[;&|()[:space:]])(cd|pushd)[[:space:]]+([^;&|()[:space:]]*/)?{}/?([;&|()[:space:]]|$)",
         NS.as_str()
     ))
 });
 static LEASE_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(^|/)(\.shift-lease|\.mutex-scope)($|[^[:alnum:]_-])|(^|/)\.lease-lock\.d($|/)")
+    pattern(r"(^|/)(\.shift-lease|\.mutex-scope)($|[^[:alnum:]_-])|(^|/)\.lease-lock\.d($|/)")
 });
 static DELETE_NS: LazyLock<Regex> = LazyLock::new(|| {
-    re(&format!(
+    pattern(&format!(
         r"(^|[;&|()[:space:]])(rm|rmdir|unlink|mv|del|erase|Remove-Item|Move-Item|Rename-Item)[[:space:]]+([^;&|\n]*[[:space:]]+)?(\./)?{}/?([;&|()[:space:]]|$)",
         NS.as_str()
     ))
 });
-static FIND: LazyLock<Regex> = LazyLock::new(|| re(r"(^|[;&|[:space:]])find([[:space:]]|$)"));
+static FIND: LazyLock<Regex> = LazyLock::new(|| pattern(r"(^|[;&|[:space:]])find([[:space:]]|$)"));
 static FIND_NS: LazyLock<Regex> = LazyLock::new(|| {
-    re(&format!(
+    pattern(&format!(
         r"(^|[[:space:]])(\./)?{}/?([[:space:]]|$)",
         NS.as_str()
     ))
 });
 static FIND_ACT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(^|[[:space:]])(-delete|-exec)([[:space:]]|$)"));
+    LazyLock::new(|| pattern(r"(^|[[:space:]])(-delete|-exec)([[:space:]]|$)"));
 
 static CD_FIRST: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?s)^\s*cd\s+(/[^;&|()\s]*)\s*(?:&&|;|\n)(.*)$"));
+    LazyLock::new(|| pattern(r"(?s)^\s*cd\s+(/[^;&|()\s]*)\s*(?:&&|;|\n)(.*)$"));
 
 /// One `find` command, up to where the shell ends it.
 static FIND_COMMAND: LazyLock<Regex> =
-    LazyLock::new(|| re(r"(?:^|[;&|(\n])[ \t]*find[ \t][^;&|\n]*"));
+    LazyLock::new(|| pattern(r"(?:^|[;&|(\n])[ \t]*find[ \t][^;&|\n]*"));
 /// The paths a `find` leaves out.
 static LEFT_OUT: LazyLock<Regex> =
-    LazyLock::new(|| re(r"\s(?:!|\\!|-not)\s+-i?(?:path|wholename)\s+[^\s$`()]+"));
+    LazyLock::new(|| pattern(r"\s(?:!|\\!|-not)\s+-i?(?:path|wholename)\s+[^\s$`()]+"));
 
 /// A normalized command without the paths its `find` leaves out: they are the ones it never reaches.
 fn without_left_out(normalized: &str) -> String {
@@ -220,7 +217,7 @@ pub fn lease_metadata_only(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>
     let enters = |seg: &str| {
         ["cd ", "pushd "].iter().any(|v| seg.starts_with(v)) && in_state_dir(seg, cwd, ns)
     };
-    let split = re(r"[&;]|\|\|").replace_all(cmd, "\n").into_owned();
+    let split = pattern(r"[&;]|\|\|").replace_all(cmd, "\n").into_owned();
     let mut in_ns = false;
     for seg in split.lines().map(str::trim).filter(|seg| !seg.is_empty()) {
         let probe = if in_ns {
@@ -528,12 +525,14 @@ fn reading_segments(cmd: &str) -> Option<Vec<String>> {
     if cmd.contains("$(") || cmd.contains('`') || cmd.contains("<(") || cmd.contains(">(") {
         return None;
     }
-    let cmd = re(r"[0-9]*>&[0-9]+").replace_all(cmd, "");
-    let cmd = re(r"&?[0-9]*>{1,2}[[:space:]]*/dev/null").replace_all(&cmd, "");
+    let cmd = pattern(r"[0-9]*>&[0-9]+").replace_all(cmd, "");
+    let cmd = pattern(r"&?[0-9]*>{1,2}[[:space:]]*/dev/null").replace_all(&cmd, "");
     if cmd.contains('>') {
         return None;
     }
-    let split = re(r"(\|\||&&|[;|&])").replace_all(&cmd, "\n").into_owned();
+    let split = pattern(r"(\|\||&&|[;|&])")
+        .replace_all(&cmd, "\n")
+        .into_owned();
     Some(
         split
             .lines()
@@ -565,7 +564,7 @@ fn as_run(cmd: &str) -> Option<String> {
 fn runs_readers(cmd: &str) -> bool {
     !cmd.contains(['(', '{', '$', '`', '#'])
         && !cmd.contains("<<")
-        && !re(r"(^|[;|&\n])[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=").is_match(cmd)
+        && !pattern(r"(^|[;|&\n])[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=").is_match(cmd)
         && command_allowed(cmd, ONLY_READS)
 }
 
@@ -629,7 +628,7 @@ fn has_option(rest: &str, short: &[char], long: &[&str]) -> bool {
 
 /// Whether one list segment, leading assignments dropped, runs a command the mode allows.
 fn segment_allowed(seg: &str, mode: &str) -> bool {
-    let assignment = re(r"^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+");
+    let assignment = pattern(r"^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+");
     let mut seg = seg.to_owned();
     while let Some(m) = assignment.find(&seg) {
         seg = seg[m.end()..].to_owned();
@@ -706,7 +705,7 @@ fn prints_lines(rest: &str) -> bool {
         .find_map(|quote| script.strip_prefix(*quote)?.strip_suffix(*quote))
         .unwrap_or(script);
     // The last line, `$`, stands as `_` where the quotes around it are gone.
-    re(r"^[0-9]+(,([0-9]+|[$_]))?p$").is_match(script)
+    pattern(r"^[0-9]+(,([0-9]+|[$_]))?p$").is_match(script)
         && words.all(|word| {
             !word.contains('$') && !word.replace(['"', '\'', '\\'], "").starts_with('-')
         })
@@ -746,18 +745,20 @@ fn git_allowed(rest: &str, padded: &str, mode: &str) -> bool {
 #[must_use]
 pub fn elevation_prepare(cmd: &str) -> String {
     let text = without_data(cmd);
-    let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/python[0-9.]*\s+-m\s+pip3?")
+    let text = pattern(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/python[0-9.]*\s+-m\s+pip3?")
         .replace_all(&text, "${1}nsvenv");
-    let text = re(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/pip3?").replace_all(&text, "${1}nsvenv");
+    let text =
+        pattern(r"(^|[;&|(\s])(\./)?(\.venv|venv)/bin/pip3?").replace_all(&text, "${1}nsvenv");
     // An activated environment's own pip, called by its bare name.
-    let active = re(r"(^|[;&|(\s])(source|\.)\s+(\./)?(\.venv|venv)/bin/activate").is_match(&text);
-    let own = re(r"(^|[;&|(\s])(python[0-9.]*\s+-m\s+)?pip3?\s");
+    let active =
+        pattern(r"(^|[;&|(\s])(source|\.)\s+(\./)?(\.venv|venv)/bin/activate").is_match(&text);
+    let own = pattern(r"(^|[;&|(\s])(python[0-9.]*\s+-m\s+)?pip3?\s");
     let text = if active {
         own.replace_all(&text, "${1}nsvenv ")
     } else {
         text
     };
-    re(r"(^|[;&|(\s])uv\s+pip3?")
+    pattern(r"(^|[;&|(\s])uv\s+pip3?")
         .replace_all(&text, "${1}uv-tool")
         .into_owned()
 }
@@ -766,9 +767,9 @@ pub fn elevation_prepare(cmd: &str) -> String {
 /// containers category's business, and reaches no other category.
 #[must_use]
 pub fn elevation_without_payload(text: &str) -> String {
-    let t = re(r"(docker|podman|nerdctl)\s+(run|exec)\s[^;&|]*").replace_all(text, "$1 $2");
-    let t = re(r"docker\s+compose\s+(run|exec)\s[^;&|]*").replace_all(&t, "docker compose $1");
-    re(r"docker-compose\s+(run|exec)\s[^;&|]*")
+    let t = pattern(r"(docker|podman|nerdctl)\s+(run|exec)\s[^;&|]*").replace_all(text, "$1 $2");
+    let t = pattern(r"docker\s+compose\s+(run|exec)\s[^;&|]*").replace_all(&t, "docker compose $1");
+    pattern(r"docker-compose\s+(run|exec)\s[^;&|]*")
         .replace_all(&t, "docker-compose $1")
         .into_owned()
 }
@@ -776,7 +777,7 @@ pub fn elevation_without_payload(text: &str) -> String {
 /// A simple quoted payload after `eval` or a shell `-c`: one pair of quotes, no nested parser.
 #[must_use]
 pub fn elevation_inner(s: &str) -> Option<String> {
-    if !re(r"(^|[;&|()\s])(eval|[A-Za-z0-9./_-]*sh\s+-[a-zA-Z]*c)\s").is_match(s) {
+    if !pattern(r"(^|[;&|()\s])(eval|[A-Za-z0-9./_-]*sh\s+-[a-zA-Z]*c)\s").is_match(s) {
         return None;
     }
     [
@@ -787,7 +788,7 @@ pub fn elevation_inner(s: &str) -> Option<String> {
     ]
     .iter()
     .find_map(|p| {
-        re(&format!("(?s){p}"))
+        pattern(&format!("(?s){p}"))
             .captures(s)
             .map(|c| c[1].to_owned())
             .filter(|i| !i.is_empty())

@@ -61,7 +61,7 @@ fn text(body: &Value, field: &str) -> Result<String, HealthError> {
 /// The path a person typed in `field`, whole: one from `~` is in their home folder, and one without
 /// its top is refused, since nothing says which folder it starts from.
 fn typed_path(body: &Value, field: &str) -> Result<String, HealthError> {
-    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let home = crate::project::paths::home().unwrap_or_default();
     folders::resolve(&text(body, field)?, &home)
         .map(|path| path.display().to_string())
         .map_err(|why| HealthError::Refused { why, words: None })

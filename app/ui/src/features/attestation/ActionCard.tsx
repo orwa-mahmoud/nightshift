@@ -23,23 +23,24 @@ const VerificationBadge = ({ verification }: Readonly<{ verification: Verificati
   );
 };
 
-/** Who signed, as whom, through which agent and under which delegation; an unsigned action only names them. */
+/** Who signed and under which delegation: the person, or an agent for them. An unsigned action only names them. */
 const SignedBy = ({ action }: Readonly<{ action: VerifiedAction }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const who = useWho();
   const names = useSignerNames();
   const { payload } = action;
+  const person = who({ by: payload.actor, computer: action.computer });
   return (
     <Stack gap={2} data-testid="signed-by">
       <Text size="xs" fw={600}>
         {action.verification === "unsigned" ? t("action.namedAs") : t("action.signedBy")}
       </Text>
-      <Text size="xs">{t("action.actor", { actor: who({ by: payload.actor, computer: action.computer }), role: t(`roles.${payload.role}`) })}</Text>
+      {payload.agent !== null && <Text size="xs">{names.agent(payload.agent)}</Text>}
+      <Text size="xs">{payload.agent === null ? t("action.actor", { actor: person, role: t(`roles.${payload.role}`) }) : t("action.forPerson", { person })}</Text>
       <Text size="xs" c="dimmed">
         {payload.keyId === null ? t("action.noKey") : <bdi>{t("action.key", { keyId: payload.keyId })}</bdi>}
       </Text>
       {payload.character !== null && <Text size="xs">{t("action.character", { name: payload.character.name, controlledBy: payload.character.controlledBy })}</Text>}
-      {payload.agent !== null && <Text size="xs">{names.agent(payload.agent)}</Text>}
       {payload.delegation !== null && <Text size="xs">{names.delegation(payload.delegation)}</Text>}
     </Stack>
   );

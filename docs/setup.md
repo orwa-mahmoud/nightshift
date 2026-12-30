@@ -18,8 +18,21 @@ where it is.
 Your team can share its project records through Git: the plans, the planning decisions, the shared
 rules, each shift's receipts and the filed shifts. Say yes on the defaults screen and Setup copies a
 commented `.nightshift/.gitignore` that lets those records in and keeps raw screenshots, private
-messages, STOP and each shift's own runtime folder out. It is your file: edit it to share more or less,
-and Nightshift follows what Git sees. You decide when to stage, commit and push. Without sharing, the
+messages, STOP and each shift's own runtime folder out. A new file or folder stays private until a
+line lets it in. It is your file: edit it to share more or less, and Nightshift follows what Git sees.
+`ns share` and **Settings → What your team gets** list the pages Nightshift draws, and the files and
+folders of your own that the team gets, except evidence, keep, characters, the provision baseline, the receipts repository, and an image or JSON file in an item's receipt folder. What is not
+listed as shared stays with you. While a shift whose records are shared runs, a password, key or token
+in those records is replaced with `…` at each ticked item and at the shift's end. Nightshift looks for
+common passwords and keys and can miss some, and it can also take out harmless text that looks like one.
+Checking what goes in before a push stays your job. You decide when
+to stage, commit and push. When a kind of record becomes private, Git still holds what it already
+committed, and later changes to it are still pushed. **Take them out of Git** on that page, or asking
+the agent, starts a conversation that finds from the remote whether those commits were pushed. On
+your yes it either takes the files out of the local commits that were never pushed, takes them
+out from now on, takes them out of the index when no commit holds them yet, or offers nothing when neither a commit nor the index holds them. Copies already
+pushed stay in the history, and a password or key in them must be changed. The files stay on the
+computer. Nothing is pushed. Without sharing, the
 records stay out of your project's history: when `.nightshift/` sits inside a Git repository, Setup keeps
 it out of Git in your copy of the repository, and changes no file of the project.
 
@@ -70,8 +83,12 @@ link](#keep-the-records-in-another-folder) names. From then on everything works 
 records in the project's repository. `ns share` names the repository that holds the records and shows what it shares.
 
 Records written before you share may name your computer: a path of your home folder, or the id of one of your
-conversations. Before the first push, `ns share` lists them, and `ns share --clean <file or folder> --apply`
-writes the ones you name without it. The app's Sharing section does the same.
+conversations. They may also hold a password, key or token. Before the first push, `ns share` lists the ones that name this computer, and, while `takeOutSecrets` is true, those whose text seems to hold a secret, with the kind and the line and never the value, and `ns share --clean <file or folder> --apply`
+writes the ones you name without them. In the app, the project's **Settings → What your team
+gets** does the same. While `takeOutSecrets` is true, a pattern of yours that cannot be read is named, and Nightshift's own list still
+runs. Nightshift looks for common passwords and keys and can miss some, and it can also take
+out harmless text that looks like one. Checking what goes in before a push stays your job. A secret already
+pushed must be changed: taking it out of the file does not take it out of Git's history.
 
 Without a remote, a repository inside `.nightshift/` is your private backup and is shared with nobody. Before
 you give a backup a remote, look at what it has committed: it leaves out less than a shared one does, and a
@@ -113,7 +130,7 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 | Setting | Default | What it decides |
 | --- | --- | --- |
 | Storage location | `.nightshift` | The folder that holds the project's records: a name in the project, or [a place outside it](#keep-the-records-in-another-folder). |
-| Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git, from the project's repository or [one of their own](#share-the-records-from-a-repository-of-their-own). With `.nightshift/` inside the repository, Setup offers yes. |
+| Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git, from the project's repository or [one of their own](#share-the-records-from-a-repository-of-their-own). With `.nightshift/` inside the repository, Setup offers yes. After the first share, signing is offered once; saying no changes nothing. |
 | Receipts repo | no | A local-only Git repository inside `.nightshift/`, a private backup, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |
 | Shift worktree | no | A shift composed in a conversation also works in its own worktree and branch, as one started from a plan always does, so your checkout and uncommitted edits stay untouched. Setup proposes the install command to run in it, such as `npm ci`. |
 | Remove merged Builder worktrees | yes | A Builder's worktree [leaves by itself](agents.md#worktrees-leave-by-themselves) once its work is merged and checked. Its branch and commits stay. |
@@ -136,7 +153,8 @@ only on your yes.
 
 A profile is an entry of the profiles catalog. Every section is optional: a section it leaves out
 stays as the project has it. Choose one for the project, or for a plan, in Customize or in the
-app's Settings.
+app's Settings. A plan keeps a copy of the profile it takes; a later change to that profile
+reaches new plans, and others only when you apply it.
 
 ## Permissions
 
@@ -171,9 +189,9 @@ defaults now in `rules.json`. From there, plan in the [plan room](plan-room.md#t
 say "improve this project for 5 hours" and Hunt composes a shift from the catalog and starts it.
 
 Change any setting later with `/nightshift:customize`, by editing `.nightshift/rules.json`, or by
-asking in plain words. The hooks read live rules on each tool call. Start records the active
-shift's deadline, verification cadence, and tooling policy in its shift policy, so changes to
-those defaults take effect when a new policy is written. [Owner knobs](knobs.md#owner-knobs)
+asking in plain words. A waiting plan follows those rules. Start copies every setting in force
+into the shift, with its deadline, verification cadence, and tooling policy, so a later project
+edit does not replace that copy except a new ban. [Owner knobs](knobs.md#owner-knobs)
 lists the rules and shift settings.
 
 ---

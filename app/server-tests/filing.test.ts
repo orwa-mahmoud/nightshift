@@ -118,11 +118,19 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     await decision("open");
     await snag("");
     const waits = async () => Object.fromEntries((await read<ShiftsResponse>(shifts())).shifts.map((shift) => [shift.id, shift.waits]));
+    const page = async () => (await read<ShiftDetail>(`${shifts()}/dawn`)).waits;
+    const overview = async () => (await read<ProjectsOverview>(PROJECT_PATHS.overview)).projects[0];
     expect(await waits()).toEqual({ day: { decisions: 1, findings: 1 }, dawn: { decisions: 1, findings: 1 }, "night~night": undefined });
+    expect(await page()).toEqual({ decisions: 1, findings: 1 });
+    const before = await overview();
     await decision("answered");
     expect(await waits()).toMatchObject({ dawn: { decisions: 0, findings: 1 } });
+    expect(await page()).toEqual({ decisions: 0, findings: 1 });
+    expect((await overview())?.openDecisions.total).toBe((before?.openDecisions.total ?? 0) - 1);
     await snag(" · fixed · 2026-12-12");
     expect((await waits()).dawn).toBeUndefined();
+    expect(await page()).toBeUndefined();
+    expect((await overview())?.openFindings.total).toBe((before?.openFindings.total ?? 0) - 1);
   });
 
   it("moves nothing while an open item or decision has no choice, and names each", async () => {

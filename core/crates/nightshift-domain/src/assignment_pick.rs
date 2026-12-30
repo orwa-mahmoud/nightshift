@@ -2,31 +2,33 @@
 //! and for a Builder the item's own, a fallback's, or one of the shift's Builders, by the agent
 //! the command starts.
 
+use crate::agent_identity::Seat;
 use crate::assignment::Assignment;
 use crate::assignment_places::{Place, Placed};
-use crate::plan_records::HostSeat;
 use crate::shift_records::AgentRole;
 
 /// What a start asks for, and what is known beside the plan.
 pub struct Asked<'a> {
     pub role: AgentRole,
+    /// Which of the item's Reviewers, from 1; for a review only.
+    pub reviewer: usize,
     /// The item's id.
     pub item: &'a str,
     /// The agent the command names; `None` leaves it to the plan.
-    pub seat: Option<&'a HostSeat>,
+    pub seat: Option<&'a Seat>,
     /// What the same agent was given when it was started before.
     pub before: Option<&'a Before>,
     /// How many of the shift's Builders are at work as the character this entry names.
     pub at_work: &'a dyn Fn(&Placed) -> u64,
     /// The agent a place runs on with nothing said by the command.
-    pub seat_of: &'a dyn Fn(&Placed) -> Option<HostSeat>,
+    pub seat_of: &'a dyn Fn(&Placed) -> Option<Seat>,
 }
 
 /// What an agent was given when it was started: the agent it runs on, and the plan's words its
 /// place came from, as [`words`] says them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Before {
-    pub seat: HostSeat,
+    pub seat: Seat,
     pub words: String,
 }
 
@@ -38,7 +40,7 @@ pub fn words(placed: &Placed) -> String {
         Place::Coordinator => "Main",
         Place::AnyBuilder { .. } => "Builders",
         Place::Builder => "Builder",
-        Place::Reviewer => "Review",
+        Place::Reviewer(_) => "Review",
         Place::Candidate(_) => "Candidate",
         Place::Judge(_) => "Judge",
         Place::Fallback(_) => "Fallback",
@@ -100,7 +102,7 @@ impl Asked<'_> {
         };
         let at = |place: Place| of_item().find(|p| p.place == place);
         match self.role {
-            AgentRole::Review(_) => return at(Place::Reviewer),
+            AgentRole::Review(_) => return at(Place::Reviewer(self.reviewer)),
             AgentRole::Candidate(n) => return at(Place::Candidate(number(n)?)),
             AgentRole::Judge(n) => return at(Place::Judge(number(n)?)),
             AgentRole::Builder => {}
@@ -190,6 +192,7 @@ mod tests {
         });
         let asked = Asked {
             role,
+            reviewer: 1,
             item,
             seat: seat.as_ref(),
             before: before.as_ref(),
@@ -213,7 +216,7 @@ mod tests {
         assert_eq!(pick("cursor"), "Builder k3x9");
         assert_eq!(
             picked("aa11", AgentRole::Review(2), "claude", "", 0),
-            "Reviewer r1r1"
+            "Reviewer(1) r1r1"
         );
         assert_eq!(picked("aa11", AgentRole::Judge(1), "", "", 0), "");
     }

@@ -98,6 +98,8 @@ export const ERROR_CODES = {
   skillNameNeeded: "skill-name-needed",
   /** What was given to import holds no skill. */
   notASkill: "not-a-skill",
+  /** The file changed since it was opened; it stands as it does now. */
+  fileChanged: "file-changed",
   /** Newer screens could not be fetched or checked; the ones served stay. */
   updateFailed: "update-failed",
 } as const;

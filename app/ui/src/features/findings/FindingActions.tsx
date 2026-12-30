@@ -16,7 +16,7 @@ const FINDING = { type: "string", description: "The finding's id, as the look-up
 /** What a click and a conversation do with a project's open findings, on every page: close one, or keep it for later. */
 export const FindingActions = () => {
   const queryClient = useQueryClient();
-  const changed = (projectId: string) => Promise.all([QUERY_KEYS.findings(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  const changed = (projectId: string) => Promise.all([QUERY_KEYS.findings(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.shifts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   useAction(
     () => ({

@@ -14,6 +14,7 @@ const seat = (from: string, to: string | null, itemId: string, host: string, mod
   role,
   number: null,
   host,
+  connection: null,
   model,
   subagent: false,
 });
@@ -83,7 +84,7 @@ describe("the workshop at a moment", () => {
   });
 
   it("keeps the main agent one figure by its model when a stretch of it names only the agent", () => {
-    const unnamed = castOf(events, [seat("06:00", "06:20", "a1aa", "cursor", ""), seat("06:40", null, "b2bb", "cursor", "grok-4.7-low")], { host: "cursor", model: "grok-4.7-low" });
+    const unnamed = castOf(events, [seat("06:00", "06:20", "a1aa", "cursor", ""), seat("06:40", null, "b2bb", "cursor", "grok-4.7-low")], { host: "cursor", connection: null, model: "grok-4.7-low" });
     expect(unnamed.figures.filter((figure) => figure.host === "cursor").map((figure) => figure.name)).toEqual(["Grok 4.7"]);
   });
 
@@ -91,7 +92,7 @@ describe("the workshop at a moment", () => {
     const twice = castOf(
       [moment("agent-joined", "06:00", "a1aa", "builder"), moment("agent-joined", "06:05", "b2bb", "builder"), moment("agent-ended", "06:10", "a1aa", "builder"), moment("agent-joined", "06:20", "c3cc", "builder")],
       ["a1aa", "b2bb", "c3cc"].map((item, index) => seat(["06:00", "06:05", "06:20"][index] ?? "06:00", null, item, "cursor", "grok-4.7", "builder")),
-      { host: "claude", model: "claude-opus-5-5" },
+      { host: "claude", connection: null, model: "claude-opus-5-5" },
     );
     const helpers = twice.turns.filter((turn) => turn.workerId !== "coordinator");
     expect(new Set(helpers.map((turn) => turn.figureId)).size).toBe(2);

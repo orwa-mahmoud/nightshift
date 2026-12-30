@@ -1,7 +1,9 @@
-ns person — the name your records carry, and the name you give your computer.
+ns person — the name your records carry, the name you give your computer, and whether what you do is signed.
 
   ns person [--project DIR]
   ns person [--name NAME] [--computer NAME]
+  ns person --sign on|off
+  ns person --sign-decisions on|off [--sign-plans on|off] [--sign-starts on|off] [--sign-reviews on|off]
 
 Your name goes on every decision you answer, receipt you review, plan you record, shift you start
 and action you sign. While you set none, Git's user name is used. The computer's name is optional: it
@@ -15,7 +17,16 @@ A command's own --by still wins for that command, and a name that is not yours t
 A signing key keeps the name it was registered under. After a change of name it goes on signing under
 that name, and what you signed stays yours; ns keys register makes a key under the new one.
 
+Sign what I do is off by default. --sign on uses the key you hold, or makes one then, with nothing
+to type but yes. The secret part stays on this computer; the public part goes into the project so
+the team can check a signature. --sign-decisions, --sign-plans, --sign-starts and --sign-reviews
+choose what is signed. Turning it on turns on every kind you did not name. Turning it off signs
+nothing and keeps the key. No key is made while it is off. Changing what is signed asks you to
+type yes in a terminal; an agent's call is refused, and says to turn it on in the app's Settings.
+
 An agent changes these only when you ask it to.
 
-Prints: name <NAME>|not set · computer <NAME>|not set · git <NAME>|none, one to a line
+Prints: name <NAME>|not set · computer <NAME>|not set · git <NAME>|none · sign on|off ·
+decisions on|off · plans on|off · starts on|off · reviews on|off · fingerprint <CODE>|none,
+one to a line. Turning it on when a key is made also prints `key made`.
 Exit: 0 printed or kept · 1 refused · 2 usage

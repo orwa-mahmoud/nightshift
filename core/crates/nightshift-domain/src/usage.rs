@@ -113,7 +113,8 @@ pub struct Reading<'a> {
 }
 
 /// The segment table after `reading`, taken at `now`. The first reading of an identity is its
-/// start; a reading lower than the segment's current opens a fresh segment instead.
+/// start; a reading lower than the segment's current opens a fresh segment instead. So does another
+/// model: the fresh segment starts where the last one stands, so each model keeps what it spent.
 #[must_use]
 pub fn record(table: &str, reading: &Reading<'_>, now: i64) -> String {
     let live = live_id(table, reading.id);
@@ -133,6 +134,9 @@ pub fn record(table: &str, reading: &Reading<'_>, now: i64) -> String {
     if !current.is_empty() && moved(&current, &fields) {
         new_id = fresh_id(table, reading.id, now);
         start.clear();
+    } else if moved(&current, &start) && seg(&live, 3).is_some_and(|was| was != model) {
+        new_id = fresh_id(table, reading.id, now);
+        start = current;
     }
     if start.is_empty() {
         start = if reading.source == "transcript-incremental" || reading.source == "stop-payload" {
@@ -385,7 +389,8 @@ pub fn span_marked(marks: &str, start: i64, end: i64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{hand_over, handed_over, total};
+    use super::{hand_over, handed_over, host_totals, record, span_hosts, total, Reading};
+    use crate::usage_turns::span_fields;
 
     const TABLE: &str = "/s1\tclaude\topus\ttranscript-incremental\t90\tinput=0,output=0\tinput=5,output=50\tr1\n/a1\tclaude\topus\ttranscript-incremental\t80\tinput=0,output=0\tinput=7,output=70\tr2\n";
 
@@ -401,5 +406,42 @@ mod tests {
         let next = hand_over(TABLE, "/a1", "input=6,output=20");
         assert_eq!(total(&next).as_deref(), Some("input=12,output=120"));
         assert_eq!(handed_over(&next).collect::<Vec<_>>(), ["/a1"]);
+    }
+
+    /// The table after the conversation `/s1` gained `spent` on `model`.
+    fn after(table: &str, model: &str, spent: &str, now: i64) -> String {
+        let reading = Reading {
+            host: "claude",
+            model,
+            source: "transcript-incremental",
+            id: "/s1",
+            offset: "1",
+            fields: spent,
+            carry: "",
+        };
+        record(table, &reading, now)
+    }
+
+    #[test]
+    fn a_change_of_model_counts_only_what_the_next_model_spent() {
+        let first = after("", "opus", "input=5,output=900", 1);
+        let changed = after(&first, "fable", "input=1,output=30", 2);
+        let back = after(&changed, "opus", "input=2,output=4", 3);
+        let more = after(&back, "opus", "input=2,output=6", 4);
+        let totals = |table: &str| host_totals(table).expect("something was spent");
+        for (earlier, later, model, spent) in [
+            (&first, &changed, "claude/fable", "input=1,output=30"),
+            (&changed, &back, "claude/opus", "input=2,output=4"),
+            (&back, &more, "claude/opus", "input=2,output=6"),
+        ] {
+            let (was, is) = (totals(earlier), totals(later));
+            assert_eq!(span_hosts(&was, &is), model);
+            assert_eq!(span_fields(&was, &is, "", model), spent);
+        }
+        assert_eq!(total(&more).as_deref(), Some("input=10,output=940"));
+        assert_eq!(
+            totals(&more),
+            "claude/fable:input=1,output=30;claude/opus:input=9,output=910"
+        );
     }
 }

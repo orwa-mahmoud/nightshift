@@ -1,18 +1,19 @@
-import type { FindingDisposition, OpenFinding } from "@contracts/findings";
+import type { FindingDisposition } from "@contracts/findings";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Radio, Stack, TextInput } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { LongTitle } from "@shared/ui/LongTitle";
-import { useActionClick } from "@shared/catalog/use-action-click";
+import { useActionClicks } from "@shared/catalog/use-action-click";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { byProject, findingKey, type ProjectFinding } from "./api";
 import { FINDING_ACTIONS } from "./FindingActions";
 import { useWhileShown } from "@shared/hooks/use-while-shown";
 
 /** Closes one finding or several together: what became of them, each choice saying what it means, and the commit or the reason the log keeps. After a try that stopped halfway, only those of `findings` still in `open` are closed again. */
-export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Readonly<{ projectId: string; findings: readonly OpenFinding[]; open: readonly OpenFinding[]; onClose: () => void; onDone: (as: FindingDisposition) => void }>) => {
+export const CloseDialog = ({ findings, open, onClose, onDone }: Readonly<{ findings: readonly ProjectFinding[]; open: readonly ProjectFinding[]; onClose: () => void; onDone: (as: FindingDisposition) => void }>) => {
   const { t } = useTranslation(NAMESPACES.findings);
   const { t: tCommon } = useTranslation();
   const [as, setAs] = useState<FindingDisposition>("fixed");
@@ -22,10 +23,10 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
     onDone(as);
     closeThis();
   };
-  const closing = useActionClick(FINDING_ACTIONS.closeMany, finish);
+  const closing = useActionClicks(FINDING_ACTIONS.closeMany, finish);
   const [tried, setTried] = useState(false);
   const missing = as !== "ignored" && note.trim() === "";
-  const left = findings.filter((finding) => open.some((each) => each.id === finding.id));
+  const left = findings.filter((finding) => open.some((each) => findingKey(each) === findingKey(finding)));
   const hint = (): string | undefined => {
     if (as === "fixed") return t("close.commitHint");
     return as === "ignored" ? t("close.optional") : undefined;
@@ -38,14 +39,15 @@ export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Read
           event.preventDefault();
           setTried(true);
           if (missing || closing.pending) return;
-          if (left.length === 0) finish();
-          else closing.send({ projectId, findingIds: left.map((finding) => finding.id), as, note: note.trim() });
+          const [first, ...rest] = byProject(left).map((asked) => ({ ...asked, as, note: note.trim() }));
+          if (first === undefined) finish();
+          else closing.send([first, ...rest]);
         }}
       >
         <Stack gap="md" data-testid="close-finding">
           <Stack gap={4} mah={160} style={{ overflow: "auto" }}>
             {findings.map((finding) => (
-              <LongTitle key={finding.id} text={finding.title} fw={600} />
+              <LongTitle key={findingKey(finding)} text={finding.title} fw={600} />
             ))}
           </Stack>
           <Radio.Group label={t("close.as")} value={as} onChange={(value) => { setAs(FINDING_DISPOSITIONS.find((each) => each === value) ?? "fixed"); }}>

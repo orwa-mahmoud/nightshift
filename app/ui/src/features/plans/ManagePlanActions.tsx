@@ -5,12 +5,12 @@ import { projectIdField, requiredTextArgument } from "@shared/catalog/arguments"
 import { useAction } from "@shared/catalog/context";
 import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
 import { projectTabPath } from "@shared/project-tabs";
+import { ITEM, refOf } from "@shared/items/arguments";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { PLAN_ACTIONS } from "./action-keys";
 import { managePlan } from "./api";
-import { ITEM, refOf } from "./item-ref";
 import { planPagePath } from "./paths";
 
 const PROJECT = projectIdField();

@@ -449,6 +449,7 @@ fn an_offer_for_a_shift_with_no_main_line_names_the_conversations_model_beside_a
 const RECORDING_CLAUDE: &str = "[ \"$1\" = --version ] && exit 0
 cp -R \"$HOME/../.nightshift/shifts\" \"$HOME/shifts-at-start\"
 cat > \"$HOME/worker-prompt\"
+printf '%s' \"$CLAUDE_CONFIG_DIR\" > \"$HOME/worker-settings\"
 printf '%s\\n' \"$@\" > \"$HOME/worker-args\"
 sleep 3
 ";
@@ -525,6 +526,43 @@ fn a_fresh_session_in_the_background_runs_on_the_model_and_effort_start_passes()
     );
 }
 
+/// A shift whose plan names an account works in that account's own settings folder, where the agent
+/// signed in to it, and one that names none in the person's usual one.
+#[cfg(unix)]
+#[test]
+fn a_shift_works_in_the_settings_folder_of_the_account_its_plan_names() {
+    for (seat, account) in [("claude/work", true), ("claude", false)] {
+        let f = ready_for_the_background(&format!("account-{account}"));
+        let own = home(&f).join(".config/nightshift");
+        let folder = own.join("accounts/claude/work");
+        fs::create_dir_all(&folder).expect("the account's folder");
+        for (file, text) in [
+            (folder.join("settings.json"), GRANTED),
+            (
+                own.join("agents.json"),
+                r#"{"version":1,"hosts":{"claude":{"connections":{"work":{"account":true,"label":"Work"}}}}}"#,
+            ),
+        ] {
+            crate::support::write_record(file, text).expect("a file of the person's");
+        }
+        f.file(
+            "plans/bank-file/punch-list.md",
+            &format!("# Punch List — Bank file\n\n## Shift\n\n- Main: {seat}\n\n## Items\n\n- [ ] **1. Import the bank file.** <!-- id: bb22 -->\n"),
+        );
+        let (said, code) = start_in_the_background(&f, &["--plan", "bank-file"]);
+        assert_eq!(code, 0, "{said}");
+        worker_args(&f);
+        let given =
+            crate::support::read_record(home(&f).join("worker-settings")).expect("the folder");
+        let wanted = if account {
+            folder.display().to_string()
+        } else {
+            String::new()
+        };
+        assert_eq!(given, wanted, "{said}");
+    }
+}
+
 /// The character Mo, who prefers no seat, kept in the app of the person `f` belongs to.
 fn keep_mo(f: &Fixture) {
     let app = home(f).join(".config/nightshift/app");
@@ -533,8 +571,14 @@ fn keep_mo(f: &Fixture) {
         "id": "m0m0", "createdAt": "2026-12-13T08:00:00.000Z", "name": "Mo",
         "instructions": "Mo keeps the plan in view.", "skills": [], "preferredSeats": [],
     });
-    nightshift_infra::app_store::AppStore::open(&app)
-        .and_then(|store| store.put_character("m0m0", &mo.to_string()))
+    nightshift_application::system::app_store::AppStore::open(&app)
+        .and_then(|store| {
+            store.put(
+                nightshift_application::system::app_store::Records::Characters,
+                "m0m0",
+                &mo.to_string(),
+            )
+        })
         .expect("Mo is kept");
 }
 
@@ -787,7 +831,9 @@ fn a_fresh_session_in_the_background_opens_with_the_skill_projects_add_and_the_b
         })
         .expect("the worker's process");
     let deadline = Instant::now() + Duration::from_secs(10);
-    while nightshift_infra::process::pid_alive(pid) == nightshift_infra::process::Alive::Yes {
+    while nightshift_application::system::process::pid_alive(pid)
+        == nightshift_application::system::process::Alive::Yes
+    {
         assert!(Instant::now() < deadline, "the worker never ended");
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -1804,7 +1850,7 @@ fn a_plan_that_is_refused_is_offered_nothing() {
             "fresh-start-no-item",
             "plans/bank-file/punch-list.md",
             nothing_open.as_str(),
-            "refuse plan bank-file has no open item",
+            "refuse plan the plan bank-file has no open item",
         ),
         (
             "fresh-start-unreadable",
@@ -2378,14 +2424,14 @@ fn a_paused_shift_with_several_things_wrong_is_refused_for_the_first_the_start_m
         [
             "refuse branch this shift goes on on bank/import, not on bank/other: the owner named it \
              bank/import",
-            "repair run this again without --branch",
+            "repair run this again and name no branch (--branch)",
         ]
     );
     assert_eq!(
         refused(&[&settings[..], &end].concat()),
         [
-            "refuse settings shift bank-file already uses settings/mina.json",
-            "repair start it again without --settings, or file that shift with Archive first",
+            "refuse settings the shift bank-file already uses settings/mina.json",
+            "repair choose no settings (--settings), or file that shift with Archive first",
         ]
     );
     assert_eq!(
@@ -2422,7 +2468,7 @@ fn a_paused_shift_given_a_branch_it_cannot_take_is_refused_before_any_offer() {
             "ok shift bank-file",
             "refuse branch this shift goes on on bank/import, not on bank/other: the owner named it \
              bank/import",
-            "repair run this again without --branch",
+            "repair run this again and name no branch (--branch)",
         ]
     );
     let lines = stopped(&f, &on("bank/import"), IN_CLAUDE);
@@ -2442,12 +2488,38 @@ fn a_paused_shift_given_another_members_settings_is_refused_before_any_offer() {
         untouched(&f, &with("omar"), IN_CLAUDE, 1),
         [
             "ok shift bank-file",
-            "refuse settings shift bank-file already uses settings/mina.json",
-            "repair start it again without --settings, or file that shift with Archive first",
+            "refuse settings the shift bank-file already uses settings/mina.json",
+            "repair choose no settings (--settings), or file that shift with Archive first",
         ]
     );
     let lines = stopped(&f, &with("mina"), IN_CLAUDE);
     assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
+}
+
+/// A shift keeps the settings it started with. A member's settings named when it goes on are laid over
+/// them, and every other setting stays as it was.
+#[test]
+fn a_paused_shift_that_goes_on_with_a_members_settings_takes_them_and_keeps_the_rest() {
+    nightshift_application::connect(nightshift_infra::adapters());
+    let f = waiting("fresh-paused-member", "");
+    f.file("settings/mina.json", "{ \"watchMinutes\": 7 }");
+    start_and_pause(&f, &[]);
+    let value = |name: &str| {
+        let site = nightshift_application::project::site::Site::open(
+            &f.project,
+            Some("bank-file".to_owned()),
+        )
+        .expect("the shift opens");
+        let held = nightshift_application::rules::freeze::read(&site).expect("its settings");
+        let one = held.settings.iter().find(|setting| setting.name == name);
+        one.map(|setting| setting.value.clone()).expect("a setting")
+    };
+    let receipts = value("receipts.enabled");
+    assert_ne!(value("watchMinutes"), serde_json::json!(7));
+    f.file("rules.json", "{ \"receipts\": { \"enabled\": false } }");
+    start_and_pause(&f, &["--settings", "mina"]);
+    assert_eq!(value("watchMinutes"), serde_json::json!(7));
+    assert_eq!(value("receipts.enabled"), receipts);
 }
 
 /// Open-ended work needs an end. A paused shift given none is refused, with no offer; given one

@@ -6,13 +6,13 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use crate::project::site::Site;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::Chosen;
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Effective, Found, Origin, Problem};
-use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::shift_choices;
 use nightshift_domain::skill::SkillRef;
-use nightshift_infra::site::Site;
 
 use super::contract::{self, value};
 use super::council::{NsPlans, PlanFiles};
@@ -100,7 +100,7 @@ fn place(placed: &Placed) -> Map<String, Value> {
         Place::Coordinator => ("coordinator", None, 1),
         Place::AnyBuilder { entry, count } => ("anyBuilder", Some(entry), count),
         Place::Builder => ("builder", None, 1),
-        Place::Reviewer => ("reviewer", None, 1),
+        Place::Reviewer(n) => ("reviewer", Some(n), 1),
         Place::Candidate(n) => ("candidate", Some(n), 1),
         Place::Judge(n) => ("judge", Some(n), 1),
         Place::Fallback(n) => ("fallback", Some(n), 1),
@@ -117,6 +117,7 @@ fn agent_json(seen: &Seen) -> Value {
     let who: &Effective = &seen.who;
     let mut out = place(&seen.place);
     out.insert("host".into(), found(who.host.as_ref()));
+    out.insert("connection".into(), found(who.connection.as_ref()));
     out.insert("model".into(), found(who.model.as_ref()));
     out.insert("effort".into(), found(who.effort.as_ref()));
     let character = who.character.as_ref().map(|c| {
@@ -162,11 +163,11 @@ fn misread_json(m: &Misread) -> Value {
 ///
 /// # Errors
 /// The plan or the person's characters cannot be read.
-pub fn coordinator(project: &Path, key: &str) -> Result<Option<HostSeat>, String> {
+pub fn coordinator(project: &Path, key: &str) -> Result<Option<Seat>, String> {
     let text = NsPlans.read(project, key)?.text;
     let site = Site::open(project, None)
         .map_err(|e| format!("the layout table: {e:?}"))?
-        .for_shift("");
+        .of_project();
     let (seen, _) = casting::all(&site, Some(key), &text, None)?;
     Ok(seen
         .iter()
@@ -179,7 +180,7 @@ pub fn coordinator(project: &Path, key: &str) -> Result<Option<HostSeat>, String
 ///
 /// # Errors
 /// No such plan, or the person's characters cannot be read.
-pub fn of(project: &Path, key: &str, asked: Option<&HostSeat>) -> Result<Value, PlansError> {
+pub fn of(project: &Path, key: &str, asked: Option<&Seat>) -> Result<Value, PlansError> {
     super::plans::plan_path(project, key)?;
     let text = NsPlans
         .read(project, key)
@@ -187,7 +188,7 @@ pub fn of(project: &Path, key: &str, asked: Option<&HostSeat>) -> Result<Value, 
         .text;
     let site = Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?
-        .for_shift("");
+        .of_project();
     let (seen, misread) =
         casting::all(&site, Some(key), &text, asked).map_err(PlansError::Unreadable)?;
     let of_shift = shift_choices::unread(&text)

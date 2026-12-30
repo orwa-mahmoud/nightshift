@@ -20,6 +20,12 @@ impl Councils {
         all.iter().map(|(c, busy)| self.summary(c, *busy)).collect()
     }
 
+    /// The settings a council starts with where its start names none.
+    #[must_use]
+    pub fn default_settings() -> Value {
+        domain::Settings::default().to_json()
+    }
+
     /// The councils `wanted` picks as they stand, each with whether a round is going on.
     pub(super) fn those(&self, wanted: impl Fn(&Council) -> bool) -> Vec<(Council, bool)> {
         self.lock()
@@ -81,7 +87,7 @@ impl Councils {
                 }
                 Ok(json!({
                     "id": m.p.id, "label": m.p.label, "seat": m.seat.to_json(), "sessionId": m.session,
-                    "groups": m.p.groups, "context": m.p.context.map(record::context_key),
+                    "groups": m.p.groups, "context": m.p.context.map(nightshift_domain::council::context_key),
                     "state": value("PARTICIPANT_STATES", state), "edits": editors.contains(&m.p.id),
                     "usedTokens": m.used, "character": character.to_json(),
                 }))

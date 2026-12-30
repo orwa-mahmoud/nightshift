@@ -2,11 +2,11 @@
 //! with `--json` as JSON. Reads the named file and nothing else. Exit 0 summary, 1 usage, 3
 //! unavailable, with the one line that says why.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 
 use nightshift_domain::fits::FORMAT;
 use nightshift_domain::normalize::{digest_preimage, parse, render, safe, Format, Source};
-use nightshift_domain::punch::digest_bytes;
 
 const USAGE: &str = include_str!("../../usage/normalize-output.txt");
 const SHORT: &str = "usage: ns normalize-output --format <fmt> --input <file> [--top N] [--json]";
@@ -60,7 +60,7 @@ pub fn run(args: &[String]) -> u8 {
         3
     };
     let path = std::path::Path::new(&input);
-    let Some(bytes) = path.is_file().then(|| fs::read(path).ok()).flatten() else {
+    let Some(bytes) = path.holds_file().then(|| fs::read(path).ok()).flatten() else {
         return unavailable("the input is not a readable file");
     };
     let text = String::from_utf8_lossy(&bytes);
@@ -68,8 +68,8 @@ pub fn run(args: &[String]) -> u8 {
         Ok(s) => s,
         Err(why) => return unavailable(&why),
     };
-    let digest = digest_bytes(digest_preimage(fmt, &stream).as_bytes());
-    let source = digest_bytes(&bytes);
+    let digest = nightshift_domain::digest::sha256_hex(digest_preimage(fmt, &stream).as_bytes());
+    let source = nightshift_domain::digest::sha256_hex(&bytes);
     let base = input.rsplit('/').next().unwrap_or(&input);
     let base = base.rsplit('\\').next().unwrap_or(base);
     let shown_input = safe(&input.replace(['\n', '\r'], " "));

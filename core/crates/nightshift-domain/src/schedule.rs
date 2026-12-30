@@ -318,7 +318,7 @@ mod tests {
 #[must_use]
 pub fn task_name(workspace: &str) -> String {
     use sha2::{Digest, Sha256};
-    use std::fmt::Write as _;
+
     let folder = workspace
         .trim_end_matches(['/', '\\'])
         .rsplit(['/', '\\'])
@@ -335,10 +335,7 @@ pub fn task_name(workspace: &str) -> String {
     let base = base.trim_matches('-');
     let base = if base.is_empty() { "project" } else { base };
     let digest = Sha256::digest(workspace.to_uppercase().as_bytes());
-    let hash = digest[..6].iter().fold(String::new(), |mut h, b| {
-        crate::put!(h, "{b:02x}");
-        h
-    });
+    let hash = crate::digest::hex(&digest[..6]);
     format!("Nightshift-{base}-{hash}")
 }
 

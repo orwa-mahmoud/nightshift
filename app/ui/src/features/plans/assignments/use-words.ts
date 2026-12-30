@@ -7,8 +7,8 @@ import { useTranslation } from "react-i18next";
 import type { LineRef } from "./lines";
 
 /** The seat an agent works on in the end; null when it is the Coordinator's to choose. */
-export const seatOfAgent = ({ host, model, effort }: PlanAgent): Seat | null =>
-  host === null ? null : { host: host.value, ...(model === null ? {} : { model: model.value }), ...(effort === null ? {} : { effort: effort.value }) };
+export const seatOfAgent = ({ host, connection, model, effort }: PlanAgent): Seat | null =>
+  host === null ? null : { host: host.value, ...(connection === null ? {} : { connection: connection.value }), ...(model === null ? {} : { model: model.value }), ...(effort === null ? {} : { effort: effort.value }) };
 
 /** What a person reads about an agent of a plan: its role, where its model comes from, and what stands in its way. */
 export const useAgentWords = (projectId: string) => {
@@ -17,8 +17,9 @@ export const useAgentWords = (projectId: string) => {
   const titleOf = useAgentTitle();
   return {
     nameOf,
-    /** The role of a line's agent, with its number where several share it. */
-    role: (ref: LineRef): string => {
+    /** The role of a line's agent, with its number where several share it. A first Reviewer has one only as one of `several`. */
+    role: (ref: LineRef, several = false): string => {
+      if (ref.place === PLAN_PLACES.reviewer && (several || ref.entry > 1)) return t("agents.places.oneReviewer", { number: ref.entry });
       if (ref.place === PLAN_PLACES.anyBuilder || ref.place === PLAN_PLACES.candidate || ref.place === PLAN_PLACES.judge || ref.place === PLAN_PLACES.fallback) return t(`agents.places.${ref.place}`, { number: ref.entry });
       return t(`agents.places.${ref.place}`);
     },

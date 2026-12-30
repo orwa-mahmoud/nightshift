@@ -7,6 +7,7 @@ import { type SyntheticEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
+import { clickOf } from "../delegation/api";
 import { useActionClick } from "../catalog/use-action-click";
 import { useHeldWords } from "../ui/held-words";
 import { StateView } from "../ui/StateView";
@@ -50,24 +51,37 @@ export const isListed = (decision: Decision): boolean => decision.path.endsWith(
 
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
+/** When the question of a decision was parked, or when the person decided, for one that nobody parked. */
+export const beganKey = (decision: ProjectDecision) => (decision.made === true ? "card.decidedOn" : "card.parkedOn");
+
 /** The item a decision came up in, as its shift's list names it, else in the words of its record; empty when there is only the item's id, which names nothing to a person. */
 export const itemWords = (decision: Decision): string => plainWords(decision.itemTitle ?? (/\s/.test(decision.item) ? decision.item : ""));
 
 /** The item a decision came up in, by its id when nothing names it. */
 export const itemName = (decision: Decision): string => itemWords(decision) || decision.item;
 
+/** The answer to one decision; `byPerson` says that the person clicked it, else an agent gives it for them. */
+interface GivenAnswer {
+  readonly answer: Answer;
+  readonly note?: string;
+  readonly plan?: string;
+  readonly change?: boolean;
+  readonly draft?: boolean;
+  readonly byPerson: boolean;
+}
+
 /**
  * Answers a decision nobody answered yet: one answered since, in another window or by a conversation, keeps that answer and this one is refused.
  * With `change` it takes the place of the answer the decision has, which stays in its record.
  */
-export const answerDecision = (projectId: string, decisionId: string, answer: Answer, note: string, plan: string, change = false, draft = false) =>
+export const answerDecision = (projectId: string, decisionId: string, { answer, note = "", plan = "", change = false, draft = false, byPerson }: GivenAnswer) =>
   sendJson<DecisionResponse>(fillPath(PLAN_PATHS.decision, { projectId, decisionId }), "POST", {
     answer,
     ...(change ? {} : { submission: crypto.randomUUID() }),
     ...(note === "" ? {} : { note }),
     ...(answer === "follow-up" || (answer === "reject" && plan !== "") ? { plan } : {}),
     ...(answer === "reject" && draft ? { draft: true } : {}),
-  });
+  }, undefined, clickOf(byPerson));
 
 /** Where a reject of a finished shift puts the correction. */
 export const CORRECTIONS = ["plan", "draft"] as const;

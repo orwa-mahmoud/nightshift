@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Group, Stack } from "@mantine/core";
 import { useCatalogEntry } from "@shared/catalogs/api";
 import { EntryForm } from "@shared/catalogs/EntryForm";
+import { pickOptions } from "@shared/catalogs/pick-options";
 import { EntryProblems } from "@shared/catalogs/Problems";
 import { scopeOf } from "@shared/catalogs/scopes";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
@@ -12,7 +13,6 @@ import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useTranslation } from "react-i18next";
 import { deleteProfile, usesProfile } from "./api";
 import { DeletionNote } from "./ProfileCard";
-import { pickOptions } from "./ProfileParts";
 
 interface Props {
   readonly catalog: Catalog;
@@ -47,7 +47,7 @@ const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose, onTyp
           />
         </Group>
       )}
-      <EntryForm place={null} catalog={catalog} entry={entry} text={detail.text} onDone={onClose} onTyped={(draft) => { onTyped(draft !== null); }} intro={false} facts={broken ? catalog.factNames : []} options={(fact) => pickOptions(catalogs, fact)} />
+      <EntryForm place={null} catalog={catalog} entry={entry} text={detail.text} onDone={() => { onClose(); }} onTyped={(draft) => { onTyped(draft !== null); }} intro={false} facts={broken ? catalog.factNames : []} options={(fact) => pickOptions(catalogs, fact)} />
     </Stack>
   );
 };

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
 use regex::Regex;
 
 use crate::support::{
@@ -363,7 +363,7 @@ fn an_item_is_logged_as_started_only_once_it_is_taken_up() {
     };
     assert_eq!((started(), started()), (0, 0), "nobody took it up");
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
-    let receipt = nightshift_infra::receipts::path(&site, "3. Open three.", None);
+    let receipt = nightshift_application::receipt::receipts::path(&site, "3. Open three.", None);
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
     std::fs::write(&receipt, "# 3. Open three.\n\nThe page is read first.\n")
         .expect("the receipt is written");
@@ -381,8 +381,9 @@ fn a_builder_is_told_of_its_own_item_and_of_no_tick_its_coordinator_makes() {
     f.file(&format!("{builder}/.shift-armed"), "");
     f.file(&format!("{builder}/.shift-session"), "s2\n\n\n\nclaude\n");
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
-    let agent = nightshift_infra::agents::of(&site, "night").remove(0);
-    let told = nightshift_infra::pulse::notices_for(&site.for_shift(&agent), "s2", "claude");
+    let agent = nightshift_application::crew::agents::of(&site, "night").remove(0);
+    let told =
+        nightshift_application::host::pulse::notices_for(&site.for_shift(&agent), "s2", "claude");
     assert!(told.contains("item 2. Open two. started"), "{told}");
     assert!(!told.contains("is ticked"), "{told}");
 }

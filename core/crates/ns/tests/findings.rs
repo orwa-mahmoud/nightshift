@@ -1,4 +1,4 @@
-//! Open findings through the real command: found among many closed ones, closed in their log, and
+//! Findings through the real command: added, found among many closed ones, closed in their files, and
 //! kept for later as one draft.
 
 use std::fmt::Write as _;
@@ -59,6 +59,17 @@ impl Place {
         lists::read_record(self.at(rel)).unwrap()
     }
 
+    /// The one snag of the inbox `inbox` whose file starts with `name`.
+    fn snag(&self, inbox: &str, name: &str) -> String {
+        let files: Vec<PathBuf> = std::fs::read_dir(self.at(inbox).join("snags"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(name))
+            .collect();
+        assert_eq!(files.len(), 1, "{files:?}");
+        std::fs::read_to_string(&files[0]).unwrap()
+    }
+
     fn command(&self, args: &[&str]) -> Command {
         let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
         let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
@@ -68,6 +79,10 @@ impl Place {
             .arg(self.root.join("project"))
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
             .env_remove("NIGHTSHIFT_SHIFT");
+        // The conversation the suite itself runs in is none of these projects'.
+        for id in ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"] {
+            command.env_remove(id);
+        }
         command
     }
 
@@ -110,7 +125,6 @@ fn only_the_open_findings_show_and_closing_one_writes_its_disposition() {
             ["", "", "", "Carried from before"],
         ]
     );
-    let before = place.read("shifts/night/inbox/snag-log.md");
     let id = &open[1][0];
     assert_eq!(
         place.ns(&["snag", "close", id]).0,
@@ -127,15 +141,21 @@ fn only_the_open_findings_show_and_closing_one_writes_its_disposition() {
         "It is an old door.",
     ]);
     assert_eq!((code, out), (0, format!("ok close {id}\n")));
-    let after = place.read("shifts/night/inbox/snag-log.md");
-    let added = after.lines().last().unwrap();
-    assert!(
-        added.starts_with(
-            "- A door sticks · only at night · 2026-12-11 · ignored: It is an old door. · 20"
-        ),
-        "{added}"
-    );
-    assert_eq!(before.lines().count(), after.lines().count());
+    let door = place.snag("shifts/night/inbox", "a-door-sticks-");
+    for said in [
+        "status: ignored\n",
+        "created: 2026-12-11\n",
+        "# A door sticks\n\nonly at night\n",
+        "It is an old door.",
+    ] {
+        assert!(door.contains(said), "{said}: {door}");
+    }
+    // Every other bullet has its file too, and the log leads to each.
+    let all = std::fs::read_dir(place.at("shifts/night/inbox/snags")).unwrap();
+    assert_eq!(all.count(), 109);
+    let log = place.read("shifts/night/inbox/snag-log.md");
+    assert_eq!(log.matches("](snags/").count(), 109, "{log}");
+    assert!(log.contains("> Findings."), "{log}");
     assert_eq!(place.open().len(), 2);
     assert_eq!(place.ns(&["snag", "close", id, "--as", "fixed"]).0, 1);
 }
@@ -147,11 +167,14 @@ fn a_finding_closed_into_a_plan_links_the_item_that_holds_it() {
     let note = "moved to the plan night, item bb22";
     let (code, out) = place.ns(&["snag", "close", &id, "--as", "answered", "--note", note]);
     assert_eq!(code, 0, "{out}");
+    let door = place.snag("shifts/night/inbox", "a-door-sticks-");
+    assert!(
+        door.contains("moved to the plan night, [item bb22](../../items/02-fix-the-lamp-bb22.md)"),
+        "{door}"
+    );
     let log = place.read("shifts/night/inbox/snag-log.md");
     assert!(
-        log.contains(
-            "· answered: moved to the plan night, [item bb22](../items/02-fix-the-lamp-bb22.md) · 20"
-        ),
+        log.contains("[item bb22](../items/02-fix-the-lamp-bb22.md)"),
         "{log}"
     );
 }
@@ -174,7 +197,7 @@ fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
     let draft = std::fs::read_to_string(&drafts[0]).unwrap();
     assert!(
         draft.contains(&format!(
-            "from: [Snag log of night, finding {id}](../../shifts/night/inbox/snag-log.md)"
+            "from: [Snags of night, finding {id}](../../shifts/night/inbox/snags/the-lamp-of-item-2-flickers-"
         )),
         "{draft}"
     );
@@ -187,12 +210,40 @@ fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
         .unwrap()
         .to_string_lossy()
         .into_owned();
-    let log = place.read("shifts/night/inbox/snag-log.md");
+    let lamp = place.snag("shifts/night/inbox", "the-lamp-of-item-2-flickers-");
     assert!(
-        log.contains(&format!("· answered: kept for later as the draft [The lamp of item 2 flickers](../../../staging/drafts/{name}) · 20")),
-        "{log}"
+        lamp.contains(&format!("kept for later as the draft [The lamp of item 2 flickers](../../../../staging/drafts/{name})")),
+        "{lamp}"
     );
     assert_eq!(place.open().len(), 2);
+}
+
+#[test]
+fn an_id_read_before_the_bullets_got_files_still_names_its_finding() {
+    let place = Place::new("ids-from-before");
+    let open = place.open();
+    let id_of = |title: &str| {
+        let row = open.iter().find(|row| row[4].contains(title));
+        row.unwrap()[0].clone()
+    };
+    let (door, lamp) = (id_of("door sticks"), id_of("flickers"));
+    let (code, out) = place.ns(&["snag", "close", &door, "--as", "ignored"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        !place.open().iter().any(|row| row[0] == lamp),
+        "it has a file"
+    );
+
+    let (code, first) = place.ns(&["snag", "draft", &lamp]);
+    assert_eq!(code, 0, "{first}");
+    let (code, again) = place.ns(&["snag", "draft", &lamp]);
+    assert_eq!(
+        (code, &again),
+        (0, &first),
+        "asked twice, there is one draft"
+    );
+    let (code, out) = place.ns(&["snag", "close", &door, "--as", "ignored"]);
+    assert_eq!(code, 1, "a closed one is open no more: {out}");
 }
 
 #[test]
@@ -223,9 +274,98 @@ fn a_finding_whose_log_cannot_be_written_leaves_no_draft_behind() {
     std::fs::write(&log, &whole).unwrap();
     assert_eq!(place.ns(&["snag", "draft", &id]).0, 0);
     assert_eq!(drafts(), 1);
-    // The draft was written and the shift's computer went off before its bullet was.
+    // The draft was written and the shift's computer went off before its bullet was settled.
+    std::fs::remove_dir_all(place.at("inbox/snags")).unwrap();
     std::fs::write(&log, &whole).unwrap();
     assert_eq!(place.ns(&["snag", "draft", &id]).0, 0);
     assert_eq!(drafts(), 1);
     assert_eq!(place.open().len(), 2);
+}
+
+#[test]
+fn two_agents_that_add_at_once_both_have_their_snag() {
+    let place = Place::new("at-once");
+    let mut adding: Vec<_> = (0..6)
+        .map(|n| {
+            let found = format!("Pipe {n} leaks");
+            let mut command = place.command(&["snag", "add", &found, "--item", "bb22"]);
+            command.env("NIGHTSHIFT_SHIFT", "night").spawn().unwrap()
+        })
+        .collect();
+    for one in &mut adding {
+        assert!(one.wait().unwrap().success());
+    }
+    let open = place.open();
+    let log = place.read("shifts/night/inbox/snag-log.md");
+    for n in 0..6 {
+        let title = format!("Pipe {n} leaks");
+        let row = open.iter().find(|row| row[4] == title).expect("it is open");
+        assert_eq!((&*row[1], &*row[2]), ("night", "2. Fix the lamp."));
+        assert_eq!(log.matches(&format!("| [{title}](snags/")).count(), 1);
+    }
+    // Reported again, it is the snag there is.
+    let mut again = place.command(&["snag", "add", "Pipe 0 leaks", "--item", "2"]);
+    assert!(again
+        .env("NIGHTSHIFT_SHIFT", "night")
+        .status()
+        .unwrap()
+        .success());
+    assert_eq!(place.open().len(), open.len());
+}
+
+#[test]
+fn a_snag_is_added_settled_and_a_wrong_item_adds_nothing() {
+    let place = Place::new("add");
+    let add = |args: &[&str]| {
+        let args = [&["snag", "add"], args].concat();
+        let mut command = place.command(&args);
+        let out = command.env("NIGHTSHIFT_SHIFT", "night").output().unwrap();
+        (
+            out.status.code().unwrap(),
+            String::from_utf8(out.stdout).unwrap(),
+        )
+    };
+    let (code, said) = add(&["A tap drips", "--as", "fixed", "--note", "abc1234"]);
+    assert_eq!(code, 0, "{said}");
+    let path = said.trim().rsplit(' ').next().unwrap();
+    assert!(place.root.join("project").join(path).is_file(), "{said}");
+    let tap = place.snag("shifts/night/inbox", "a-tap-drips-");
+    assert!(
+        tap.contains("status: fixed\n") && tap.contains("fixed in abc1234"),
+        "{tap}"
+    );
+    let before = place.open().len();
+    assert_eq!(add(&["Another", "--item", "9"]).0, 1);
+    assert_eq!(add(&["Another", "--note", "why"]).0, 2);
+    assert_eq!(add(&[]).0, 2);
+    assert_eq!(place.open().len(), before);
+
+    // An item whose title has no number is found by its name.
+    let list = place.read("shifts/night/punch-list.md");
+    let list = list.replace("2. Fix the lamp.", "Fix the lamp.");
+    place.file("shifts/night/punch-list.md", &list);
+    assert_eq!(add(&["Wax on the floor", "--item", "bb22"]).0, 0);
+    let open = place.open();
+    let wax = open.iter().find(|row| row[4] == "Wax on the floor");
+    assert_eq!(wax.expect("it is open")[2], "Fix the lamp.");
+}
+
+#[test]
+fn a_bug_found_in_an_ordinary_conversation_is_the_projects() {
+    let place = Place::new("ordinary");
+    place.file("shifts/night/runtime/.shift-armed", "");
+    place.file("shifts/night/runtime/.shift-session", "s-night\n");
+    let add = |found: &str, conversation: &str| {
+        let args = ["snag", "add", found, "--conversation", conversation];
+        assert_eq!(place.ns(&args).0, 0);
+    };
+    add("The bell is late", "s-other");
+    add("The rope is short", "s-night");
+    let open = place.open();
+    let shift_of = |title: &str| {
+        let row = open.iter().find(|row| row[4] == title);
+        row.expect("it is open")[1].clone()
+    };
+    assert_eq!(shift_of("The bell is late"), "");
+    assert_eq!(shift_of("The rope is short"), "night");
 }

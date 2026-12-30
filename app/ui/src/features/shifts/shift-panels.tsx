@@ -64,7 +64,7 @@ export const ShiftActions = ({ shift, projectId, work, otherwise = null }: Reado
       isAvailable: () => stoppable,
       run: async (args) => {
         const why = textArgument(args.reason).trim();
-        const result = await stopShift(projectId, shift.id, why === "" ? null : why);
+        const result = await stopShift(projectId, shift.id, why === "" ? {} : { reason: why });
         refresh();
         return result;
       },

@@ -3,13 +3,10 @@
 //! of the record's own words leaves it out.
 
 /// The line before the navigation.
+use crate::line_ends::is_blank;
 pub const OPEN: &str = "<!-- nightshift:nav -->";
 /// The line after it.
 pub const CLOSE: &str = "<!-- /nightshift:nav -->";
-
-fn blank(s: &str) -> bool {
-    s.chars().all(char::is_whitespace)
-}
 
 /// One link of the line.
 #[must_use]
@@ -28,7 +25,7 @@ pub fn set(text: &str, nav: &str) -> String {
     let raw: Vec<&str> = text.split_terminator('\n').collect();
     let plain: Vec<&str> = raw
         .iter()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .map(|line| crate::line_ends::bare(line))
         .collect();
     let joined = |lines: &[&str]| lines.iter().fold(String::new(), |out, l| out + l + "\n");
     let Some(h) = plain.iter().position(|l| l.starts_with("# ")) else {
@@ -36,7 +33,7 @@ pub fn set(text: &str, nav: &str) -> String {
     };
     let start = plain[h + 1..]
         .iter()
-        .position(|l| !blank(l))
+        .position(|l| !is_blank(l))
         .map(|i| h + 1 + i)
         .filter(|&i| plain[i] == OPEN);
     let end = start.and_then(|s| {
@@ -64,7 +61,7 @@ pub fn set(text: &str, nav: &str) -> String {
                 continue;
             }
         }
-        if !skipped && blank(plain[i]) {
+        if !skipped && is_blank(plain[i]) {
             skipped = true;
             i += 1;
             continue;
@@ -99,7 +96,7 @@ pub fn without(text: &str) -> String {
         return text.to_owned();
     };
     let mut after = open + close + 1;
-    if lines.get(after).is_some_and(|l| blank(l)) {
+    if lines.get(after).is_some_and(|l| is_blank(l)) {
         after += 1;
     }
     let mut out = lines[..open].concat();

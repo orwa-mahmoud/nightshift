@@ -6,7 +6,6 @@
 .launcher,
 .panel {
   position: fixed;
-  z-index: var(--layer-assistant);
   /* A non-modal dialog: none of the browser's own dialog box, the panel draws its own. */
   inset: auto;
   max-width: none;
@@ -53,15 +52,27 @@
   display: none;
 }
 
+/* The panels share one layer over the page, and stand before each other inside it. */
+.panels {
+  position: relative;
+  z-index: var(--layer-assistant);
+}
+
 .panel {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
   border-radius: var(--mantine-radius-lg);
   background: var(--mantine-color-body);
   border: var(--surface-border);
   box-shadow: var(--surface-shadow-lifted), 0 24px 48px rgb(0 0 0 / 14%);
   animation: panel-open 180ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
 /* Full screen: the panel fills the whole window, edge to edge. */
@@ -87,6 +98,43 @@
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-sm) var(--mantine-spacing-sm) var(--mantine-spacing-md);
   border-block-end: 1px solid var(--mantine-color-default-border);
 }
+
+.header[data-loose="true"] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.panel[data-dragging="true"] .header { cursor: grabbing; }
+
+/* The names of the open conversations, where one shows at a time. */
+.names {
+  flex: none;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm) 0;
+}
+
+.name { max-width: 100%; }
+
+/*
+ * A panel's edges and corners, by which it is made larger or smaller. They reach past its rounded
+ * corners. The physical sides: they follow the pointer.
+ */
+.rim {
+  position: absolute;
+  inset: -5px;
+  touch-action: none;
+}
+
+.rim[data-y="-1"] { bottom: auto; height: 9px; cursor: ns-resize; }
+.rim[data-y="1"] { top: auto; height: 9px; cursor: ns-resize; }
+.rim[data-x="-1"] { right: auto; width: 9px; cursor: ew-resize; }
+.rim[data-x="1"] { left: auto; width: 9px; cursor: ew-resize; }
+
+.rim:not([data-x="0"], [data-y="0"]) { width: 20px; height: 20px; }
+.rim[data-x="1"][data-y="1"],
+.rim[data-x="-1"][data-y="-1"] { cursor: nwse-resize; }
+.rim[data-x="1"][data-y="-1"],
+.rim[data-x="-1"][data-y="1"] { cursor: nesw-resize; }
 
 .body {
   flex: 1;

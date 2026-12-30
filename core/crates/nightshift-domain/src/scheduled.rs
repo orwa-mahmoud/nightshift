@@ -144,6 +144,9 @@ pub enum Access {
     Project,
     /// Anything the person's account can: the agent's sandbox is lifted.
     Full,
+    /// Reading alone, by an agent that is given none of the person's instruction files, skills and
+    /// memories: it reviews them as text.
+    Reviewer,
 }
 
 impl Access {

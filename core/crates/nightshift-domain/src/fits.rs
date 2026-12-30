@@ -114,6 +114,8 @@ pub const OPEN_ITEM: Kind = Kind::new(
 pub const CANDIDATE: Kind = Kind::new("candidate", "candidates", "none has been built yet");
 /// A Judge of an item's competition, by its number.
 pub const JUDGE: Kind = Kind::new("Judge", "Judges", "the item names no Judge");
+/// One of the Reviewers of an item, or of every item, by its place in their list.
+pub const REVIEWER: Kind = Kind::new("Reviewer", "Reviewers", "the line names no Reviewer yet");
 /// One of the agents that take over from another, by its place in their list.
 pub const FALLBACK: Kind = Kind::new("fallback", "fallbacks", "the list names none yet");
 /// One of the agents a plan's shift may use as Builders, by its place in their list.

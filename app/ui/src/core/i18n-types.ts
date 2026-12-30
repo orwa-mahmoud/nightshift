@@ -17,6 +17,7 @@ import type chat from "../locales/en/chat.json";
 import type characters from "../locales/en/characters.json";
 import type delegation from "../locales/en/delegation.json";
 import type attestation from "../locales/en/attestation.json";
+import type told from "../locales/en/told.json";
 
 /** Keys are typed from the English files: a key that does not exist fails the typecheck. */
 declare module "i18next" {
@@ -42,6 +43,7 @@ declare module "i18next" {
       characters: typeof characters;
       delegation: typeof delegation;
       attestation: typeof attestation;
+      told: typeof told;
     };
   }
 }

@@ -61,7 +61,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
       descriptor: {
         key: "catalogs.open",
         kind: ACTION_KINDS.navigate,
-        description: "Show one catalog and, with a key, that entry. Profiles are shown in Settings, every other catalog on the catalogs page.",
+        description: "Show one catalog and, with a key, that entry. The profiles every project shares are shown in Settings.",
         arguments: { type: "object", properties: { catalog: nameField, key: keyField }, required: ["catalog"], additionalProperties: false },
       },
       isAvailable: () => names.length > 0,

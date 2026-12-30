@@ -11,9 +11,8 @@ use super::plugin::NoCopy;
 use super::projects::{self, State, Summary};
 use super::verbs::{self, VerbError};
 use crate::attestation::{self as ops, AttestError, Context, GrantRequest, Presence};
-use crate::ports::SshKeygen;
-use nightshift_infra::attestation::Vault;
-use nightshift_infra::site::Site;
+use crate::project::site::Site;
+use crate::record::attestation::Vault;
 
 /// `ns verify`'s exit when an action the rules require to verify does not: still a report.
 const RULE_UNMET: i32 = 3;
@@ -98,18 +97,16 @@ fn as_person(
     change: impl FnOnce(&Context<'_>) -> Result<(), AttestError>,
 ) -> Result<(), AttestationError> {
     let folder = Path::new(&p.path);
-    let workspace = nightshift_infra::workspace::workspace_root(folder)
-        .unwrap_or_else(|_| folder.to_path_buf());
+    let workspace =
+        crate::project::workspace::workspace_root(folder).unwrap_or_else(|_| folder.to_path_buf());
     let site = Site::open(&workspace, None)
         .map_err(|e| AttestationError::Failed(format!("the layout table cannot be read: {e}")))?;
     let vault = Vault::here().map_err(AttestationError::Failed)?;
-    let signatures = SshKeygen(&vault);
     let ctx = Context {
         site: &site,
         vault: &vault,
-        signatures: &signatures,
         writer: ops::writer(),
-        clock: &nightshift_infra::clock::utc_moment,
+        clock: &crate::system::clock::utc_moment,
     };
     change(&ctx).map_err(|e| changed(&e))
 }

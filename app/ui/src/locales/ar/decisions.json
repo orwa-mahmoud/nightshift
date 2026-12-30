@@ -1,8 +1,7 @@
 {
   "table": "القرارات",
   "columns": {
-    "project": "المشروع",
-    "shift": "الوردية",
+    "where": "المكان",
     "item": "البند",
     "status": "الحالة",
     "labels": "الأولوية والوسوم"
@@ -60,10 +59,12 @@
   "card": {
     "question": "السؤال",
     "options": "الخيارات",
+    "reasons": "ما وراء القرار",
     "answer": "الإجابة",
     "by": "صاحب الإجابة",
     "answered": "وقت الإجابة",
     "parkedOn": "عُلّق {{when}}",
+    "decidedOn": "تقرّر {{when}}",
     "answeredOn": "أُجيب {{when}}",
     "answeredBy": "{{who}}",
     "answeredUnknown": "أُجيب عنه، والوقت غير مسجّل",
@@ -75,6 +76,19 @@
     "moved": "نُقل إلى قرارات المشروع",
     "default": "الافتراضي:",
     "openItem": "فتح البند"
+  },
+  "maker": {
+    "by": "قرّر {{name}}",
+    "recorded": "دوّنه {{name}}",
+    "asked": "قرّر {{name}} بطلب من {{person}}",
+    "confirmed": "وافق عليه {{name}}",
+    "unconfirmed": "لم يُؤكَّد بعد",
+    "anAgent": "وكيل",
+    "aPerson": "شخص",
+    "kind": {
+      "person": "شخص",
+      "agent": "وكيل"
+    }
   },
   "emptyFound": "لا قرار يطابق ما اخترته.",
   "unread": "تعذرت قراءة قرارات هذه المشاريع: {{names}}",
@@ -105,7 +119,8 @@
     "none": "لا قرار هنا يذكر شيئًا من ذلك.",
     "daysReversed": "هذا اليوم يسبق اليوم الأول.",
     "clearAll": "مسح عوامل التصفية",
-    "gone": "لم يعد في القائمة"
+    "gone": "لم يعد في القائمة",
+    "decidedBy": "صاحب القرار"
   },
   "sort": {
     "parked": "أُنشئ",

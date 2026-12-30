@@ -1,10 +1,12 @@
 //! Characters: list and make them, change and retire one, read what one did, and choose one for
 //! the person, a project, a conversation or a council participant.
 
+use super::body;
+use super::refused;
 use serde_json::{json, Value};
 
 use nightshift_application::app::characters::{CharacterError, Choice};
-use nightshift_application::app::contract::{error, path_match, status, value, values};
+use nightshift_application::app::contract::{path_match, status, value, values};
 use nightshift_domain::character::{Character, Scope, Work};
 
 use super::{internal, Call};
@@ -13,17 +15,9 @@ use crate::{Answer, Shared};
 fn failed(e: CharacterError) -> Answer {
     match e {
         CharacterError::Unknown(_) => Answer::not_found(),
-        CharacterError::Invalid(why) => invalid(&why),
+        CharacterError::Invalid(why) => refused(&why),
         CharacterError::Store(why) => internal("keeping the characters", &why),
     }
-}
-
-fn invalid(why: &str) -> Answer {
-    Answer::error(status("badRequest"), error("invalidRequest"), Some(why))
-}
-
-fn body(call: &Call) -> Value {
-    serde_json::from_slice(call.body).unwrap_or(Value::Null)
 }
 
 fn one(status_key: &str, made: Result<Character, CharacterError>) -> Answer {
@@ -40,7 +34,7 @@ fn choice(b: &Value) -> Result<Choice, Answer> {
         .and_then(Value::as_str)
         .and_then(Scope::from_key)
         .ok_or_else(|| {
-            invalid(&format!(
+            refused(&format!(
                 "scope is one of {}",
                 values("CHARACTER_SCOPES").join(", ")
             ))
@@ -49,11 +43,11 @@ fn choice(b: &Value) -> Result<Choice, Answer> {
         match b.get(k) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
-            Some(_) => Err(invalid(&format!("{k} is text"))),
+            Some(_) => Err(refused(&format!("{k} is text"))),
         }
     };
     if b.get("character").is_none() {
-        return Err(invalid(
+        return Err(refused(
             "a choice names its character, or null to clear the choice",
         ));
     }

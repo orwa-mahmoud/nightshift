@@ -89,7 +89,8 @@ impl Person {
             .lines()
             .next()?
             .to_owned();
-        (nightshift_infra::process::pid_alive(&pid) == nightshift_infra::process::Alive::Yes)
+        (nightshift_application::system::process::pid_alive(&pid)
+            == nightshift_application::system::process::Alive::Yes)
             .then_some(pid)
     }
 }
@@ -102,11 +103,16 @@ impl Drop for Person {
             .nth(4)
             .and_then(|pid| pid.parse::<u32>().ok());
         if let Some(pid) = worker {
-            let _ =
-                nightshift_infra::process::end_group(pid, nightshift_infra::process::Signal::Kill);
+            let _ = nightshift_application::system::process::end_group(
+                pid,
+                nightshift_application::system::process::Signal::Kill,
+            );
         }
         if let Some(pid) = self.watchman().and_then(|pid| pid.parse().ok()) {
-            let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
+            let _ = nightshift_application::system::process::signal(
+                pid,
+                nightshift_application::system::process::Signal::Kill,
+            );
         }
         // Whatever is left of them writes in the folder that goes next.
         end_all_in(&self.f.project);
@@ -221,7 +227,13 @@ pub(crate) fn until(what: &str, holds: impl Fn() -> bool) {
 #[test]
 fn a_shift_started_on_another_agent_than_the_apps_has_its_own_watchman() {
     let person = Person::new("app-other-agent", &[CODEX_COPY, CLAUDE_COPY]);
-    let app = App::opened_from(&person, CODEX_COPY);
+    // What Codex and Claude Code set in the commands of a conversation that opens the app.
+    let marks = [
+        ("CODEX_THREAD_ID", "t1"),
+        ("CLAUDECODE", "1"),
+        ("CLAUDE_CODE_SESSION_ID", "c1"),
+    ];
+    let app = App::opened_with(&person, CODEX_COPY, &marks);
     let (status, answer) = app.start("claude");
     let output = person.text(&format!("{SHIFT}/runtime/watchman.log"));
     assert_eq!(status, 200, "{answer}");
@@ -232,6 +244,10 @@ fn a_shift_started_on_another_agent_than_the_apps_has_its_own_watchman() {
     // The worker may hand an item to another agent, whose commands must not run as this one's.
     let env = crate::support::read_record(person.home.join("worker-env")).expect("the worker ran");
     assert!(!env.contains("NIGHTSHIFT_HOST="), "{env}");
+    // Nor do they run as commands of the conversation the app was opened from.
+    for (mark, _) in marks {
+        assert!(!env.contains(&format!("{mark}=")), "{env}");
+    }
 
     let shift = format!("{}/night-work", app.shifts());
     let (status, answer) = app.call(

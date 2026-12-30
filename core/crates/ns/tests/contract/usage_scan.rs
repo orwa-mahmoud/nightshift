@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use crate::support::lib_shell;
+use nightshift_application::host::usage;
 use nightshift_domain::usage_scan;
-use nightshift_infra::usage;
 
 fn transcripts() -> Vec<(PathBuf, &'static str)> {
     let samples = crate::support::sample_transcripts();

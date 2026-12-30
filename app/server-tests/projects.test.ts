@@ -1,9 +1,9 @@
 import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SHIFT_PATHS, SHIFT_STATES, type ShiftsResponse } from "../contracts/shifts.js";
 import type { AddProjectResponse, FolderListing, FoundProjectsResponse, MigrateResponse, ProjectsResponse } from "../contracts/projects.js";
 import { ADD_OUTCOMES, FOLDER_FILES_PARAM, PROJECT_PATHS } from "../contracts/projects.js";
-import { SHIFT_PATHS } from "../contracts/shifts.js";
 import { call as callServer, pluginRoot, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 import { readList } from "./support/lists.js";
 
@@ -71,13 +71,18 @@ describe("adding projects from the app", () => {
     const added = (await (await call(PROJECT_PATHS.add, { path: join(root, "work", "older") })).json()) as AddProjectResponse;
     expect(added.project.state).toBe("older");
     const migrate = async (apply: boolean) => (await (await call(PROJECT_PATHS.migrate, { projectId: added.project.id, apply })).json()) as MigrateResponse;
-    expect(await migrate(true)).toMatchObject({ done: false, able: false, atWork: ["night"] });
-    await rm(atWork);
+    expect(await migrate(true)).toMatchObject({ done: false, able: false, atWork: [{ shift: "night", stopping: false }] });
+    const stop = async (shift: string) => (await (await call(PROJECT_PATHS.stopToMigrate, { projectId: added.project.id, shift })).json()) as MigrateResponse;
+    expect(await stop("dawn"), "another name stops nothing").toMatchObject({ able: false });
+    expect(await stop("night")).toMatchObject({ able: true, atWork: [] });
+    expect(await stop("night"), "a second stop finds it stopped").toMatchObject({ able: true, atWork: [] });
     const preview = await migrate(false);
     expect(preview).toMatchObject({ done: false, able: true, atWork: [], lists: 1, project: { state: "older" } });
     expect(preview.moves).toBeGreaterThan(0);
     expect(await migrate(true)).toMatchObject({ done: true, project: { state: "ready" } });
     expect(await readList(join(state, "shifts", "night"))).toContain("**1. One.**");
+    const { shifts } = (await (await call(SHIFT_PATHS.shifts.replace(":projectId", added.project.id))).json()) as ShiftsResponse;
+    expect(shifts, "it waits to be gone on with").toMatchObject([{ state: SHIFT_STATES.stopped, open: 1 }]);
   });
 
   it("counts the decisions an old list holds in a preview, and gives each a file once told to", async () => {

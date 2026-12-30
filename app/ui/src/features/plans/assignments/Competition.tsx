@@ -3,24 +3,24 @@ import { CANDIDATES_MAX, PLAN_PLACES } from "@contracts/plans";
 import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES, type Strategy } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Select, Stack, Switch, Text } from "@mantine/core";
-import { useActionClick } from "@shared/catalog/use-action-click";
+import { Button, Group, SegmentedControl, Select, Stack, Switch, Text } from "@mantine/core";
 import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { PLAN_ACTIONS } from "../action-keys";
 import { Count } from "../SettingRow";
 import { AddAgent } from "./AddAgent";
 import { AssignmentRow } from "./AssignmentRow";
 import { usePlanInHand } from "./context";
 import { numbered } from "./Fallbacks";
+import { FIRST_CANDIDATES, useCompete } from "./use-compete";
 import { useLine } from "./use-line";
 import { type NamedAgent, useTakeOut } from "./use-take-out";
+import { WaysToDecide } from "./WaysToDecide";
 
 const ONCE = "once";
 const COMPARED = "compared";
-/** What a competition starts with, and the size of a group when groups are first chosen. */
-const FIRST_CANDIDATES = 2;
+/** The size of a group when groups are first chosen. */
 const FIRST_GROUP = 2;
 const PACES = Object.values(COMPETITION_PACES);
 const STRATEGY_LIST = Object.values(STRATEGIES);
@@ -58,10 +58,6 @@ const Judges = ({ item, competition, change, pending }: Readonly<{ item: number;
     if (agents.length === 0) return t("competition.votesNeedJudges");
     return isBeside ? t("competition.coordinatorVotes") : null;
   };
-  const pickStrategy = (value: string | null) => {
-    const next = STRATEGY_LIST.find((each) => each === value);
-    if (next !== undefined) change({ strategy: next });
-  };
   return (
     <Stack gap="xs" data-testid="judges">
       <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("competition.judges")}>
@@ -78,18 +74,13 @@ const Judges = ({ item, competition, change, pending }: Readonly<{ item: number;
         )}
       </Stack>
       <AddAgent label={t("competition.addJudge")} choices={choices.reviewer} disabled={busy} onAdd={(said) => { write(at(agents.length + 1), said); }} />
-      <Select
-        size="xs"
-        maw={320}
+      <WaysToDecide
         label={t("competition.strategy.label")}
-        data={STRATEGY_LIST.map((each) => ({ value: each, label: t(`competition.strategy.${each}.name`), disabled: each !== STRATEGIES.coordinator && each !== strategy && voteNeeds() !== null }))}
+        ways={STRATEGY_LIST.map((each) => ({ value: each, name: t(`competition.strategy.${each}.name`), says: t(`competition.strategy.${each}.says`), disabled: each !== STRATEGIES.coordinator && each !== strategy && voteNeeds() !== null }))}
         value={strategy}
-        placeholder={t("agents.problems.choose")}
         error={unworkable === null ? undefined : t(`competition.unworkable.${unworkable.kind}`, { words: unworkable.words ?? "" })}
-        onChange={pickStrategy}
-        allowDeselect={false}
+        onChange={(next) => { change({ strategy: next }); }}
         disabled={busy}
-        data-testid="judging-strategy"
       />
       {strategy !== null && unworkable === null && <Text size="xs" c="dimmed" data-testid="how-it-ends">{howItEnds(strategy, agents.length, person)}</Text>}
       {voteNeeds() !== null && unworkable === null && <Text size="xs" c="dimmed">{voteNeeds()}</Text>}
@@ -120,12 +111,11 @@ const leftOut = ({ number, competition }: PlanItem, count: number): readonly Nam
  * builds each, who judges them and how the winner is found. Each is written as it is chosen; a
  * number that takes named agents out of the plan is asked about first.
  */
-export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAsk?: number | undefined }>) => {
+export const Competition = ({ item, builder }: Readonly<{ item: PlanItem; /** The line of the item's own Builder. */ builder: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { projectId, plan } = usePlanInHand();
-  const saving = useActionClick(PLAN_ACTIONS.compete);
+  const { projectId } = usePlanInHand();
+  const { change, pending, problem } = useCompete(item);
   const { competition } = item;
-  const change = (next: CompetitionChange) => { saving.send({ projectId, planKey: plan.key, item: item.id ?? item.number, ...next }); };
   const { askFirst, answers, question } = useTakeOut(projectId);
   const changeCount = (count: number) => { askFirst(leftOut(item, count), () => { change({ count }); }); };
   const pickPace = (value: string | null) => {
@@ -135,35 +125,34 @@ export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAs
   return (
     <Stack gap="xs" data-testid="competition">
       <Group gap="xs" align="flex-end">
-        <Select
+        <SegmentedControl
           size="xs"
-          w={240}
-          label={t("competition.label")}
+          aria-label={t("competition.label")}
           data={[{ value: ONCE, label: t("competition.once") }, { value: COMPARED, label: t("competition.compared") }]}
           value={competition === null ? ONCE : COMPARED}
           onChange={(value) => { if ((value === COMPARED) !== (competition !== null)) changeCount(value === COMPARED ? FIRST_CANDIDATES : 1); }}
-          allowDeselect={false}
-          disabled={saving.pending}
+          disabled={pending}
         />
         {competition !== null && (
           <>
-            <Count key={answers} autoFocus={answers > 0} label={t("competition.count")} value={competition.count} unit={t("competition.candidates")} min={FIRST_CANDIDATES} max={CANDIDATES_MAX} saving={saving.pending} onSave={changeCount} />
-            <Select size="xs" w={200} label={t("competition.pace.label")} data={PACES.map((pace) => ({ value: pace, label: t(`competition.pace.${pace}`) }))} value={competition.pace} onChange={pickPace} allowDeselect={false} disabled={saving.pending} />
-            {competition.groupSize !== null && <Count label={t("competition.pace.size")} value={competition.groupSize} unit={t("competition.pace.atOnce")} saving={saving.pending} onSave={(groupSize) => { change({ pace: COMPETITION_PACES.groups, groupSize }); }} />}
+            <Count key={answers} autoFocus={answers > 0} label={t("competition.count")} value={competition.count} unit={t("competition.candidates")} min={FIRST_CANDIDATES} max={CANDIDATES_MAX} saving={pending} onSave={changeCount} />
+            <Select size="xs" w={200} label={t("competition.pace.label")} data={PACES.map((pace) => ({ value: pace, label: t(`competition.pace.${pace}`) }))} value={competition.pace} onChange={pickPace} allowDeselect={false} disabled={pending} />
+            {competition.groupSize !== null && <Count label={t("competition.pace.size")} value={competition.groupSize} unit={t("competition.pace.atOnce")} saving={pending} onSave={(groupSize) => { change({ pace: COMPETITION_PACES.groups, groupSize }); }} />}
           </>
         )}
       </Group>
       <Text size="xs" c="dimmed">{t(competition === null ? "competition.onceSays" : "competition.comparedSays")}</Text>
-      {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
+      {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
       {question}
+      {builder}
       {competition !== null && (
         <>
           <Stack gap="xs">
             {numbered(competition.candidates).map(({ key, entry }) => (
-              <AssignmentRow key={key} line={{ place: PLAN_PLACES.candidate, item: item.number, entry }} {...(openAsk === undefined ? {} : { openAsk })} />
+              <AssignmentRow key={key} line={{ place: PLAN_PLACES.candidate, item: item.number, entry }} />
             ))}
           </Stack>
-          <Judges item={item.number} competition={competition} change={change} pending={saving.pending} />
+          <Judges item={item.number} competition={competition} change={change} pending={pending} />
         </>
       )}
     </Stack>

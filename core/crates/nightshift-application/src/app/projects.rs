@@ -1,14 +1,16 @@
 //! The person's projects: the folders on their project list, each with its state.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::project::paths::shown;
+use crate::project::projects::{self, Change, Did, Listed, Project};
+use crate::project::site::Site;
+use crate::project::workspace::{self, records_name, ChosenBy, WorkspaceError};
+use crate::record::records_move::{self, Way};
+use crate::record::said::Words;
+use crate::rules::catalog::copies;
 use nightshift_domain::state_kind::StateKind;
-use nightshift_infra::paths::shown;
-use nightshift_infra::projects::{self, Change, Did, Listed, Project};
-use nightshift_infra::records_move::{self, Way};
-use nightshift_infra::said::Words;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{self, records_name, ChosenBy, WorkspaceError};
 use serde_json::Value;
 
 use super::contract::value;
@@ -199,7 +201,7 @@ fn state_of(folder: &Path, records: &Records) -> State {
     match records.trouble.as_ref().map(|t| t.kind) {
         Some(TroubleKind::Unaccepted) => State::LinkWaits,
         Some(TroubleKind::Gone | TroubleKind::BadLink) => State::RecordsGone,
-        None => match nightshift_infra::state_dir::kind(folder) {
+        None => match crate::project::state_dir::kind(folder) {
             StateKind::Absent => State::NotSetUp,
             StateKind::Legacy => State::Older,
             _ => State::Ready,
@@ -216,7 +218,7 @@ fn summary(project: &Project) -> Summary {
     let path = &project.path;
     let folder = Path::new(path);
     let mut records = Records::of(folder);
-    let state = if folder.is_dir() {
+    let state = if folder.holds_folder() {
         state_of(folder, &records)
     } else {
         // The project itself is what has to come back; nothing is wrong with its choice until then.
@@ -384,9 +386,26 @@ fn typed_folder(project: &Summary, body: &Value, field: &str) -> Result<Option<S
         Some(Value::String(typed)) => typed,
         Some(other) => return Err(format!("{field} is a folder, not {other}")),
     };
-    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let home = crate::project::paths::home().unwrap_or_default();
     folders::resolve_in(Path::new(&project.path), typed, &home)
         .map(|folder| Some(folder.display().to_string()))
+}
+
+/// Why a command was not run, or what it said as it refused.
+fn why_refused(e: verbs::VerbError) -> String {
+    match e {
+        verbs::VerbError::NoCopy(why) => why.to_string(),
+        verbs::VerbError::Refused { stderr, .. } => stderr,
+    }
+}
+
+/// A shift that works in a project's records now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Working {
+    /// Its name; empty for the one an early version kept.
+    pub shift: String,
+    /// It was told to stop, and whoever works on it has not left yet.
+    pub stopping: bool,
 }
 
 /// What migrating a project's records came to, or would.
@@ -396,8 +415,8 @@ pub struct Migrated {
     pub done: bool,
     /// Nothing stands in the way of migrating.
     pub able: bool,
-    /// The shifts at work, by name; one an early version kept has none.
-    pub at_work: Vec<String>,
+    /// The shifts at work, which stand in the way.
+    pub at_work: Vec<Working>,
     /// How many records move, lists are written as a contract and a file for each item, settings
     /// change, links are written again and decisions of filed shifts get files of their own.
     pub moves: usize,
@@ -405,18 +424,23 @@ pub struct Migrated {
     pub settings: usize,
     pub links: usize,
     pub decisions: usize,
+    /// The snags that get a file each.
+    pub snags: usize,
+    /// What the project keeps of the catalogs that one set for every project makes unneeded, and what
+    /// stays because it differs, each as a `CatalogCopy`.
+    pub copies: Vec<Value>,
     /// The command's own lines.
     pub said: String,
     pub project: Summary,
 }
 
 /// Preview the migration of the records of the listed project `id`, or with `apply` do it, by
-/// `ns migrate-state`. A project at the current layout has some left while a filed shift's list
+/// `ns migrate-state`, with the `team_copies` somebody picked to go too. A project at the current layout has some left while a filed shift's list
 /// still holds decisions.
 ///
 /// # Errors
 /// No project has that id, it holds no records, they cannot be read, or no plugin.
-pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
+pub fn migrate(id: &str, team_copies: &[String], apply: bool) -> Result<Migrated, String> {
     use nightshift_domain::migrate::Record;
     let project = by_id(id)?.ok_or_else(|| format!("no project has the id {id}"))?;
     if !matches!(project.state, State::Older | State::Ready) {
@@ -430,20 +454,30 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
     let site = Site::open(root, None)
         .map_err(|e| format!("the records of {} cannot be read: {e}", project.name))?;
     let at_work = working(&site);
-    let records = nightshift_infra::migrate::plan(&site)?.records;
+    let records = crate::record::migrate::plan(&site)?.records;
     let count = |of: fn(&Record) -> bool| records.iter().filter(|r| of(r)).count();
     let mut args = vec![
         "migrate-state".to_owned(),
         "--project".to_owned(),
         project.path.clone(),
     ];
+    for copy in team_copies {
+        args.extend(["--team-copy".to_owned(), copy.clone()]);
+    }
     if apply {
         args.push("--apply".to_owned());
     }
-    let ran = verbs::run(root, &args, &[]).map_err(|e| match e {
-        verbs::VerbError::NoCopy(why) => why.to_string(),
-        verbs::VerbError::Refused { stderr, .. } => stderr,
-    })?;
+    let copies = super::plugin::found()
+        .map_err(|e| e.to_string())
+        .and_then(|copy| copies::of_project(&copy.root, &site))
+        .unwrap_or_else(|why| {
+            eprintln!(
+                "ns ui: the catalogs of {} were not compared: {why}",
+                project.path
+            );
+            Vec::new()
+        });
+    let ran = verbs::run(root, &args, &[]).map_err(why_refused)?;
     let able = ran.code == Some(0);
     let said = format!("{}{}", ran.stdout, ran.stderr).trim().to_owned();
     if apply && !able {
@@ -463,9 +497,35 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
         }),
         links: count(|r| matches!(r, Record::Link(..) | Record::Point(..) | Record::Path(..))),
         decisions: count(|r| matches!(r, Record::Decision(..))),
+        snags: count(|r| matches!(r, Record::Snag(..))),
+        copies: copies
+            .iter()
+            .map(|one| super::catalog_copies::copy_json(id, one))
+            .collect(),
         said,
         project: standing(&project.path)?,
     })
+}
+
+/// Stop `shift`, one that works in the records of the listed project `id`, as `ns stop-shift` does,
+/// and answer what migrating the project comes to now. One that nothing works on any more, or that
+/// was told to stop already, is stopped.
+///
+/// # Errors
+/// As [`migrate`], or the shift could not be told to stop.
+pub fn stop_to_migrate(id: &str, shift: &str) -> Result<Migrated, String> {
+    let standing = migrate(id, &[], false)?;
+    let goes_on = standing
+        .at_work
+        .iter()
+        .any(|one| one.shift == shift && !one.stopping);
+    if !goes_on {
+        return Ok(standing);
+    }
+    let order = super::shift_actions::StopOrder::default();
+    super::shift_actions::stop(Path::new(&standing.project.path), shift, &order)
+        .map_err(why_refused)?;
+    migrate(id, &[], false)
 }
 
 /// What changing a project's records folder came to, or would.
@@ -493,8 +553,9 @@ fn way_of(way: &str) -> Option<Way> {
         .find(|one| value("RECORDS_WAYS", one.word()) == way)
 }
 
-/// The shifts of `site` at work now, by name; a paused one stands in no way.
-fn working(site: &Site) -> Vec<String> {
+/// The shifts of `site` at work now: those started and not paused, wherever their layout marks them,
+/// and those somebody still works on.
+fn working(site: &Site) -> Vec<Working> {
     let of = |shift: &str| {
         if shift.is_empty() {
             site.clone()
@@ -502,9 +563,19 @@ fn working(site: &Site) -> Vec<String> {
             site.for_shift(shift)
         }
     };
-    nightshift_infra::migrate::at_work(site)
+    let marked = crate::record::migrate::at_work(site)
         .into_iter()
-        .filter(|shift| !nightshift_infra::fence::site_paused(&of(shift)))
+        .filter(|shift| !crate::shift::fence::site_paused(&of(shift)));
+    let worked = records_move::shifts_at_work(site)
+        .into_iter()
+        .map(|(shift, _)| shift.selected_shift().unwrap_or_default());
+    let names: std::collections::BTreeSet<String> = marked.chain(worked).collect();
+    names
+        .into_iter()
+        .map(|shift| Working {
+            stopping: crate::shift::fence::site_paused(&of(&shift)),
+            shift,
+        })
         .collect()
 }
 
@@ -534,7 +605,11 @@ pub fn change_records(id: &str, body: &Value) -> Result<Rehomed, String> {
             return Ok(Rehomed {
                 done: false,
                 able: false,
-                at_work: working(&site),
+                at_work: working(&site)
+                    .into_iter()
+                    .filter(|one| !one.stopping)
+                    .map(|one| one.shift)
+                    .collect(),
                 from: project.records.folder.clone(),
                 to,
                 said: why.text,

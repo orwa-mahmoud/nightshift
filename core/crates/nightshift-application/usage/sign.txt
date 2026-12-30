@@ -12,6 +12,9 @@ after you type yes in a terminal. An agent signs with a key a grant gave its ses
 grant; an agent the app started signs as its conversation and needs no --agent-session. --unsigned
 records an ordinary unsigned action, refused for an action the rules' signing.require names; its
 actor is --actor, or your own name (see ns person).
+When Sign what I do is on, a click in the app, a yes in a terminal, or a bound yes in a chat signs
+as you; ns sign-ask keeps the act a chat showed. With no clear yes the act is saved and the agent
+signs that it recorded it for you. What an agent decides is signed by that agent.
 Recording the same --action-id again changes nothing.
 
 Prints: recorded|already <actionId> signed|unsigned <revision>   (--json: the payload)

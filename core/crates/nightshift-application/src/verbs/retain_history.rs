@@ -8,19 +8,19 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::project_disk;
+use crate::filing::retention::{
+    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
+};
+use crate::project::site::Site;
+use crate::project::state_dir::kind;
+use crate::project::workspace::{no_records, workspace_root};
+use crate::record::said::said;
+use crate::record::said::Said;
+use crate::system::lock::{PidLock, SHORT_WAIT};
 use nightshift_domain::bytes::size;
 use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::lock::{PidLock, SHORT_WAIT};
-use nightshift_infra::project_disk;
-use nightshift_infra::retention::{
-    self, Applied, Basis, Exported, Judged, Left, Missing, Preview, Restored, Standing,
-};
-use nightshift_infra::said;
-use nightshift_infra::said::Said;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::kind;
-use nightshift_infra::workspace::{no_records, workspace_root};
 use serde_json::{json, Value};
 
 const USAGE: &str = include_str!("../../usage/retain-history.txt");
@@ -159,7 +159,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 }
 
 fn open_site(project: &Path) -> Result<Site, u8> {
-    let Ok(host) = nightshift_infra::paths::resolved(project) else {
+    let Ok(host) = crate::system::fs::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     };
     let workspace = workspace_root(&host).map_err(|e| fail(&e.to_string(), 2))?;
@@ -169,6 +169,7 @@ fn open_site(project: &Path) -> Result<Site, u8> {
         _ => {}
     }
     Site::open(&workspace, None)
+        .map(|site| site.of_project())
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 
@@ -255,6 +256,7 @@ fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
         "reason": line_of(reasons),
         "reasonWords": words_of(reasons),
         "bytes": j.unit.bytes,
+        "freed": crate::system::disk_use::freed_by(&j.unit.path).json(),
         "files": j.unit.files.len(),
         "contents": j.unit.files.iter().map(|(rel, _, _)| abs(site, rel)).collect::<Vec<_>>(),
         "ageDays": j.unit.age.map(|a| a.0),
@@ -541,7 +543,7 @@ fn print_gone(missing: &[Missing], asked: bool) {
 
 fn applied_json(site: &Site, done: &Applied) -> Value {
     json!({
-        "removed": done.removed.iter().map(|(rel, bytes, _, missing)| json!({ "path": abs(site, rel), "bytes": bytes, "missing": missing })).collect::<Vec<_>>(),
+        "removed": done.removed.iter().map(|(rel, freed, _, missing)| json!({ "path": abs(site, rel), "freed": freed.json(), "missing": missing })).collect::<Vec<_>>(),
         "skipped": left_json(site, &done.skipped),
         "failed": done.failed.iter().map(|(rel, why)| json!({ "path": abs(site, rel), "error": why.text, "words": why.words.json() })).collect::<Vec<_>>(),
         "export": done.exported.as_ref().map(|e| exported_json(site, e)),
@@ -589,13 +591,13 @@ fn print_applied(done: &Applied, approved: usize) {
     if let Some(e) = &done.exported {
         print_exported(e);
     }
-    for (rel, bytes, _, missing) in &done.removed {
+    for (rel, freed, _, missing) in &done.removed {
         if *missing {
             println!(
                 "missing\t{rel}\talready gone before the apply; recorded as missing, not expired"
             );
         } else {
-            println!("expired\t{rel}\t{bytes}");
+            println!("expired\t{rel}\t{}", freed.most);
         }
     }
     for (rel, why) in &done.skipped {
@@ -650,7 +652,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
         return fail("nothing to do", 1);
     };
     let preview = retention::preview_in(site, asked.basis, asked.shift.as_deref());
-    let chosen: Vec<&nightshift_infra::retention::Unit> = preview
+    let chosen: Vec<&crate::filing::retention::Unit> = preview
         .candidates()
         .filter(|j| {
             asked.approved.is_empty()

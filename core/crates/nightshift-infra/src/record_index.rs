@@ -3,93 +3,21 @@
 //! time would: which decisions match a state, a shift, an item, a person, a date or some words, in
 //! what order. Nothing is kept only here.
 
-use std::path::{Path, PathBuf};
+use std::any::Any;
+use std::path::Path;
 
 use nightshift_domain::person::Actor;
 use nightshift_domain::plan_records::Decision;
+use nightshift_domain::ports::record_index::{Query, RecordIndex, RecordIndexes, Sort, Stamp};
 use rusqlite::{params, params_from_iter, Connection, Transaction};
 
 /// The version of the tables below and of how a record is read into them, such as the title a
 /// decision is shown under; a file written by another version is rebuilt.
-const SCHEMA: i64 = 7;
-
-/// A file that holds decisions as the index is told about it: its path below the records folder,
-/// and when and how large the file was.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stamp {
-    pub path: String,
-    pub modified_ns: i64,
-    pub size: i64,
-}
-
-/// How decisions are ordered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Sort {
-    /// By when they were parked.
-    #[default]
-    Parked,
-    Answered,
-    Shift,
-    Title,
-    State,
-}
-
-impl Sort {
-    /// The sort a request names.
-    #[must_use]
-    pub fn named(word: &str) -> Option<Self> {
-        match word {
-            "parked" => Some(Self::Parked),
-            "answered" => Some(Self::Answered),
-            "shift" => Some(Self::Shift),
-            "title" => Some(Self::Title),
-            "state" => Some(Self::State),
-            _ => None,
-        }
-    }
-
-    fn column(self) -> &'static str {
-        match self {
-            Self::Parked => "created",
-            Self::Answered => "answered_at",
-            Self::Shift => "run",
-            Self::Title => "title",
-            Self::State => "state",
-        }
-    }
-}
-
-/// Which decisions are wanted. An empty field asks for nothing in particular.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Query {
-    /// The states wanted, as `State::word` spells them; none means every state.
-    pub states: Vec<String>,
-    /// `Some(true)` only notices, `Some(false)` only decisions, `None` both.
-    pub notice: Option<bool>,
-    pub shift: String,
-    pub item: String,
-    pub by: String,
-    /// The first and last day parked, `YYYY-MM-DD`.
-    pub parked_from: String,
-    pub parked_to: String,
-    pub answered_from: String,
-    pub answered_to: String,
-    /// Words to find in the title and the text.
-    pub words: String,
-    pub sort: Sort,
-    pub descending: bool,
-}
+const SCHEMA: i64 = 9;
 
 /// A project's index, open.
-pub struct Index {
+struct Index {
     conn: Connection,
-}
-
-/// Where a project's index is kept: in the person's own data folder, named for the project.
-#[must_use]
-pub fn path(project: &Path) -> Option<PathBuf> {
-    let id = nightshift_domain::project::id(&project.display().to_string());
-    crate::core_release::user_data().map(|d| d.join("index").join(format!("{id}.db")))
 }
 
 /// Delete the index at `file` with the files SQLite keeps beside it; one that is not there is
@@ -97,7 +25,7 @@ pub fn path(project: &Path) -> Option<PathBuf> {
 ///
 /// # Errors
 /// A file is there and cannot be removed, with its path.
-pub fn remove(file: &Path) -> Result<(), String> {
+fn remove(file: &Path) -> Result<(), String> {
     for part in crate::sqlite::files(file) {
         match std::fs::remove_file(&part) {
             Ok(()) => {}
@@ -114,7 +42,7 @@ pub fn remove(file: &Path) -> Result<(), String> {
 ///
 /// # Errors
 /// The lock beside the index cannot be made or taken, with its path.
-pub fn hold(file: &Path) -> Result<std::fs::File, String> {
+fn hold(file: &Path) -> Result<std::fs::File, String> {
     let path = file.with_extension("lock");
     let failed = |e: std::io::Error| format!("holding {} failed: {e}", path.display());
     if let Some(dir) = path.parent() {
@@ -143,14 +71,15 @@ fn match_query(words: &str) -> Option<String> {
 /// Write the decision `d` of the file at `path`.
 fn put(tx: &Transaction<'_>, path: &str, d: &Decision) -> rusqlite::Result<()> {
     tx.execute(
-        "INSERT OR REPLACE INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
+        "INSERT OR REPLACE INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)",
         params![
             path, d.id, d.title, d.kind, d.status, d.state.word(), d.shift, d.item, d.by.person,
             d.created, d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
             d.card.map(|c| c.until),
             d.card.map_or("", |c| c.on_timeout.word()),
             d.card.map_or("", |c| c.state.word()),
-            d.follow_up, d.priority, d.tags.join(", "), d.by.computer
+            d.follow_up, d.priority, d.tags.join(", "), d.by.computer, d.came.is_made(),
+            d.decided_by, d.how, d.recorded_by, d.for_person, d.confirmed_by
         ],
     )?;
     tx.execute(
@@ -166,7 +95,7 @@ impl Index {
     ///
     /// # Errors
     /// The file cannot be opened or written, with the path.
-    pub fn open(file: &Path) -> Result<Self, String> {
+    fn open(file: &Path) -> Result<Self, String> {
         let conn = crate::sqlite::open(file)?;
         let found: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -191,6 +120,8 @@ impl Index {
                 text TEXT NOT NULL, ask_until INTEGER, ask_on_timeout TEXT NOT NULL,
                 ask_state TEXT NOT NULL, follow_up INTEGER NOT NULL,
                 priority TEXT NOT NULL, tags TEXT NOT NULL, computer TEXT NOT NULL,
+                made INTEGER NOT NULL, decided_by TEXT NOT NULL, how TEXT NOT NULL,
+                recorded_by TEXT NOT NULL, for_person TEXT NOT NULL, confirmed_by TEXT NOT NULL,
                 PRIMARY KEY (path, id)
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts
@@ -201,17 +132,13 @@ impl Index {
             .map_err(failed("write its version"))?;
         Ok(Self { conn })
     }
+}
 
-    /// Bring the index in step with the files that exist now: `stamps` names each, and `read` gives
-    /// the decisions of one that is new or changed: one, every one a list holds, or none. What a
-    /// file no longer on disk held leaves the index. Answers how many decisions were read again.
-    ///
-    /// # Errors
-    /// The index cannot be read or written.
-    pub fn refresh(
+impl RecordIndex for Index {
+    fn refresh(
         &mut self,
         stamps: &[Stamp],
-        mut read: impl FnMut(&str) -> Result<Vec<Decision>, String>,
+        read: &mut dyn FnMut(&str) -> Result<Vec<Decision>, String>,
     ) -> Result<usize, String> {
         let mut known: std::collections::BTreeMap<String, (i64, i64)> =
             std::collections::BTreeMap::new();
@@ -260,20 +187,17 @@ impl Index {
         Ok(written)
     }
 
-    /// The decisions `query` asks for, in its order; ties fall in id order.
-    ///
-    /// # Errors
-    /// The index cannot be read.
-    pub fn decisions(&self, query: &Query) -> Result<Vec<Decision>, String> {
+    fn decisions(&self, query: &Query) -> Result<Vec<Decision>, String> {
         let (filter, values) = conditions(query);
         let direction = if query.descending { "DESC" } else { "ASC" };
         let sql = format!(
             "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
                     d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
                     d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags,
-                    d.computer
+                    d.computer, d.made, d.decided_by, d.how, d.recorded_by, d.for_person,
+                    d.confirmed_by
              FROM decisions d {filter} ORDER BY d.{} {direction}, d.id ASC, d.path ASC",
-            query.sort.column()
+            column(query.sort)
         );
         let mut rows = self
             .conn
@@ -288,8 +212,36 @@ impl Index {
     }
 }
 
+/// The adapter for the indexes: one SQLite file each.
+pub struct SqliteIndexes;
+
+impl RecordIndexes for SqliteIndexes {
+    fn open(&self, file: &Path) -> Result<Box<dyn RecordIndex>, String> {
+        Index::open(file).map(|index| Box::new(index) as Box<dyn RecordIndex>)
+    }
+
+    fn remove(&self, file: &Path) -> Result<(), String> {
+        remove(file)
+    }
+
+    fn hold(&self, file: &Path) -> Result<Box<dyn Any>, String> {
+        hold(file).map(|held| Box::new(held) as Box<dyn Any>)
+    }
+}
+
 /// What `query` keeps, as the `WHERE` of a statement over the decisions `d`, and the values its
 /// holes stand for.
+/// The column a sort reads.
+fn column(sort: Sort) -> &'static str {
+    match sort {
+        Sort::Parked => "created",
+        Sort::Answered => "answered_at",
+        Sort::Shift => "run",
+        Sort::Title => "title",
+        Sort::State => "state",
+    }
+}
+
 fn conditions(query: &Query) -> (String, Vec<String>) {
     let mut wheres: Vec<String> = Vec::new();
     let mut values: Vec<String> = Vec::new();
@@ -301,6 +253,7 @@ fn conditions(query: &Query) -> (String, Vec<String>) {
         ("d.run = ?", &query.shift),
         ("d.item = ?", &query.item),
         ("d.by = ?", &query.by),
+        ("d.decided_by = ?", &query.decided_by),
         ("substr(d.created, 1, 10) >= ?", &query.parked_from),
         ("substr(d.created, 1, 10) <= ?", &query.parked_to),
         ("substr(d.answered_at, 1, 10) >= ?", &query.answered_from),
@@ -348,6 +301,7 @@ fn decision_of(r: &rusqlite::Row) -> rusqlite::Result<Decision> {
             state: nightshift_domain::ask::CardState::parse(&card_state),
         }),
         follow_up: r.get(19)?,
+        came: nightshift_domain::plan_records::Came::of(r.get(23)?),
         priority: r.get(20)?,
         tags: nightshift_domain::decision::tags_of(&r.get::<_, String>(21)?),
         path: r.get(0)?,
@@ -369,6 +323,11 @@ fn decision_of(r: &rusqlite::Row) -> rusqlite::Result<Decision> {
         text: r.get(15)?,
         receipt: None,
         shift_stands: nightshift_domain::plan_records::ShiftStands::Open,
+        decided_by: r.get(24)?,
+        how: r.get(25)?,
+        recorded_by: r.get(26)?,
+        for_person: r.get(27)?,
+        confirmed_by: r.get(28)?,
     })
 }
 
@@ -423,14 +382,14 @@ mod tests {
                 size: i64::try_from(t.len()).unwrap(),
             })
             .collect();
-        let read = |path: &str| {
+        let mut read = |path: &str| {
             Ok(files
                 .iter()
                 .filter(|(p, _)| p == path)
                 .filter_map(|(p, t)| decision(p, t))
                 .collect())
         };
-        assert_eq!(index.refresh(&stamps, read).expect("it fills"), 3);
+        assert_eq!(index.refresh(&stamps, &mut read).expect("it fills"), 3);
         (index, files)
     }
 
@@ -494,6 +453,65 @@ mod tests {
             ["a"]
         );
         // Windows removes no file a connection still has open.
+        drop(index);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn decisions_are_found_by_who_decided_and_an_older_record_is_in_neither() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-who", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let files = [
+            (
+                "inbox/decisions/older-aaaa.md",
+                "---\nid: aaaa\nkind: decision\nstatus: open\ncreated: 2026-12-01 03:00 (UTC+04:00)\n---\n# Older\n",
+            ),
+            (
+                "inbox/decisions/agent-bbbb.md",
+                "---\nid: bbbb\nkind: decision\nstatus: open\ndecided-by: agent\nhow: nobody-asked\ncreated: 2026-12-02 03:00 (UTC+04:00)\n---\n# Agent\n",
+            ),
+            (
+                "inbox/decisions/person-cccc.md",
+                "---\nid: cccc\nkind: decision\nstatus: answered\ndecided-by: person\nhow: asked\ncreated: 2026-12-03 03:00 (UTC+04:00)\n---\n# Person\n",
+            ),
+        ];
+        let mut index = Index::open(&dir.join("index.db")).expect("the index opens");
+        let stamps: Vec<Stamp> = files
+            .iter()
+            .map(|(p, t)| Stamp {
+                path: (*p).to_owned(),
+                modified_ns: 1,
+                size: i64::try_from(t.len()).unwrap(),
+            })
+            .collect();
+        let mut read = |path: &str| {
+            Ok(files
+                .iter()
+                .filter(|(p, _)| *p == path)
+                .filter_map(|(p, t)| decision(p, t))
+                .collect())
+        };
+        assert_eq!(index.refresh(&stamps, &mut read).expect("it fills"), 3);
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    decided_by: "agent".into(),
+                    ..Query::default()
+                }
+            ),
+            ["bbbb"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    decided_by: "person".into(),
+                    ..Query::default()
+                }
+            ),
+            ["cccc"]
+        );
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
@@ -578,7 +596,7 @@ mod tests {
         ];
         let stamps = [list.clone()];
         index
-            .refresh(&stamps, |_| Ok(held.clone()))
+            .refresh(&stamps, &mut |_| Ok(held.clone()))
             .expect("it fills");
         let open = Query {
             states: vec!["open".into()],
@@ -593,7 +611,7 @@ mod tests {
         assert_eq!(found.len(), 1, "only the entry that says it");
         assert_eq!(found[0], held[1], "it comes back as it was read");
         index
-            .refresh(&[], |_| Ok(Vec::new()))
+            .refresh(&[], &mut |_| Ok(Vec::new()))
             .expect("it refreshes");
         assert_eq!(
             ids(&index, &Query::default()),
@@ -629,7 +647,7 @@ mod tests {
         ];
         let mut reads = Vec::new();
         let again = index
-            .refresh(&stamps, |path| {
+            .refresh(&stamps, &mut |path: &str| {
                 reads.push(path.to_owned());
                 Ok(decision(path, &answered).into_iter().collect())
             })
@@ -656,7 +674,7 @@ mod tests {
         );
         assert_eq!(
             index
-                .refresh(&stamps, |_| panic!("nothing changed"))
+                .refresh(&stamps, &mut |_| panic!("nothing changed"))
                 .expect("it is in step"),
             0
         );

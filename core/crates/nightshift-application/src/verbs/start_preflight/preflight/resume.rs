@@ -1,6 +1,8 @@
 //! Picking up where a shift ended: its punch list, its handover and its accounting.
 
-use nightshift_infra::control::Left;
+use crate::project::paths::file_name;
+use crate::shift::control::Left;
+use crate::system::fs::OnDisk as _;
 
 use super::{
     archive_journal, control, count_boxes, exists_or_link, fence, fs, gate_usage, records,
@@ -28,17 +30,17 @@ pub(super) const CLEARED: [&str; 12] = [
 /// Whether a Start picks the shift of `site` up where it was left, keeping its readings, its policy
 /// and its worktree: it ended with work still open, it was stopped, it is armed, or its readings
 /// already charged an item that is still open.
-pub(crate) fn picks_up(site: &nightshift_infra::site::Site) -> bool {
+pub(crate) fn picks_up(site: &crate::project::site::Site) -> bool {
     let list = site
         .path("punch-list")
-        .filter(|p| p.is_file())
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok());
+        .filter(|p| p.holds_file())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok());
     let open_now = list.as_deref().map_or(0, |t| count_boxes(t, ' '));
     let plain = |key: &str| site.path(key).is_some_and(|p| state_dir::is_plain_file(&p));
     if plain("ended") {
         return open_now > 0;
     }
-    let armed = site.path("armed").is_some_and(|a| a.is_file());
+    let armed = site.path("armed").is_some_and(|a| a.holds_file());
     plain("stop") || armed || (open_now > 0 && list.is_some_and(|t| usage::carries_open(site, &t)))
 }
 
@@ -46,21 +48,16 @@ pub(crate) fn picks_up(site: &nightshift_infra::site::Site) -> bool {
 pub(crate) fn passed_deadline(at: i64) -> String {
     format!(
         "passed-deadline it passed at {}, so the shift goes on without one; its owner gives it a new one with ns start-shift --shift NAME --hours N, or --until TIME",
-        nightshift_infra::deadline::spoken(at)
+        crate::shift::deadline::spoken(at)
     )
-}
-
-pub(super) fn file_name(p: &std::path::Path) -> String {
-    p.file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned())
 }
 
 impl Main<'_> {
     pub(super) fn punch_text(&self) -> Option<String> {
         self.site
             .path("punch-list")
-            .filter(|p| p.is_file())
-            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+            .filter(|p| p.holds_file())
+            .and_then(|p| crate::shift::punch_file::read(&p).ok())
     }
 
     pub(super) fn ended_id(&self) -> String {
@@ -83,8 +80,8 @@ impl Main<'_> {
             return false;
         }
         let punch = site.path("punch-list").unwrap_or_default();
-        let link = fs::symlink_metadata(&punch).is_ok_and(|m| m.file_type().is_symlink());
-        if link || (punch.exists() && !punch.is_file()) {
+        let link = punch.is_link();
+        if link || (punch.is_there() && !punch.holds_file()) {
             return false;
         }
         self.punch_text().is_none_or(|t| count_boxes(&t, ' ') == 0)
@@ -121,7 +118,7 @@ impl Main<'_> {
     pub(super) fn continue_shift(&self, v: &mut Verdicts, last_activity: Option<i64>) {
         let site = &self.site;
         let readings = usage::dir(site)
-            .is_some_and(|d| d.is_dir() && !nightshift_infra::conversation_size::is_alone_in(&d));
+            .is_some_and(|d| d.holds_folder() && !crate::host::conversation_size::is_alone_in(&d));
         // One that nobody stopped left its work when it was last seen at it.
         let left = last_activity.max(usage::last_pause(site));
         if let Some(at) = left.filter(|_| readings) {
@@ -136,7 +133,7 @@ impl Main<'_> {
             v.ok(&format!(
                 "resume {} goes on in its own folder, paused since {}: {}",
                 site.selected_shift().unwrap_or_default(),
-                nightshift_infra::deadline::spoken(pause.from),
+                crate::shift::deadline::spoken(pause.from),
                 pause.why.words()
             ));
         }
@@ -152,7 +149,7 @@ impl Main<'_> {
                 Restored::From(src) => {
                     let shown = src
                         .strip_prefix(site.workspace())
-                        .map_or_else(|_| src.display().to_string(), nightshift_infra::paths::shown);
+                        .map_or_else(|_| src.display().to_string(), crate::project::paths::shown);
                     v.ok(&format!(
                         "policy the continued shift resumes with the policy it ran with, from {shown}"
                     ));
@@ -161,12 +158,12 @@ impl Main<'_> {
                 Restored::Nothing => {}
             }
         }
-        if let Some(at) = nightshift_infra::deadline::in_force(site)
-            .filter(|at| nightshift_infra::clock::epoch_now() >= *at)
+        if let Some(at) = crate::shift::deadline::in_force(site)
+            .filter(|at| crate::system::clock::epoch_now() >= *at)
         {
             v.warn(&passed_deadline(at));
         }
-        if let Err(e) = nightshift_infra::deadline::lift_passed(site) {
+        if let Err(e) = crate::shift::deadline::lift_passed(site) {
             v.warn(&format!(
                 "policy the passed deadline still stands in it: {e}"
             ));
@@ -288,7 +285,7 @@ impl Main<'_> {
     /// Removes the marker the layout names `key`, naming one that stays.
     pub(super) fn drop_marker(&self, key: &str) {
         if let Some(path) = self.site.path(key) {
-            if let Err(e) = nightshift_infra::write::drop_path(&path) {
+            if let Err(e) = crate::system::write::drop_path(&path) {
                 eprintln!("start-preflight: {} was not removed: {e}", path.display());
             }
         }

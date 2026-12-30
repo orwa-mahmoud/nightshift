@@ -4,11 +4,11 @@ import { NO_CHARACTER } from "@contracts/plans";
 import { getJson } from "@shared/api/client";
 import { isRecord, noneNamed, titled } from "@shared/catalog/arguments";
 import { onSeat, seatSaid } from "./assignments/said";
-import { seatOfChoice } from "./api";
+import { sameSeat, seatOfChoice } from "./api";
 
 // What a call says of an agent of a plan, read the same way by every action that names one.
 
-const SEAT_FORM = "host model <model> effort <level>, such as cursor model grok-4.7 effort high";
+const SEAT_FORM = "host model <model> effort <level>, such as cursor model grok-4.7 effort high; host/connection names another account or key of the agent";
 const SEAT_WORDS = /^\S+(?: model \S+)?(?: effort \S+)?$/;
 
 const SKILL = { type: "object", properties: { source: { type: "string" }, key: { type: "string" }, on: { type: "boolean" } }, required: ["source", "key", "on"], additionalProperties: false } as const;
@@ -16,8 +16,8 @@ const SKILL = { type: "object", properties: { source: { type: "string" }, key: {
 /** An agent of a plan as a call names it: text changes only the agent it runs on, an object says the whole line. */
 export const ASSIGNMENT_SCHEMA = {
   type: ["string", "object", "null"],
-  description: `Text, ${SEAT_FORM}: changes the agent alone and keeps its character and skills. An object says the whole line: host, model and effort; character, one of the person's by its id, or ${NO_CHARACTER}; skills switched on or off for this assignment only. What it leaves out is for the plan, the project or the character to say: with no model, the character's preferred one is used on the agent it is for. Null or empty clears the line.`,
-  properties: { host: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, character: { type: ["string", "object"] }, skills: { type: "array", items: SKILL } },
+  description: `Text, ${SEAT_FORM}: changes the agent alone and keeps its character and skills. An object says the whole line: host, connection, model and effort; character, one of the person's by its id, or ${NO_CHARACTER}; skills switched on or off for this assignment only. What it leaves out is for the plan, the project or the character to say: with no model, the character's preferred one is used on the agent it is for. Null or empty clears the line.`,
+  properties: { host: { type: "string" }, connection: { type: "string" }, model: { type: "string" }, effort: { type: "string" }, character: { type: ["string", "object"] }, skills: { type: "array", items: SKILL } },
 } as const;
 
 export const seatGiven = (value: string): Seat => {
@@ -36,15 +36,13 @@ const characterGiven = async (value: unknown): Promise<NamedCharacter | typeof N
   return { id: found.id, name: found.name };
 };
 
-const sameSeat = (left: Seat, right: Seat | null): boolean => right !== null && left.host === right.host && left.model === right.model && left.effort === right.effort;
-
 /** What a line says after a call's argument, over what it says `now`. `placed` writes a seat as its agent takes it; one the line has already stays as it is. */
 export const assignmentGiven = async (value: unknown, now: Assignment | null, placed: (seat: Seat) => Seat): Promise<Assignment | null> => {
   const had = seatSaid(now);
   const seatFor = (asked: Seat): Seat => {
     if (sameSeat(asked, had)) return asked;
     // A model named with no effort keeps the effort it had.
-    return asked.effort === undefined && had !== null && had.host === asked.host && had.model === asked.model ? had : placed(asked);
+    return asked.effort === undefined && had !== null && sameSeat({ ...had, effort: undefined }, { ...asked, effort: undefined }) ? had : placed(asked);
   };
   if (typeof value === "string") return value.trim() === "" ? null : onSeat(now, seatFor(seatGiven(value)));
   if (!isRecord(value)) return null;
@@ -65,7 +63,7 @@ export const assignmentsGiven = async (value: unknown, now: readonly Assignment[
     entries.map((each) => {
       const fromText = typeof each === "string" && each !== "" ? seatGiven(each) : null;
       const asked = fromText ?? (isRecord(each) ? seatSaid(each) : null);
-      const had = asked === null ? undefined : now.find((one) => { const seat = seatSaid(one); return seat !== null && seat.host === asked.host && seat.model === asked.model; });
+      const had = asked === null ? undefined : now.find((one) => { const seat = seatSaid(one); return seat !== null && sameSeat({ ...seat, effort: undefined }, { ...asked, effort: undefined }); });
       return assignmentGiven(each, had ?? null, placed);
     }),
   );

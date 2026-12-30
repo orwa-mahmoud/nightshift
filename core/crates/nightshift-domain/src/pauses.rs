@@ -1,6 +1,7 @@
 //! Time the runtime knows was not work: a pause runs from when it was recorded to when work was
 //! next seen (the first mark after it, or the earliest resume at or after it), cut short by the
 //! next pause and by the end of the span. A pause nothing followed is still open and not counted.
+//! The mark that closes the readings as the shift stops is no work either, however late it is made.
 //! The mark Start makes when it resumes a shift is not yet work: it stands only while no tool call
 //! after it was recorded.
 
@@ -19,6 +20,8 @@ pub struct Records {
     marks: Vec<i64>,
     /// The marks Start made as it resumed the shift.
     starts: Vec<i64>,
+    /// The marks that closed the readings as the shift stopped.
+    stops: Vec<i64>,
     resumes: Vec<i64>,
     pauses: Vec<(i64, String)>,
 }
@@ -36,24 +39,27 @@ fn lines(text: &str, partial_last: bool) -> Vec<&str> {
 
 fn epoch(line: &str) -> Option<i64> {
     let first = line.split('\t').next().unwrap_or("");
-    (!first.is_empty() && first.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| first.parse().unwrap_or(i64::MAX))
+    crate::words::is_digits(first).then(|| first.parse().unwrap_or(i64::MAX))
 }
 
 impl Records {
     /// Read the marks, resumes and pauses files' text.
     #[must_use]
     pub fn read(marks: &str, resumes: &str, pauses: &str, how: Reading) -> Self {
+        let of_kind = |kind: &str| -> Vec<i64> {
+            lines(marks, how.partial_last)
+                .into_iter()
+                .filter(|l| l.split('\t').nth(3) == Some(kind))
+                .filter_map(epoch)
+                .collect()
+        };
         let mut out = Self {
             marks: lines(marks, how.partial_last)
                 .into_iter()
                 .filter_map(epoch)
                 .collect(),
-            starts: lines(marks, how.partial_last)
-                .into_iter()
-                .filter(|l| l.split('\t').nth(3) == Some("resume"))
-                .filter_map(epoch)
-                .collect(),
+            starts: of_kind("resume"),
+            stops: of_kind("pause"),
             resumes: lines(resumes, how.partial_last)
                 .into_iter()
                 .filter_map(epoch)
@@ -91,7 +97,7 @@ impl Records {
             .marks
             .iter()
             .copied()
-            .find(|m| *m > at && !self.starts.contains(m));
+            .find(|m| *m > at && !self.starts.contains(m) && !self.stops.contains(m));
         // The first tool call after Start, unless something else was seen at work before it.
         if let Some(first) = resume.filter(|r| *r < next && work.is_none_or(|w| *r <= w)) {
             return Some(first);
@@ -159,5 +165,21 @@ impl Records {
             .fold(String::new(), |out, (why, sum)| {
                 out + why + "\t" + &sum.to_string() + "\n"
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reading, Records};
+
+    #[test]
+    fn the_mark_that_closes_a_stopped_shift_is_no_work() {
+        let marks = "100\t1. One.\t\tswitch\t\n208\t1. One.\t\tpause\t\n900\t1. One.\t\ttick\t\n";
+        let how = Reading {
+            partial_last: false,
+            unnamed: None,
+        };
+        let records = Records::read(marks, "", "200\tstopped by owner\n", how);
+        assert_eq!(records.gaps(100, 1000), [(200, 700, "stopped by owner")]);
     }
 }

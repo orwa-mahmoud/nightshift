@@ -3,7 +3,7 @@ import type { ShiftDetail, ShiftPause } from "@contracts/shifts";
 import { SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { dayKey } from "@core/format";
-import { MINUTE_MS } from "@core/time";
+import { MINUTE_MS, isoOf } from "@core/time";
 import { Group, Stack, Text, useDirection } from "@mantine/core";
 import { Figure, Figures } from "@shared/computer-use/Figure";
 import { MEASURE_ICONS, useFigureWords } from "@shared/computer-use/figure-words";
@@ -31,7 +31,7 @@ const useWhen = ({ from, to }: TimeAxis) => {
   const format = useFormat();
   const ofOneDay = dayKey(new Date(from)) === dayKey(new Date(to));
   return (at: number): string => {
-    const time = new Date(at).toISOString();
+    const time = isoOf(at);
     return ofOneDay ? format.time(time) : format.dateTime(time);
   };
 };
@@ -71,26 +71,27 @@ interface MeasureProps {
 /** One measure: its figures beside its line, and what they are read against. */
 const MeasureRow = ({ measure, use, pauses, axis, when, shown, chosen, onChoose }: MeasureProps) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { name, say, ofComputer } = useFigureWords();
+  const { name, say, ofComputer, noteOf, whyOf } = useFigureWords();
   const { dir } = useDirection();
   const peak = peakOf(use.samples, measure);
   const chosenValue = figureOf(chosen, measure);
   // The processor is measured from one sample to the next, so the first of a running shift has no figure of it yet.
   const awaited = measure === "processor" && use.now !== null && use.samples.length === 1;
-  const against: Readonly<Record<Measure, string | null>> = {
+  const ofMeasure: Readonly<Record<Measure, string | null>> = {
     memory: ofComputer("memory", use.computer),
     processor: ofComputer("processor", use.computer),
-    disk: t("computer.folders"),
+    disk: use.limits.recordsOnly ? null : t("computer.folders"),
     agents: use.samples.some((sample) => sample.insideSession) ? t("computer.insideSession") : null,
   };
+  const against = [...(ofMeasure[measure] === null ? [] : [ofMeasure[measure]]), ...(peak === null ? [] : whyOf(measure, use.limits))];
   const point = (event: PointerEvent<HTMLDivElement>) => {
     const { left, width } = event.currentTarget.getBoundingClientRect();
     const share = (event.clientX - left) / width;
     onChoose(axis.from + (dir === "rtl" ? 1 - share : share) * (axis.to - axis.from));
   };
   const figures = [
-    ...(shown === null ? [] : [{ key: "shown", label: shown.label, value: figureOf(shown.sample, measure) }]),
-    ...(peak === null ? [] : [{ key: "highest", label: t("computer.highest", { when: when(peak.at) }), value: figureOf(use.highest, measure) ?? peak.value }]),
+    ...(shown === null ? [] : [{ key: "shown", label: shown.label, value: figureOf(shown.sample, measure), note: null }]),
+    ...(peak === null ? [] : [{ key: "highest", label: t("computer.highest", { when: when(peak.at) }), value: figureOf(use.highest, measure) ?? peak.value, note: noteOf(measure, use.limits) }]),
   ];
   // Now comes first while the shift works; once it is over, the highest does, and a chosen time joins it.
   const ordered = use.now === null ? figures.toReversed() : figures;
@@ -109,16 +110,16 @@ const MeasureRow = ({ measure, use, pauses, axis, when, shown, chosen, onChoose 
           </Text>
         ) : (
           <Figures>
-            {ordered.map(({ key, label, value }, index) => (
-              <Figure key={key} label={label} words={say(measure, value)} unread={value === null} leads={index === 0} />
+            {ordered.map(({ key, label, value, note }, index) => (
+              <Figure key={key} label={label} words={say(measure, value)} unread={value === null} note={note} leads={index === 0} />
             ))}
           </Figures>
         )}
-        {against[measure] !== null && (
-          <Text size="xs" c="dimmed">
-            {against[measure]}
+        {against.map((words) => (
+          <Text key={words} size="xs" c="dimmed">
+            {words}
           </Text>
-        )}
+        ))}
       </Stack>
       {peak !== null && (
         <div className={classes.plot} onPointerDown={point} onPointerMove={point} onPointerLeave={() => { onChoose(null); }}>

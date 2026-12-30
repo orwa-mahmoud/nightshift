@@ -2,7 +2,8 @@
 
 use std::fmt::Write as _;
 
-use nightshift_infra::{hosts, zones};
+use crate::host::hosts;
+use crate::system::zones;
 
 use super::start::start_lines;
 use super::{

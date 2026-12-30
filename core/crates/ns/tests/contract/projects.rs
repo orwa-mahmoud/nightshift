@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::workspace::LINK_FILE;
+use nightshift_application::project::workspace::LINK_FILE;
 
 use crate::records_choice::Bench;
 
@@ -50,6 +50,7 @@ impl Side {
 
 #[test]
 fn projects_matches_the_shell_runtime() {
+    crate::support::git_identity();
     // Not under a temporary folder, since the list records only lasting folders by itself, and
     // under no state folder, wherever the repository is checked out.
     let root = crate::support::lasting_base().join(format!("projects-{}", std::process::id()));

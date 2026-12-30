@@ -6,12 +6,13 @@ use std::fs;
 use std::process::Command;
 
 use nightshift_application::app::shifts;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::events;
+use nightshift_application::shift::shift_history;
+use nightshift_application::system::clock::epoch_now;
 use nightshift_domain::events::Kind;
 use nightshift_domain::shift_history::{History, PauseWhy};
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::site::Site;
-use nightshift_infra::{events, shift_history};
 
 use crate::support::{execute, plugin_root, tree, without_worker_marks, Fixture};
 
@@ -191,11 +192,16 @@ impl Night {
         );
         // Reading the rules keeps a copy of them in the shift's runtime folder.
         all.retain(|(path, _)| !path.ends_with("last-rules.json"));
-        all
+        // The links at the top of a page follow the plans there are.
+        all.into_iter()
+            .map(|(path, text)| (path, nightshift_domain::nav::without(&text)))
+            .collect()
     }
 
     /// Archive while the shift is paused: it says so, and changes no record anywhere.
     fn archive_leaves_it_whole(&self) {
+        // The figures of the session that stopped are finished in the background.
+        nightshift_application::shift::gate_usage::wait_until_settled(&self.site());
         let before = self.records("");
         let (out, code) = self.archive(&[]);
         assert_eq!(code, 0, "{out}");
@@ -284,7 +290,8 @@ impl Night {
 
     /// The shift's id, as its policy records it.
     fn id(&self) -> String {
-        nightshift_infra::work_target::policy_shift_id(&self.site()).unwrap_or_default()
+        nightshift_application::checkout::work_target::policy_shift_id(&self.site())
+            .unwrap_or_default()
     }
 
     fn count(&self, kind: Kind) -> usize {
@@ -607,7 +614,7 @@ fn a_call_whose_end_never_came_does_not_hide_the_time_nobody_worked() {
     // The process that made the call is gone.
     let mut gone = crate::support::sleeper();
     let pid = gone.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
+    let start = nightshift_application::system::process::start_time(&pid);
     gone.kill().expect("it stops");
     gone.wait().expect("it is reaped");
     n.call(true, "crashed", "");
@@ -716,6 +723,7 @@ fn a_title_alone_never_chooses_the_shift_that_goes_on() {
             "claude",
         ])
     };
+    assert_eq!(n.ns(&["pages", "--project", &project]).1, 0);
     let first = n.records("shifts/night");
     let (out, code) = start("--plan", "night");
     assert_eq!(code, 0, "{out}");
@@ -800,7 +808,8 @@ fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
             &format!("{SESSION}\n\n\n\nclaude\n"),
         );
         let site = Site::open(&person.f.project, Some("night-work".to_owned())).expect("the site");
-        nightshift_infra::pulse::marks(&site, SESSION, None).expect("the call is recorded");
+        nightshift_application::host::pulse::marks(&site, SESSION, None)
+            .expect("the call is recorded");
     };
 
     assert_eq!(app.start("claude").0, 200);
@@ -835,7 +844,7 @@ fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
 
 #[test]
 fn a_shift_told_to_keep_merged_worktrees_still_does_when_it_goes_on() {
-    use nightshift_infra::worktree_cleanup::enabled;
+    use nightshift_application::checkout::worktree_cleanup::enabled;
     let n = Night::new("paused-keeps-worktrees", LIST);
     let keep = RULES.replace(
         "\"autoRemoveMergedWorktrees\": true",
@@ -902,4 +911,588 @@ fn a_done_shift_keeps_its_settings_and_findings_until_it_is_filed() {
         n.text("archive/night/runtime/evidence/findings.jsonl"),
         "{\"id\":\"first\"}\n"
     );
+}
+
+fn paused(name: &str) -> Night {
+    let n = Night::new(name, LIST);
+    n.prepare();
+    n.work();
+    n.stop("lunch");
+    n
+}
+
+#[test]
+fn the_owner_marks_an_open_item_of_a_paused_shift_and_takes_it_back() {
+    let n = paused("owner-marks-item");
+    let (out, code) = n.ns(&["tick", "--already-done", "2"]);
+    assert_eq!(code, 0, "{out}");
+    let list = n.text("shifts/night/punch-list.md");
+    assert!(list.contains("- [ ] **2. Two.**"), "{list}");
+    assert!(
+        list.contains("Closed as already done by the owner on "),
+        "{list}"
+    );
+    assert!(!list.contains("- [x] **2. Two.**"), "{list}");
+    let log = n.text("shifts/night/runtime/shift-log.md");
+    assert!(
+        log.contains("item 2 closed as already done by the owner"),
+        "{log}"
+    );
+    let (shift, _) = n.in_app();
+    let two = shift.items.iter().find(|i| i.id == "bb22").expect("item 2");
+    assert!(two.owner_marked);
+    assert_eq!(shift.count(nightshift_domain::punch::ItemState::Open), 1);
+    let moments = nightshift_application::app::timeline::of(&n.0.project, &shift.id)
+        .expect("the timeline")
+        .1;
+    assert!(
+        moments.iter().any(|m| {
+            m.kind == nightshift_domain::shift_timeline::Kind::ItemClosed
+                && m.item_id.as_deref() == Some("bb22")
+        }),
+        "{moments:?}"
+    );
+
+    let (out, code) = n.ns(&["tick", "--take-back", "2"]);
+    assert_eq!(code, 0, "{out}");
+    let list = n.text("shifts/night/punch-list.md");
+    assert!(
+        !list.contains("Closed as already done by the owner"),
+        "{list}"
+    );
+    let log = n.text("shifts/night/runtime/shift-log.md");
+    assert!(log.contains("item 2 taken back from already done"), "{log}");
+    let (shift, _) = n.in_app();
+    let moments = nightshift_application::app::timeline::of(&n.0.project, &shift.id)
+        .expect("the timeline")
+        .1;
+    assert!(
+        moments.iter().any(|m| {
+            m.kind == nightshift_domain::shift_timeline::Kind::ItemTakenBack
+                && m.item_id.as_deref() == Some("bb22")
+        }),
+        "{moments:?}"
+    );
+
+    let (out, code) = n.ns(&["tick", "--already-done", "2"]);
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = n.ns(&["tick", "--already-done", "3"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        shift_history::state(&n.site()),
+        ShiftState::Ended,
+        "the last open item marked finishes the shift"
+    );
+    let (shift, _) = n.in_app();
+    assert_eq!(shift.count(nightshift_domain::punch::ItemState::Open), 0);
+    assert_eq!(shift.closed(), 2);
+    let left = nightshift_application::app::shift_actions::leaves(&n.0.project, &shift)
+        .expect("what it leaves");
+    assert!(left.as_ref().is_none_or(|l| l.items.is_empty()), "{left:?}");
+    let (out, code) = n.archive(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"), "{out}");
+}
+
+#[test]
+fn a_worked_shift_that_was_reset_names_what_it_leaves_open_and_is_archived() {
+    let n = paused("archive-after-reset");
+    let project = n.0.project.to_string_lossy().into_owned();
+    let (out, code) = n.ns(&["reset-shift", "--project", &project, "--shift", "night"]);
+    assert_eq!(code, 0, "{out}");
+    let (shift, _) = n.in_app();
+    assert_eq!(shift.state, ShiftState::NotArmed);
+    assert_eq!(shift.standing(), ShiftState::Stopped);
+    let left = nightshift_application::app::shift_actions::leaves(&n.0.project, &shift)
+        .expect("its records are read")
+        .expect("a shift shown as paused can be archived");
+    assert_eq!(left.items.len(), 2, "{left:?}");
+    n.stop("over");
+    let (out, code) = n.archive(&["--carry-forward"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"), "{out}");
+}
+
+#[test]
+fn marking_an_item_is_refused_while_the_shift_is_at_work_or_the_item_is_not_the_owners() {
+    let n = Night::new("mark-refused", LIST);
+    n.prepare();
+    n.work();
+    let before = n.text("shifts/night/punch-list.md");
+    let (out, code) = n.ns(&["tick", "--already-done", "2"]);
+    assert_eq!(code, 2, "{out}");
+    assert_eq!(n.text("shifts/night/punch-list.md"), before);
+
+    n.stop("lunch");
+    let (out, code) = n.ns(&["tick", "--take-back", "2"]);
+    assert_eq!(code, 2, "{out}");
+    assert_eq!(n.text("shifts/night/punch-list.md"), before);
+
+    let (out, code) = n.ns(&["tick", "--already-done", "1"]);
+    assert_eq!(code, 0, "{out}");
+    let marked = n.text("shifts/night/punch-list.md");
+    n.0.file(
+        "shifts/night/punch-list.md",
+        &marked.replace(
+            "- [ ] **2. Two.** <!-- id: bb22 -->",
+            "- [ ] **2. Two.** <!-- id: bb22 -->\n  - Closed as already done on 2026-12-12",
+        ),
+    );
+    let closed = n.text("shifts/night/punch-list.md");
+    let (out, code) = n.ns(&["tick", "--take-back", "2"]);
+    assert_eq!(code, 2, "{out}");
+    assert_eq!(n.text("shifts/night/punch-list.md"), closed);
+    let (out, code) = n.ns(&["tick", "2"]);
+    assert_eq!(code, 2, "{out}");
+    assert_eq!(n.text("shifts/night/punch-list.md"), closed);
+}
+
+fn git(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "n")
+        .env("GIT_AUTHOR_EMAIL", "n@n")
+        .env("GIT_COMMITTER_NAME", "n")
+        .env("GIT_COMMITTER_EMAIL", "n@n")
+        .output()
+        .expect("git runs");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+fn with_worktree(name: &str) -> (Night, std::path::PathBuf, String) {
+    let n = paused(name);
+    let project = n.0.project.clone();
+    git(&project, &["init", "-q"]);
+    std::fs::write(project.join("README"), "owner\n").expect("the owner's file");
+    git(&project, &["add", "README"]);
+    git(&project, &["commit", "-q", "-m", "owner"]);
+    let tree = project.parent().expect("the fixture folder").join(format!(
+        "{}-wt",
+        project.file_name().and_then(|n| n.to_str()).unwrap_or(name)
+    ));
+    if tree.exists() {
+        std::fs::remove_dir_all(&tree).expect("a leftover worktree of an earlier run");
+    }
+    git(
+        &project,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "shift/night",
+            &tree.display().to_string(),
+        ],
+    );
+    std::fs::write(tree.join("loose.txt"), "uncommitted\n").expect("uncommitted work");
+    n.0.file("runtime/work-mode", "repository\n");
+    n.0.file(
+        "shifts/night/runtime/shift-worktree",
+        &format!(
+            "path={}\nbranch=shift/night\nbase={}\ncheckout={}\nshift=night\n",
+            tree.display(),
+            git(&project, &["rev-parse", "HEAD"]),
+            project.display()
+        ),
+    );
+    n.0.file(
+        "decisions.md",
+        "# Decisions\n\n[night](shifts/night/punch-list.md)\n",
+    );
+    (n, tree, "shift/night".to_owned())
+}
+
+#[test]
+fn deleting_a_shift_is_refused_until_its_name_is_typed_and_while_it_is_at_work() {
+    let n = Night::new("delete-refused", LIST);
+    n.prepare();
+    n.work();
+    let (out, code) = n.ns(&["delete-shift", "--shift", "night", "--name", "night"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(n.there("shifts/night"));
+
+    n.stop("lunch");
+    let (out, code) = n.ns(&["delete-shift", "--shift", "night", "--name", "other"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(n.there("shifts/night"));
+    let (out, code) = n.ns(&["delete-shift", "--shift", "night"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(n.there("shifts/night"));
+}
+
+#[test]
+fn deleting_a_paused_shift_takes_only_what_was_named_and_leaves_no_broken_link() {
+    let (n, tree, branch) = with_worktree("delete-named");
+    let project = n.0.project.clone();
+    // Named as Git and the preview name it.
+    let path = crate::support::fixture_path(&tree);
+    let (out, code) = n.ns(&["delete-shift", "--shift", "night", "--check"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(&path), "{out}");
+    assert!(out.contains("loose.txt"), "{out}");
+    assert!(out.contains(&branch), "{out}");
+
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--worktree",
+        &path,
+    ]);
+    assert_eq!(code, 2, "{out}");
+    assert!(tree.is_dir(), "uncommitted work keeps the worktree");
+    assert!(n.there("shifts/night"));
+
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--worktree",
+        &path,
+        "--uncommitted",
+        &path,
+        "--shown-uncommitted",
+        &path,
+        "--shown-file",
+        "other.txt",
+    ]);
+    assert_eq!(code, 2, "{out}");
+    assert!(tree.join("loose.txt").is_file());
+    assert!(n.there("shifts/night"));
+
+    let (out, code) = n.ns(&["delete-shift", "--shift", "night", "--name", "night"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"));
+    assert!(tree.is_dir(), "unticked worktree stays");
+    assert!(
+        tree.join("loose.txt").is_file(),
+        "unticked uncommitted work stays"
+    );
+    assert!(
+        git(&project, &["branch", "--list", &branch]).contains(&branch),
+        "unticked branch stays"
+    );
+    let decisions = n.text("decisions.md");
+    assert!(
+        !decisions.contains("shifts/night/punch-list.md"),
+        "{decisions}"
+    );
+    assert!(
+        project.join("README").is_file(),
+        "the owner's checkout stays"
+    );
+    assert_ne!(git(&project, &["branch", "--show-current"]), "");
+    let _ = std::fs::remove_dir_all(&tree);
+}
+
+#[test]
+fn ticking_each_delete_box_takes_only_that_thing() {
+    let (n, tree, branch) = with_worktree("delete-boxes");
+    let project = n.0.project.clone();
+    let path = tree.display().to_string();
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--worktree",
+        &path,
+        "--uncommitted",
+        &path,
+        "--shown-uncommitted",
+        &path,
+        "--shown-file",
+        "loose.txt",
+        "--branch",
+        &branch,
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"));
+    assert!(!tree.exists(), "the ticked worktree is gone");
+    assert!(
+        !git(&project, &["branch", "--list", &branch]).contains(&branch),
+        "the ticked branch is gone"
+    );
+    assert!(project.join("README").is_file());
+    assert_ne!(git(&project, &["branch", "--show-current"]), "");
+}
+
+#[test]
+fn ticking_only_uncommitted_work_discards_the_files_shown_and_keeps_the_worktree() {
+    let (n, tree, branch) = with_worktree("delete-uncommitted-only");
+    let project = n.0.project.clone();
+    std::fs::write(tree.join("kept.txt"), "kept\n").expect("the tracked file");
+    std::fs::write(tree.join("gone.txt"), "gone\n").expect("the file to delete");
+    git(&tree, &["add", "kept.txt", "gone.txt"]);
+    git(&tree, &["commit", "-q", "-m", "shift files"]);
+    std::fs::write(tree.join("kept.txt"), "changed\n").expect("the modified file");
+    std::fs::remove_file(tree.join("gone.txt")).expect("the deleted file");
+    std::fs::write(tree.join("staged.txt"), "staged\n").expect("the staged file");
+    git(&tree, &["add", "staged.txt"]);
+    let path = tree.display().to_string();
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--uncommitted",
+        &path,
+        "--shown-uncommitted",
+        &path,
+        "--shown-file",
+        "gone.txt",
+        "--shown-file",
+        "kept.txt",
+        "--shown-file",
+        "loose.txt",
+        "--shown-file",
+        "staged.txt",
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"));
+    assert!(tree.is_dir(), "the worktree stays");
+    assert_eq!(git(&tree, &["status", "--porcelain"]), "");
+    assert_eq!(
+        std::fs::read_to_string(tree.join("kept.txt")).expect("kept"),
+        "kept\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(tree.join("gone.txt")).expect("gone"),
+        "gone\n"
+    );
+    assert!(!tree.join("staged.txt").exists());
+    assert!(!tree.join("loose.txt").exists());
+    assert!(
+        git(&project, &["branch", "--list", &branch]).contains(&branch),
+        "the branch stays"
+    );
+    let _ = std::fs::remove_dir_all(&tree);
+}
+
+#[test]
+fn a_file_that_appeared_after_the_window_refuses_the_whole_delete() {
+    let (n, tree, branch) = with_worktree("delete-appeared");
+    let project = n.0.project.clone();
+    let path = tree.display().to_string();
+    std::fs::write(tree.join("later.txt"), "later\n").expect("the file that appeared");
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--uncommitted",
+        &path,
+        "--shown-uncommitted",
+        &path,
+        "--shown-file",
+        "loose.txt",
+    ]);
+    assert_eq!(code, 2, "{out}");
+    assert!(n.there("shifts/night"));
+    assert!(tree.join("loose.txt").is_file());
+    assert!(tree.join("later.txt").is_file());
+    assert!(
+        git(&project, &["branch", "--list", &branch]).contains(&branch),
+        "the branch stays"
+    );
+    let _ = std::fs::remove_dir_all(&tree);
+}
+
+#[test]
+fn a_foreign_worktree_or_branch_is_refused_and_merged_work_stays() {
+    let (n, tree, branch) = with_worktree("delete-foreign");
+    let project = n.0.project.clone();
+    let current = git(&project, &["branch", "--show-current"]);
+    git(&tree, &["add", "loose.txt"]);
+    git(&tree, &["commit", "-q", "-m", "shift work"]);
+    git(&project, &["merge", "-q", &branch]);
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--worktree",
+        "/tmp/not-this-shift",
+    ]);
+    assert_eq!(code, 2, "{out}");
+    assert!(n.there("shifts/night"));
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--branch",
+        &current,
+    ]);
+    assert_eq!(code, 2, "{out}");
+    assert!(n.there("shifts/night"));
+
+    let path = tree.display().to_string();
+    let (out, code) = n.ns(&[
+        "delete-shift",
+        "--shift",
+        "night",
+        "--name",
+        "night",
+        "--worktree",
+        &path,
+        "--branch",
+        &branch,
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        git(&project, &["log", "--oneline"]).contains("shift work"),
+        "merged work stays in the branch it was merged into"
+    );
+    assert_eq!(git(&project, &["branch", "--show-current"]), current);
+}
+
+fn resume(n: &Night) {
+    n.prepare();
+    n.work();
+}
+
+#[test]
+fn deleting_a_paused_shift_drops_climbing_links_from_drafts_and_decisions() {
+    let n = paused("delete-climbing-links");
+    n.0.file(
+        "staging/drafts/later-dd44.md",
+        "---\nkind: draft\nstatus: planned\nfrom: [night](../../shifts/night/punch-list.md)\nplan: [night](../../shifts/night/punch-list.md)\ncreated: 2026-12-01 01:00:00\n---\n# Later\n\nFrom the shift.\n",
+    );
+    n.0.file(
+        "inbox/decisions/keep-ab12.md",
+        "---\nkind: decision\nshift: night\nstatus: open\ncreated: 2026-12-11 01:00\n---\n# Keep?\n\n[night](../../shifts/night/punch-list.md)\n",
+    );
+    let code_words = "Call handlers[0]() twice. [old]()";
+    n.0.file("inbox/note.md", code_words);
+    let source = "[night](../../shifts/night/punch-list.md)\n";
+    n.0.file("worktrees/other/README.md", source);
+    git(
+        &n.0.project.join(".nightshift/worktrees/other"),
+        &["init", "-q"],
+    );
+    let (out, code) = n.ns(&["delete-shift", "--shift", "night", "--name", "night"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!n.there("shifts/night"));
+    let draft = n.text("staging/drafts/later-dd44.md");
+    assert!(!draft.contains("shifts/night"), "{draft}");
+    let decision = n.text("inbox/decisions/keep-ab12.md");
+    assert!(!decision.contains("shifts/night"), "{decision}");
+    assert_eq!(n.text("inbox/note.md"), code_words);
+    assert_eq!(n.text("worktrees/other/README.md"), source);
+}
+
+#[test]
+fn a_marked_item_is_not_handed_to_an_agent_after_the_shift_goes_on() {
+    let n = paused("marked-not-started");
+    let (out, code) = n.ns(&["tick", "--already-done", "2"]);
+    assert_eq!(code, 0, "{out}");
+    resume(&n);
+    let (out, code) = n.ns(&["start-agent", "--project", &n.project(), "--item", "bb22"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("was closed without being worked"), "{out}");
+}
+
+#[test]
+fn a_marked_competition_is_not_started_after_the_shift_goes_on() {
+    let list = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
+- [x] **1. One.** <!-- id: aa11 -->\n\
+- [ ] **2. Two.** <!-- id: bb22 -->\n\
+  - Candidates: 2\n\
+    - quick\n\
+    - quick\n\
+- [ ] **3. Three.** <!-- id: cc33 -->\n";
+    let n = Night::new("marked-competition", list);
+    n.prepare();
+    n.work();
+    n.stop("lunch");
+    let (out, code) = n.ns(&["tick", "--already-done", "2"]);
+    assert_eq!(code, 0, "{out}");
+    resume(&n);
+    let (out, code) = n.ns(&["competition", "start", "--item", "bb22"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("was closed without being worked"), "{out}");
+}
+
+#[test]
+fn a_revision_for_now_goes_before_the_first_item_still_to_do() {
+    let n = paused("revision-before-open-work");
+    let (out, code) = n.ns(&["tick", "--already-done", "2"]);
+    assert_eq!(code, 0, "{out}");
+    resume(&n);
+    let (out, code) = n.ns(&[
+        "review",
+        "send-back",
+        "--shift",
+        "night",
+        "--item",
+        "aa11",
+        "--reason",
+        "again",
+        "--to",
+        "now",
+    ]);
+    assert_eq!(code, 0, "{out}");
+    let list = n.text("shifts/night/punch-list.md");
+    let two = list.find("bb22").expect("item 2");
+    let three = list.find("cc33").expect("item 3");
+    let revision = list
+        .match_indices("<!-- id: ")
+        .map(|(at, _)| at)
+        .find(|at| {
+            let id = &list[at + 9..];
+            !id.starts_with("aa11") && !id.starts_with("bb22") && !id.starts_with("cc33")
+        })
+        .expect("the revision");
+    assert!(two < revision && revision < three, "{list}");
+}
+
+#[test]
+fn preview_says_a_branch_is_merged_when_another_branch_holds_it() {
+    let (n, tree, branch) = with_worktree("delete-merged-elsewhere");
+    let project = n.0.project.clone();
+    let current = git(&project, &["branch", "--show-current"]);
+    git(&project, &["checkout", "-q", "-b", "other"]);
+    git(&project, &["checkout", "-q", &current]);
+    git(&tree, &["add", "loose.txt"]);
+    git(&tree, &["commit", "-q", "-m", "shift work"]);
+    git(&project, &["merge", "-q", &branch]);
+    git(&project, &["checkout", "-q", "other"]);
+    let (out, code) = n.ns(&["delete-shift", "--shift", "night", "--check"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains(&format!("branch {branch} merged into {current}")),
+        "{out}"
+    );
+    let _ = std::fs::remove_dir_all(&tree);
+}
+
+#[test]
+fn a_mark_is_refused_when_the_shift_log_cannot_be_written() {
+    let n = paused("mark-log-unwritable");
+    let log =
+        n.0.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md");
+    let _ = fs::remove_file(&log);
+    fs::create_dir(&log).expect("the log path is a folder");
+    let (out, code) = n.ns(&["tick", "--already-done", "2"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("the shift log was not written"), "{out}");
+    assert!(!out.contains("marked "), "{out}");
 }

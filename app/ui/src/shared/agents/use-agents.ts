@@ -46,7 +46,7 @@ const reading = ({ fresh = false }: AgentReading) => (fresh ? { refetchOnMount: 
 
 /** Whether an agent still needs something a person does outside the app: installing it, signing in from a terminal, or Nightshift and its hooks in it. */
 const needsPerson = (agent: AgentInfo): boolean =>
-  standingOf(agent) !== AGENT_STANDINGS.ready || !agent.plugin.installed || !agent.plugin.compatible || agent.plugin.hooks !== HOOK_STATES.on;
+  standingOf(agent) !== AGENT_STANDINGS.ready || agent.connections.some((each) => each.account?.signedIn === SIGN_IN_STATES.no) || [agent, ...agent.connections.flatMap(({ account }) => account ?? [])].some(({ plugin }) => !plugin.installed || !plugin.compatible || plugin.hooks !== HOOK_STATES.on);
 
 /** A page that reads the agents afresh asks again, when the person comes back to it, each one they may just have set up. */
 const readingAgent = (how: AgentReading) =>
@@ -65,12 +65,16 @@ export const useAgentTitle = (): ((host: string) => string) => {
 /** How often an agent whose sign-in is open in the browser is asked again. */
 const SIGNING_IN_POLL_MS = 2 * SECOND_MS;
 
+/** Whether a sign-in of the agent, or of one of its accounts, is open in the browser. */
+const isSigningIn = (agent: AgentInfo | undefined): boolean =>
+  agent !== undefined && [agent.signingIn, ...agent.connections.flatMap(({ account }) => (account === null ? [] : [account.signingIn]))].some(({ state }) => state === SIGN_IN_RUNS.running);
+
 /** Every agent, each read on its own, so a slow CLI holds back only its own row. */
 export const useAgents = (how: AgentReading = {}) => {
   const overview = useAgentsOverview(how);
   const hosts = overview.data?.hosts ?? [];
   const queries = useQueries({
-    queries: hosts.map((host) => ({ ...agentQuery(host), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...readingAgent(how) })),
+    queries: hosts.map((host) => ({ ...agentQuery(host), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (isSigningIn(state.data) ? SIGNING_IN_POLL_MS : false), ...readingAgent(how) })),
   });
   // useQueries answers one query per host, in the hosts' order.
   const entries: AgentEntry[] = hosts.flatMap((host, index) => {
@@ -81,6 +85,15 @@ export const useAgents = (how: AgentReading = {}) => {
   const agents = entries.flatMap((entry) => (entry.query.data === undefined ? [] : [entry.query.data]));
   return { overview, entries, agents };
 };
+
+/**
+ * An agent as it stands on one of its connections: an account has a sign-in and a Nightshift copy of
+ * its own, and every other connection shares the agent's.
+ */
+export const agentOn = <T extends Pick<AgentInfo, "signedIn">>(agent: T, connection: AgentConnection | undefined): T => ({ ...agent, ...connection?.account });
+
+/** The account a connection is, as a request names it; nothing for a connection that is none. */
+export const accountOf = (connection: AgentConnection | undefined): { readonly connection?: string } => (connection?.account == null ? {} : { connection: connection.id });
 
 /** How an agent stands for work: `unknown` when nothing reads its sign-in and it was never tried. */
 export const AGENT_STANDINGS = { ready: "ready", unknown: "unknown", missing: "missing", signedOut: TRY_ANSWERS.signedOut, outOfUsage: TRY_ANSWERS.outOfUsage, silent: TRY_ANSWERS.silent, failed: TRY_ANSWERS.failed, noKey: "no-key" } as const;
@@ -99,8 +112,9 @@ export const connectionStanding = (agent: Pick<AgentInfo, "installed" | "signedI
   if (!agent.installed) return AGENT_STANDINGS.missing;
   if (connection.keyVariable !== null && connection.hasKey === false) return AGENT_STANDINGS.noKey;
   if (connection.lastTry !== null) return connection.lastTry.answer;
-  if (connection.kind !== CONNECTION_KINDS.signIn || agent.signedIn === SIGN_IN_STATES.yes) return AGENT_STANDINGS.ready;
-  return agent.signedIn === SIGN_IN_STATES.unknown ? AGENT_STANDINGS.unknown : AGENT_STANDINGS.signedOut;
+  const { signedIn } = agentOn(agent, connection);
+  if (connection.kind !== CONNECTION_KINDS.signIn || signedIn === SIGN_IN_STATES.yes) return AGENT_STANDINGS.ready;
+  return signedIn === SIGN_IN_STATES.unknown ? AGENT_STANDINGS.unknown : AGENT_STANDINGS.signedOut;
 };
 
 /** Whether an agent can be given work: nothing known stands against it. */
@@ -149,7 +163,7 @@ export const modelChoiceLabel = (model: AgentModel): string => (model.contextWin
 /** A connection as every screen names it: the person's label for it, else what kind it is; one of their own without a label keeps its id. */
 export const useConnectionName = (): ((connection: AgentConnection) => string) => {
   const { t } = useTranslation(NAMESPACES.agents);
-  return (connection) => connection.label ?? (connection.kind === CONNECTION_KINDS.custom ? connection.id : t(`connections.kind.${connection.kind}`));
+  return (connection) => connection.label ?? (connection.kind === CONNECTION_KINDS.custom || connection.account !== null ? connection.id : t(`connections.kind.${connection.kind}`));
 };
 
 /** True when a connection can be used now: any but a key connection whose key was never saved. */
@@ -228,7 +242,7 @@ const useReaches = (options: ChoiceOptions): Reach[] => {
         })
         .map((connection) =>
           connection.id === agent.defaultConnection
-            ? { agent, connection, seat: { host: agent.host }, name: agent.title }
+            ? { agent, connection, seat: { host: agent.host }, name: connection.account === null ? agent.title : `${agent.title} · ${connectionName(connection)}` }
             : { agent, connection, seat: { host: agent.host, connection: connection.id }, name: `${agent.title} · ${connectionName(connection)}` },
         ),
     );

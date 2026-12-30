@@ -47,6 +47,7 @@
     "signedBy": "Signed by",
     "namedAs": "Named as",
     "actor": "{{actor}} · {{role}}",
+    "forPerson": "For {{person}}",
     "key": "Key {{keyId}}",
     "noKey": "No key",
     "character": "As {{name}}, controlled by {{controlledBy}}",
@@ -80,7 +81,16 @@
     "planStarted": "Start a plan",
     "planContinued": "Go on with a shift",
     "planReviewed": "Review a plan",
-    "dispute": "Dispute an action"
+    "dispute": "Dispute an action",
+    "decisionApproved": "Approve a decision",
+    "decisionRejected": "Reject a decision",
+    "decisionAnswered": "Answer a decision",
+    "decisionFollowUp": "Send a decision to a plan",
+    "decisionLater": "Put a decision off",
+    "decisionIgnored": "Close a decision without an answer",
+    "decisionRecorded": "Record a decision",
+    "reviewAccepted": "Accept a receipt",
+    "reviewSentBack": "Send a receipt back"
   },
   "records": {
     "label": "Actions on records",
@@ -133,7 +143,15 @@
     "revokeOf": "Revoke the key “{{name}}”",
     "trustOf": "Compare and trust the key “{{name}}”",
     "rotateThere": "This key is kept on another device. Rotate it on that one.",
-    "grantNeedsKey": "To grant an agent a key, this device needs a trusted key of its own. Register one first."
+    "grantNeedsKey": "To grant an agent a key, this device needs a trusted key of its own. Register one first.",
+    "known": "Known",
+    "knownSince": "Known since {{at}}",
+    "newKey": "New key, not checked",
+    "newKeyNote": "{{name}} already has a key you know, and none of theirs vouches for this one. Compare its fingerprint with them before you trust it. Until then, what it signs does not count as theirs.",
+    "broughtBy": "Brought in through Git by {{name}}",
+    "ofPeople": "Keys of people",
+    "ofAgents": "Keys of agents",
+    "ofAgentsNote": "An agent gets one for each conversation it signs in, from the key of the person it works for."
   },
   "forms": {
     "person": "Your name",
@@ -174,6 +192,7 @@
     "noSessions": "No conversation in this project. Start one in Conversations first."
   },
   "start": "Nothing is signed in this project. When several people work on the same records, a signature shows who gave an answer or an approval, and that nobody changed it afterwards. If you work alone, you do not need it.",
-  "startKey": "To sign, first register a key for this device. Then sign a plan or an item in a terminal with {{command}}, and it shows here.",
+  "startKey": "To sign, turn on “Sign what I do” in Settings, under The app. What you choose there is then signed as you do it, and shows here.",
+  "openSigning": "Open Settings",
   "openProjects": "Add one in Projects"
 }

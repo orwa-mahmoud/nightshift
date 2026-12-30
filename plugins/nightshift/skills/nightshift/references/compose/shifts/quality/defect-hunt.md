@@ -29,7 +29,7 @@ commitable.
     containing regression surface after each fix.
   - Each cycle: review under the current lens; dedupe every finding against snag-log.md under
     Snag log discipline and defect-cycle state so a later cycle never re-reports an earlier one or
-    paraphrases an explored surface; fix each behind the item gate; append dispositions; re-review.
+    paraphrases an explored surface; fix each behind the item gate; record dispositions; re-review.
   - Stop at the first valid ending: a full pass finds nothing NEW (converged), or quitting time.
     Zero new findings is success — stop even with time on the clock.
   - Verify: the item gate is green at every commit; snag-log.md dispositions are current;

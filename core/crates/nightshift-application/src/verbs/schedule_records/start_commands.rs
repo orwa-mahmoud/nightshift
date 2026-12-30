@@ -1,15 +1,16 @@
 //! The records of what a schedule started, one file for each start.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
 use super::start::{start_lines, Start};
+use crate::planning::schedule_starts;
+use crate::project::state_dir::is_plain_file;
 use nightshift_domain::fits::{titled, RUN};
 use nightshift_domain::schedule::id_ok;
-use nightshift_infra::schedule_starts;
-use nightshift_infra::state_dir::is_plain_file;
 
-use super::{entries, header, listed, plain_dir, utc_now, Ctx, Hit, Out};
+use super::{entries, header, listed, utc_now, Ctx, Hit, Out};
 
 pub(super) const START_FIELDS: [&str; 8] = [
     "outcome", "started", "ended", "minutes", "tokens", "session", "shift", "note",
@@ -22,11 +23,14 @@ pub(super) fn starts_in(dir: &Path) -> Out<PathBuf> {
 }
 
 fn start_taken(starts: &Path, id: &str) -> bool {
-    plain_dir(starts)
-        && entries(starts).iter().filter(|d| plain_dir(d)).any(|d| {
-            let f = d.join(format!("{id}.md"));
-            is_plain_file(&f) && header(&f, "id") == id
-        })
+    crate::project::state_dir::is_plain_folder(starts)
+        && entries(starts)
+            .iter()
+            .filter(|d| crate::project::state_dir::is_plain_folder(d))
+            .any(|d| {
+                let f = d.join(format!("{id}.md"));
+                is_plain_file(&f) && header(&f, "id") == id
+            })
 }
 
 impl Ctx {
@@ -38,10 +42,13 @@ impl Ctx {
         hit: &mut Option<(Hit, PathBuf)>,
     ) -> Out<()> {
         let starts = starts_in(base)?;
-        if !plain_dir(&starts) {
+        if !crate::project::state_dir::is_plain_folder(&starts) {
             return Ok(());
         }
-        for d in entries(&starts).into_iter().filter(|d| plain_dir(d)) {
+        for d in entries(&starts)
+            .into_iter()
+            .filter(|d| crate::project::state_dir::is_plain_folder(d))
+        {
             let sid = d
                 .file_name()
                 .map_or_default(|n| n.to_string_lossy().into_owned());
@@ -202,7 +209,7 @@ impl Ctx {
 
     pub(super) fn remove_start(&mut self) -> Out<String> {
         let (id, hit, _) = self.locked_start("remove")?;
-        if hit.file.is_symlink() {
+        if hit.file.is_link() {
             return Err(format!("refusing to remove a link: {}", hit.file.display()));
         }
         fs::remove_file(&hit.file).map_err(|_| format!("cannot remove run {id}"))?;

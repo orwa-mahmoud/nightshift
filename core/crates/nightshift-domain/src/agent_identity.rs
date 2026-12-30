@@ -51,6 +51,9 @@ pub fn names_a_secret(name: &str) -> bool {
         .any(|word| name.contains(word))
 }
 
+/// The parts that together say who works: an agent, its connection, its model and its effort.
+pub const SEAT_PARTS: [&str; 4] = ["host", "connection", "model", "effort"];
+
 /// A host, and what was chosen on it. A missing connection is the host's default one.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Seat {
@@ -73,23 +76,26 @@ impl Seat {
         }
     }
 
+    /// A seat from its parts by the names [`SEAT_PARTS`] gives them; one that says nothing is empty,
+    /// and so is the host of a default for whichever host runs.
+    #[must_use]
+    pub fn of_parts(part: impl Fn(&str) -> String) -> Self {
+        let [host, connection, model, effort] = SEAT_PARTS.map(part);
+        let said = |v: String| Some(v).filter(|v| !v.is_empty());
+        Self {
+            host,
+            connection: said(connection),
+            model: said(model),
+            effort: said(effort),
+        }
+    }
+
     /// A seat from its text: `host` or `host/connection`, then `model <id>` and `effort <level>`
     /// in either order. `None` when the text names no host or a word is out of place.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let mut words = text.split_whitespace();
-        let first = words.next()?;
-        let (host, connection) = first
-            .split_once('/')
-            .map_or((first, None), |(h, c)| (h, Some(c)));
-        if host.is_empty() || connection.is_some_and(|c| !connection_id_ok(c)) {
-            return None;
-        }
-        let mut seat = Self {
-            host: host.to_owned(),
-            connection: connection.map(str::to_owned),
-            ..Self::default()
-        };
+        let mut seat = Self::on(words.next()?)?;
         while let Some(key) = words.next() {
             let value = words.next().filter(|v| name_ok(v))?.to_owned();
             match key {
@@ -101,14 +107,42 @@ impl Seat {
         Some(seat)
     }
 
+    /// The seat on the agent `word` names alone, `host` or `host/connection`. `None` when it names no
+    /// host, or no connection after the `/`.
+    #[must_use]
+    pub fn on(word: &str) -> Option<Self> {
+        let (host, connection) = word
+            .split_once('/')
+            .map_or((word, None), |(h, c)| (h, Some(c)));
+        if host.is_empty() || connection.is_some_and(|c| !connection_id_ok(c)) {
+            return None;
+        }
+        Some(Self {
+            host: host.to_owned(),
+            connection: connection.map(str::to_owned),
+            ..Self::default()
+        })
+    }
+
+    /// The host and the connection as one word, as [`Self::on`] reads it.
+    #[must_use]
+    pub fn place(&self) -> String {
+        match &self.connection {
+            Some(c) => format!("{}/{c}", self.host),
+            None => self.host.clone(),
+        }
+    }
+
+    /// Whether both are on the same host and the same connection of it.
+    #[must_use]
+    pub fn same_place(&self, other: &Self) -> bool {
+        self.host == other.host && self.connection == other.connection
+    }
+
     /// The seat as text; a seat on the default connection reads as records always wrote it.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut out = self.host.clone();
-        if let Some(c) = &self.connection {
-            out.push('/');
-            out.push_str(c);
-        }
+        let mut out = self.place();
         for (key, value) in [("model", &self.model), ("effort", &self.effort)] {
             if let Some(v) = value {
                 put!(out, " {key} {v}");
@@ -298,6 +332,9 @@ pub struct ConnectionNote {
     pub label: Option<String>,
     pub key_variable: Option<String>,
     pub environment: Vec<(String, String)>,
+    /// Whether it is another account of the host, signed in through the host's own sign-in in a
+    /// settings folder of its own.
+    pub account: bool,
     /// By model id, in the order written.
     pub models: Vec<(String, ModelNote)>,
 }
@@ -475,21 +512,39 @@ impl ConnectionNote {
             return Err("a connection's settings are an object".into());
         };
         if let Some(k) = o.keys().find(|k| {
-            !["provider", "label", "keyVariable", "environment", "models"].contains(&k.as_str())
+            ![
+                "provider",
+                "label",
+                "keyVariable",
+                "environment",
+                "account",
+                "models",
+            ]
+            .contains(&k.as_str())
         }) {
             return Err(format!("a connection has no setting called {k}"));
         }
+        let account = match o.get("account") {
+            None | Some(Value::Null) => false,
+            Some(v) => v
+                .as_bool()
+                .ok_or("whether a connection is an account is true or false")?,
+        };
         let key_variable = short_text(o.get("keyVariable"), "a connection's key variable")?;
         if let Some(name) = key_variable.as_deref().filter(|n| !variable_ok(n)) {
             return Err(not_a_variable(name));
         }
         let environment = environment_of(o.get("environment"))?;
+        if account && (key_variable.is_some() || !environment.is_empty()) {
+            return Err("an account signs in by itself: it has no key and no variables".into());
+        }
         let models = model_notes(o.get("models"))?;
         Ok(Self {
             provider: short_text(o.get("provider"), "a connection's provider")?,
             label: short_text(o.get("label"), "a connection's label")?,
             key_variable,
             environment,
+            account,
             models,
         })
     }
@@ -513,6 +568,9 @@ impl ConnectionNote {
                 .map(|(k, v)| (k.clone(), json!(v)))
                 .collect();
             o.insert("environment".into(), Value::Object(vars));
+        }
+        if self.account {
+            o.insert("account".into(), json!(true));
         }
         if !self.models.is_empty() {
             let models: Map<String, Value> = self
@@ -707,6 +765,21 @@ impl HostNote {
             .map(|(_, n)| n)
     }
 
+    /// How a record names the connection `id`: `None` for a built-in one a seat that names none runs
+    /// on too, as records always wrote it.
+    #[must_use]
+    pub fn told(&self, id: &str) -> Option<String> {
+        let built_in = [SIGN_IN, API_KEY].contains(&id);
+        let is_usual = self.default_connection.as_deref().is_none_or(|d| d == id);
+        (!id.is_empty() && (!built_in || !is_usual)).then(|| id.to_owned())
+    }
+
+    /// Whether the connection `id` is an account a person added beside the host's own sign-in.
+    #[must_use]
+    pub fn is_account(&self, id: &str) -> bool {
+        id != SIGN_IN && self.connection(id).is_some_and(|c| c.account)
+    }
+
     /// What was written about the connection `id`, made when nothing was.
     pub fn connection_mut(&mut self, id: &str) -> &mut ConnectionNote {
         if let Some(at) = self.connections.iter().position(|(c, _)| c == id) {
@@ -734,6 +807,12 @@ impl Connection {
         }
     }
 
+    /// Whether it is an account a person added beside the host's own sign-in.
+    #[must_use]
+    pub fn is_account(&self) -> bool {
+        self.kind == Kind::SignIn && self.id != SIGN_IN
+    }
+
     /// Lay what a person wrote over it. `host_key` is the variable the host reads its API key from
     /// and the provider it goes to.
     fn lay_over(
@@ -746,6 +825,9 @@ impl Connection {
         }
         if written.label.is_some() {
             self.label.clone_from(&written.label);
+        }
+        if written.account && self.kind == Kind::Custom {
+            self.kind = Kind::SignIn;
         }
         if self.kind == Kind::Custom {
             self.key_variable.clone_from(&written.key_variable);

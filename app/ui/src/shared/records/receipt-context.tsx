@@ -3,9 +3,6 @@ import { EvidenceImage } from "./EvidenceImage";
 import { linkedPath, MARKDOWN_FILE, receiptImageUrl } from "./paths";
 import { receiptRelative } from "./receipt-parts";
 
-/** The folder a file is in. */
-export const folderOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
-
 /** Where a receipt's pictures and links come from: its run's files, its sibling receipts, or the record file a link names. */
 export interface ReceiptPlace {
   readonly projectId: string;

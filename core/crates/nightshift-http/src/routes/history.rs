@@ -45,7 +45,7 @@ fn overview_json(o: &Overview) -> Value {
         "total": totals_json(&o.total),
         "byProject": o.by_project.iter().map(|(id, name, t)| json!({ "projectId": id, "name": name, "totals": totals_json(t) })).collect::<Vec<_>>(),
         "byShift": o.by_shift.iter().map(|r| json!({ "projectId": r.project_id, "shift": r.shift, "id": r.shift_id, "title": r.shift_title, "filed": r.filed, "teammate": r.teammate, "totals": totals_json(&r.totals) })).collect::<Vec<_>>(),
-        "byModel": o.by_model.iter().map(|(m, host, t)| json!({ "model": m, "host": host, "totals": totals_json(t) })).collect::<Vec<_>>(),
+        "byModel": o.by_model.iter().map(|m| json!({ "model": m.model, "host": m.host, "connection": m.connection, "totals": totals_json(&m.totals) })).collect::<Vec<_>>(),
         "byTeammate": o.by_teammate.iter().map(|(who, t)| json!({ "teammate": who, "totals": totals_json(t) })).collect::<Vec<_>>(),
         "models": o.models,
         "projects": o.projects.iter().map(|(id, name)| json!({ "projectId": id, "name": name })).collect::<Vec<_>>(),

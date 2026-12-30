@@ -1,16 +1,22 @@
 //! Merging a Builder's branches into the shift, and what stands in the way of it.
 
+use crate::system::fs::OnDisk as _;
+use crate::system::process::Run as _;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
+use crate::checkout::git;
+use crate::checkout::work_target;
+use crate::crew::integration;
+use crate::crew::integration::{Part, Reviewed, Since};
+use crate::crew::own_work;
+use crate::crew::review_steps::Said;
+use crate::record::records;
+use crate::system::process;
 use nightshift_domain::made_again::is_secret;
 use nightshift_domain::review_step::Step;
 use nightshift_domain::worktree_keep::named;
 use nightshift_domain::{agent_line, put};
-use nightshift_infra::integration::{Part, Reviewed, Since};
-use nightshift_infra::review_steps::Said;
-use nightshift_infra::{git, integration, own_work, process, records, work_target};
 
 use super::{ok, Work};
 use crate::verbs;
@@ -37,7 +43,7 @@ impl Work<'_> {
     /// Say what else is in the worktree of `p`, this command's own line left out: it may have been
     /// typed there. A merge reads the branch and leaves that folder alone, so nothing waits for it.
     fn say_occupied(p: &Part) {
-        if p.unreachable.is_some() || !p.path.is_dir() {
+        if p.unreachable.is_some() || !p.path.holds_folder() {
             return;
         }
         // One that cannot be told keeps the folder later, with the reason.
@@ -183,7 +189,7 @@ impl Work<'_> {
             out.append(&mut unread);
         }
         // A finding is settled or set aside by name; saying why no review was made settles none.
-        if asked {
+        if self.findings_hold() {
             out.append(&mut lacking);
         }
         for (why, _) in unread.iter().chain(&lacking) {
@@ -223,15 +229,12 @@ impl Work<'_> {
         if !self.o.unreviewed.is_empty() {
             note(integration::UNREVIEWED, &p.now.commit)?;
         }
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&p.into)
-            .args(["merge", "--no-ff", "--no-edit", &p.branch])
-            .stdin(Stdio::null())
-            .output();
+        let out =
+            crate::checkout::git::command(&p.into, &["merge", "--no-ff", "--no-edit", &p.branch])
+                .output();
         let said = match out {
             Ok(o) if o.status.success() => return Ok(()),
-            Ok(o) => nightshift_infra::process::all_it_said(&o),
+            Ok(o) => crate::system::process::all_it_said(&o),
             Err(e) => e.to_string(),
         };
         let files = conflicts();

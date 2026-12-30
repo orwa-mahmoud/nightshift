@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 
 use crate::support::lib_shell;
+use nightshift_application::host::hosts;
+use nightshift_application::system::clock::{local_time, Precision};
 use nightshift_domain::budget;
 use nightshift_domain::session_words as words;
 use nightshift_domain::usage_section::{section, Context};
-use nightshift_infra::clock::{local_time, Precision};
-use nightshift_infra::hosts;
 
 fn native(data: &str) -> String {
     let lt = |e: &str| {
@@ -90,6 +90,7 @@ fn usage_sections_match_the_shell() {
 /// role in the current word or in layout 3's.
 #[test]
 fn a_shifts_zeros_beside_its_agents_work_are_blank_under_either_role_word() {
+    crate::support::git_identity();
     // The section under the name `run=` gives the agent, written back as the record first had it.
     let named = |name: &str| {
         native(&MADE[1].replace("night-helper-x", name)).replace(name, "night-helper-x")

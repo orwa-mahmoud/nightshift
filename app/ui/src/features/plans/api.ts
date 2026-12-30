@@ -1,12 +1,15 @@
+import { seatFrom } from "@shared/agents/seat-from";
 import { textArgument } from "@shared/catalog/arguments";
-import type { AgentDefaultsResponse, Assignment, ItemAssignment, NewPlan, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanManaged, PlanManageRequest, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, SeatRole, StartOptions, TemplatesResponse } from "@contracts/plans";
+import type { AgentDefaultsResponse, HeldProfileChange, ItemAssignment, NewPlan, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanManaged, PlanManageRequest, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, SeatRole, StartOptions, TemplatesResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_AGENTS_QUERY, PLAN_PATHS } from "@contracts/plans";
 import { SHIFT_PATHS, type BranchNameResponse, type ShiftActionReceipt, type StartShiftRequest } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { useQuery } from "@tanstack/react-query";
+import { clickOf } from "@shared/delegation/api";
+import { refreshSettings } from "@shared/settings/rules";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export const usePlan = (projectId: string, planKey: string) =>
   useQuery({ queryKey: QUERY_KEYS.plan(projectId, planKey), queryFn: ({ signal }) => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey }), signal) });
@@ -39,7 +42,7 @@ export const assignItem = (projectId: string, planKey: string, itemId: string, u
   sendJson<PlanResponse>(fillPath(PLAN_PATHS.assignment, { projectId, planKey, itemId }), "POST", update);
 
 export const setRoleDefault = (projectId: string, role: SeatRole, seat: Seat) =>
-  sendJson<AgentDefaultsResponse>(fillPath(PLAN_PATHS.agentDefaults, { projectId }), "POST", { role, host: seat.host, model: seat.model ?? "", effort: seat.effort ?? "" });
+  sendJson<AgentDefaultsResponse>(fillPath(PLAN_PATHS.agentDefaults, { projectId }), "POST", { role, host: seat.host, connection: seat.connection ?? "", model: seat.model ?? "", effort: seat.effort ?? "" });
 
 /** What Start offers for the plan: its branches, its member settings and the coordinator default. */
 export const useStartOptions = (projectId: string, planKey: string, enabled: boolean) =>
@@ -65,9 +68,11 @@ interface StartChoices {
   readonly settings: string | null;
   /** The person trusts the project's folder, for an agent that asks before it works in one. */
   readonly trustFolder?: boolean;
+  /** The profile a plan without one takes; left out, none. */
+  readonly profile?: string;
 }
 
-export const startPlan = (projectId: string, plan: string, choices: StartChoices) =>
+export const startPlan = (projectId: string, plan: string, choices: StartChoices, byPerson: boolean) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.shifts, { projectId }), "POST", {
     plan,
     host: choices.seat.host,
@@ -79,7 +84,8 @@ export const startPlan = (projectId: string, plan: string, choices: StartChoices
     ...(choices.branchInstruction === undefined || choices.branchInstruction === "" ? {} : { branchInstruction: choices.branchInstruction }),
     ...(choices.settings === null ? {} : { settings: choices.settings }),
     ...(choices.trustFolder === true ? { trustFolder: true } : {}),
-  } satisfies StartShiftRequest);
+    ...(choices.profile === undefined || choices.profile === "" ? {} : { profile: choices.profile }),
+  } satisfies StartShiftRequest, undefined, clickOf(byPerson));
 
 /** Gives every item of the plan that has none its id, as Start would, and answers the plan as it then stands. */
 export const assignItemIds = (projectId: string, planKey: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.itemIds, { projectId, planKey }), "POST", {});
@@ -87,24 +93,30 @@ export const assignItemIds = (projectId: string, planKey: string) => sendJson<Pl
 /** A model picker's value as the seat a plan starts on; an empty host when the value names none. */
 export const startSeatOfChoice = (value: string): StartSeat => seatOf(value) ?? { host: "" };
 
-/** A model picker's value (`host` or `host model <id>`) as a seat a plan records, and back. */
-export const seatOfChoice = (value: string): Seat => {
-  const { host, model, effort } = startSeatOfChoice(value);
-  return { host, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
-};
+/** A model picker's value (`host` or `host/connection`, then `model <id>`) as a seat a plan records, and back. */
+export const seatOfChoice = (value: string): Seat => startSeatOfChoice(value);
+
+type SeatWords = { readonly [part in keyof StartSeat]?: string | undefined };
+
+/** Whether two seats name the same agent, connection, model and effort. */
+export const sameSeat = (left: SeatWords | null, right: SeatWords | null): boolean =>
+  left?.host === right?.host && left?.connection === right?.connection && left?.model === right?.model && left?.effort === right?.effort;
+
+/** The seat at another effort; null leaves it to the model. */
+export const atEffort = ({ host, connection, model }: Seat, effort: string | null): Seat => seatFrom({ host, connection: connection ?? null, model: model ?? null, effort });
 
 /** A seat with the effort a call gives beside it. */
 export const withEffort = <T extends Seat>(seat: T, effort: unknown): T => (textArgument(effort) === "" ? seat : { ...seat, effort: textArgument(effort) });
 
-export const choiceOfSeat = (seat: Pick<Assignment, "host" | "model"> | null | undefined): string | null => {
+export const choiceOfSeat = (seat: SeatWords | null | undefined): string | null => {
   if (seat?.host === undefined || seat.host === "") return null;
-  return seatText({ host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }) });
+  return seatText({ host: seat.host, ...(seat.connection === undefined ? {} : { connection: seat.connection }), ...(seat.model === undefined ? {} : { model: seat.model }) });
 };
 
 const agentsPath = (projectId: string, planKey: string, asked: StartSeat | null): string => {
   const path = fillPath(PLAN_PATHS.planAgents, { projectId, planKey });
   if (asked === null) return path;
-  const query = new URLSearchParams({ [PLAN_AGENTS_QUERY.host]: asked.host, ...(asked.model === undefined ? {} : { [PLAN_AGENTS_QUERY.model]: asked.model }), ...(asked.effort === undefined ? {} : { [PLAN_AGENTS_QUERY.effort]: asked.effort }) });
+  const query = new URLSearchParams({ [PLAN_AGENTS_QUERY.host]: asked.host, ...(asked.connection === undefined ? {} : { [PLAN_AGENTS_QUERY.connection]: asked.connection }), ...(asked.model === undefined ? {} : { [PLAN_AGENTS_QUERY.model]: asked.model }), ...(asked.effort === undefined ? {} : { [PLAN_AGENTS_QUERY.effort]: asked.effort }) });
   return `${path}?${query.toString()}`;
 };
 
@@ -113,3 +125,12 @@ export const usePlanAgents = (projectId: string, planKey: string, asked: StartSe
   useQuery({ queryKey: QUERY_KEYS.planAgents(projectId, planKey, asked === null ? "" : seatText(asked)), queryFn: ({ signal }) => getJson<PlanAgentsResponse>(agentsPath(projectId, planKey, asked), signal) });
 
 export const readPlanAgents = (projectId: string, planKey: string) => getJson<PlanAgentsResponse>(fillPath(PLAN_PATHS.planAgents, { projectId, planKey }));
+
+/** Changes what a waiting plan's own copy of its profile holds. Its settings follow the copy, so both are read again. */
+export const useChangeHeldProfile = (projectId: string, planKey: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: HeldProfileChange) => sendJson(fillPath(PLAN_PATHS.planProfile, { projectId, planKey }), "POST", change),
+    onSettled: () => refreshSettings(queryClient, projectId),
+  });
+};

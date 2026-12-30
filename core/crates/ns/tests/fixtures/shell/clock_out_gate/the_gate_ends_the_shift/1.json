@@ -29,14 +29,14 @@
       "root": 0,
       "path": ".home/.config/nightshift/hooks-seen",
       "bytes": {
-        "text": "claude\t0.68.0\n"
+        "text": "claude\t<plugin-version>\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1798409255\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+        "text": "1798409255\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       }
     },
     {
@@ -84,6 +84,13 @@
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.list-seen",
+      "bytes": {
+        "text": "contract\t698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\nitem\taa11\t1. Done one.\t- [ ] **1. Done one.**\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.list-start",
       "bytes": {
         "text": "contract\t698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\nitem\taa11\t1. Done one.\t- [ ] **1. Done one.**\n"
       }

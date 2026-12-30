@@ -3,15 +3,22 @@
 //! owner's hand on the door, and only the shift's own session ending writes the marker the
 //! watchman stands down on. Inert outside an active shift.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
-use nightshift_infra::clock::plain_now;
-use nightshift_infra::lease::{self, Allows, Claimant};
-use nightshift_infra::open_calls::Over;
-use nightshift_infra::site::Site;
-use nightshift_infra::{
-    closing, hosts, process, pulse, punch_file, state_dir, subagent_work, usage, write,
-};
+use crate::crew::subagent_work;
+use crate::host::hosts;
+use crate::host::open_calls::Over;
+use crate::host::pulse;
+use crate::host::usage;
+use crate::project::site::Site;
+use crate::project::state_dir;
+use crate::shift::closing;
+use crate::shift::lease::{self, Allows, Claimant};
+use crate::shift::punch_file;
+use crate::system::clock::plain_now;
+use crate::system::process;
+use crate::system::write;
 
 use super::Hook;
 
@@ -60,7 +67,7 @@ pub fn run(hook: &Hook) -> u8 {
     ) else {
         return 0;
     };
-    if !armed.is_file() || !punch.is_file() || state_dir::is_plain_file(&ended) {
+    if !armed.holds_file() || !punch.holds_file() || state_dir::is_plain_file(&ended) {
         return 0;
     }
     // A failed count is not zero: an unreadable punch list leaves the shift standing. So does a
@@ -104,25 +111,25 @@ fn owns_shift(
         return owner;
     }
     if state_dir::is_plain_file(record) {
-        let first = std::fs::read_to_string(record).unwrap_or_default();
+        let first = crate::system::fs::read_to_string(record).unwrap_or_default();
         let first = first.lines().next().unwrap_or("");
         if !first.is_empty() && session != first {
             return false;
         }
     }
-    std::fs::symlink_metadata(lease_file).is_err() || lease_holder(hook, site, session)
+    !lease_file.is_named() || lease_holder(hook, site, session)
 }
 
 /// Whether this conversation's process holds the process lease.
 fn lease_holder(hook: &Hook, site: &Site, session: &str) -> bool {
-    let pid = process::ancestor(hook.host, std::process::id()).unwrap_or_default();
+    let pid = process::ancestor(hook.host, crate::system::env::process_id()).unwrap_or_default();
     let start = if pid.is_empty() {
         String::new()
     } else {
         process::start_time(&pid)
     };
-    let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
-    let generation = std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
+    let nonce = crate::system::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+    let generation = crate::system::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
     let who = Claimant {
         session,
         host: hook.host,

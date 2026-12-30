@@ -17,6 +17,7 @@ import { ActiveFilters } from "./ActiveFilters";
 import type { ListFilters } from "./active-filters";
 import { OpenableCard } from "./CardTitle";
 import { useColumnFilters } from "./column-filters";
+import { useTableRoom } from "./use-table-room";
 import { type PageOrder, type StartOrder, useOrderedAddress, useTableAddress } from "./use-table-address";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
@@ -24,7 +25,9 @@ import { Box, Group, Paper, Stack, Text, useDirection } from "@mantine/core";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportError } from "../api/report-error";
+import { useMediaQuery } from "@mantine/hooks";
 import { classNames } from "@core/class-names";
+import { LAYOUT } from "@core/constants";
 import { useCatalog } from "../catalog/context";
 
 const KINDS: Readonly<Record<string, ActionKind>> = {
@@ -155,6 +158,8 @@ interface Props<TRow> {
    * brings its own, and the list shows only its rows.
    */
   readonly toolsIn?: "bar" | "list" | "none";
+  /** Told whether the list has room for its table, for a page that brings its own switch and hides it where there is nothing to switch. */
+  readonly onRoom?: (hasRoom: boolean) => void;
   /**
    * The layout to show, `cards` or `table`, when the page chooses it itself (and keeps it, say in
    * its address); the list's own layout switch is then left out, unless `onLayout` takes its choice.
@@ -246,9 +251,12 @@ const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ 
  * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
  * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing, onRoom }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
+  const { watch, tooNarrow } = useTableRoom();
+  const narrow = useMediaQuery(`(max-width: ${String(LAYOUT.cardsMaxWidth)}px)`) || tooNarrow;
+  useEffect(() => { onRoom?.(!narrow); }, [onRoom, narrow]);
   const [session, setSession] = useState<AgentSession | null>(null);
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();
@@ -274,9 +282,11 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
     if (layout !== undefined && layoutsReady && layoutMode !== layout) setLayoutMode(layout);
   }, [layout, layoutsReady, layoutMode, setLayoutMode]);
   useTableInCatalog(tableId, session);
-  const choice: LayoutChoice = layout === undefined ? { mode: layouts.mode, onChange: layouts.setMode } : { mode: layout, onChange: onLayout };
+  // A list too narrow for its table shows the cards whatever was picked, so there is nothing to switch.
+  const pick = layout === undefined ? layouts.setMode : onLayout;
+  const choice: LayoutChoice = { mode: layout ?? layouts.mode, onChange: narrow ? undefined : pick };
   // A card opens through its own title button, so every card is a Tab stop; the table's rows keep its row press.
-  const cardsShown = card !== undefined && layouts.mode === CARDS;
+  const cardsShown = card !== undefined && (narrow || layouts.mode === CARDS);
   const rowPress = onRowClick === undefined || cardsShown ? {} : { onRowClick: (row: TRow) => { if (!isCopying()) onRowClick(row); } };
   const renderCard = card === undefined ? undefined : openableCard(card, onRowClick);
   const listTools = <ListTools link={link} keys={filterKeys} filters={narrowed.filters} highestFirst={highestFirst} layouts={layouts} choice={choice} />;
@@ -285,8 +295,8 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       {narrowed.readers}
       <PlacedTools link={link} place={toolsIn}>{listTools}</PlacedTools>
       {toolsIn !== "none" && <ActiveFilters filters={narrowed.filters} />}
-      {choosing !== undefined && !narrowed.isNarrowed && <ChooseAll {...choosing} />}
-      <Box {...(cardsShown ? {} : { className: classNames(classes.panel, page.board, surfaces.solid), "data-name-at": nameAt(columns) })}>
+      {choosing !== undefined && !narrowed.isNarrowed && <ChooseAll {...choosing} onPage />}
+      <Box ref={watch} {...(cardsShown ? {} : { className: classNames(classes.panel, page.board, surfaces.solid), "data-name-at": nameAt(columns) })}>
       {title !== undefined && <ListTitle link={link} title={title} start={startOrder} />}
       <DataTable<TRow>
       data={rows}
@@ -298,6 +308,8 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       locale={i18n.language}
       dir={dir}
       density="compact"
+      mobileBreakpoint={LAYOUT.cardsMaxWidth}
+      {...(tooNarrow ? { forceMobile: true } : {})}
       paginationMode={paged ? "paged" : "infinite"}
       pager={false}
       searchable={false}

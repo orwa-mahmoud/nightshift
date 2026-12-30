@@ -2,16 +2,16 @@
 //! whether its work is committed and pushed), kept in the plan's own rules beside it and never in its
 //! text, as the app's plan page keeps them.
 
+use crate::planning::plan_choice;
+use crate::planning::plans;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::system::lock::SHORT_WAIT;
 use nightshift_domain::plan_edit;
 use nightshift_domain::shift_choices::{
-    commit_said, commit_words, length_hours, length_words, push_said, push_words, Checks, Choices,
-    Questions, Setting,
+    bugs_said, bugs_words, commit_said, commit_words, length_hours, length_words, push_said,
+    push_words, Checks, Choices, Questions, Setting,
 };
-use nightshift_infra::lock::SHORT_WAIT;
-use nightshift_infra::plan_choice;
-use nightshift_infra::plans;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/plan-settings.txt");
 
@@ -88,6 +88,7 @@ fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String
             Setting::Length => format!("--length {words:?} is not one: N hours, or no limit"),
             Setting::Commit => format!("--commit {words:?} is not one: commit, or leave uncommitted"),
             Setting::Push => format!("--push {words:?} is not one: push, or do not push"),
+            Setting::Bugs => format!("--bugs {words:?} is not one: fix, or note"),
         }
         };
         match setting {
@@ -96,6 +97,7 @@ fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String
             Setting::Length => set.hours = Some(length_hours(words).ok_or_else(unread)?),
             Setting::Commit => set.commit = Some(commit_said(words).ok_or_else(unread)?),
             Setting::Push => set.push = Some(push_said(words).ok_or_else(unread)?),
+            Setting::Bugs => set.bugs = Some(bugs_said(words).ok_or_else(unread)?),
         }
     }
     Ok((set, off))
@@ -113,21 +115,6 @@ fn lines_off(site: &Site, list: &std::path::Path) -> Result<(), String> {
     })
 }
 
-/// The plan `plan` with the checks its profile picks, when it has none of its own.
-fn take_gates(site: &Site, plan: &plans::Waiting) -> Result<(), String> {
-    let profile = nightshift_infra::profile::in_force(site, Some(&plan.key))?;
-    let Some((_, profile)) = profile else {
-        return Ok(());
-    };
-    rewritten(site, &plan.list(site), |text| {
-        Ok(nightshift_infra::profile::with_gates(
-            site,
-            Some(&profile),
-            text,
-        ))
-    })
-}
-
 /// Writes the plan at `list` as `change` makes it, under the site lock, and only when it differs.
 fn rewritten(
     site: &Site,
@@ -137,13 +124,13 @@ fn rewritten(
     let _held = site
         .hold(SHORT_WAIT)
         .ok_or("another writer holds the site lock; run this again")?;
-    let text = nightshift_infra::punch_file::read(list)
+    let text = crate::shift::punch_file::read(list)
         .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
     let next = change(&text)?;
     if next == text {
         return Ok(());
     }
-    nightshift_infra::punch_file::change(list, &text, &next)
+    crate::shift::punch_file::change(list, &text, &next)
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 
@@ -157,6 +144,7 @@ fn report(kept: &Choices, profile: Option<&str>) {
             Setting::Length => kept.hours.filter(|h| *h > 0).map(length_words),
             Setting::Commit => kept.commit.map(|on| commit_words(on).to_owned()),
             Setting::Push => kept.push.map(|on| push_words(on).to_owned()),
+            Setting::Bugs => kept.bugs.map(|on| bugs_words(on).to_owned()),
         };
         let words = own.unwrap_or_else(|| "the project's".to_owned());
         println!("{}: {words}", setting.name());
@@ -174,14 +162,14 @@ fn keep(
 ) -> Result<(), String> {
     let list = plan.list(site);
     if !asked.said.is_empty() {
-        let text = nightshift_infra::punch_file::read(&list).unwrap_or_default();
+        let text = crate::shift::punch_file::read(&list).unwrap_or_default();
         plan_choice::keep_settings(site, &plan.key, &text, set, off)?;
         lines_off(site, &list)?;
     }
     if let Some(profile) = &asked.profile {
         let chosen = (!profile.eq_ignore_ascii_case(PROJECT)).then_some(profile.as_str());
         plan_choice::choose_profile(site, &plan.key, chosen)?;
-        take_gates(site, plan)?;
+        plan_choice::take_profile_gates(site, &plan.key)?;
     }
     Ok(())
 }
@@ -195,8 +183,8 @@ pub fn run(args: &[String]) -> u8 {
         Ok(workspace) => workspace,
         Err(e) => return fail(&e.to_string(), 1),
     };
-    let site = match Site::open(&workspace, super::named_shift()) {
-        Ok(site) => site,
+    let site = match Site::open(&workspace, None) {
+        Ok(site) => site.of_project(),
         Err(e) => return fail(&format!("{e}"), 1),
     };
     let plan = match plans::named(&site, asked.plan.trim()) {

@@ -23,18 +23,28 @@
     "title": "迁移 {{name}}？",
     "atWork": "班次 {{name}} 正在运行。请先停止它；在此之前不会有任何更改。",
     "atWorkUnnamed": "有班次正在运行。请先停止它；在此之前不会有任何更改。",
+    "stopping": "班次 {{name}} 正在停止。处理它的智能体做完手上的步骤后即可迁移。",
+    "stoppingUnnamed": "有一个班次正在停止。处理它的智能体做完手上的步骤后即可迁移。",
+    "stop": "停止班次",
+    "stopTitle": "停止班次 {{name}}？",
+    "stopTitleUnnamed": "停止班次？",
+    "stopBody": "每个智能体做完手上的步骤后停止。未完成的条目保持不变，项目迁移后你可以继续这个班次。",
     "changes": "将会有以下更改。您的记录不会丢失任何内容。",
     "moves": "移动到新位置的记录：{{number}}",
     "lists": "拆分为约定和每项一个文件的任务清单：{{number}}",
     "settings": "使用新名称的设置：{{number}}",
     "links": "重新写入以保持可用的链接：{{number}}",
     "decisions": "获得独立文件的决定：{{number}}",
+    "snags": "获得独立文件的发现：{{number}}",
     "shared": "如果团队通过 Git 共享这些记录，请由一人迁移并提交，其他人拉取后再各自迁移。",
     "blocked": "有问题阻止了迁移。列表中说明了需要修正的内容。",
     "show": "显示完整列表",
     "hide": "隐藏完整列表",
     "again": "再次检查",
-    "notNow": "暂不"
+    "notNow": "暂不",
+    "copies": "改为由你的项目共用的目录副本和设置：{{number}}",
+    "copiesTeam": "你的团队通过 Git 得到这些副本，除非你选中，否则会保留：",
+    "copiesStay": "以下内容与共用目录不同，仍归此项目自己所有："
   },
   "records": {
     "open": "存储位置…",
@@ -309,5 +319,10 @@
     "alert": "{{size}}，超过警告限度",
     "used": "已用 {{size}}",
     "unread": "无法读取这个项目的 Nightshift 文件夹。"
+  },
+  "settingsParts": {
+    "label": "设置的各部分",
+    "rules": "班次如何工作",
+    "team": "你的团队能得到什么"
   }
 }

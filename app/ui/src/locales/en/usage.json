@@ -3,7 +3,9 @@
     "working": "Working",
     "paused": "Paused",
     "input": "Input",
-    "output": "Output"
+    "cache": "Cache",
+    "output": "Output",
+    "reasoning": "Reasoning"
   },
   "unnamed": "Not recorded",
   "title": "Usage",
@@ -18,11 +20,15 @@
     "working": "Working",
     "paused": "Paused",
     "input": "Input tokens",
+    "cache": "Cache tokens",
     "output": "Output tokens",
+    "reasoning": "Reasoning tokens",
     "workingNote": "time the agents spent working",
     "pausedNote": "time the shifts stood paused",
     "inputNote": "read fresh, not from cache",
-    "outputNote": "written by the agents"
+    "cacheNote": "{{read}} read, {{written}} written",
+    "outputNote": "written by the agents",
+    "reasoningNote": "already part of the output"
   },
   "board": {
     "order": "longest first",
@@ -75,6 +81,12 @@
     "noFigures": "No figures yet",
     "off": "Recording is turned off for this project.",
     "nothing": "No shift of this project has recorded what it uses of the computer yet.",
-    "none": "There are no figures of this shift."
+    "none": "There are no figures of this shift.",
+    "highestIdle": "Highest of one shift; none is running",
+    "atMostMeans": "“At most”: memory that several programs share was counted in each of them, so the shift took less.",
+    "unrecorded_one": "{{count}} more shift has no figures. Recording began on {{when}}.",
+    "unrecorded_other": "{{count}} more shifts have no figures. Recording began on {{when}}.",
+    "allUnrecorded_one": "This project's one shift ran without recording what it used of the computer.",
+    "allUnrecorded_other": "This project's {{count}} shifts ran without recording what they used of the computer."
   }
 }

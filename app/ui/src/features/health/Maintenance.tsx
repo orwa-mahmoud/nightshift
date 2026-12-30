@@ -17,11 +17,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { applyClean, previewClean, useCleanHistory, useCleanPreview } from "./api";
 import { pathInProject } from "@shared/projects/path-in-project";
-import { bytesOf } from "./clean";
-import { LeftWorktrees } from "./LeftWorktrees";
+import { freedBy } from "@shared/freed";
 import { ListRow, WrappedPath } from "@shared/ui/listed";
-import { Part } from "./parts";
-import { Retention } from "./Retention";
+import { Fold, Part } from "@shared/ui/parts";
 import { useClick } from "@shared/catalog/use-click";
 import { projectIdField } from "@shared/catalog/arguments";
 import { plainWords } from "@shared/markdown/parse";
@@ -90,7 +88,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
         </Part>
       )}
       {pass.skipped.length > 0 && (
-        <Part title={t("maintenance.skipped")}>
+        <Fold title={t("maintenance.skipped", { count: pass.skipped.length })}>
           {/* One row per reason: the files that share it are listed under it, folded when there are many. */}
           {[...byReason(pass.skipped, reasonText)].map(([reason, skips]) => (
             <ListRow key={reason} testId="clean-skip">
@@ -111,7 +109,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
               </Spoiler>
             </ListRow>
           ))}
-        </Part>
+        </Fold>
       )}
       <Text size="sm" c="dimmed" data-testid="clean-protected">
         {t("maintenance.protected", { count: pass.protected.files, kinds: t("maintenance.kinds", { count: pass.protected.kinds }) })}
@@ -130,12 +128,12 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
   return (
     <Alert color={failed.length > 0 ? "orange" : "teal"} variant="light" role="status" data-testid="clean-applied">
       <Stack gap="xs">
-        <Text size="sm">{t("maintenance.removed", { count: removed.length, size: format.bytes(bytesOf(removed)) })}</Text>
+        <Text size="sm">{t("maintenance.removed", { count: removed.length, size: format.freed(freedBy(removed)) })}</Text>
         {removed.map((file) => (
           <Group key={file.path} gap="xs" wrap="wrap" data-testid="clean-removed">
             <WrappedPath path={pathInProject(projectPath, file.path)} />
             <Text size="xs" c="dimmed">
-              {format.bytes(file.bytes)}
+              {format.freed(file.freed)}
             </Text>
           </Group>
         ))}
@@ -162,8 +160,8 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
 const usePassText = (): ((did: CleanDid) => string) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
-  return ({ removed, files, bytes, changed, failed }) => {
-    const size = format.bytes(bytes);
+  return ({ removed, files, freed, changed, failed }) => {
+    const size = format.freed(freed);
     if (!removed) return t("maintenance.looked", { number: format.number(files), size });
     return [
       t("maintenance.removed", { count: files, size }),
@@ -182,7 +180,7 @@ const HistoryList = ({ projectId, titleOf }: Readonly<{ projectId: string; title
   const entries: readonly CleanHistoryEntry[] = history.data?.entries ?? [];
   if (history.data !== undefined && entries.length === 0) return null;
   return (
-    <Part title={t("maintenance.history")}>
+    <Fold title={t("maintenance.history")}>
       <QueryState isPending={history.isPending} error={history.error} hasData={history.data !== undefined} onRetry={() => void history.refetch()}>
         {entries.map((entry, index) => (
           <Text key={`${entry.shift} ${entry.at} ${String(index)}`} size="sm" data-testid="clean-history" style={{ overflowWrap: "anywhere" }}>
@@ -193,13 +191,13 @@ const HistoryList = ({ projectId, titleOf }: Readonly<{ projectId: string; title
           </Text>
         ))}
       </QueryState>
-    </Part>
+    </Fold>
   );
 };
 
 /**
  * Classic Maintenance: what Cleaner would take from the project's leftovers, or from one shift's,
- * and, once the person confirms, taking it; then historical retention. Looking changes nothing.
+ * and, once the person confirms, taking it. Looking changes nothing.
  */
 export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
@@ -277,52 +275,48 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   };
 
   return (
-    <>
-      <Section title={t("maintenance.title")}>
-        <Stack gap="md" data-testid="maintenance">
-          <Text size="sm" c="dimmed">
-            {t("maintenance.intro")}
-          </Text>
-          <Group gap="sm" align="flex-end" wrap="wrap">
-            <Select
-              label={t("maintenance.shifts")}
-              data={[{ value: ALL_SHIFTS, label: t("maintenance.allShifts") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : plainWords(one.title) }))]}
-              value={shift}
-              onChange={(value) => {
-                setShift(value ?? ALL_SHIFTS);
-                setApplied(null);
-              }}
-              allowDeselect={false}
-              searchable
-              nothingFoundMessage={tCommon("states.noMatch")}
-            />
-            <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
-              {t("refresh")}
+    <Section title={t("maintenance.title")}>
+      <Stack gap="md" data-testid="maintenance">
+        <Text size="sm" c="dimmed">
+          {t("maintenance.intro")}
+        </Text>
+        <Group gap="sm" align="flex-end" wrap="wrap">
+          <Select
+            label={t("maintenance.shifts")}
+            data={[{ value: ALL_SHIFTS, label: t("maintenance.allShifts") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : plainWords(one.title) }))]}
+            value={shift}
+            onChange={(value) => {
+              setShift(value ?? ALL_SHIFTS);
+              setApplied(null);
+            }}
+            allowDeselect={false}
+            searchable
+            nothingFoundMessage={tCommon("states.noMatch")}
+          />
+          <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
+            {t("refresh")}
+          </Button>
+          {candidates.length > 0 && (
+            <Button color="red" loading={busy === CLEAN_KEY} onClick={() => { setConfirming(true); }}>
+              {t("maintenance.confirm")}
             </Button>
-            {candidates.length > 0 && (
-              <Button color="red" loading={busy === CLEAN_KEY} onClick={() => { setConfirming(true); }}>
-                {t("maintenance.confirm")}
-              </Button>
-            )}
-          </Group>
-          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-          {applied !== null && <AppliedView pass={applied} projectPath={projectPath} />}
-          <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
-            {preview.data !== undefined && (
-              <>
-                <Text size="sm" data-testid="clean-summary">
-                  {candidates.length === 0 ? t("maintenance.noCandidates") : t("maintenance.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
-                </Text>
-                <PassView pass={preview.data} projectPath={projectPath} />
-              </>
-            )}
-          </QueryState>
-          <HistoryList projectId={projectId} titleOf={titleOf} />
-        </Stack>
-        <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
-      </Section>
-      <LeftWorktrees projectId={projectId} />
-      <Retention projectId={projectId} where={(path) => pathInProject(projectPath, path)} />
-    </>
+          )}
+        </Group>
+        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {applied !== null && <AppliedView pass={applied} projectPath={projectPath} />}
+        <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
+          {preview.data !== undefined && (
+            <>
+              <Text size="sm" data-testid="clean-summary">
+                {candidates.length === 0 ? t("maintenance.noCandidates") : t("maintenance.summary", { count: candidates.length, size: format.freed(freedBy(candidates)) })}
+              </Text>
+              <PassView pass={preview.data} projectPath={projectPath} />
+            </>
+          )}
+        </QueryState>
+        <HistoryList projectId={projectId} titleOf={titleOf} />
+      </Stack>
+      <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.freed(freedBy(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
+    </Section>
   );
 };

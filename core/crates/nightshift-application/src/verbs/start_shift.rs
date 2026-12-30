@@ -10,23 +10,35 @@ mod offer;
 mod place;
 mod seat;
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Command, Run as _, Stdio};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
+use crate::attestation;
+use crate::crew::cast;
+use crate::host::hosts;
+use crate::planning::plan_choice;
+use crate::planning::plan_record;
+use crate::planning::starting;
+use crate::project::person;
+use crate::project::person::Nameless;
+use crate::project::site::Site;
+use crate::project::workspace;
+use crate::record::migrate;
+use crate::record::records;
+use crate::rules::rules_check;
+use crate::rules::rules_loader;
+use crate::shift::deadline::Ask;
+use crate::shift::shift_branch;
+use crate::shift::shifts;
 use nightshift_domain::assignment_places::Place;
+use nightshift_domain::attestation::{Role, PLAN_STARTED};
 use nightshift_domain::naming::slug;
 use nightshift_domain::person::Actor;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_infra::deadline::Ask;
-use nightshift_infra::person::Nameless;
-use nightshift_infra::site::Site;
-use nightshift_infra::{
-    cast, hosts, migrate, person, plan_choice, plan_record, records, rules_check, rules_loader,
-    shift_branch, shifts, starting, workspace,
-};
 
 use super::fresh_session::ChosenAgent;
 use super::quoted;
@@ -56,6 +68,10 @@ struct Opts {
     /// Go on here, however big the conversation is, without offering a fresh session.
     no_offer: bool,
     host: String,
+    /// The provider connection of that host; empty for its default one.
+    connection: String,
+    /// What the worker's environment gains for that connection.
+    environment: Vec<(String, String)>,
     settings: String,
     branch: String,
     /// How the Coordinator should name the branch, in the owner's words.
@@ -85,7 +101,6 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--effort" => Some(&mut o.effort),
             "--plan" => Some(&mut o.plan),
             "--shift" => Some(&mut o.shift),
-            "--host" => Some(&mut o.host),
             "--settings" => Some(&mut o.settings),
             "--branch" => Some(&mut o.branch),
             "--branch-instruction" => Some(&mut o.instruction),
@@ -100,6 +115,13 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             continue;
         }
         match a {
+            "--host" => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(usage_error("--host needs a value"));
+                };
+                super::take_place(v, &mut o.host, &mut o.connection);
+                i += 2;
+            }
             "--project" => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(usage_error("--project needs a value"));
@@ -171,7 +193,7 @@ fn warn(line: &str) {
 }
 
 fn first_line(path: &Path) -> String {
-    path.is_file()
+    path.holds_file()
         .then(|| records::first_line(path))
         .flatten()
         .unwrap_or_default()
@@ -208,7 +230,7 @@ impl Run<'_> {
 
     /// One Start preflight phase for this shift: whether it passed, and what it printed.
     fn preflight(&self, name: &str) -> Option<(bool, String)> {
-        let exe = std::env::current_exe().ok()?;
+        let exe = crate::system::env::current_exe().ok()?;
         let mut cmd = Command::new(exe);
         cmd.arg("start-preflight")
             .arg("--project")
@@ -222,11 +244,14 @@ impl Run<'_> {
         }
         let out = cmd
             .env("NIGHTSHIFT_SHIFT", &self.name)
-            .env(starting::HELD_BY, std::process::id().to_string())
+            .env(
+                starting::HELD_BY,
+                crate::system::env::process_id().to_string(),
+            )
             .stdin(Stdio::null())
             .output()
             .ok()?;
-        let text = nightshift_infra::process::all_it_said(&out);
+        let text = crate::system::process::all_it_said(&out);
         Some((out.status.success(), text))
     }
 
@@ -307,9 +332,9 @@ impl Run<'_> {
 
     /// The plan's record, which moved with it, names who started this shift and from which
     /// revision. A record an earlier layout staged outside the plan's folder joins it first.
-    fn record_start(&self) {
+    fn record_start(&self) -> Result<(), u8> {
         if self.start_recorded() {
-            return;
+            return Ok(());
         }
         let who = person::acting(&self.site, "").unwrap_or_else(|nameless| {
             if nameless != Nameless::Nobody {
@@ -327,20 +352,57 @@ impl Run<'_> {
                     self.site.name("shift-plan-record")
                 ));
                 let Some(record) = self.site.path("shift-plan-record") else {
-                    return;
+                    return Ok(());
                 };
                 record
             }
         };
         let extras = [plan_record::shift_field(&self.name)];
-        if plan_record::append(&record, &self.snapshot, plan_record::STARTED, &who, &extras).is_ok()
-        {
+        // As the shift has it now, which is what a signature of the start binds to: moving a plan
+        // writes its new folder into its contract.
+        let started = crate::shift::punch_file::text(&self.site);
+        if plan_record::append(&record, &started, plan_record::STARTED, &who, &extras).is_ok() {
             ok(&format!("record started by {who}"));
+            self.sign_start()
         } else {
             warn(&format!(
                 "record the start could not be written to {}",
                 super::shown(&self.site, &record)
             ));
+            Ok(())
+        }
+    }
+
+    /// Sign the start that was just recorded. A signature that cannot be made is a warning beside
+    /// it, except when the rules require the person's own.
+    fn sign_start(&self) -> Result<(), u8> {
+        let req = attestation::request(
+            PLAN_STARTED,
+            &format!("plan:{}", self.key),
+            "started",
+            Role::Executed,
+        );
+        let did = attestation::did_of_call(&self.site, &req, false);
+        match attestation::after_verb(&self.site, did.clone(), req.clone()) {
+            Ok(done) => {
+                attestation::tell(&done);
+                if let Some(w) = done.warning {
+                    warn(&w);
+                }
+                // A shift worked in this conversation begins at once: no work waits for a signature.
+                let act = format!("the plan “{}” starts as it stands", self.key);
+                if let Some(line) = Some(())
+                    .filter(|()| self.o.background)
+                    .and_then(|()| attestation::ask_after(&self.site, &did, &req, &act))
+                {
+                    println!("{line}");
+                }
+                Ok(())
+            }
+            Err(why) => Err(super::refuse(
+                &why,
+                Some("the start is saved; sign it with your own key, then run ns verify"),
+            )),
         }
     }
 }
@@ -348,7 +410,7 @@ impl Run<'_> {
 fn opening(o: &Opts) -> Result<Site, u8> {
     if !o.model.is_empty() || !o.effort.is_empty() {
         if let Err(e) = launch_choice(
-            &nightshift_infra::hosts::spelling(&o.host),
+            &crate::host::hosts::spelling(&o.host),
             &o.model,
             &o.effort,
             &o.extra,
@@ -361,8 +423,8 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         super::refuse(&what, Some(&repair))
     })?;
     let ns = workspace::records_folder(&ws);
-    let link = fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
-    let site = (!link && ns.is_dir())
+    let link = ns.is_link();
+    let site = (!link && ns.holds_folder())
         .then(|| Site::open(&ws, None).ok())
         .flatten();
     let Some(site) = site else {
@@ -381,13 +443,13 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         let problems = rules_check::member_problems(&site, &o.settings);
         if !problems.is_empty() {
             println!(
-                "refuse settings {} cannot be selected for this shift",
+                "refuse settings the settings {} cannot be selected for this shift",
                 o.settings
             );
             for p in problems {
                 println!("explain {p}");
             }
-            println!("repair name one that is there with --settings, or fix the file, then run this again");
+            println!("repair choose settings that are there (--settings), or fix the file, then run this again");
             return Err(1);
         }
     }
@@ -406,6 +468,23 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         }
     }
     Ok(site)
+}
+
+/// Refuse the start of the plan `key` when the rules want it signed and this call cannot sign it.
+fn may_sign(site: &Site, key: &str) -> Result<(), u8> {
+    let req = attestation::request(
+        PLAN_STARTED,
+        &format!("plan:{key}"),
+        "started",
+        Role::Executed,
+    );
+    let did = attestation::did_of_call(site, &req, false);
+    attestation::before_verb(site, &did, PLAN_STARTED).map_err(|why| {
+        super::refuse(
+            &why,
+            Some("click it in the app, confirm it in a terminal, or answer yes in the chat"),
+        )
+    })
 }
 
 fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
@@ -430,6 +509,9 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
             }
         }
     };
+    if !plan_record::start_recorded(&site.for_shift(&run), &run) {
+        may_sign(&site, &key)?;
+    }
     let site = site.for_shift(&run);
     ok(&format!("shift {run}"));
     let r = Run {
@@ -456,7 +538,7 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     lasts(&r, until)?;
     phases(&r, until)?;
     if !o.background {
-        r.record_start();
+        r.record_start()?;
         if let Some(ask) = shift_branch::ask(&r.site, "ns") {
             ok(&format!("branch-name {ask}"));
         }

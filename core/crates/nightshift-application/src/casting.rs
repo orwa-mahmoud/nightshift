@@ -7,19 +7,24 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::crew::cast::{self, Kept};
+use crate::crew::worker;
+use crate::host::hosts;
+use crate::installed::plugin;
+use crate::planning::plan_choice;
+use crate::project::site::Site;
+use crate::rules::skills;
+use crate::shift::shift_records;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::{Assignment, Chosen};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Effective, Offer, Origin, Problem, Unready, Unusable};
 use nightshift_domain::character::Book;
-use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
-use nightshift_domain::punch::ItemState;
+use nightshift_domain::plan_records;
 use nightshift_domain::shift_choices;
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::skill::SkillRef;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_infra::cast::{self, Kept};
-use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, plan_choice, plugin, shift_records, skills, worker};
 use serde_json::Map;
 
 use crate::app::skills::{Listing, Skills};
@@ -34,7 +39,7 @@ pub(crate) struct Own {
 impl Own {
     pub(crate) fn read() -> Result<Self, String> {
         let folder = settings::folder()?;
-        let store = nightshift_infra::app_store::AppStore::open(&folder)?;
+        let store = crate::system::app_store::AppStore::open(&folder)?;
         Ok(Self {
             book: characters::book_in(&store)?,
             skills: Skills::new(folder)
@@ -51,7 +56,7 @@ pub struct Casting<'a> {
     own: OnceCell<Result<Own, String>>,
     /// The plugin copy that would launch an agent.
     plugin: OnceCell<Option<PathBuf>>,
-    /// Why a host cannot run an agent, for the ones looked at.
+    /// Why a connection of a host cannot run an agent, for the ones looked at.
     hosts: RefCell<BTreeMap<String, Option<Unready>>>,
 }
 
@@ -78,16 +83,14 @@ impl<'a> Casting<'a> {
 
     /// Why the agent `seat` names cannot be started on this computer; `None` when it can. Which
     /// models it has is its own to answer.
-    pub fn unready(&self, seat: &HostSeat) -> Option<Unready> {
-        let known = self.hosts.borrow().get(&seat.host).cloned();
+    pub fn unready(&self, seat: &Seat) -> Option<Unready> {
+        let known = self.hosts.borrow().get(&seat.place()).cloned();
         let why = known.unwrap_or_else(|| {
             let plugin = self.plugin.get_or_init(|| {
                 plugin::root().or_else(|| crate::app::plugin::locate().map(|copy| copy.root))
             });
-            let why = worker::unready(self.site, &seat.host, plugin.as_deref());
-            self.hosts
-                .borrow_mut()
-                .insert(seat.host.clone(), why.clone());
+            let why = worker::unready(self.site, seat, plugin.as_deref());
+            self.hosts.borrow_mut().insert(seat.place(), why.clone());
             why
         });
         why.or_else(|| {
@@ -107,7 +110,7 @@ impl<'a> Casting<'a> {
         })
     }
 
-    fn offer(&self, seat: &HostSeat) -> Offer {
+    fn offer(&self, seat: &Seat) -> Offer {
         self.unready(seat).map_or(Offer::Unknown, Offer::NoHost)
     }
 
@@ -119,7 +122,7 @@ impl<'a> Casting<'a> {
     pub fn coordinator(
         &self,
         placed: &[Placed],
-        asked: Option<&HostSeat>,
+        asked: Option<&Seat>,
     ) -> Result<Effective, String> {
         self.coordinates(placed, |who| {
             asked.and_then(|asked| command_line(asked, who))
@@ -165,8 +168,8 @@ impl<'a> Casting<'a> {
     pub fn settled(
         &self,
         lines: &[(Origin, Assignment)],
-        project: &RoleSeat,
-        coordinator: Option<&HostSeat>,
+        project: &Seat,
+        coordinator: Option<&Seat>,
     ) -> Result<Settled, String> {
         let mut lines = lines.to_vec();
         let mut who = self.effective(&lines, project)?;
@@ -193,10 +196,10 @@ impl<'a> Casting<'a> {
     pub fn effective(
         &self,
         lines: &[(Origin, Assignment)],
-        project: &RoleSeat,
+        project: &Seat,
     ) -> Result<Effective, String> {
         let is_shaped = lines.iter().any(|(_, said)| said.shapes_its_agent());
-        let offer = |seat: &HostSeat| self.offer(seat);
+        let offer = |seat: &Seat| self.offer(seat);
         let mut book = Book {
             characters: self.kept.characters.clone(),
             ..Book::default()
@@ -317,14 +320,14 @@ impl<'a> Casting<'a> {
 
 /// The agent, the model and the effort `who` came to; `None` when nobody names an agent.
 #[must_use]
-pub fn seat_of(who: &Effective) -> Option<HostSeat> {
+pub fn seat_of(who: &Effective) -> Option<Seat> {
     who.assignment().seat
 }
 
-/// `seat` with what the command asks for over it. Another host starts from its own model and
-/// effort, and another model from its own effort.
+/// `seat` with what the command asks for over it. Another host starts from its own connection, model
+/// and effort, and another model from its own effort.
 #[must_use]
-pub fn over(asked: &HostSeat, seat: &HostSeat) -> HostSeat {
+pub fn over(asked: &Seat, seat: &Seat) -> Seat {
     let is_same_host = asked.host == seat.host;
     let had = seat.model.clone().filter(|_| is_same_host);
     let model = asked.model.clone().or(had);
@@ -332,8 +335,13 @@ pub fn over(asked: &HostSeat, seat: &HostSeat) -> HostSeat {
         .effort
         .clone()
         .filter(|_| is_same_host && model == seat.model);
-    HostSeat {
+    let connection = asked
+        .connection
+        .clone()
+        .or_else(|| seat.connection.clone().filter(|_| is_same_host));
+    Seat {
         host: asked.host.clone(),
+        connection,
         effort: asked.effort.clone().or(had),
         model,
     }
@@ -342,7 +350,7 @@ pub fn over(asked: &HostSeat, seat: &HostSeat) -> HostSeat {
 /// The line the command itself says, over what the plan's lines came to; `None` when it says
 /// nothing else than they do.
 #[must_use]
-pub fn command_line(asked: &HostSeat, plan: &Effective) -> Option<(Origin, Assignment)> {
+pub fn command_line(asked: &Seat, plan: &Effective) -> Option<(Origin, Assignment)> {
     let planned = seat_of(plan);
     let seat = match &planned {
         Some(planned) => over(asked, planned),
@@ -353,7 +361,7 @@ pub fn command_line(asked: &HostSeat, plan: &Effective) -> Option<(Origin, Assig
 
 /// The line that names `seat` and nothing else, as the command says it.
 #[must_use]
-pub fn says(seat: HostSeat) -> (Origin, Assignment) {
+pub fn says(seat: Seat) -> (Origin, Assignment) {
     (
         Origin::Command,
         Assignment {
@@ -381,7 +389,7 @@ pub fn all(
     site: &Site,
     plan: Option<&str>,
     text: &str,
-    asked: Option<&HostSeat>,
+    asked: Option<&Seat>,
 ) -> Result<(Vec<Seen>, Vec<Misread>), String> {
     let casting = Casting::of(site)?;
     let own = plan.map_or_else(|| Ok(Map::new()), |key| plan_choice::own_rules(site, key))?;
@@ -408,8 +416,7 @@ pub fn all(
             main.clone()
         } else {
             let role = cast::rules_role(place.place);
-            let settled =
-                |default: RoleSeat| casting.settled(&place.lines, &default, seat.as_ref());
+            let settled = |default: Seat| casting.settled(&place.lines, &default, seat.as_ref());
             match cast::plan_seat(site, &own, role) {
                 Some(default) => settled(default)?.who.with_default_of_plan(),
                 None => settled(cast::project_seat(site, role))?.who,
@@ -427,7 +434,7 @@ pub fn all(
 ///
 /// # Errors
 /// As [`all`].
-pub fn ahead(site: &Site, plan: &str, text: &str, asked: &HostSeat) -> Result<Vec<String>, String> {
+pub fn ahead(site: &Site, plan: &str, text: &str, asked: &Seat) -> Result<Vec<String>, String> {
     let (seen, misread) = all(site, Some(plan), text, Some(asked))?;
     let mut out: Vec<String> = misread
         .iter()
@@ -451,7 +458,7 @@ pub fn ahead(site: &Site, plan: &str, text: &str, asked: &HostSeat) -> Result<Ve
         out.extend(stopped.map(|p| format!("{who}: {p}")));
     }
     for item in &plan_records::plan("", text, None).items {
-        if item.state == ItemState::Open {
+        if item.is_open_work() {
             let judged = item.competition.as_ref().and_then(|c| c.strategy().err());
             out.extend(judged.map(|why| format!("item {}, Judging: {why}", item.number)));
         }
@@ -474,7 +481,7 @@ pub fn words(placed: &Placed) -> String {
             format!("Builders of the shift, entry {entry} ({count} at once)")
         }
         Place::Builder => of_item(AgentRole::Builder),
-        Place::Reviewer => of_item(AgentRole::Review(1)),
+        Place::Reviewer(_) => of_item(AgentRole::Review(1)),
         Place::Candidate(n) => of_item(AgentRole::Candidate(number(n))),
         Place::Judge(n) => of_item(AgentRole::Judge(number(n))),
         Place::Fallback(n) => format!("{}, fallback {n}", of_item(AgentRole::Builder)),

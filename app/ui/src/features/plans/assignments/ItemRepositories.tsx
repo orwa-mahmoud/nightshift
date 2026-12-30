@@ -1,12 +1,13 @@
 import type { Plan, PlanItem } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
-import { useState } from "react";
+import { IconFolders } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "../action-keys";
+import { ItemLine } from "@shared/items/ItemLine";
 import { usePlanInHand } from "./context";
 import { plainWords } from "@shared/markdown/parse";
 
@@ -14,18 +15,11 @@ import { plainWords } from "@shared/markdown/parse";
 export const unknownRepositories = (plan: Plan, item: PlanItem): readonly string[] => (plan.repositories.length === 0 ? [] : (item.repositories ?? []).filter((name) => !plan.repositories.includes(name)));
 
 /** The repositories one item works in, of those the project works in; all of them until it is narrowed. */
-export const ItemRepositories = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Grows each time something elsewhere asks to change them. */ openAsk?: number | undefined }>) => {
+export const ItemRepositories = ({ item, opened, onOpen }: Readonly<{ item: PlanItem; opened: boolean; onOpen: (opened: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const { projectId, plan } = usePlanInHand();
   const saving = useActionClick(PLAN_ACTIONS.repositories);
-  const [changing, setChanging] = useState(false);
-  const [answered, setAnswered] = useState<number | undefined>(undefined);
-  if (openAsk !== answered) {
-    setAnswered(openAsk);
-    if (openAsk !== undefined) setChanging(true);
-  }
   const chosen = item.repositories ?? plan.repositories;
   const unknown = unknownRepositories(plan, item);
   const save = (names: readonly string[]) => {
@@ -36,18 +30,22 @@ export const ItemRepositories = ({ item, openAsk }: Readonly<{ item: PlanItem; /
     saving.send({ projectId, planKey: plan.key, item: item.id ?? item.number, names: isAll ? [] : kept });
   };
   return (
-    <Stack gap={6} data-testid="item-repositories">
-      <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
-        <Text size="xs">
-          <Text span size="xs" c="dimmed">{t("repositories.label")}:</Text> {item.repositories === null ? t("repositories.all") : <bdi>{format.names(chosen)}</bdi>}
-        </Text>
-        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("repositories.of", { title: plainWords(item.title) })}`} onClick={() => { setChanging(!changing); }}>
-          {changing ? tCommon("actions.close") : t("changeRoles")}
-        </Button>
-      </Group>
-      {unknown.length > 0 && <Text size="xs" c="orange" role="status">{t("repositories.unknown", { names: format.names(unknown) })}</Text>}
-      {changing && chosen.length === 1 && <Text size="xs" c="dimmed">{t("repositories.last")}</Text>}
-      {changing && (
+    <ItemLine
+      icon={IconFolders}
+      label={t("repositories.label")}
+      about={plainWords(item.title)}
+      part="repositories"
+      opened={opened}
+      onOpen={onOpen}
+      says={
+        <>
+          <Text size="sm">{item.repositories === null ? t("repositories.all") : <bdi>{format.names(chosen)}</bdi>}</Text>
+          {unknown.length > 0 && <Text size="xs" c="orange" role="status">{t("repositories.unknown", { names: format.names(unknown) })}</Text>}
+        </>
+      }
+    >
+      <Stack gap={6}>
+        {chosen.length === 1 && <Text size="xs" c="dimmed">{t("repositories.last")}</Text>}
         <Checkbox.Group aria-label={t("repositories.of", { title: plainWords(item.title) })} value={[...chosen]} onChange={save}>
           <Group gap="md">
             {[...plan.repositories, ...unknown].map((name) => (
@@ -55,8 +53,8 @@ export const ItemRepositories = ({ item, openAsk }: Readonly<{ item: PlanItem; /
             ))}
           </Group>
         </Checkbox.Group>
-      )}
-      {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
-    </Stack>
+        {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
+      </Stack>
+    </ItemLine>
   );
 };

@@ -14,6 +14,7 @@ const entry = (key: string, over: Partial<CatalogEntry> = {}): CatalogEntry => (
   facts: [],
   source: CATALOG_SOURCES.shipped,
   sourceLabel: null,
+  forAll: true,
   replaced: [],
   hiddenFor: [],
   location: `${key}.md`,

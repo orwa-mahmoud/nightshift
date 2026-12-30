@@ -29,7 +29,7 @@ impl Chat {
             &stored.summary,
             &Event::State(stored.summary.state),
             None,
-            &super::now(),
+            &crate::system::clock::utc_millis(),
         );
         if let Err(e) = self.bridge.reconsider() {
             eprintln!("ns ui: a change the conversation {id} asks no more about still waits: {e}");

@@ -1,19 +1,20 @@
 //! `ns draft`: the drafts and ideas staged for a later shift, one file each. Every change holds the
 //! site lock and rebuilds the drafting table. Exit 0 done, 1 refused, 2 usage.
 
+use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
+use crate::planning::drafts::{self, Kept};
+use crate::planning::filed_drafts;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::labels::{self, PRIORITIES, TAGS};
+use crate::system::clock::{local_now, Precision};
 use nightshift_domain::decision::tags_of;
 use nightshift_domain::draft::{Draft, Kind, State};
 use nightshift_domain::item_closing::Closing;
-use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::drafts::{self, Kept};
-use nightshift_infra::filed_drafts;
-use nightshift_infra::labels::{self, PRIORITIES, TAGS};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
 
 use super::stop::{refuse, tell, Exits, Stop};
 
@@ -116,7 +117,7 @@ fn site_of(a: &Args) -> Result<Site, Stop> {
     })?;
     let site = Site::open(&workspace, super::named_shift())
         .ok()
-        .filter(|s| s.state().root().is_dir());
+        .filter(|s| s.state().root().holds_folder());
     let site = site.ok_or_else(|| {
         refuse(
             format!("no workspace at {}", project.display()),
@@ -138,7 +139,7 @@ fn body_of(from: &str) -> Result<String, Stop> {
     let read = if from == "-" {
         std::io::stdin().read_to_string(&mut text).map(|_| ())
     } else {
-        std::fs::read_to_string(from).map(|t| text = t)
+        crate::system::fs::read_to_string(from).map(|t| text = t)
     };
     read.map_err(|e| refuse(format!("{from} was not read: {e}"), "name a readable file"))?;
     Ok(text)
@@ -225,7 +226,7 @@ fn json(site: &Site, kept: &Kept) -> serde_json::Value {
     let d = &kept.draft;
     let from_workspace = |path: &Path| {
         let path = path.strip_prefix(site.workspace()).unwrap_or(path);
-        nightshift_infra::paths::shown(path)
+        crate::project::paths::shown(path)
     };
     let origin = filed_drafts::origin(site, kept).unwrap_or_else(|why| {
         eprintln!(
@@ -388,7 +389,7 @@ fn close(site: &Site, a: &Args, closing: Closing) -> Result<String, Stop> {
 fn punch_list(site: &Site, kept: &mut Kept) -> Result<(String, PathBuf), Stop> {
     let file = site
         .path("punch-list")
-        .filter(|p| p.is_file())
+        .filter(|p| p.holds_file())
         .ok_or_else(|| {
             refuse(
                 "no shift in hand holds a punch list",

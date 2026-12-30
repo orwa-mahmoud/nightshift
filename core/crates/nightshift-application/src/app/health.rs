@@ -5,11 +5,12 @@
 
 use std::path::Path;
 
+use crate::checkout::project_disk::{self, Gives, Known};
+use crate::project::site::Site;
+use crate::rules::rules_loader;
 use nightshift_domain::disk::{self, DEFAULT_ALERT_AT, DEFAULT_WARN_AT};
+use nightshift_domain::freed::Freed;
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_infra::project_disk::{self, Known, Tree};
-use nightshift_infra::rules_loader;
-use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
 use super::contract::value;
@@ -88,7 +89,7 @@ pub fn all() -> Result<Value, HealthError> {
     )
 }
 
-fn project(id: &str) -> Result<Summary, HealthError> {
+pub(super) fn project(id: &str) -> Result<Summary, HealthError> {
     projects::by_id(id)
         .map_err(HealthError::Unreadable)?
         .filter(|p| p.state != State::Missing)
@@ -113,9 +114,11 @@ pub fn storage(id: &str) -> Result<Value, HealthError> {
     if matches!(p.state, State::NotSetUp) {
         return Ok(empty_storage("notSetUp", DEFAULT_WARN_AT, DEFAULT_ALERT_AT));
     }
-    let site = Site::open(Path::new(&p.path), None).map_err(|e| {
-        HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
-    })?;
+    let site = Site::open(Path::new(&p.path), None)
+        .map_err(|e| {
+            HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
+        })?
+        .of_project();
     let (warn_at, alert_at) = limits(&site);
     let known = project_disk::ask(&site);
     let shifts = shifts::all(Path::new(&p.path)).map_err(|e| {
@@ -150,6 +153,7 @@ fn empty_storage(state: &str, warn_at: u64, alert_at: u64) -> Value {
         "alertAt": alert_at,
         "parts": null,
         "trees": [],
+        "gives": [],
     })
 }
 
@@ -162,6 +166,7 @@ fn storage_json(known: &Known, warn_at: u64, alert_at: u64, shifts: &[Shift]) ->
             at,
             parts,
             trees,
+            gives,
             due,
         } => {
             let colour = disk::colour(*bytes, warn_at, alert_at);
@@ -180,16 +185,26 @@ fn storage_json(known: &Known, warn_at: u64, alert_at: u64, shifts: &[Shift]) ->
                     "records": parts.records,
                 })),
                 "trees": trees.iter().map(|tree| tree_json(tree, shifts)).collect::<Vec<_>>(),
+                "gives": gives.iter().map(gives_json).collect::<Vec<_>>(),
             })
         }
     }
+}
+
+fn gives_json(gives: &Gives) -> Value {
+    json!({
+        "pieces": gives.pieces.iter().map(|piece| json!({
+            "path": piece.path.display().to_string(), "build": piece.build,
+        })).collect::<Vec<_>>(),
+        "freed": gives.freed.json(),
+    })
 }
 
 fn tree_json(tree: &project_disk::Tree, shifts: &[Shift]) -> Value {
     let found = shifts
         .iter()
         .find(|shift| left_worktrees::is_named(shift, &tree.shift));
-    let standing = found.map_or("open", |shift| match shift.state {
+    let standing = found.map_or("noShift", |shift| match shift.standing() {
         _ if shift.archive.is_some() => "archived",
         ShiftState::Armed => "atWork",
         ShiftState::Ended => "finished",
@@ -217,11 +232,11 @@ pub fn clear_build(id: &str, body: &Value) -> Result<Value, HealthError> {
         .map_err(HealthError::Unreadable)?;
     Ok(match done {
         Ok(done) => json!({
-            "stays": null, "bytes": done.bytes, "kept": done.kept, "failed": done.failed,
+            "stays": null, "freed": done.freed.json(), "kept": done.kept, "failed": done.failed,
         }),
         Err(why) => json!({
             "stays": keys.iter().find(|k| **k == why.key()).map_or("unknown", |k| k),
-            "bytes": 0, "kept": [], "failed": [],
+            "freed": Freed::default().json(), "kept": [], "failed": [],
         }),
     })
 }
@@ -323,40 +338,73 @@ fn outcome(code: Option<i32>) -> &'static str {
 pub fn worktrees(id: &str) -> Result<Value, HealthError> {
     let p = project(id)?;
     let all = crate::left_worktrees::all(Path::new(&p.path)).map_err(HealthError::Unreadable)?;
-    let site = Site::open(Path::new(&p.path), None).map_err(|e| {
-        HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
-    })?;
-    let measured = match project_disk::ask(&site) {
-        Known::Measured { trees, .. } => trees,
-        _ => Vec::new(),
+    let site = Site::open(Path::new(&p.path), None)
+        .map_err(|e| {
+            HealthError::Unreadable(format!("the records of {} cannot be read: {e}", p.path))
+        })?
+        .of_project();
+    let (measured, mut gives) = match project_disk::ask(&site) {
+        Known::Measured { trees, gives, .. } => (trees, gives),
+        _ => (Vec::new(), Vec::new()),
     };
+    let rooms: Vec<Option<u64>> = all
+        .iter()
+        .map(|w| {
+            let known = measured.iter().find(|tree| tree.path == w.path);
+            known.map(|tree| tree.bytes).or_else(|| {
+                let (bytes, whole) = room_now(&w.path)?;
+                gives.push(whole);
+                Some(bytes)
+            })
+        })
+        .collect();
     let shifts = shifts::all(Path::new(&p.path)).map_err(|e| {
         HealthError::Unreadable(format!("the shifts of {} cannot be read: {e:?}", p.path))
     })?;
     let keys = super::contract::list("WORKTREE_STAYS");
-    Ok(json!({ "worktrees": all.iter().map(|w| json!({
+    Ok(
+        json!({ "worktrees": all.iter().zip(rooms).map(|(w, bytes)| json!({
         "path": w.path.display().to_string(), "branch": w.branch, "shift": w.shift,
         "shiftId": shifts.iter().find(|s| left_worktrees::is_named(s, &w.folder)).map(|s| &s.id),
         "archived": w.archived,
-        "bytes": room(&w.path, &measured),
+        "bytes": bytes,
         "stays": w.stays.as_ref().map(|(why, _)| why).filter(|why| keys.iter().any(|k| k == *why)),
         "files": w.stays.as_ref().map_or(&[][..], |(_, files)| files),
         "loss": w.loss.as_ref().map(|loss| json!({ "files": loss.files, "approval": loss.approval })),
-    })).collect::<Vec<_>>() }))
+    })).collect::<Vec<_>>(), "gives": gives.iter().map(gives_json).collect::<Vec<_>>() }),
+    )
 }
 
-/// The room the worktree at `path` takes: the last figure, or one taken now when there is none.
-fn room(path: &Path, measured: &[Tree]) -> Option<u64> {
-    if let Some(tree) = measured.iter().find(|tree| tree.path == path) {
-        return Some(tree.bytes);
-    }
-    match nightshift_infra::disk_use::of(&[path.to_path_buf()]) {
-        Ok(bytes) => Some(bytes),
-        Err(e) => {
-            eprintln!("ns ui: the room {} takes is not known: {e}", path.display());
-            None
-        }
-    }
+/// What only the shift's own worktrees hold, and whether they go when it is archived.
+///
+/// # Errors
+/// The project's records or the owner's setting cannot be read.
+pub fn worktree_checks(path: &Path, shift: &Shift) -> Result<Value, String> {
+    let (goes, checks) = left_worktrees::before_archive(path, shift)?;
+    let keys = super::contract::list("WORKTREE_STAYS");
+    let told = |check: &left_worktrees::Check| {
+        let (commits, loss, stays) = match &check.holds {
+            Ok((commits, loss)) => (&commits[..], Some(loss), None),
+            Err(why) => (&[][..], None, Some(why.key())),
+        };
+        json!({
+            "path": check.path.display().to_string(),
+            "branch": check.branch,
+            "stays": stays.map(|key| keys.iter().find(|k| **k == key).map_or("unknown", |k| k)),
+            "commits": commits.iter().map(|one| json!({
+                "commit": one.commit, "short": one.short(), "subject": one.subject,
+            })).collect::<Vec<_>>(),
+            "loss": loss.map(|loss| json!({ "files": loss.files, "approval": loss.approval })),
+        })
+    };
+    Ok(json!({ "goes": goes, "worktrees": checks.iter().map(told).collect::<Vec<_>>() }))
+}
+
+/// The room of a worktree that the last figure does not hold, taken now.
+fn room_now(path: &Path) -> Option<(u64, Gives)> {
+    project_disk::tree_now(path)
+        .inspect_err(|e| eprintln!("ns ui: the room {} takes is not known: {e}", path.display()))
+        .ok()
 }
 
 /// Take away the worktree the body names, by `ns release-worktrees`, and answer whether it went,

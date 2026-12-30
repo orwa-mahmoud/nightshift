@@ -1,13 +1,15 @@
 //! Who already works the shift, and whether it can be started again.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use crate::planning::starting::Held;
+use crate::project::site::Site;
+use crate::shift::deadline;
+use crate::shift::fence;
+use crate::shift::fence::Occupant;
+use crate::shift::shift_records;
 use nightshift_domain::naming::slug;
 use nightshift_domain::punch::{shift_name, ItemState};
-use nightshift_infra::fence::Occupant;
-use nightshift_infra::site::Site;
-use nightshift_infra::starting::Held;
-use nightshift_infra::{deadline, fence, shift_records};
 
 use super::find::not_finished;
 use super::moving::start_lock;
@@ -45,14 +47,19 @@ pub(super) fn not_applied(r: &Run) -> Vec<String> {
     let (o, site) = (r.o, &r.site);
     let mut out = Vec::new();
     let runs_on = shift_records::session_host(site);
+    // The host's default connection is the one a worker started on none goes on with.
+    let told = |id: &str| crate::crew::agents_config::told(&runs_on, id).unwrap_or_default();
+    let connection = crate::crew::worker::connection(site, &runs_on).unwrap_or_default();
     let settings = first_line(&site.path("member-settings").unwrap_or_default());
     for (what, asked, has) in [
-        ("host", &o.host, runs_on),
+        ("host", &o.host, runs_on.clone()),
+        ("connection", &o.connection, told(&connection)),
         ("model", &o.model, shift_records::launch_model(site)),
         ("effort", &o.effort, shift_records::launch_effort(site)),
         ("settings", &o.settings, settings),
     ] {
-        if !asked.is_empty() && *asked != has {
+        let same = *asked == has || (what == "connection" && told(asked) == has);
+        if !asked.is_empty() && !same {
             let has = if has.is_empty() {
                 "what it was started with".to_owned()
             } else {
@@ -114,8 +121,12 @@ pub(super) fn started_anew(r: &Run) -> String {
 /// opens one again.
 fn something_to_do(shift: &str, list: &str) -> Result<(), u8> {
     let items = nightshift_domain::punch::items(list);
+    let any_open = items
+        .iter()
+        .enumerate()
+        .any(|(nth, i)| nightshift_domain::punch::item_is_open_work(list, nth, i));
     let any = |state: ItemState| items.iter().any(|i| i.state == state);
-    if any(ItemState::Open) || !any(ItemState::Stopped) {
+    if any_open || !any(ItemState::Stopped) {
         return Ok(());
     }
     Err(crate::verbs::refuse(
@@ -131,12 +142,12 @@ const LOOKS_EVERY: Duration = Duration::from_millis(200);
 /// Waits a short while for a worker that was told to stop, or has just ended the shift, to be gone.
 /// One that stays longer is refused by [`at_work`].
 fn let_leave(site: &Site) {
-    let until = Instant::now() + LEAVES_WITHIN;
-    while Instant::now() < until
+    let until = crate::system::clock::instant() + LEAVES_WITHIN;
+    while crate::system::clock::instant() < until
         && fence::site_paused(site)
         && matches!(fence::occupant(site), Some(Occupant::Worker(_)))
     {
-        std::thread::sleep(LOOKS_EVERY);
+        crate::system::clock::sleep(LOOKS_EVERY);
     }
 }
 
@@ -149,7 +160,7 @@ pub(super) fn going_on(site: &Site, shift: &str) -> Result<(String, String, Held
     let text = site
         .for_shift(shift)
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .unwrap_or_default();
     something_to_do(shift, &text)?;
     // Found by its identity or its name: the shift's own title is the plan's key, or is no key.

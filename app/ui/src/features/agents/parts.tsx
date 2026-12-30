@@ -1,12 +1,13 @@
 import type { AgentConnection, AgentInfo, AgentRefusal } from "@contracts/agents";
 import { AGENT_REFUSALS, CONNECTION_IDS, PLUGIN_STATES } from "@contracts/agents";
+import type { OldCopy } from "@contracts/updates";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Stack, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
 import { takeAnswer } from "@shared/api/take-answer";
 import { StateView } from "@shared/ui/StateView";
-import { useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
+import { accountOf, agentOn, useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
 import { useUpdates } from "@shared/updates/use-updates";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -51,12 +52,18 @@ export const Section = ({ title, children }: Readonly<{ title: string; children:
  * Whether the agent's shifts wait on its own Nightshift copy: the app read the copy, and it is missing,
  * has no core, or is too old for this app. A copy the app cannot inspect is not called either way.
  */
-export const shiftsWaitOnCopy = (agent: AgentInfo): boolean => agent.plugin.state !== PLUGIN_STATES.unknown && !(agent.plugin.installed && agent.plugin.compatible);
+export const shiftsWaitOnCopy = (agent: Pick<AgentInfo, "plugin">): boolean => agent.plugin.state !== PLUGIN_STATES.unknown && !(agent.plugin.installed && agent.plugin.compatible);
 
-export const PluginState = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+/** The agent's older copy of Nightshift, or its account's, when a newer one is out. */
+export const useOldCopy = (agent: AgentInfo, connection: AgentConnection | undefined): OldCopy | undefined => {
+  const account = accountOf(connection).connection ?? null;
+  return useUpdates().data?.plugin.old.find((copy) => copy.host === agent.host && copy.connection === account);
+};
+
+export const PluginState = ({ agent, connection }: Readonly<{ agent: AgentInfo; connection: AgentConnection | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
-  const { plugin } = agent;
-  const behind = useUpdates().data?.plugin.old.some((copy) => copy.host === agent.host) === true;
+  const { plugin } = agentOn(agent, connection);
+  const behind = useOldCopy(agent, connection) !== undefined;
   if (plugin.state === PLUGIN_STATES.skillsOnly) return <Badge variant="light" color="orange">{t("plugin.skillsOnly")}</Badge>;
   if (plugin.state === PLUGIN_STATES.unusable) return <Badge variant="light" color="orange">{t("plugin.unusable")}</Badge>;
   if (plugin.state === PLUGIN_STATES.unknown) return <Badge variant="light" color="yellow">{t("plugin.unknown")}</Badge>;

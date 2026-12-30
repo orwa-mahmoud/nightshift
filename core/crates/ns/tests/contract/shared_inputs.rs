@@ -86,7 +86,7 @@ fn every_file_compiled_in_from_outside_the_core_is_recorded_with_its_digest() {
         let text = fs::read_to_string(repo.join(&rel))
             .unwrap_or_else(|e| panic!("{rel} reads: {e}"))
             .replace("\r\n", "\n");
-        let digest = nightshift_domain::punch::digest_bytes(text.as_bytes());
+        let digest = nightshift_domain::digest::sha256_hex(text.as_bytes());
         lock += &[digest.as_str(), "  ", rel.as_str(), "\n"].concat();
     }
     let file = core.join("shared-inputs.lock");

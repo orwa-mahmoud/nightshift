@@ -140,6 +140,7 @@ impl Request {
             "dispatch" => Change::Dispatch {
                 plan_revision: text_of(f, "planRevision")?,
                 host: text_of(f, "host")?,
+                connection: optional_of(f, "connection")?,
                 model: optional_of(f, "model")?,
                 effort: optional_of(f, "effort")?,
                 representative: optional_of(f, "representative")?,

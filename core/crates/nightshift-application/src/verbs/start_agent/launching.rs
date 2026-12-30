@@ -1,16 +1,23 @@
 //! The agent's own process: the program its host runs, started, declared and told to the shift.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::crew::cast;
+use crate::crew::resources;
+use crate::crew::review_steps;
+use crate::crew::subagent_work;
+use crate::crew::worker;
+use crate::host::hosts;
+use crate::host::prompt::Prompt;
+use crate::host::usage;
+use crate::project::site::Site;
+use crate::shift::control;
+use crate::shift::gate_usage;
+use crate::shift::recovery;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::agent_line;
-use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::shift_records::AgentRole;
-use nightshift_infra::prompt::Prompt;
-use nightshift_infra::site::Site;
-use nightshift_infra::{
-    cast, control, gate_usage, hosts, recovery, resources, review_steps, subagent_work, usage,
-    worker,
-};
 
 use super::options::Opts;
 use super::{ok, Agent};
@@ -20,11 +27,11 @@ pub(super) fn launch(
     h: &Agent,
     custom: Option<&worker::Custom>,
     work: &Path,
-    scope: &str,
-    program: &str,
+    (scope, program): (&str, &str),
+    connection: &[(String, String)],
 ) -> Result<u32, u8> {
     let o = h.o;
-    let exe = std::env::current_exe().unwrap_or_default();
+    let exe = crate::system::env::current_exe().unwrap_or_default();
     let parent = h.parent.selected_shift().unwrap_or_default();
     let prompt = cast::prompt(&h.site, h.prompt()).map_err(|why| {
         let left = h.withdraw(work);
@@ -33,11 +40,12 @@ pub(super) fn launch(
             Some(&format!("run this again; {left}")),
         )
     })?;
-    let env: Vec<(String, String)> = h
+    let mut env: Vec<(String, String)> = h
         .serves()
         .map(|index| (resources::INDEX.to_owned(), index.to_string()))
         .into_iter()
         .collect();
+    env.extend(connection.iter().cloned());
     // The log keeps why, since nothing else is left of an agent that never ran.
     let refused = |why: &str, repair: &str| {
         h.log(&agent_line::line(
@@ -73,7 +81,7 @@ pub(super) fn launch(
         effort: &h.effort,
         extra: &o.extra,
         env: &env,
-        connection: "",
+        connection: &o.connection,
     };
     let pid = worker::start_background(&h.site, &spec).map_err(|e| {
         let (why, repair) = e.words(&o.host, program);
@@ -101,18 +109,16 @@ fn agents_close(h: &Agent) {
 
 /// A host CLI that exits at once never worked the item: it is cleared and refused.
 fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
-    if nightshift_infra::worker::stays_up(pid) {
+    if crate::crew::worker::stays_up(pid) {
         return Ok(());
     }
     let out = h.site.path("worker-output").unwrap_or_default();
     // One started again adds to the output of its earlier launch, which is not what ended this one.
     let from = worker::output_from(&h.site);
     let msg = worker::cli_text_from(&out, from);
-    let (why, said) = nightshift_infra::agents::leaving(
-        1,
-        &nightshift_infra::agents::last_words_from(&out, from),
-    );
-    nightshift_infra::agents::left(&h.site, why, said);
+    let (why, said) =
+        crate::crew::agents::leaving(1, &crate::crew::agents::last_words_from(&out, from));
+    crate::crew::agents::left(&h.site, why, said);
     h.log(&agent_line::line(
         &h.name,
         &format!("exited at once: {msg}"),
@@ -147,16 +153,17 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
     let punch = h
         .parent
         .path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .unwrap_or_default();
     let retry = crate::verbs::cli_repair(&h.o.host, &msg, &h.retry());
     let asked = |said: &str| Some(said.to_owned()).filter(|s| !s.is_empty());
-    let was = HostSeat {
+    let was = Seat {
         host: h.o.host.clone(),
+        connection: asked(&h.o.connection),
         model: asked(&h.model),
         effort: asked(&h.effort),
     };
-    let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &was)
+    let repair = crate::crew::agents::taken_over_by(&punch, &h.o.item, &was)
         .filter(|_| !h.role.reads_only())
         .map_or_else(
             || retry.clone(),
@@ -185,7 +192,7 @@ pub(super) fn host_program(
                 ));
             }
         };
-        if hosts::on_path(&program).is_none() {
+        if crate::system::process::on_path(&program).is_none() {
             return Err(crate::verbs::refuse(
                 &format!("worker {program} is not installed or not on PATH"),
                 Some(&format!(
@@ -253,7 +260,7 @@ pub(super) fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
             h.name
         ));
     }
-    let ends = nightshift_infra::keep_folder::said(&h.site);
+    let ends = crate::shift::keep_folder::said(&h.site);
     if !ends.is_empty() {
         ok(&format!("tell subagent {}: {ends}", o.subagent));
     }
@@ -262,7 +269,7 @@ pub(super) fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
         ok(&format!(
             "tell subagent {}: {}",
             o.subagent,
-            nightshift_infra::judging::orders(&h.parent, &h.shift(), &o.item, number)
+            crate::crew::judging::orders(&h.parent, &h.shift(), &o.item, number)
         ));
     }
     Ok(())
@@ -277,8 +284,8 @@ pub(super) fn finish(
     work: &Path,
     before: &[Option<String>],
 ) -> Result<(), u8> {
-    let stopped = h.parent.path("stop").is_some_and(|s| s.exists())
-        || h.site.path("stop").is_some_and(|s| s.exists());
+    let stopped = h.parent.path("stop").is_some_and(|s| s.is_there())
+        || h.site.path("stop").is_some_and(|s| s.is_there());
     if stopped {
         if let Err(e) = control::agent_stop(&h.parent, &h.name, "stopped with its shift") {
             eprintln!("start-agent: {e}");

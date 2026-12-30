@@ -9,15 +9,15 @@ import { oneOf } from "./requests";
 import { usePeople } from "./use-people";
 
 /** Who edits the plan while the council talks, one participant or the ones named. */
-export const EditingField = ({ value, participants, onChange }: Readonly<{ value: CouncilSettings["editing"] | undefined; participants: readonly CouncilParticipant[]; onChange: (change: CouncilSettingsChange) => void }>) => {
+export const EditingField = ({ value, participants, onChange }: Readonly<{ value: CouncilSettings["editing"]; participants: readonly CouncilParticipant[]; onChange: (change: CouncilSettingsChange) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const clearEditor = useClearButton({ label: t("council.settings.editor") });
   const { named, peopleWith } = usePeople(participants);
   // A mode that needs names waits for them before it is sent: the council refuses it without any.
   const [editingMode, setEditingMode] = useState<CouncilEditing | null>(null);
-  const editing = editingMode ?? value?.mode ?? null;
-  const editors = value?.mode === editing ? value.editors : [];
+  const editing = editingMode ?? value.mode;
+  const editors = value.mode === editing ? value.editors : [];
   const setEditing = (mode: CouncilEditing, chosen: readonly string[]) => {
     if (mode === COUNCIL_EDITING.named && chosen.length === 0) return;
     setEditingMode(null);
@@ -27,8 +27,7 @@ export const EditingField = ({ value, participants, onChange }: Readonly<{ value
     <Stack gap={4}>
       <Select
         label={t("council.settings.editing")}
-        {...(named ? {} : { description: t("council.settings.namedLater") })}
-        placeholder={t("council.settings.councilDefault")}
+        description={named ? t("council.settings.editingHint") : t("council.settings.namedLater")}
         data={Object.values(COUNCIL_EDITING).map((option) => ({ value: option, label: t(`council.settings.editings.${option}`), disabled: option === COUNCIL_EDITING.named && !named }))}
         value={editing}
         onChange={(next) => {

@@ -66,11 +66,12 @@ stacks beside it. A folder's `README.md` names its group. The H1 is
 Notes, in that order. Detect carries one `Match:` line: `stack`, `plugin`, or `fallback`. An optional
 Example after Notes shows what a passing item gate prints; the app shows it as the entry's picture.
 
-An owner adds a stack without a pull request: in this project's `.nightshift/catalogs/gates/`,
-in the user folder for every project (`$XDG_CONFIG_HOME/nightshift/catalogs/gates` on POSIX,
-`%APPDATA%\nightshift\catalogs\gates` on Windows), or in a folder named by
-`catalogs.gates.paths`. A new one starts as a copy of the template in force
-(`ns catalog-index --catalog gates --template`) named `<key>.md`, `catalogs.gates.template` names the owner's own template, and
+An owner adds a stack without a pull request: in the user folder for every project
+(`$XDG_CONFIG_HOME/nightshift/catalogs/gates` on POSIX, `%APPDATA%\nightshift\catalogs\gates` on Windows),
+in this project's `.nightshift/catalogs/gates/` for this one only, or in a folder of entries:
+`ns catalog add-folder` names one for every project, `catalogs.gates.paths` one for this project. A new one
+starts as a copy of the template in force (`ns catalog-index --catalog gates --template`) named `<key>.md`.
+`ns catalog template` or `catalogs.gates.template` names the owner's own template, and
 `ns catalog-index --catalog gates --check-draft FILE` checks what Nightshift reads from a draft.
 [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#catalogs) lists the precedence.
 Every catalog works the same way: [Add to a catalog](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/add-to-a-catalog.md).

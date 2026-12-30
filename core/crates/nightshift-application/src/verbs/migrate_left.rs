@@ -5,9 +5,10 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::installed::plugin;
+use crate::project::site::Site;
+use crate::record::older_records;
 use nightshift_domain::migrate::Record;
-use nightshift_infra::site::Site;
-use nightshift_infra::{older_records, plugin};
 
 use crate::app::history;
 

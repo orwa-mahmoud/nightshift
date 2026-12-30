@@ -6,8 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::scaffold::RULES_TEMPLATE;
-use nightshift_infra::workspace::LINK_FILE;
+use nightshift_application::project::scaffold::RULES_TEMPLATE;
+use nightshift_application::project::workspace::LINK_FILE;
 use serde_json::Value;
 
 use crate::records_choice::Bench;

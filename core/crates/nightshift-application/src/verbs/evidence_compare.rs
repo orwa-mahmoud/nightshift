@@ -1,9 +1,10 @@
 //! `ns evidence-compare`: score one baseline against the findings ledger as it stands now.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
-use nightshift_infra::evidence_compare::run as compare;
-use nightshift_infra::site::Site;
+use crate::project::site::Site;
+use crate::receipt::evidence_compare::run as compare;
 
 const USAGE: &str = "usage: ns evidence-compare --project DIR --baseline ID [--json|--md]";
 
@@ -50,7 +51,7 @@ pub fn run(args: &[String]) -> u8 {
         return usage();
     }
     let Ok(dir) =
-        nightshift_infra::paths::resolved(Path::new(&project)).map(|d| d.is_dir().then_some(d))
+        crate::system::fs::resolved(Path::new(&project)).map(|d| d.holds_folder().then_some(d))
     else {
         return die(&format!("cannot read {project}"), 2);
     };

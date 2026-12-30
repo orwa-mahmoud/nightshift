@@ -1,3 +1,4 @@
+import type { Seat } from "@contracts/agents";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import type { Plan, PlanOrder, PlanWork } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
@@ -9,8 +10,9 @@ import { StateView } from "@shared/ui/StateView";
 import { IconArrowsSplit2, IconHelpCircle, IconHourglass, IconListNumbers, IconSparkles, type Icon } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
-import { TeamSettings } from "./TeamSettings";
+import { useAgentTitle } from "@shared/agents/use-agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
+import { modelNameOf } from "@shared/models/models";
 
 interface OrderLine {
   readonly key: string;
@@ -35,9 +37,11 @@ const useOrderLines = (order: PlanOrder): readonly OrderLine[] => {
   ];
 };
 
-const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
+const Order = ({ order, onNameFiles }: Readonly<{ order: PlanOrder; onNameFiles: (item: number) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
   const lines = useOrderLines(order);
+  const [firstUnclear] = order.unclear;
   if (lines.length === 0) return null;
   return (
     <Stack gap="xs" data-testid="plan-order">
@@ -54,6 +58,11 @@ const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
           </Text>
         </Group>
       ))}
+      {firstUnclear !== undefined && (
+        <Button size="compact-xs" variant="subtle" style={{ alignSelf: "flex-start" }} onClick={() => { onNameFiles(firstUnclear); }}>
+          {t("order.unclear.name", { item: firstUnclear })}
+        </Button>
+      )}
     </Stack>
   );
 };
@@ -62,8 +71,12 @@ const Order = ({ order }: Readonly<{ order: PlanOrder }>) => {
 const History = ({ projectId, history }: Readonly<{ projectId: string; history: PlanWork["history"] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
-  const nameOf = useSeatName(projectId);
+  const seatName = useSeatName(projectId);
+  const titleOf = useAgentTitle();
   const known = history.filter((each) => each.enough);
+  const shortName = ({ host, model }: Seat): string => [titleOf(host), modelNameOf(model ?? "")].filter((part) => part !== null).join(" · ");
+  // Two variants of one model share their short name, so each keeps its own words.
+  const nameOf = (seat: Seat): string => (known.filter((each) => shortName(each.seat) === shortName(seat)).length === 1 ? shortName(seat) : seatName(seat));
   if (known.length === 0) return null;
   return (
     <Stack gap={2} data-testid="plan-history">
@@ -80,10 +93,10 @@ const History = ({ projectId, history }: Readonly<{ projectId: string; history: 
 };
 
 /**
- * Who works on what: the Coordinator and its Builders, what can run at the same time and why, and an
+ * How the items are worked: what can run at the same time and why, how each model did before, and an
  * agent's suggestion of a model for each item. Nothing suggested reaches the plan until it is taken.
  */
-export const WhoWorks = ({ projectId, plan, work }: Readonly<{ projectId: string; plan: Plan; work: PlanWork }>) => {
+export const WhoWorks = ({ projectId, plan, work, onNameFiles }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; /** Opens an item where the files it touches are written. */ onNameFiles: (item: number) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("suggest.needsAgent"), { plugin: false });
   const taking = useActionClick(PLAN_ACTIONS.accept);
@@ -94,8 +107,7 @@ export const WhoWorks = ({ projectId, plan, work }: Readonly<{ projectId: string
   const problem = failure ?? taking.problem ?? ignoring.problem;
   return (
     <Stack gap="lg" data-testid="who-works">
-      <TeamSettings />
-      <Order order={work.order} />
+      <Order order={work.order} onNameFiles={onNameFiles} />
       <History projectId={projectId} history={work.history} />
       <Group gap="xs">
         <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={start.isPending} disabled={isEmpty} onClick={() => { start.mutate(t("suggest.message", { name: plan.name, key: plan.key })); }}>

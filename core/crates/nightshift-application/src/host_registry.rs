@@ -8,13 +8,17 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 
 use serde_json::{json, Value};
 
+use crate::crew::agents_config;
+use crate::crew::offered_models;
+use crate::crew::tool_selection;
+use crate::host::accounts;
+use crate::host::host_adapter::HostAdapter;
+use crate::host::hosts::{self, Listing, Registration};
+use crate::system::keychain;
 use nightshift_domain::agent_identity::{
     self as identity, Config, Connection, Kind, API_KEY, SIGN_IN,
 };
 use nightshift_domain::attachment::{ImageBy, Reach, Takes};
-use nightshift_infra::host_adapter::HostAdapter;
-use nightshift_infra::hosts::{self, Listing, Registration};
-use nightshift_infra::{agents_config, keychain, offered_models, tool_selection};
 
 use crate::app::connectors::{self, Agent, Hooks, Launch, Spawner};
 use crate::watchman::WatchHost;
@@ -250,7 +254,7 @@ pub fn offers(host: &str) -> Option<Offers> {
     let adapter = hosts::adapter(host)?;
     let set = |name| hosts::field(host, name).is_some_and(|v| !v.is_empty());
     let capabilities = of(host);
-    let headless = nightshift_infra::worker::plannable(adapter);
+    let headless = crate::crew::worker::plannable(adapter);
     Some(Offers {
         chat: capabilities.chat.is_some(),
         worker: capabilities.watchman.is_some() && headless,
@@ -407,7 +411,7 @@ fn listed(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&asked)
-        .filter(|(at, _)| at.elapsed() < LISTED_FOR)
+        .filter(|(at, _)| crate::system::clock::since(*at) < LISTED_FOR)
         .map(|(_, listing)| listing.clone());
     if kept.is_some() {
         return kept;
@@ -417,7 +421,7 @@ fn listed(
         LISTED
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(asked, (std::time::Instant::now(), listing.clone()));
+            .insert(asked, (crate::system::clock::instant(), listing.clone()));
     }
     Some(listing)
 }
@@ -427,6 +431,7 @@ fn offers_json(host: &str) -> Value {
     offers(host).map_or(Value::Null, |o| {
         json!({
             "chat": o.chat, "shift": o.worker, "schedule": o.schedule,
+            "accounts": accounts::variable(host).is_some(),
             "signInProbe": set("AUTH_ARGS"), "apiKey": set("KEY_ENV"),
             "pluginInstall": set("PLUGIN_INSTALL"),
             "chatEffort": o.chat_effort.key(), "shiftEffort": o.worker_effort.key(),
@@ -434,6 +439,24 @@ fn offers_json(host: &str) -> Value {
             "toolSelection": tool_selection::selects(host),
         })
     })
+}
+
+/// The environment `connection` of `host` runs with: its own settings, its account's, and with
+/// `keychain_ok` its saved key.
+fn environment_of(
+    host: &str,
+    connection: &Connection,
+    config: &Config,
+    keychain_ok: bool,
+) -> Vec<(String, String)> {
+    let mut env = connection.environment.clone();
+    env.extend(accounts::environment(host, &connection.id, config));
+    if let (true, Some(variable)) = (keychain_ok, &connection.key_variable) {
+        if let Ok(Some(key)) = keychain::read(&agents_config::key_account(host, &connection.id)) {
+            env.push((variable.clone(), key));
+        }
+    }
+    env
 }
 
 /// What the probes and the configuration say about one host: its CLI, its connections with their
@@ -445,15 +468,7 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
     let adapter = hosts::adapter(host)?;
     let keychain_ok = keys && keychain::available().is_ok();
     let mut all = connections(host, config);
-    let environment = |c: &Connection| {
-        let mut env = c.environment.clone();
-        if let (true, Some(variable)) = (keychain_ok, &c.key_variable) {
-            if let Ok(Some(key)) = keychain::read(&agents_config::key_account(host, &c.id)) {
-                env.push((variable.clone(), key));
-            }
-        }
-        env
-    };
+    let environment = |c: &Connection| environment_of(host, c, config, keychain_ok);
     let sign_in_env = all
         .iter()
         .find(|c| c.id == SIGN_IN)
@@ -505,6 +520,11 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         .map(|(c, key)| {
             let mut v = c.to_json();
             v["hasKey"] = json!(key);
+            v["account"] = Value::Null;
+            if c.is_account() {
+                let (signed_in, until) = hosts::sign_in_with(host, &environment(c));
+                v["account"] = json!({ "signedIn": signed_in, "signedInUntil": until });
+            }
             v
         })
         .collect();

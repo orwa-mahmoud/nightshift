@@ -783,10 +783,12 @@ dependencies = [
 name = "nightshift-application"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "nightshift-domain",
  "nightshift-infra",
  "regex",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

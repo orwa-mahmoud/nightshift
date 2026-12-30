@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::usage;
+use nightshift_application::host::usage;
 
 fn shell(call: &str, args: &[&str]) -> (String, bool) {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");

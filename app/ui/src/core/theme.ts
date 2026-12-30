@@ -115,8 +115,8 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
       Badge: Badge.extend({ defaultProps: { variant: "light" }, styles: { root: { flexShrink: 0 } } }),
       /** Every table in the app, the lists' and the small ones inside a page, has this one look. */
       Table: Table.extend({ classNames: { ...(table.table === undefined ? {} : { table: table.table }), ...(table.head === undefined ? {} : { th: table.head }) } }),
-      /** A note that can be closed has an icon for it; its name is what a screen reader says for it. */
-      Alert: Alert.extend({ defaultProps: { closeButtonLabel: closeLabel } }),
+      /** A note that can be closed has an icon for it; its name is what a screen reader says for it. A long line inside scrolls or wraps there, and never makes the note wider than its place. */
+      Alert: Alert.extend({ defaultProps: { closeButtonLabel: closeLabel }, styles: { body: { minWidth: 0 } } }),
       /** A dialog's name is its largest heading. Its close button is an icon; its name is what a screen reader says for it. */
       Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600, lineHeight: "var(--mantine-line-height)" }, content: { scrollPaddingBlock: DIALOG_ENDS } } }),
       /** A window that opens beside its button keeps within the page of a narrow phone, whatever width it asks for. */

@@ -1,13 +1,14 @@
 //! `ns shift-policy`: read and write the three policy files, and print the one resolved view.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, workspace_root};
+use crate::rules::policy_view;
+use crate::rules::rule_change;
 use nightshift_domain::policy::ShiftPolicy;
-use nightshift_infra::policy_view;
-use nightshift_infra::rule_change;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{no_records, workspace_root};
 
 const USAGE: &str = include_str!("../../usage/shift-policy.txt");
 
@@ -106,7 +107,7 @@ pub fn run(args: &[String]) -> u8 {
         .project
         .clone()
         .unwrap_or_else(super::default_project);
-    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
+    let Ok(host) = crate::system::fs::resolved(&project) else {
         return die(&format!("cannot cd to {}", project.display()), 1);
     };
     let workspace = match workspace_root(&host) {
@@ -147,13 +148,13 @@ fn set(site: &Site, args: &Args) -> u8 {
     } else {
         match fs::read_to_string(from) {
             Ok(text) => text,
-            Err(_) if !std::path::Path::new(from).is_file() => {
+            Err(_) if !std::path::Path::new(from).holds_file() => {
                 return die(&format!("no such file: {from}"), 1)
             }
             Err(e) => return die(&format!("cannot read {from}: {e}"), 2),
         }
     };
-    match nightshift_infra::policy_write::set(site, &candidate) {
+    match crate::rules::policy_write::set(site, &candidate) {
         Ok(path) => {
             println!("{}", path.display());
             0
@@ -215,16 +216,13 @@ fn read_defaults(site: &Site) -> (nightshift_domain::defaults::Defaults, bool) {
 }
 
 fn defaults_set(site: &Site, args: &Args) -> u8 {
-    if !site.state().root().is_dir() {
+    if !site.state().root().holds_folder() {
         return die(
             &format!("{} — run setup first", no_records(site.workspace())),
             2,
         );
     }
-    if site
-        .path("armed")
-        .is_some_and(|a| fs::symlink_metadata(a).is_ok())
-    {
+    if site.path("armed").is_some_and(|a| a.is_named()) {
         return die(
             "refuse to write the shift policy while the shift is armed — park the need",
             4,
@@ -281,7 +279,7 @@ fn apply_choices(args: &Args, d: &mut nightshift_domain::defaults::Defaults) -> 
 /// Set the choices in the shift block of `rules.json`, every other key kept, sorted and indented.
 fn write_shift_block(site: &Site, d: &nightshift_domain::defaults::Defaults) -> u8 {
     let rules_file = site.path("rules").unwrap_or_default();
-    if !rules_file.is_file() {
+    if !rules_file.holds_file() {
         return die(
             &format!(
                 "no owner rules file at {} — run setup first",
@@ -314,7 +312,7 @@ fn write_shift_block(site: &Site, d: &nightshift_domain::defaults::Defaults) -> 
     if nightshift_domain::rules::scan(&next).is_err() {
         return die("the updated owner file would not load", 2);
     }
-    if nightshift_infra::write::replace(&rules_file, &next).is_err() {
+    if crate::system::write::replace(&rules_file, &next).is_err() {
         return die(&format!("cannot write {}", rules_file.display()), 2);
     }
     println!("{}", rules_file.display());

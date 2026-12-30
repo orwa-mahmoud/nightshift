@@ -61,8 +61,6 @@ interface OfferOptions {
   /** What the seat is picked for, and the project it is about: each may have its own order of models. */
   readonly role?: ModelRole;
   readonly projectId?: string | null;
-  /** Whether an agent's other connections can be picked too. */
-  readonly connections?: boolean;
   /** The agents the project added that can be picked too: each runs its own command, with no model or effort to choose. */
   readonly added?: readonly string[];
 }
@@ -84,11 +82,11 @@ const agentFlagOf = (agent: AgentInfo, connection: AgentConnection | undefined, 
 };
 
 /** What a seat's agent, model and effort can be, each following the one before it. */
-export const useSeatOffer = (seat: SeatParts, { use, role, projectId, connections = true, added = NONE_ADDED }: OfferOptions): SeatOffer => {
+export const useSeatOffer = (seat: SeatParts, { use, role, projectId, added = NONE_ADDED }: OfferOptions): SeatOffer => {
   const { overview, entries, agents } = useAgents();
   const titleOf = useAgentTitle();
   const preferences = useModelPreferences();
-  const offered = useAgentChoices({ connections, needs: use, keep: [seat.host] });
+  const offered = useAgentChoices({ connections: true, needs: use, keep: [seat.host] });
   const named = seatOf(seat.host);
   const entry = entries.find((candidate) => candidate.host === named?.host);
   const agent = entry?.query.data;

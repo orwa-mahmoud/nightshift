@@ -1,6 +1,7 @@
 //! The folder picker: a browser cannot hand over a real path, so the server lists folders. It
 //! lists; it never writes.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
 use super::projects::Ids;
@@ -81,15 +82,15 @@ pub fn resolve_in(project: &Path, input: &str, home: &Path) -> Result<PathBuf, S
     if input.trim().contains(char::is_control) {
         return Err("a folder path cannot hold a line break or a tab".into());
     }
-    Ok(nightshift_infra::paths::tidy(&project.join(folder)))
+    Ok(crate::project::paths::tidy(&project.join(folder)))
 }
 
 /// The names in `folder` that `wanted` takes, sorted without regard to case.
 fn names(
     folder: &Path,
-    wanted: impl Fn(&std::fs::DirEntry, &str) -> bool,
+    wanted: impl Fn(&crate::system::fs::DirEntry, &str) -> bool,
 ) -> Result<Vec<String>, String> {
-    let mut names: Vec<String> = std::fs::read_dir(folder)
+    let mut names: Vec<String> = crate::system::fs::read_dir(folder)
         .map_err(|e| format!("the folder {} cannot be read: {e}", folder.display()))?
         .filter_map(Result::ok)
         .filter_map(|e| {
@@ -110,14 +111,16 @@ pub fn list(path: Option<&str>, files: bool, home: &Path) -> Result<Listing, Str
     let folder = resolve(path.unwrap_or(&home.display().to_string()), home)?;
     let ids = Ids::read();
     let entries = names(&folder, |e, name| {
-        (files || !name.starts_with('.')) && e.file_type().is_ok_and(|t| t.is_dir())
+        (files || !name.starts_with('.'))
+            && e.file_type()
+                .is_ok_and(nightshift_domain::ports::files::Kind::is_dir)
     })?
     .into_iter()
     .map(|name| {
         let p = folder.join(&name);
         let path = p.display().to_string();
         Entry {
-            has_nightshift: nightshift_infra::workspace::records_folder(&p).is_dir(),
+            has_nightshift: crate::project::workspace::records_folder(&p).holds_folder(),
             project: ids.of_folder(&path),
             path,
             name,
@@ -125,7 +128,7 @@ pub fn list(path: Option<&str>, files: bool, home: &Path) -> Result<Listing, Str
     })
     .collect();
     let files = files
-        .then(|| names(&folder, |e, _| e.path().is_file()))
+        .then(|| names(&folder, |e, _| e.path().holds_file()))
         .transpose()?
         .map(|names| {
             names

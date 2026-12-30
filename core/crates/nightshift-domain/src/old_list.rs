@@ -61,6 +61,7 @@ pub fn entries(text: &str, shift: &Shift) -> Vec<Entry> {
                 item,
                 created,
                 answered,
+                ..Context::default()
             },
         });
     }
@@ -94,12 +95,12 @@ impl Entry {
     }
 }
 
-/// The folder of the filed shift that keeps the list at `rel`: `<archive>/<shift>`, or
+/// The folder of the filed shift that keeps the list called `name` at `rel`: `<archive>/<shift>`, or
 /// `<archive>/<group>/runs/<shift>` for a shift that stays in its group's folder. `None` for any
 /// other file. Both paths are relative to the records folder.
 #[must_use]
-pub fn shift_folder<'r>(rel: &'r str, archive: &str) -> Option<&'r str> {
-    let folder = rel.strip_suffix(LIST)?.strip_suffix('/')?;
+pub fn shift_folder<'r>(rel: &'r str, name: &str, archive: &str) -> Option<&'r str> {
+    let folder = rel.strip_suffix(name)?.strip_suffix('/')?;
     let folder = folder.strip_suffix(INBOX).unwrap_or(folder);
     let inside = folder.strip_prefix(archive)?.strip_prefix('/')?;
     let parts: Vec<&str> = inside.split('/').collect();
@@ -126,13 +127,40 @@ fn with_words_under<'l>(lines: &[&'l str]) -> Vec<&'l str> {
     out
 }
 
+/// How a list becomes the page that leads to its records.
+pub struct PageOf<'p> {
+    /// The title of a page that has none.
+    pub heading: &'p str,
+    /// What the page says above its tables: how a record is answered, and, on a page that takes
+    /// entries, what one typed below its rule becomes. A page drawn before is known by the first.
+    pub head: &'p str,
+    pub below: &'p str,
+    pub read: fn(&str) -> crate::inbox::Inbox,
+    /// Whether a line above the rule is a person's, and so stays.
+    pub is_a_persons: &'p dyn Fn(&&str) -> bool,
+}
+
 /// The list `text` as the page that leads to its decisions: what stood above them, `tables`, and
 /// below the rule everything else it held, without the entries that start on the lines `filed`.
 #[must_use]
 pub fn page(text: &str, filed: &[usize], tables: &str) -> String {
+    let of = PageOf {
+        heading: "# Parking lot",
+        head: PAGE_HEAD,
+        below: "",
+        read: read_lot,
+        is_a_persons: &|_| true,
+    };
+    page_of(text, filed, tables, &of)
+}
+
+/// The list `text` as the page `of` says, with `tables` between what stood above its records and
+/// everything else it held, without the entries that start on the lines `filed`.
+#[must_use]
+pub fn page_of(text: &str, filed: &[usize], tables: &str, of: &PageOf<'_>) -> String {
     let text = text.replace("\r\n", "\n");
     let lines: Vec<&str> = text.split_terminator('\n').collect();
-    let list = read_lot(&text);
+    let list = (of.read)(&text);
     let first = list.entries().map(|(start, _)| start).next();
     let edge = list
         .rule
@@ -141,7 +169,8 @@ pub fn page(text: &str, filed: &[usize], tables: &str) -> String {
     // A page drawn before is drawn again from its opening on.
     let above: Vec<&str> = lines[..edge]
         .iter()
-        .take_while(|line| !line.starts_with(PAGE_HEAD))
+        .take_while(|line| !line.starts_with(of.head))
+        .filter(|line| (of.is_a_persons)(line))
         .copied()
         .collect();
     let gone = |line: usize| {
@@ -160,13 +189,15 @@ pub fn page(text: &str, filed: &[usize], tables: &str) -> String {
     let above = with_words_under(&above).join("\n");
     let above = above.trim_end();
     let heading = if above.lines().any(|line| line.starts_with("# ")) {
-        ""
+        String::new()
     } else {
-        "# Parking lot\n\n"
+        format!("{}\n\n", of.heading)
     };
     let gap = if above.is_empty() { "" } else { "\n\n" };
     let below = if left.is_empty() { "" } else { "\n" };
-    format!("{heading}{above}{gap}{PAGE_HEAD}\n\n{tables}---\n{below}{left}")
+    let head = [of.head, of.below].join(" ");
+    let head = head.trim_end();
+    format!("{heading}{above}{gap}{head}\n\n{tables}---\n{below}{left}")
 }
 
 #[cfg(test)]
@@ -293,7 +324,7 @@ Read the plan before you answer.
             ("shifts/night/inbox/parking-lot.md", None),
             ("archive/night/inbox/snag-log.md", None),
         ] {
-            assert_eq!(shift_folder(rel, "archive"), folder, "{rel}");
+            assert_eq!(shift_folder(rel, super::LIST, "archive"), folder, "{rel}");
         }
     }
 }

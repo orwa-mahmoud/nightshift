@@ -5,10 +5,14 @@
 //! back from there, the next call starts one outside in its place. The conversation is told, with
 //! the exact command when it could not be done.
 
-use nightshift_infra::site::Site;
-use nightshift_infra::{
-    fence, hosts, lease, shift_log, shift_records, watchman_start, worker_block,
-};
+use crate::crew::worker_block;
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::shift::fence;
+use crate::shift::lease;
+use crate::shift::shift_log;
+use crate::shift::shift_records;
+use crate::shift::watchman_start;
 
 use super::Hook;
 use crate::verbs::start_watchman;
@@ -20,8 +24,7 @@ fn worker_holds(site: &Site) -> bool {
 
 /// Whether the hook fired in the shift's own conversation.
 fn own(hook: &Hook, site: &Site, session: &str) -> bool {
-    shift_records::session_host(site) == hook.host
-        && nightshift_infra::pulse::owner_ok(site, session)
+    shift_records::session_host(site) == hook.host && crate::host::pulse::owner_ok(site, session)
 }
 
 /// Bring the watchman back when this tool call is the first of the owner's turn after a blocked
@@ -30,7 +33,8 @@ pub fn after_block(hook: &Hook, site: &Site, session: &str) -> String {
     let Some(nonce) = worker_block::launch(site) else {
         return String::new();
     };
-    let worker = std::env::var_os("NIGHTSHIFT_LEASE_NONCE").is_some_and(|n| !n.is_empty());
+    let worker =
+        crate::system::env::var_os("NIGHTSHIFT_LEASE_NONCE").is_some_and(|n| !n.is_empty());
     let owners = !worker && !super::revival() && own(hook, site, session);
     if !owners || worker_holds(site) || !watchman_start::wanted(site) {
         return String::new();

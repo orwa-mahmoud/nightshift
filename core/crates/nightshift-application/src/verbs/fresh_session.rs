@@ -7,14 +7,17 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::crew::worker;
+use crate::host::conversation_size;
+use crate::host::host_adapter::{self, HostAdapter};
+use crate::host::hosts;
+use crate::installed::plugin;
+use crate::project::site::Site;
+use crate::rules::rules_loader::{load_read_only, NoNotice, Strictness};
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::conversation_size::ConversationSize;
-use nightshift_domain::plan_records::HostSeat;
-use nightshift_infra::host_adapter::{self, HostAdapter};
-use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
-use nightshift_infra::site::Site;
-use nightshift_infra::{conversation_size, hosts, plugin, worker};
 
 use crate::casting;
 
@@ -47,8 +50,8 @@ pub(super) struct ChosenAgent {
 impl ChosenAgent {
     /// The agent on `seat`, as `by` chose it; `None` when that is no more than `here`, the
     /// conversation's own host, which leaves the model and the effort to the conversation.
-    pub(super) fn on(seat: HostSeat, by: ChosenBy, here: &str) -> Option<Self> {
-        let is_conversations = seat.model.is_none() && seat.effort.is_none() && seat.host == here;
+    pub(super) fn on(seat: Seat, by: ChosenBy, here: &str) -> Option<Self> {
+        let is_conversations = seat == Seat::legacy(here, None, None);
         (!is_conversations).then(|| Self {
             by,
             said: casting::says(seat).1,
@@ -147,12 +150,13 @@ impl Measured {
         agent: Option<&'a ChosenAgent>,
         works_in: &Path,
     ) -> Result<Offer<'a>, Unstartable<'a>> {
-        let host = agent
-            .and_then(|agent| agent.said.seat.as_ref())
-            .map_or(self.here.as_str(), |seat| seat.host.as_str());
+        let seat = agent
+            .and_then(|agent| agent.said.seat.clone())
+            .unwrap_or_else(|| Seat::legacy(&self.here, None, None));
+        let host = seat.host.as_str();
         let elsewhere = agent.filter(|_| host != self.here);
         let unready = checked.iter().find_map(|site| {
-            worker::unready(site, host, plugin::root().as_deref()).map(|why| (site, why))
+            worker::unready(site, &seat, plugin::root().as_deref()).map(|why| (site, why))
         });
         let no_background = match (unready, elsewhere) {
             (Some((site, why)), Some(agent)) => {

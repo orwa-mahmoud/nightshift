@@ -18,9 +18,9 @@ const open = (left: LeftWorktree[]) => {
   const sent: unknown[] = [];
   stubFetch(({ url, method, body }) => {
     if (!url.endsWith("/worktrees-left")) return Response.json({ projects: [] });
-    if (method !== "POST") return Response.json({ worktrees: left });
+    if (method !== "POST") return Response.json({ gives: [], worktrees: left });
     sent.push(body);
-    return Response.json({ removed: true, said: "ok", worktrees: [] });
+    return Response.json({ removed: true, said: "ok", worktrees: [], gives: [] });
   });
   const catalog = new ActionCatalog();
   renderWithProviders(<MemoryRouter><StayedWorktrees projectId="p1" shiftIds={["night"]} /></MemoryRouter>, { catalog });

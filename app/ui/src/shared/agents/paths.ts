@@ -15,8 +15,8 @@ const at = (params: Readonly<Record<string, string>>) => `/agents?${new URLSearc
 /** The agents page, which other pages link to when an agent needs setting up. */
 export const AGENTS_PAGE_PATHS = {
   all: "/agents",
-  /** The page with one agent's window open. */
-  one: (host: string) => at({ [AGENT_PARAM]: host }),
+  /** The page with one agent's window open, on its connection `id` or its default one. */
+  one: (host: string, id?: string) => at({ [AGENT_PARAM]: host, ...(id === undefined ? {} : { [CONNECTION_PARAM]: id }) }),
   /** That window with the form of the connection `id` open. */
   edit: (host: string, id: string) => at({ [AGENT_PARAM]: host, [CONNECTION_PARAM]: id, [EDIT_PARAM]: "" }),
   /** The page with the window that adds a connection to `host` open. */

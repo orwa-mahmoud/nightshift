@@ -4,6 +4,7 @@
     "dir": "ltr",
     "script": "latin"
   },
+  "upTo": "up to {{size}}",
   "runRefused": "Nightshift did not do that. {{why}}",
   "errors": {
     "unauthorized": "This browser is not signed in to Nightshift.",
@@ -11,7 +12,7 @@
     "forbidden-host": "The app only answers on this computer's own address.",
     "not-found": "That page does not exist.",
     "internal": "Something went wrong on the app's side. The details are in the terminal where it runs.",
-    "network": "The app is not answering. Check that it is still running in the terminal.",
+    "network": "That did not reach the app. Try it again.",
     "invalid-settings": "That setting was not saved because the app does not accept the value. Choose or enter another one.",
     "unsupported-image": "Use a WebP, PNG or JPEG image.",
     "image-too-large": "That image is too large. Use one under 15 MB.",
@@ -23,6 +24,7 @@
     "ns-refused": "Nightshift refused that change.",
     "shift-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
     "shift-file-open": "Not archived: a file in this shift is open in another program. Nothing was moved. Close it and click Archive again.",
+    "shift-program-stays": "Not archived: a program was asked to close and still runs. Nothing was moved. Shut it down, or keep the folder, then archive again.",
     "folder-untrusted": "The agent works only in folders you trust, and this project's folder is not trusted yet. Trust it when you start the plan.",
     "decision-answered": "Another answer to this decision took effect first.",
     "plan-changed": "This part of the plan changed since it was opened.",
@@ -32,6 +34,7 @@
     "skill-name-needed": "This skill needs another short name: you already have one of that name, or its own cannot be used.",
     "not-a-skill": "There is no skill in that. A skill's SKILL.md opens with a header that gives its name and says what it is for.",
     "attachments-refused": "The message was not sent because an attachment cannot go with it. Each one at fault is marked: remove it, or put the file back and send again.",
+    "file-changed": "The file changed after you opened it, so your change was not saved. Copy your text, then read the file again.",
     "update-failed": "The new screens could not be installed, so you keep the ones you have. The reason is in the terminal where the app runs.",
     "invalid-branch": "That branch name cannot be used, so nothing started. Choose another, or let the agent decide.",
     "plan-not-saved": "The plan was not saved, because its file could not be written. Check that the project's folder can be written to and has room, then try again.",
@@ -43,6 +46,7 @@
     "backHome": "Back to projects"
   },
   "fileOpenIn": "Not archived: a file in this shift is open in {{program}}. Nothing was moved. Close it and click Archive again.",
+  "programStays": "Not archived: {{program}} was asked to close and still runs. Nothing was moved. Shut it down in the list of what runs, or keep the folder, then archive again.",
   "tableTools": {
     "search": "Search",
     "sort": "Sort",
@@ -95,11 +99,13 @@
     "projects": "Projects",
     "settings": "Settings",
     "decisions": "Decisions",
+    "findings": "Findings",
     "usage": "Usage",
     "agents": "Agents",
     "characters": "Characters",
     "delegations": "Delegations",
     "attestation": "Signatures",
+    "memories": "Saved memories",
     "schedules": "Schedules",
     "health": "Health",
     "catalogs": "Catalogs"
@@ -115,7 +121,8 @@
       "usage": "Usage",
       "health": "Health",
       "archive": "Archive",
-      "settings": "Settings"
+      "settings": "Settings",
+      "catalogs": "Catalogs"
     },
     "missing": "That project is not in your project list."
   },
@@ -270,7 +277,18 @@
     "agents_other": "{{count}} agents",
     "has": "The computer has {{amount}}",
     "unread": "Could not be read",
-    "openSetting": "Open the setting"
+    "openSetting": "Open the setting",
+    "atMost": "at most {{amount}}",
+    "limits": {
+      "atMost": "at most",
+      "inPart": "read only part of the time",
+      "recordsOnly": "records only"
+    },
+    "why": {
+      "atMost": "Memory that several programs share is counted in each of them, so the shift took less than this.",
+      "inPart": "The memory could not be read all the time, so a higher moment may be missing.",
+      "recordsOnly": "The shift worked in the project's own folder, so only its records are counted."
+    }
   },
   "unsaved": {
     "title": "Close without saving?",
@@ -322,5 +340,11 @@
     "alt": "Diagram",
     "open": "Open the diagram at full size",
     "failed": "This diagram could not be drawn, so its text is shown."
+  },
+  "openCount_one": "{{count}} open",
+  "openCount_other": "{{count}} open",
+  "unsigned": {
+    "title": "Saved, but not signed",
+    "body": "What you did counts. Only your signature is missing from it."
   }
 }

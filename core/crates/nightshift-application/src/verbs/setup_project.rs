@@ -3,14 +3,14 @@
 //! and the composition defaults. Each step is the verb a person would run, so the app's setup
 //! screen and a terminal set a project up the same way. Exit 0 set up, 1 usage, 2 a step refused.
 
-use std::fs;
+use crate::system::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::repositories::{choose, Chosen};
-use nightshift_infra::rule_change::{self, Scope};
-use nightshift_infra::site::Site;
-use nightshift_infra::work_mode::{propose, ProposeError, WorkMode};
-use nightshift_infra::worktree_cleanup;
+use crate::checkout::repositories::{choose, Chosen};
+use crate::checkout::worktree_cleanup;
+use crate::project::site::Site;
+use crate::project::work_mode::{propose, ProposeError, WorkMode};
+use crate::rules::rule_change::{self, Scope};
 
 const USAGE: &str = include_str!("../../usage/setup-project.txt");
 const PREFIX: &str = "setup-project";
@@ -121,7 +121,7 @@ fn step(verb: &str, args: &[String]) -> Result<(), String> {
 /// Write the rules file from the shipped template when the project has none. Whether this command
 /// wrote it.
 fn rules(site: &Site) -> Result<bool, String> {
-    let wrote = nightshift_infra::scaffold::rules(site)?;
+    let wrote = crate::project::scaffold::rules(site)?;
     println!("{} rules.json", if wrote { "wrote" } else { "kept" });
     Ok(wrote)
 }
@@ -134,7 +134,7 @@ fn isolate(site: &Site) -> Result<(), String> {
     if text.matches(OFF).count() != 1 {
         return Err("the rules file names shift.isolation in no one place; set it by hand".into());
     }
-    nightshift_infra::write::replace(&file, &text.replace(OFF, "\"isolation\": \"worktree\""))
+    crate::system::write::replace(&file, &text.replace(OFF, "\"isolation\": \"worktree\""))
         .map_err(|e| format!("{}: {e}", file.display()))?;
     println!("set shift.isolation worktree");
     Ok(())
@@ -178,7 +178,7 @@ fn checks_of(o: &Opts, mode: &str) -> (String, String) {
 }
 
 fn work(o: &Opts) -> Result<PathBuf, String> {
-    let project = nightshift_infra::paths::resolved(&o.project)
+    let project = crate::system::fs::resolved(&o.project)
         .map_err(|_| format!("{} is not a folder", o.project.display()))?;
     let at = project.display().to_string();
     let mode = mode_of(o, &project)?;

@@ -1,12 +1,13 @@
 //! The records of the schedules themselves: made, changed, paused, removed and shown.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
 use super::sched::Sched;
+use crate::planning::plans;
+use crate::project::site::Site;
 use nightshift_domain::schedule::{date_ok, id_ok};
-use nightshift_infra::plans;
-use nightshift_infra::site::Site;
 
 use super::start_commands::starts_in;
 use super::{find_in, list_dir, person_dir, Ctx, Out};
@@ -51,7 +52,7 @@ impl Ctx {
         s.set("id", id.clone());
         s.set(
             "created",
-            nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Minute),
+            crate::system::clock::local_now(crate::system::clock::Precision::Minute),
         );
         let file = s.save(&dir, None)?;
         Ok(format!(
@@ -145,14 +146,14 @@ impl Ctx {
     pub(super) fn remove_schedule(&mut self) -> Out<String> {
         let id = self.flags.id("remove")?;
         let hit = self.locked_schedule(&id, &self.flags.scope())?;
-        if hit.file.is_symlink() {
+        if hit.file.is_link() {
             return Err(format!("refusing to remove a link: {}", hit.file.display()));
         }
         let starts = starts_in(hit.file.parent().unwrap_or(Path::new(".")))?.join(&id);
-        if starts.is_symlink() {
+        if starts.is_link() {
             return Err(format!("the runs of {id} are a link; not removing"));
         }
-        if starts.is_dir() {
+        if starts.holds_folder() {
             fs::remove_dir_all(&starts)
                 .map_err(|e| format!("cannot remove the runs of {id}: {e}"))?;
         }

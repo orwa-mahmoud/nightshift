@@ -35,6 +35,18 @@ pub enum Kind {
     /// The item ended stopped: it closed without being done.
     ItemStopped,
     ItemFinished,
+    /// The owner marked an open item of a paused shift as already done.
+    ItemClosed,
+    /// The owner took that mark back.
+    ItemTakenBack,
+    /// An item was added to the list after the shift started.
+    ItemAdded,
+    /// An item's words or place on the list changed.
+    ItemChanged,
+    /// An item left the list for a draft or a plan.
+    ItemMoved,
+    /// An item was taken off the list.
+    ItemRemoved,
     ClockOut,
 }
 
@@ -53,6 +65,12 @@ impl Kind {
             Self::AgentEnded => "agentEnded",
             Self::ItemStopped => "itemStopped",
             Self::ItemFinished => "itemFinished",
+            Self::ItemClosed => "itemClosed",
+            Self::ItemTakenBack => "itemTakenBack",
+            Self::ItemAdded => "itemAdded",
+            Self::ItemChanged => "itemChanged",
+            Self::ItemMoved => "itemMoved",
+            Self::ItemRemoved => "itemRemoved",
             Self::ClockOut => "clockOut",
         }
     }
@@ -63,6 +81,12 @@ impl Kind {
             Self::ItemStarted
                 | Self::ItemFinished
                 | Self::ItemStopped
+                | Self::ItemClosed
+                | Self::ItemTakenBack
+                | Self::ItemAdded
+                | Self::ItemChanged
+                | Self::ItemMoved
+                | Self::ItemRemoved
                 | Self::AgentJoined
                 | Self::AgentEnded
         )
@@ -79,11 +103,18 @@ impl Kind {
     /// A log line carries seconds and a notice's `created` line often does not, so two copies of
     /// one fact can disagree by up to a minute; a decision's file is the only copy of its fact.
     fn apart(self) -> i64 {
-        if self.about_decision() {
+        if self.about_decision() || self.about_list() {
             0
         } else {
             MINUTE
         }
+    }
+
+    fn about_list(self) -> bool {
+        matches!(
+            self,
+            Self::ItemAdded | Self::ItemChanged | Self::ItemMoved | Self::ItemRemoved
+        )
     }
 }
 
@@ -130,6 +161,8 @@ pub struct Moment {
     /// Why an agent left its item before it was done, when the records say, and its own words.
     pub left: Option<Why>,
     pub said: Option<String>,
+    /// Where a moved or removed item went; `None` for every other moment.
+    pub went_to: Option<crate::list_note::WentTo>,
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +177,7 @@ struct Draft {
     failed: bool,
     left: Option<Why>,
     said: Option<String>,
+    went_to: Option<crate::list_note::WentTo>,
     /// An agent taking an item up or leaving it, as the shift log tells it: each line is one of its
     /// own, however soon after the last.
     own: bool,
@@ -159,6 +193,7 @@ impl Draft {
         self.title = self.title.take().or(d.title);
         self.role = self.role.or(d.role);
         self.failed |= d.failed;
+        self.went_to = self.went_to.take().or(d.went_to);
     }
 
     fn at(kind: Kind, epoch: i64, offset: Option<i64>) -> Self {
@@ -173,6 +208,7 @@ impl Draft {
             failed: false,
             left: None,
             said: None,
+            went_to: None,
             own: false,
         }
     }
@@ -372,6 +408,7 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
                 failed: d.failed,
                 left: d.left,
                 said: d.said,
+                went_to: d.went_to,
             }
         })
         .collect()
@@ -1046,5 +1083,36 @@ mod tests {
         assert_eq!(started(measured.into()), [] as [Option<String>; 0]);
         let written = started(format!("{measured}\nThe page is read first.\n"));
         assert!(written.contains(&Some("n2co".into())), "{written:?}");
+    }
+
+    #[test]
+    fn a_removed_item_keeps_its_title_and_where_it_went() {
+        let records = Records {
+            punch_list: Some("## Items\n- [ ] **1. Stay.** <!-- id: aa11 -->\n".into()),
+            shift_log: Some(
+                "2026-12-22 09:00:00 (UTC+00:00) · punch list changed: removed \"2. Gone.\" (bb22) to draft d1d1 \"Gone.\" by hand\n\
+                 2026-12-22 09:00:00 (UTC+00:00) · punch list changed: added \"3. New.\" (cc33) by hand\n"
+                    .into(),
+            ),
+            shift_id: "night".into(),
+            ..Records::default()
+        };
+        let moments = build(&records, |k| k.key().to_owned());
+        let gone = moments
+            .iter()
+            .find(|m| m.kind == Kind::ItemMoved)
+            .expect("the move is a moment");
+        assert_eq!(gone.item_id.as_deref(), Some("bb22"));
+        assert_eq!(gone.title.as_deref(), Some("2. Gone."));
+        assert_eq!(
+            gone.went_to
+                .as_ref()
+                .map(|w| (w.kind.as_str(), w.id.as_str())),
+            Some(("draft", "d1d1"))
+        );
+        assert_eq!(
+            moments.iter().filter(|m| m.kind == Kind::ItemAdded).count(),
+            1
+        );
     }
 }

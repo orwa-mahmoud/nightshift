@@ -22,7 +22,7 @@ pub fn starts_of(s: &Schedule) -> Result<Vec<Start>, ScheduleError> {
 /// Their folder is there but cannot be read.
 pub fn starts(place: &Place, id: &str) -> Result<Vec<Start>, ScheduleError> {
     let schedules = place.folder()?;
-    let dir = nightshift_infra::schedule_starts::folder(&schedules)
+    let dir = crate::planning::schedule_starts::folder(&schedules)
         .map_err(|e| {
             ScheduleError::Unreadable(format!("the runs in {}: {e}", schedules.display()))
         })?

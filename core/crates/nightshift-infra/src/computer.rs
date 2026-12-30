@@ -1,19 +1,17 @@
-//! The size of the computer the core runs on: its memory and its processor cores.
+//! The adapter for the computer's memory: what it has, and what a process takes of it.
 
-/// What the computer has; a part the system does not tell is absent.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Computer {
-    /// Its memory, in bytes.
-    pub memory: Option<u64>,
-    /// The processor cores a program can use at once.
-    pub cores: Option<u64>,
-}
+use nightshift_domain::ports::memory::{Computer, Memory};
 
-impl Computer {
-    /// The computer this runs on.
-    #[must_use]
-    pub fn now() -> Self {
-        Self {
+/// The memory of the computer the program runs on.
+pub struct SystemMemory;
+
+impl Memory for SystemMemory {
+    fn own(&self, pid: u32) -> Option<u64> {
+        crate::process::own_memory::of(pid)
+    }
+
+    fn computer(&self) -> Computer {
+        Computer {
             memory: sys::memory(),
             cores: std::thread::available_parallelism()
                 .ok()
@@ -64,11 +62,13 @@ mod sys {
 
 #[cfg(test)]
 mod tests {
-    use super::Computer;
+    use nightshift_domain::ports::memory::Memory as _;
+
+    use super::SystemMemory;
 
     #[test]
     fn the_computer_tells_its_memory_and_cores() {
-        let computer = Computer::now();
+        let computer = SystemMemory.computer();
         assert!(computer.memory.is_some_and(|bytes| bytes > 100_000_000));
         assert!(computer.cores.is_some_and(|cores| cores > 0));
     }

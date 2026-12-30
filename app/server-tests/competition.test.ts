@@ -106,12 +106,12 @@ describe("a competition at one item, over HTTP", () => {
     await writeFile(join(reviews, "review-2.md"), "# Review 2 of 1. Speed up the export.\n\n- Reviewer: codex\n\n## Findings\n");
     const night = await detail();
     expect(night.agentReviews).toEqual([
-      { itemId: "aa11", number: 1, path: `.nightshift/shifts/night/receipts/${BASE}/reviews/review-1.md`, reviewer: "codex", verdict: AGENT_VERDICTS.changesRequested, at: "2026-12-13 11:00 (UTC+04:00)", unread: [], findings: [
+      { itemId: "aa11", number: 1, path: `.nightshift/shifts/night/receipts/${BASE}/reviews/review-1.md`, reviewer: "codex", round: 1, turn: 1, verdict: AGENT_VERDICTS.changesRequested, at: "2026-12-13 11:00 (UTC+04:00)", unread: [], findings: [
         { number: 1, serious: true, text: "It drops the last row", settled: true, fixedIn: 2, setAside: null },
         { number: 2, serious: false, text: "A long name", settled: true, fixedIn: null, setAside: "the export needs it" },
         { number: 3, serious: false, text: "No test for an empty file", settled: false, fixedIn: null, setAside: null },
       ] },
-      { itemId: "aa11", number: 2, path: `.nightshift/shifts/night/receipts/${BASE}/reviews/review-2.md`, reviewer: "codex", verdict: null, at: "", findings: [], unread: [] },
+      { itemId: "aa11", number: 2, path: `.nightshift/shifts/night/receipts/${BASE}/reviews/review-2.md`, reviewer: "codex", round: 2, turn: 1, verdict: null, at: "", findings: [], unread: [] },
     ]);
   });
 

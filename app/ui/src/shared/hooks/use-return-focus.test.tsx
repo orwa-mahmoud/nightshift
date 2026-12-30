@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import "./use-return-focus";
+import { useOpenerFocus } from "./use-return-focus";
 
 let finish: () => void = () => undefined;
 
@@ -58,4 +58,37 @@ it("does not open a list again after a choice in it was saved", async () => {
   act(() => { finish(); });
   await waitFor(() => { expect(model).toBeEnabled(); });
   expect(screen.queryByRole("option", { name: "Fast" })).not.toBeInTheDocument();
+});
+
+/** A form that opens in place of its button and closes once its save is answered, beside a field of the page. */
+const InPlace = () => {
+  const [open, setOpen] = useState(false);
+  const opener = useOpenerFocus(open);
+  finish = () => { setOpen(false); };
+  return (
+    <>
+      {open ? <input aria-label="Title" /> : <Button ref={opener} onClick={() => { setOpen(true); }}>Add</Button>}
+      <input aria-label="Commands" />
+    </>
+  );
+};
+
+it("leaves a person writing in another field when a form closes late", async () => {
+  renderWithProviders(<InPlace />);
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  const commands = screen.getByRole("textbox", { name: "Commands" });
+  await userEvent.type(commands, "npm run ");
+  act(() => { finish(); });
+  await screen.findByRole("button", { name: "Add" });
+  await act(() => new Promise((resolve) => { setTimeout(resolve, 20); }));
+  await userEvent.keyboard("lint");
+  expect(commands).toHaveValue("npm run lint");
+});
+
+it("gives the focus back to the button of a form that closes with the focus in it", async () => {
+  renderWithProviders(<InPlace />);
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+  await userEvent.click(screen.getByRole("textbox", { name: "Title" }));
+  act(() => { finish(); });
+  await waitFor(() => { expect(screen.getByRole("button", { name: "Add" })).toHaveFocus(); });
 });

@@ -9,13 +9,14 @@ import { scopeOf } from "@shared/catalogs/scopes";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
 import { InlineText } from "@shared/markdown/InlineText";
+import { OldCopies } from "@shared/profiles/OldCopies";
+import { PartsEdit, PartsRead } from "@shared/profiles/ProfileParts";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { IconCopy, IconDots, IconEye, IconEyeOff, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoProjects } from "../NoProjects";
 import { changeProfiles, chooseFor, deleteProfile, saveProfile, useProfileChange, usesProfile } from "./api";
-import { PartsEdit, PartsRead } from "./ProfileParts";
 import classes from "./profiles.module.css";
 
 const ICON = 14;
@@ -157,6 +158,7 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
         {projects.filter((project) => project.profile === entry.key).map((project) => (
           <TeammatesLack key={project.id} projectId={project.id} profile={entry.key} projectName={project.name} />
         ))}
+        <OldCopies projectId={null} profile={entry} />
         <Refusal error={change.error} />
         {!own && (
           <Text size="xs" c="dimmed">

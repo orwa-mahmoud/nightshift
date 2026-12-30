@@ -21,6 +21,23 @@ pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// `line` without the carriage return a Windows line end leaves on it.
+#[must_use]
+pub fn bare(line: &str) -> &str {
+    line.strip_suffix('\r').unwrap_or(line)
+}
+
+/// Whether `line` holds nothing but spaces.
+#[must_use]
+pub fn is_blank(line: &str) -> bool {
+    line.chars().all(char::is_whitespace)
+}
+
+/// The lines of `text` as they are kept, a carriage return included.
+pub fn each(text: &str) -> impl Iterator<Item = &str> {
+    text.split_terminator('\n')
+}
+
 /// Each line of `text` without its end, and that end.
 pub(crate) fn lines(text: &str) -> Vec<(&str, &str)> {
     text.split_inclusive('\n')

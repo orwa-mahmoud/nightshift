@@ -1,4 +1,4 @@
-import type { ChatSessionSummary, SessionPurpose } from "@contracts/chat";
+import { type ChatSessionSummary, SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { inOwnOrder, leftToRight } from "@core/direction";
 import { ActionIcon, Badge, Group, Text, Tooltip } from "@mantine/core";
@@ -9,6 +9,8 @@ import type { ReactNode } from "react";
 import { WAITS_COLOR } from "@shared/approval/asks";
 import { SESSION_STATE_COLORS } from "./session-state";
 import type { ChatPlace } from "./chat-place";
+import { FindingsButton } from "@shared/told/FindingsDialog";
+import { ToldButton } from "@shared/told/ToldButton";
 import { plainWords } from "@shared/markdown/parse";
 
 /** The conversation's name, that its agent is at work or waits for the person, and the ways to move it to another place. */
@@ -52,6 +54,7 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, waits,
       </Group>
       {sessionId !== null && (
         <Group gap={2} wrap="nowrap">
+          {session?.purpose === SESSION_PURPOSES.audit ? <FindingsButton sessionId={sessionId} /> : <ToldButton of={{ sessionId }} compact />}
           {options}
           {place !== "panel" && (
             <Tooltip label={t("actions.toPanel")}>

@@ -5,6 +5,7 @@
 //! word, so a note that says "deadline" is not a path, and heredoc bodies are data.
 
 /// How deep nested scripts are read before only their path-shaped words are kept.
+use crate::words::is_digits;
 const MAX_DEPTH: usize = 4;
 
 /// Verbs that take paths they write.
@@ -367,10 +368,6 @@ impl Scan<'_> {
     }
 }
 
-fn fd_word(t: &str) -> bool {
-    !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit())
-}
-
 /// From index `i`, read a `$(...)` body whose opening was consumed, and read it as a command.
 /// Returns where the scan resumes.
 fn take_substitution(s: &[char], mut i: usize, depth: usize, out: &mut Touched) -> usize {
@@ -459,7 +456,7 @@ fn quoted(scan: &mut Scan<'_>, s: &[char], i: usize, q: char) -> (usize, bool) {
 /// A redirection operator at `i`; returns where the scan resumes.
 fn redirection(scan: &mut Scan<'_>, s: &[char], mut i: usize) -> usize {
     let c = s[i];
-    if fd_word(&scan.tok) {
+    if is_digits(&scan.tok) {
         scan.tok.clear();
     } else {
         scan.commit();

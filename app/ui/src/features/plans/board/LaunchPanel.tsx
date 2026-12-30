@@ -43,7 +43,7 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
   const approveIt = () => {
     if (planRevision === null) return;
     // An approval answers the refusal of a dispatch made before it.
-    void approve.run(() => change({ op: "approve", planRevision })).then((done) => { if (done) dispatch.clear(); });
+    void approve.run(() => change({ op: "approve", planRevision }, true)).then((done) => { if (done) dispatch.clear(); });
   };
   const send = () => {
     if (seat === null || planRevision === null) return;

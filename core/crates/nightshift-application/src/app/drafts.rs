@@ -4,15 +4,15 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::planning::drafts::Kept;
+use crate::planning::filed_drafts;
+use crate::project::site::Site;
+use crate::rules::labels::{Labels, PRIORITIES, TAGS};
+use crate::system::clock;
 use nightshift_domain::draft::{Draft, State};
 use nightshift_domain::item_closing::Closing;
 use nightshift_domain::punch::is_item_id as is_id;
 use nightshift_domain::work_order::{self, WorkOrder};
-use nightshift_infra::clock;
-use nightshift_infra::drafts::Kept;
-use nightshift_infra::filed_drafts;
-use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
-use nightshift_infra::site::Site;
 use serde_json::{Map, Value};
 
 use super::plans::{base, line, object, PlansError};
@@ -40,7 +40,7 @@ struct Origins<'a> {
 impl<'a> Origins<'a> {
     /// None when the archive cannot be read, so the drafts still show.
     fn of(project: &Path, site: &'a Site) -> Self {
-        let filed = layout().and_then(|table| filed_shifts(&table, project));
+        let filed = layout().and_then(|table| filed_shifts(table, project));
         let filed = filed.unwrap_or_else(|e| {
             eprintln!("ns ui: the archived shifts the drafts came from are unknown: {e:?}");
             Vec::new()
@@ -84,7 +84,7 @@ fn site(project: &Path) -> Result<Site, PlansError> {
 pub fn waiting(project: &Path) -> Result<Waiting, PlansError> {
     let site = site(project)?;
     // Read what there is when the table cannot be moved just now; the next look moves it.
-    if let Err(why) = nightshift_infra::drafts::settle(&site) {
+    if let Err(why) = crate::planning::drafts::settle(&site) {
         eprintln!("ns ui: what was typed in the drafting table stays there for now: {why}");
     }
     let origins = Origins::of(project, &site);
@@ -94,11 +94,11 @@ pub fn waiting(project: &Path) -> Result<Waiting, PlansError> {
         updated: clock::changed_at(&kept.file).and_then(clock::utc_moment_at),
         draft: kept.draft,
     };
-    let mut drafts: Vec<Listed> = nightshift_infra::drafts::listed(&site)
+    let mut drafts: Vec<Listed> = crate::planning::drafts::listed(&site)
         .into_iter()
         .map(listed)
         .collect();
-    let mut closed: Vec<Listed> = nightshift_infra::drafts::all(&site)
+    let mut closed: Vec<Listed> = crate::planning::drafts::all(&site)
         .into_iter()
         .map(listed)
         .filter(|d| d.draft.state != State::Open)
@@ -180,7 +180,7 @@ fn check_id(project: &Path, id: &str) -> Result<(), PlansError> {
     if is_id(id) {
         return Ok(());
     }
-    nightshift_infra::drafts::named(&site(project)?, id)
+    crate::planning::drafts::named(&site(project)?, id)
         .map(drop)
         .map_err(|why| PlansError::Refused(Some(why)))
 }

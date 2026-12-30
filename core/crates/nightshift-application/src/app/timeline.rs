@@ -2,7 +2,16 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::project_disk;
+use crate::crew::helpers;
+use crate::filing::filed_shift::MORNING;
+use crate::host::allowance;
+use crate::project::site::Site;
+use crate::project::workspace::{records_folder, records_name};
+use crate::receipt::computer_use;
+use crate::system::clock;
 use nightshift_domain::allowance::Observation;
+use nightshift_domain::helpers::{Ended, Helper};
 use nightshift_domain::layout::{
     LayoutTable, ACTIVE_FILE, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE,
     RESUMES_FILE,
@@ -10,14 +19,11 @@ use nightshift_domain::layout::{
 use nightshift_domain::record;
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
-use nightshift_infra::filed_shift::MORNING;
-use nightshift_infra::workspace::{records_folder, records_name};
-use nightshift_infra::{allowance, computer_use, project_disk};
 
 use super::contract::value;
 use super::records::{
     agents_of, archive_folder, current_id, file_names, filed_shift, filed_shifts, has_extension,
-    head, in_folder, in_shift, layout, list_text, listed_decisions, shared, shift_dir, Filed,
+    in_folder, in_shift, layout, list_text, listed_decisions, shared, shift_dir, text, Filed,
     RecordError,
 };
 
@@ -68,14 +74,13 @@ pub(super) fn receipts_pages(table: &LayoutTable) -> Result<Vec<String>, RecordE
 }
 
 fn folder(path: &Path) -> Result<bool, RecordError> {
-    nightshift_infra::record_files::is_folder(path)
-        .map_err(|e| super::records::unreadable(path, &e))
+    crate::record::record_files::is_folder(path).map_err(|e| super::records::unreadable(path, &e))
 }
 
 fn read_all(dir: &Path, names: Vec<String>) -> Result<Vec<(String, String)>, RecordError> {
     let mut out = Vec::new();
     for name in names {
-        if let Some(text) = head(&dir.join(&name))? {
+        if let Some(text) = text(&dir.join(&name))? {
             out.push((name, text));
         }
     }
@@ -102,7 +107,7 @@ fn shift_of(
 
 /// A live shift's log with a line for each agent whose process is gone before anyone said so.
 fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String {
-    let Ok(site) = nightshift_infra::site::Site::open(project, Some(name.to_owned())) else {
+    let Ok(site) = crate::project::site::Site::open(project, Some(name.to_owned())) else {
         return log;
     };
     // A filed shift of the same name has nobody at work.
@@ -110,7 +115,7 @@ fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String 
     if live.is_none_or(|l| !l.starts_with(dir)) {
         return log;
     }
-    for (_, line) in nightshift_infra::agents::gone_unsaid(&site, name, &log) {
+    for (_, line) in crate::crew::agents::gone_unsaid(&site, name, &log) {
         if !log.ends_with('\n') {
             log.push('\n');
         }
@@ -147,7 +152,7 @@ fn read_shift(
             .collect();
     let mut workers = Vec::new();
     for (role, item, folder) in agents_of(dir)? {
-        if let Some(text) = head(&in_folder(table, &folder, "worker-result")?)? {
+        if let Some(text) = text(&in_folder(table, &folder, "worker-result")?)? {
             workers.push((format!("{}-{item}", role.word()), text));
         }
     }
@@ -155,12 +160,12 @@ fn read_shift(
     Ok(Records {
         shift_id: id,
         punch_list: list_text(&at("punch-list")?)?,
-        shift_log: head(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
-        ended: head(&at("ended")?)?,
-        pauses: head(&usage.join(PAUSES_FILE))?,
-        resumes: head(&usage.join(RESUMES_FILE))?,
-        marks: head(&usage.join(MARKS_FILE))?,
-        in_hand: head(&usage.join(ACTIVE_FILE))?,
+        shift_log: text(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
+        ended: text(&at("ended")?)?,
+        pauses: text(&usage.join(PAUSES_FILE))?,
+        resumes: text(&usage.join(RESUMES_FILE))?,
+        marks: text(&usage.join(MARKS_FILE))?,
+        in_hand: text(&usage.join(ACTIVE_FILE))?,
         mornings: read_all(&receipts_dir, file_names(&receipts_dir, is_morning)?)?
             .into_iter()
             .map(|(_, t)| t)
@@ -206,10 +211,13 @@ pub struct Timeline {
     pub after: Vec<(String, Vec<String>)>,
     /// Who held each item and when.
     pub seats: Vec<shift_timeline::Seat>,
+    /// The agents that worked on it without a place of their own among its agents, the first to
+    /// begin first.
+    pub helpers: Vec<Helper>,
     /// The steps of its items' competitions, in the order they happened.
-    pub steps: Vec<nightshift_infra::judging::Told>,
+    pub steps: Vec<crate::crew::judging::Told>,
     /// The steps of its items' reviews, in the order they happened.
-    pub reviews: Vec<nightshift_infra::review_steps::Told>,
+    pub reviews: Vec<crate::crew::review_steps::Told>,
     /// What each agent's host said is left of its allowance, oldest first.
     pub allowances: Vec<AllowanceTold>,
 }
@@ -221,6 +229,30 @@ pub struct AllowanceTold {
     /// The agent by its role and item; `None` for the Coordinator.
     pub agent: Option<(AgentRole, String)>,
     pub said: Observation,
+}
+
+/// The agents noticed at work on a shift. One whose record says no end worked until now when its
+/// shift is at work and its process is gone, and until the shift's last moment when that is over.
+fn helpers_of(
+    live: Option<&Site>,
+    folder: &Path,
+    records: &Records,
+) -> Result<Vec<Helper>, RecordError> {
+    let mut found = helpers::kept_in(folder)?;
+    let at_work = live.filter(|site| site.is_live());
+    let last = || {
+        let ended = shift_timeline::build(records, kind_word);
+        ended.last().and_then(|m| clock::recorded_at(&m.at))
+    };
+    for helper in found.iter_mut().filter(|helper| helper.to.is_none()) {
+        if at_work.is_some_and(|site| helpers::works(site, helper)) {
+            continue;
+        }
+        let end = at_work.map_or_else(last, |_| Some(clock::epoch_now()));
+        helper.to = Some(end.unwrap_or(helper.from).max(helper.from));
+        helper.ended = Some(Ended::Unknown);
+    }
+    Ok(found)
 }
 
 /// What was recorded of allowances in the shift's own events and in each of its agents'. Every
@@ -249,17 +281,34 @@ fn allowances(table: &LayoutTable, dir: &Path) -> Result<Vec<AllowanceTold>, Rec
 /// No such shift, or its records cannot be read.
 pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> {
     let table = layout()?;
-    let (id, name, dir) = shift_of(project, &table, shift_id)?.ok_or(RecordError::NotFound)?;
-    let records = read_shift(project, &table, id.clone(), &name, &dir)?;
+    let current = current_id(table, project, shift_id)?;
+    let Some((archive, name, _)) = shift_dir(table, project, &current)? else {
+        return Err(RecordError::NotFound);
+    };
+    if archive.is_none() {
+        if let Err(why) = crate::app::shift_edits::note_shift(project, &name) {
+            eprintln!("ns: the punch list was not noted: {why}");
+        }
+    }
+    let (id, name, dir) = shift_of(project, table, shift_id)?.ok_or(RecordError::NotFound)?;
+    let records = read_shift(project, table, id.clone(), &name, &dir)?;
     let (parked, answered) = shift_timeline::decision_counts(&records.decisions);
     Ok(Timeline {
         moments: shift_timeline::build(&records, kind_word),
         decisions: DecisionCounts { parked, answered },
         after: shift_timeline::order(records.punch_list.as_deref()),
         seats: shift_timeline::seats(&records),
-        steps: nightshift_infra::judging::steps_in(&in_folder(&table, &dir, "events")?),
-        reviews: nightshift_infra::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
-        allowances: allowances(&table, &dir)?,
+        steps: crate::crew::judging::steps_in(&in_folder(table, &dir, "events")?),
+        reviews: crate::crew::review_steps::steps_in(&in_folder(table, &dir, "events")?),
+        allowances: allowances(table, &dir)?,
+        helpers: helpers_of(
+            Site::open(project, Some(name.clone()))
+                .ok()
+                .filter(|_| archive.is_none())
+                .as_ref(),
+            &in_folder(table, &dir, helpers::RECORDS)?,
+            &records,
+        )?,
         shift_id: id,
     })
 }
@@ -289,7 +338,7 @@ fn carried_touched(
     file: &str,
 ) -> Result<Vec<String>, RecordError> {
     let root = records_folder(project);
-    let Some(text) = head(&root.join(carried).join(file))? else {
+    let Some(text) = text(&root.join(carried).join(file))? else {
         return Ok(Vec::new());
     };
     let shift = shift_field(&text);
@@ -317,9 +366,9 @@ fn carried_touched(
 pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, RecordError> {
     let table = layout()?;
     let state = format!("{}/", records_name(project));
-    let shifts = format!("{}/", shared(&table, "shifts")?);
-    let archive = format!("{}/", archive_folder(&table, project)?);
-    let carried = format!("{}/", shared(&table, "project-decisions")?);
+    let shifts = format!("{}/", shared(table, "shifts")?);
+    let archive = format!("{}/", archive_folder(table, project)?);
+    let carried = format!("{}/", shared(table, "project-decisions")?);
     let mut ids = Vec::new();
     for path in paths {
         let Some(rest) = path.strip_prefix(&state) else {
@@ -331,12 +380,12 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
                 ids.push(name.to_owned());
             }
         } else if let Some(filed) = rest.strip_prefix(&archive) {
-            ids.extend(filed_touched(&table, project, filed)?);
+            ids.extend(filed_touched(table, project, filed)?);
         } else if let Some(file) = rest
             .strip_prefix(&carried)
             .filter(|f| !f.contains('/') && has_extension(f, "md"))
         {
-            ids.extend(carried_touched(&table, project, (&shifts, &carried), file)?);
+            ids.extend(carried_touched(table, project, (&shifts, &carried), file)?);
         }
     }
     ids.sort();
@@ -354,15 +403,15 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
 /// The layout keeps no events folder, or none for what a shift or a project uses of the computer.
 pub fn is_silent(path: &str) -> Result<bool, RecordError> {
     let table = layout()?;
-    let used = in_shift(&table, computer_use::RECORD)?;
+    let used = in_shift(table, computer_use::RECORD)?;
     if path.ends_with(&format!("/{used}")) || path.contains(&format!("/{used}/")) {
         return Ok(true);
     }
-    let disk = shared(&table, project_disk::PLACE)?;
+    let disk = shared(table, project_disk::PLACE)?;
     if path == disk || path.starts_with(&format!("{disk}/")) {
         return Ok(true);
     }
-    let events = in_shift(&table, "events")?;
+    let events = in_shift(table, "events")?;
     let runtime = events.split('/').next().unwrap_or(&events);
     let Some((folder, name)) = path.rsplit_once('/') else {
         return Ok(false);
@@ -370,8 +419,8 @@ pub fn is_silent(path: &str) -> Result<bool, RecordError> {
     if folder.ends_with(&format!("/{events}")) {
         let told = [
             allowance::STREAM,
-            nightshift_infra::judging::STREAM,
-            nightshift_infra::review_steps::STREAM,
+            crate::crew::judging::STREAM,
+            crate::crew::review_steps::STREAM,
         ];
         return Ok(!told.iter().any(|stream| name.starts_with(stream)));
     }

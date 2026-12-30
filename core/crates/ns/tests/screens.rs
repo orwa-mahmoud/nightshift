@@ -350,7 +350,7 @@ mod published {
                 .status()
                 .unwrap();
             assert!(packed.success());
-            let sha = nightshift_domain::punch::digest_bytes(&std::fs::read(&archive).unwrap());
+            let sha = nightshift_domain::digest::sha256_hex(&std::fs::read(&archive).unwrap());
             std::fs::write(
                 archive.with_file_name(format!("nightshift-ui-{version}.tar.gz.sha256")),
                 format!("{sha}  nightshift-ui-{version}.tar.gz\n"),

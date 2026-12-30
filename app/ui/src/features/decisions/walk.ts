@@ -1,4 +1,5 @@
 import { DECISION_STATES } from "@contracts/plans";
+import { Listeners } from "@core/listeners";
 import type { AnswerFields, ProjectDecision } from "@shared/decisions/answer";
 import { decisionKey, NEW_ANSWER } from "@shared/decisions/answer";
 import { useSyncExternalStore } from "react";
@@ -87,7 +88,7 @@ export const formOf = (walk: Walk, key: string): AnswerFields => walk.forms[key]
 
 const KEPT = "nightshift-decisions-one-by-one";
 
-const listeners = new Set<() => void>();
+const listeners = new Listeners();
 let current: { readonly text: string | null; readonly walk: Walk | null } | undefined;
 
 /** The window's walk: it outlives a reload, and each window has its own. */
@@ -99,11 +100,8 @@ export const walkNow = (): Walk | null => {
 
 export const keepWalk = (walk: Walk): void => {
   sessionStorage.setItem(KEPT, JSON.stringify(walk));
-  for (const listener of listeners) listener();
+  listeners.tell();
 };
 
 export const useWalk = (): Walk | null =>
-  useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-  }, walkNow);
+  useSyncExternalStore(listeners.subscribe, walkNow);

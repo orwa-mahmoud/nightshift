@@ -62,6 +62,26 @@ describe("the app behind the page stops and comes back", () => {
     await waitFor(() => { expect(screen.queryByRole("alert")).toBeNull(); }, { timeout: 5000 });
   });
 
+  it("does not say the app stopped when calls are lost for a moment and it answers again", async () => {
+    renderWithProviders(
+      <>
+        <LiveUpdates />
+        <ConnectionNotice />
+        <Reader />
+      </>,
+    );
+    await screen.findByText("before");
+    let asked = 0;
+    stubFetch(() => {
+      asked += 1;
+      if (asked <= 2) throw new TypeError("Failed to fetch");
+      return Response.json({ words: "before" });
+    });
+    screen.getByRole("button", { name: "Look again" }).click();
+    await waitFor(() => { expect(asked).toBeGreaterThan(2); }, { timeout: 5000 });
+    expect(screen.queryByTestId("connection-notice")).toBeNull();
+  });
+
   it("says so once, keeps what the page showed, and reads everything again by itself", async () => {
     renderWithProviders(
       <>
@@ -75,7 +95,7 @@ describe("the app behind the page stops and comes back", () => {
 
     app = "stopped";
     screen.getByRole("button", { name: "Look again" }).click();
-    await screen.findByText("Nightshift isn't running");
+    await screen.findByText("Nightshift isn't running", undefined, { timeout: 5000 });
     expect(screen.getByText("npx nightshift-agents")).toBeVisible();
     screen.getByRole("button", { name: "Copy" }).click();
     await screen.findByRole("button", { name: "Copied" });

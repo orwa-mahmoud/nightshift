@@ -344,7 +344,7 @@ impl Bridge {
 
     fn publish(&self, kind: &str, mut event: Value) {
         event["type"] = json!(value("EVENT_TYPES", kind));
-        event["at"] = json!(nightshift_infra::clock::utc_millis());
+        event["at"] = json!(crate::system::clock::utc_millis());
         self.sink.publish(&event);
     }
 
@@ -537,7 +537,7 @@ impl Bridge {
                 authority: authority.clone(),
                 held: None,
                 answer: None,
-                at: nightshift_infra::clock::utc_millis(),
+                at: crate::system::clock::utc_millis(),
                 left: false,
             },
         );
@@ -637,7 +637,7 @@ impl Bridge {
         inner.counter += 1;
         format!(
             "call-{}-{}",
-            nightshift_infra::clock::epoch_now(),
+            crate::system::clock::epoch_now(),
             inner.counter
         )
     }
@@ -649,7 +649,7 @@ impl Bridge {
                 id,
                 &json!({
                     "callId": id, "receipt": receipt, "authority": authority,
-                    "at": nightshift_infra::clock::utc_millis(),
+                    "at": crate::system::clock::utc_millis(),
                 }),
             )
         })

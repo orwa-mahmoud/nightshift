@@ -24,6 +24,7 @@ import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { reportError } from "@shared/api/report-error";
 import { readVerification } from "@shared/attestation/verification";
+import { textOrNull } from "@shared/catalog/arguments";
 import type { SessionsResponse } from "@shared/chat/api";
 import { excerptOf, parseMessage } from "@shared/chat/quoting";
 import { decisionsQuery } from "@shared/decisions/use-open-decisions";
@@ -47,8 +48,6 @@ interface Said {
 /** How the records an argument names are read by name; null when the call does not say enough to find them. */
 type Finder = (said: Said) => ((client: QueryClient) => Promise<Names>) | null;
 
-const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
-
 /** The opening of what the person wrote in a message, without what it answers or quotes. */
 const openingOf = (text: string): string => excerptOf(parseMessage(text).body);
 
@@ -56,12 +55,12 @@ const inProject = (read: (projectId: string, client: QueryClient) => Promise<Nam
   projectId === null ? null : (client) => read(projectId, client);
 
 const inPlan = (read: (at: { readonly projectId: string; readonly planKey: string }) => Promise<Names>): Finder => ({ projectId, args }) => {
-  const planKey = textOf(args.planKey);
+  const planKey = textOrNull(args.planKey);
   return projectId === null || planKey === null ? null : () => read({ projectId, planKey });
 };
 
 const inConversation = (read: (detail: SessionDetail) => Names): Finder => ({ args }) => {
-  const id = textOf(args.sessionId);
+  const id = textOrNull(args.sessionId);
   return id === null ? null : async () => read(await getJson<SessionDetail>(CHAT_PATHS.session(id)));
 };
 
@@ -69,7 +68,7 @@ const councilOf = (client: QueryClient, id: string): Promise<CouncilDetail> =>
   client.query({ queryKey: QUERY_KEYS.council(id), queryFn: ({ signal }) => getJson<CouncilDetail>(COUNCIL_PATHS.council(id), signal), staleTime: 0 });
 
 const inCouncil = (read: (detail: CouncilDetail) => Names): Finder => ({ args }) => {
-  const id = textOf(args.councilId);
+  const id = textOrNull(args.councilId);
   return id === null ? null : async (client) => read(await councilOf(client, id));
 };
 
@@ -110,7 +109,7 @@ const written = inConversation(({ events }) => events.flatMap(({ seq, event }) =
 
 /** Who a proposal is sent to: the participants of the council its board works with. */
 const routedTo: Finder = ({ projectId, args }) => {
-  const planKey = textOf(args.planKey);
+  const planKey = textOrNull(args.planKey);
   if (projectId === null || planKey === null) return null;
   return async (client) => {
     const { councilId } = await getJson<BoardDetail>(fillPath(BOARD_PATHS.board, { projectId, planKey }));

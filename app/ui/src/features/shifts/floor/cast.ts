@@ -1,9 +1,10 @@
-import type { TimelineEvent, TimelineSeat } from "@contracts/timeline";
+import { placeOf } from "@shared/agents/use-host-name";
+import type { TimelineHelper, TimelineSeat } from "@contracts/timeline";
+import { helpersIn, type NightEvent } from "../night";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { AGENT_ROLES } from "@contracts/shifts";
-import { SECOND_MS } from "@core/time";
+import { SECOND_MS, byTime } from "@core/time";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
-import { COORDINATOR, workerId } from "./replay";
+import { agentOfMoment, COORDINATOR, workerId } from "./replay";
 import type { Expression } from "./scene/figure";
 import { type SeatingHistory, seatingOf } from "./seating";
 
@@ -11,6 +12,8 @@ import { type SeatingHistory, seatingOf } from "./seating";
 export interface Figure {
   readonly id: string;
   readonly host: string;
+  /** The connection of the host it ran on; null when the records name none. */
+  readonly connection: string | null;
   /** The model as a person names it; null when the records never named one. */
   readonly name: string | null;
   readonly colour: string;
@@ -47,9 +50,11 @@ export interface Cast {
   readonly turns: readonly Turn[];
   /** Where each of them sat, at every moment. */
   readonly seating: SeatingHistory;
+  /** The agents noticed at work, the first to begin first. */
+  readonly helpers: readonly TimelineHelper[];
 }
 
-type Agent = Pick<TimelineSeat, "host" | "model"> & { readonly subagent?: boolean; readonly character?: CharacterTag | null };
+type Agent = Pick<TimelineSeat, "host" | "connection" | "model"> & { readonly subagent?: boolean; readonly character?: CharacterTag | null };
 interface Stretch {
   readonly workerId: string;
   readonly agent: Agent;
@@ -57,9 +62,9 @@ interface Stretch {
   readonly to: number;
 }
 
-const UNKNOWN: Agent = { host: "", model: "" };
+const UNKNOWN: Agent = { host: "", connection: null, model: "" };
 /** A subagent is a figure of its own, apart from a worker of the same model. */
-const keyOf = (agent: Agent): string => `${agent.host}/${modelNameOf(agent.model) ?? ""}${agent.subagent === true ? "/subagent" : ""}`;
+const keyOf = (agent: Agent): string => `${placeOf(agent)}/${modelNameOf(agent.model) ?? ""}${agent.subagent === true ? "/subagent" : ""}`;
 
 /** Who it is and the character it plays; another of either begins a new stretch. */
 const partOf = (agent: Agent): string => JSON.stringify([keyOf(agent), agent.character?.name ?? null]);
@@ -92,19 +97,21 @@ const seatsByWorker = (seats: readonly CastSeat[]): ReadonlyMap<string, readonly
 };
 
 /** The agent an agent was: of its `own` seats, the one that began nearest to when it joined. */
-const helperAgent = (own: readonly CastSeat[] | undefined, at: number): Agent =>
+const agentIn = (own: readonly CastSeat[] | undefined, at: number): Agent =>
   (own ?? []).reduce<CastSeat | null>((best, seat) => (best === null || Math.abs(seat.from * SECOND_MS - at) < Math.abs(best.from * SECOND_MS - at) ? seat : best), null) ?? UNKNOWN;
 
-const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastSeat[]): readonly Stretch[] => {
+const noticedAgent = ({ host, model, subagent }: TimelineHelper): Agent => ({ host, connection: null, model: model ?? "", subagent });
+
+const helperStretches = (events: readonly NightEvent[], seats: readonly CastSeat[]): readonly Stretch[] => {
   const open = new Map<string, Omit<Stretch, "to">>();
   const closed: Stretch[] = [];
   const byWorker = seatsByWorker(seats);
   for (const event of events) {
-    if (event.itemId === null) continue;
-    const id = workerId(event.role ?? AGENT_ROLES.builder, event.number, event.itemId);
+    const id = agentOfMoment(event)?.id;
+    if (id === undefined) continue;
     const at = Date.parse(event.at);
     const begun = open.get(id);
-    if (event.kind === TIMELINE_KINDS.agentJoined && begun === undefined) open.set(id, { workerId: id, agent: helperAgent(byWorker.get(id), at), from: at });
+    if (event.kind === TIMELINE_KINDS.agentJoined && begun === undefined) open.set(id, { workerId: id, agent: event.helper === undefined ? agentIn(byWorker.get(id), at) : noticedAgent(event.helper), from: at });
     if (event.kind === TIMELINE_KINDS.agentEnded && begun !== undefined) {
       closed.push({ ...begun, to: at });
       open.delete(id);
@@ -117,8 +124,8 @@ const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastS
  * Who worked the shift. Each stretch of work goes to a figure of its model that is free, so a model
  * that comes back is the same figure, and an agent is never two.
  */
-export const castOf = (events: readonly TimelineEvent[], seats: readonly CastSeat[], coordinator: Agent = UNKNOWN): Cast => {
-  const ordered = [...events].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+export const castOf = (events: readonly NightEvent[], seats: readonly CastSeat[], coordinator: Agent = UNKNOWN): Cast => {
+  const ordered = [...events].sort(byTime);
   const stretches = [...coordinatorStretches(seats, coordinator), ...helperStretches(ordered, seats)].sort((left, right) => (left.from === right.from ? left.workerId.localeCompare(right.workerId) : left.from - right.from));
   const figures: Figure[] = [];
   const busyUntil = new Map<string, number>();
@@ -127,7 +134,7 @@ export const castOf = (events: readonly TimelineEvent[], seats: readonly CastSea
     let figure = figures.find((candidate) => candidate.id.startsWith(prefix) && (busyUntil.get(candidate.id) ?? -Infinity) <= stretch.from);
     if (figure === undefined) {
       const alike = figures.filter((candidate) => candidate.id.startsWith(prefix)).length;
-      figure = { id: `${prefix}${String(alike + 1)}`, host: stretch.agent.host, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), subagent: stretch.agent.subagent === true, twin: null };
+      figure = { id: `${prefix}${String(alike + 1)}`, host: stretch.agent.host, connection: stretch.agent.connection, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), subagent: stretch.agent.subagent === true, twin: null };
       figures.push(figure);
     }
     busyUntil.set(figure.id, stretch.to);
@@ -137,5 +144,5 @@ export const castOf = (events: readonly TimelineEvent[], seats: readonly CastSea
     const alike = figures.filter((other) => other.host === figure.host && other.name === figure.name && other.subagent === figure.subagent);
     return alike.length < 2 ? figure : { ...figure, twin: alike.indexOf(figure) + 1 };
   });
-  return { figures: twins, turns, seating: seatingOf(ordered) };
+  return { figures: twins, turns, seating: seatingOf(ordered), helpers: helpersIn(ordered) };
 };

@@ -1,8 +1,9 @@
 import type { Label, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_PATHS } from "@contracts/drafts";
 import { QUERY_KEYS } from "@core/constants";
+import { useByProject } from "@shared/projects/use-by-project";
 import { queryOptions, useQueries } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { getJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { noneNamed } from "../catalog/arguments";
@@ -40,9 +41,8 @@ const labelsRead = (results: readonly { readonly data: LabelsResponse | undefine
 /** The priorities and tags each of the projects can carry, in their catalogs' order, and all of them together for a filter. */
 export const useLabelsOf = (projectIds: readonly string[]) => {
   const read = useQueries({ queries: projectIds.map(labelsQuery), combine: labelsRead });
-  const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? NONE])), [projectIds.join("|"), read]);
-  const all = useMemo(() => allLabels([...byProject.values()]), [byProject]);
-  const of = useCallback((projectId: string): LabelsResponse => byProject.get(projectId) ?? NONE, [byProject]);
+  const of = useByProject(projectIds, read, NONE);
+  const all = useMemo(() => allLabels(projectIds.map(of)), [of]);
   return { of, all };
 };
 

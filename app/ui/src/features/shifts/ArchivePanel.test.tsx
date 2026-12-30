@@ -22,8 +22,8 @@ const historyOf = (summaries: DeliverySummary[], entries: FiledShift[] = []): Pr
   projectId: "p1", name: "harbor", indexPath: ".nightshift/archive/history-index.md", entries, summaries, condensed: summaries.length === 0 ? null : "history", subjects: [],
   usage: { total: TOTALS, byProject: [], byShift: [], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] },
 });
-const recordsOf = (folder: string, bytes: number) => ({ folder, path: `/w/.nightshift/archive/${folder}`, fingerprint: `fp-${folder}`, tracked: false, bytes, contents: [`/w/.nightshift/archive/${folder}/contract.md`, `/w/.nightshift/archive/${folder}/receipts/01-done-aa11.md`] });
-const logOf = (folder: string, bytes: number) => ({ folder, path: `/w/.nightshift/archive/${folder}/agents/builder/runtime/worker-output.log`, fingerprint: `fp-log-${folder}`, tracked: false, bytes, contents: [`/w/.nightshift/archive/${folder}/agents/builder/runtime/worker-output.log`] });
+const recordsOf = (folder: string, bytes: number) => ({ folder, path: `/w/.nightshift/archive/${folder}`, fingerprint: `fp-${folder}`, tracked: false, bytes, freed: { least: bytes, most: bytes }, contents: [`/w/.nightshift/archive/${folder}/contract.md`, `/w/.nightshift/archive/${folder}/receipts/01-done-aa11.md`] });
+const logOf = (folder: string, bytes: number) => ({ folder, path: `/w/.nightshift/archive/${folder}/agents/builder/runtime/worker-output.log`, fingerprint: `fp-log-${folder}`, tracked: false, bytes, freed: { least: bytes, most: bytes }, contents: [`/w/.nightshift/archive/${folder}/agents/builder/runtime/worker-output.log`] });
 const preview = (candidates: readonly object[], armed: string | null = null) => ({ armed, candidates, protected: [] });
 
 const openArchive = () => {
@@ -43,7 +43,7 @@ describe("an archived shift's card", () => {
       if (method === "POST") {
         sent.push(body);
         recordsGone = true;
-        return Response.json({ removed: [{ path: "/w/.nightshift/archive/night", bytes: 2400, missing: false }], skipped: [], failed: [] });
+        return Response.json({ removed: [{ path: "/w/.nightshift/archive/night", freed: { least: 2400, most: 2400 }, missing: false }], skipped: [], failed: [] });
       }
       if (url.includes("/history")) return Response.json(historyOf([summary("night", [], recordsGone ? null : "night~night")], [entry("night", recordsGone ? null : "night~night")]));
       if (url.includes("/shifts") && !url.includes("/history")) return Response.json({ projectId: "p1", shifts: recordsGone ? [] : [filed("night", "Night")] });
@@ -97,7 +97,7 @@ describe("an archived shift's card", () => {
       if (method === "POST") {
         sent.push(body);
         logsGone = true;
-        return Response.json({ removed: [{ path: "/w/.nightshift/archive/night/agents/builder/runtime/worker-output.log", bytes: 5000, missing: false }], skipped: [], failed: [] });
+        return Response.json({ removed: [{ path: "/w/.nightshift/archive/night/agents/builder/runtime/worker-output.log", freed: { least: 5000, most: 5000 }, missing: false }], skipped: [], failed: [] });
       }
       if (url.includes("/history")) return Response.json(historyOf([], [entry("night", "night~night")]));
       if (url.includes("/shifts")) return Response.json({ projectId: "p1", shifts: [filed("night", "Night")] });

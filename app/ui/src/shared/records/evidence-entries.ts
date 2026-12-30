@@ -1,3 +1,4 @@
+import { fileNameOf } from "@core/path-names";
 import type { Block } from "@shared/markdown/parse";
 import type { EvidenceFile, EvidencePair, SortedEvidence } from "./receipt-parts";
 import { evidenceParts, formOf } from "./receipt-parts";
@@ -108,7 +109,7 @@ const withoutSideAtAnEnd = (caption: string): string => {
 
 /** A file name as words: `19-answer-buttons.png` as `Answer buttons`. */
 const wordsOfFile = (path: string): string => {
-  const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "");
+  const name = fileNameOf(path).replace(/\.[^.]+$/, "");
   const words = name.replace(PLACE_MARK, "").replaceAll(/[-_\s]+/g, " ").trim() || name;
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
@@ -124,7 +125,7 @@ export const pairTitle = ({ before }: EvidencePair): string => {
   const caption = isFileName(before.label) ? "" : withoutSideAtAnEnd(before.label).trim();
   // A caption with the side inside its sentence does not read without it, so the file name speaks.
   if (caption !== "" && caption.search(SIDE_WORD) < 0) return caption;
-  const sideless = before.path.slice(before.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "").replaceAll(SIDE_WORD, "");
+  const sideless = fileNameOf(before.path).replace(/\.[^.]+$/, "").replaceAll(SIDE_WORD, "");
   const name = withoutMarksAtTheEnd(sideless, NAME_MARK).replace(/^[-_.\s]+/, "");
   return name === "" ? "" : wordsOfFile(`${name}.png`);
 };

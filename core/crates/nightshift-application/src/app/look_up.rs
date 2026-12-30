@@ -8,10 +8,10 @@ mod reading;
 use std::path::Path;
 use std::sync::{Arc, Weak};
 
+use crate::system::clock::recorded_at;
+use crate::system::process::Processes;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::{fits, told_commands};
-use nightshift_infra::clock::recorded_at;
-use nightshift_infra::process::Processes;
 use serde_json::{json, Map, Value};
 
 use super::chat::{Chat, SessionDoor, SessionTools};
@@ -39,7 +39,7 @@ const NOTES: [&str; 4] = ["README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.m
 
 /// A file of a project's own folder as text; `None` when it has none.
 fn project_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
-    match std::fs::read_to_string(folder.join(name)) {
+    match crate::system::fs::read_to_string(folder.join(name)) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!(
@@ -209,7 +209,7 @@ impl LookUp {
         let receipt = door.call(json!({
             "key": text("GO_ACTION"),
             "args": { "path": link },
-            "idempotencyKey": nightshift_infra::ids::uuid()
+            "idempotencyKey": crate::record::ids::uuid()
                 .map_err(|e| format!("the move could not be named: {e}"))?,
         }))?;
         if receipt["status"] == json!(value("RECEIPT_STATUSES", "executed")) {

@@ -2,6 +2,7 @@
   "table": "Open findings",
   "emptyTitle": "No loose ends",
   "empty": "When a shift notices something it does not fix, it leaves it here for you.",
+  "listed": "Some findings are still lines of a shared log. Migrate the project's records to give each a file of its own.",
   "project": "Carried over from a finished shift",
   "found": "Found {{when}}",
   "kept": "Kept as a draft, linked to its log.",
@@ -10,7 +11,8 @@
   "columns": {
     "pick": "Choose",
     "evidence": "What was seen",
-    "shift": "Shift and item"
+    "shift": "Shift and item",
+    "project": "Project"
   },
   "actions": {
     "close": "Close",
@@ -49,5 +51,6 @@
     "clear": "Clear"
   },
   "closed": "Closed as “{{as}}”. It stays in its log, with what became of it.",
-  "closedMany": "{{number}} findings closed as “{{as}}”. Each stays in its log, with what became of it."
+  "closedMany": "{{number}} findings closed as “{{as}}”. Each stays in its log, with what became of it.",
+  "unread": "The findings of these projects could not be read: {{names}}"
 }

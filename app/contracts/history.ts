@@ -37,6 +37,8 @@ export interface ShiftUsage {
 export interface ModelUsage {
   readonly model: string;
   readonly host: string | null;
+  /** The connection of the host its sessions ran on; null for those that name none. */
+  readonly connection: string | null;
   readonly totals: UsageTotals;
 }
 

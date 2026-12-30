@@ -45,6 +45,14 @@
     },
     {
       "root": 0,
+      "dir": ".nightshift/shifts/night/inbox"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night/inbox/snags"
+    },
+    {
+      "root": 0,
       "path": ".nightshift/archive/night/.shift-id",
       "bytes": {
         "text": "unknown\nshift=night\n"
@@ -61,7 +69,7 @@
       "root": 0,
       "path": ".nightshift/archive/night/inbox/snag-log.md",
       "bytes": {
-        "text": "# Snag Log\n\n---\n\n- a flake · fixed in abc123\n"
+        "text": "# Snag Log\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\n---\n\n- a flake · fixed in abc123\n"
       }
     },
     {
@@ -124,7 +132,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/snag-log.md",
       "bytes": {
-        "text": "# Snag Log\n\n---\n\n- open one · evidence\n\nFiled: [night](../../../archive/night/inbox/snag-log.md)\n"
+        "text": "# Snag Log\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nClose a snag in its own file, or with `ns snag close`. A bullet below the line becomes a snag.\n\n| Snag | Status | Item | Found |\n| --- | --- | --- | --- |\n| [open one](snags/open-one-uscs.md) | open | Item 2 — Two. | 2026-12-12 |\n\n---\n\nFiled: [night](../../../archive/night/inbox/snag-log.md)\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/inbox/snags/open-one-uscs.md",
+      "bytes": {
+        "text": "---\nkind: snag\nshift: night\nitem: Item 2 — Two.\nstatus: open\nbullet: 34716218\ncreated: 2026-12-12 20:24 (UTC+04:00)\n---\n# open one\n\n<!-- nightshift:nav -->\n[Index](../snag-log.md) · [Item](../../items/02-two-bb22.md)\n<!-- /nightshift:nav -->\n\nevidence\n"
       }
     },
     {

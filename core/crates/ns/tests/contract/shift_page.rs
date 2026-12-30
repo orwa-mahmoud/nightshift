@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::shift_page::write_page;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::shift_page::write_page;
 
 fn copy_state(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("the copy folder");

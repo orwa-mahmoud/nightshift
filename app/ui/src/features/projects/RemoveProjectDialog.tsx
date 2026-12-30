@@ -3,7 +3,7 @@ import type { ProjectSummary } from "@contracts/projects";
 import type { ProjectRemoval, PurgeRefusal, PurgeResponse, RemovalCounts, RemovalShift, UnsavedWork } from "@contracts/removal";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { Alert, Anchor, Button, List, Radio, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Anchor, Button, List, Radio, Stack, Text } from "@mantine/core";
 import { enumOf, requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -13,8 +13,10 @@ import { refreshProjects } from "@shared/projects/records";
 import { useProjects } from "@shared/projects/use-projects";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
+import { PathList } from "@shared/ui/listed";
 import { PathText } from "@shared/ui/PathText";
 import { StateView } from "@shared/ui/StateView";
+import { isNameOf, TypedName } from "@shared/ui/TypedName";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,28 +40,13 @@ const isChoice = (value: string): value is Choice => Object.values<string>(CHOIC
 /** What the folder holds, in the order it is said. */
 const COUNTED = ["shifts", "archived", "plans", "drafts", "decisions", "receipts"] as const satisfies readonly (keyof RemovalCounts)[];
 
-/** Whether what was typed is the project's name; a disk may write an accented letter in two parts, and a keyboard in one. */
-const isNameOf = (typed: string, name: string): boolean => typed.trim().normalize() === name.normalize();
-
-/** Folders under a line that says what becomes of them, each whole. */
-const Folders = ({ title, paths }: Readonly<{ title: string; paths: readonly string[] }>) => (
-  <Stack gap={2}>
-    <Text size="sm">{title}</Text>
-    {paths.map((path) => (
-      <Text key={path} size="xs" ff="monospace" style={{ overflowWrap: "anywhere" }}>
-        <bdi dir="ltr">{path}</bdi>
-      </Text>
-    ))}
-  </Stack>
-);
-
 /** The work that is nowhere but in the folder, by branch. */
 const Unsaved = ({ work }: Readonly<{ work: readonly UnsavedWork[] }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   return (
     <Alert color="red" variant="light" title={t("removal.unsaved")} data-testid="removal-unsaved">
       <Stack gap="xs">
-        {work.map(({ branch, path }) => <Folders key={path} title={branch === null ? t("removal.unsavedNoBranch") : t("removal.unsavedOn", { branch: leftToRight(branch) })} paths={[path]} />)}
+        {work.map(({ branch, path }) => <PathList key={path} title={branch === null ? t("removal.unsavedNoBranch") : t("removal.unsavedOn", { branch: leftToRight(branch) })} paths={[path]} />)}
       </Stack>
     </Alert>
   );
@@ -74,7 +61,7 @@ const WhatGoes = ({ removal, records }: Readonly<{ removal: ProjectRemoval; reco
   return (
     <Stack gap="sm" data-testid="removal-details">
       <Stack gap={4}>
-        <Folders title={t("removal.folder")} paths={[records]} />
+        <PathList title={t("removal.folder")} paths={[records]} />
         <List size="sm">
           {COUNTED.map((kind) => <List.Item key={kind}>{t("removal.count", { kind: t(`removal.counts.${kind}`), number: counted(removal.counts[kind]) })}</List.Item>)}
         </List>
@@ -82,7 +69,7 @@ const WhatGoes = ({ removal, records }: Readonly<{ removal: ProjectRemoval; reco
       {removal.unsaved.length > 0 && <Unsaved work={removal.unsaved} />}
       {removal.shared && <Text size="sm">{t("removal.shared")}</Text>}
       <Text size="sm">{t("removal.stays")}</Text>
-      {removal.kept.length > 0 && <Folders title={t("removal.kept")} paths={removal.kept} />}
+      {removal.kept.length > 0 && <PathList title={t("removal.kept")} paths={removal.kept} />}
       <Text size="sm" fw={600}>{tCommon("confirm.irreversible")}</Text>
     </Stack>
   );
@@ -117,7 +104,7 @@ const Left = ({ paths }: Readonly<{ paths: readonly string[] }>) => {
   return (
     <Alert color="orange" variant="light" role="alert" data-testid="removal-left">
       <Stack gap="xs">
-        <Folders title={t("removal.left")} paths={paths} />
+        <PathList title={t("removal.left")} paths={paths} />
         <Text size="sm">{t("removal.leftNext")}</Text>
       </Stack>
     </Alert>
@@ -210,11 +197,11 @@ const Removal = ({ project, onClose, onRemoved }: RemovalProps) => {
           </Button>
         )}
         {atWork.length > 0 && <AtWork projectId={project.id} shifts={atWork} />}
-        {removal != null && removal.folders.length > 0 && <Folders title={t("removal.folders")} paths={removal.folders} />}
+        {removal != null && removal.folders.length > 0 && <PathList title={t("removal.folders")} paths={removal.folders} />}
         {withFiles && unfinished === null && removal != null && records !== null && <WhatGoes removal={removal} records={records} />}
         {withFiles && unfinished !== null && <Left paths={unfinished.left} />}
         {withFiles && canDelete && (
-          <TextInput label={t("removal.confirm", { name: project.name })} required autoComplete="off" dir="auto" value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} />
+          <TypedName label={t("removal.confirm", { name: project.name })} value={typed} onChange={setTyped} />
         )}
         <DialogFooter note={failure !== null && <StateView state={{ kind: "failed", message: failure }} />}>
           <Button variant="default" onClick={onClose}>{tCommon(isPastCancel ? "actions.close" : "actions.cancel")}</Button>

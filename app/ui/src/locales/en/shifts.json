@@ -17,7 +17,8 @@
     "ended": "Finished",
     "not-armed": "Not started",
     "unfinished": "Unfinished",
-    "gone": "Nobody at work"
+    "gone": "Nobody at work",
+    "stopping": "Stopping"
   },
   "item": {
     "notStarted": "Not started",
@@ -80,7 +81,13 @@
       "changes-requested": "Changes requested"
     },
     "nothingFound": "The Reviewer found nothing to change.",
-    "page": "Read the whole review"
+    "page": "Read the whole review",
+    "rounds": {
+      "round": "Round {{number}}",
+      "passed": "Passed: {{approved}} of {{total}} approve",
+      "against": "Not passed: {{approved}} of {{total}} approve",
+      "inReview": "Review round {{number}}"
+    }
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "notFiled": "Not archived yet",
@@ -132,11 +139,11 @@
     "messagePlaceholder": "What should the shift know?",
     "send": "Send",
     "openReceipt": "Open the receipt",
-    "stopBody": "Each agent finishes the step it is on and stops. Open items stay open, and you can resume the shift from here.",
+    "stopBody": "A running command finishes first, and nothing new starts. Open items stay open, and you can resume the shift from here once every agent has left.",
     "stopClosedBody": "No item is open any more. Once the shift is stopped, you can archive it.",
     "stopAgent": "Stop this agent",
     "stopAgentTitle": "Stop the {{who}}?",
-    "stopAgentBody": "Only this agent stops. The shift and its other agents go on, and the Coordinator decides who takes the item up.",
+    "stopAgentBody": "Only this agent stops, once the command it runs has finished. The shift and its other agents go on, and the Coordinator decides who takes the item up.",
     "stopTitle": "Stop the shift {{title}}?",
     "stopsWith": "Stops with it: {{agents}}."
   },
@@ -182,14 +189,21 @@
       "revival": "Brought back",
       "decision-parked": "Decision parked",
       "decision-answered": "Decision answered",
-      "clock-out": "Clocked out"
+      "clock-out": "Clocked out",
+      "item-closed": "Owner marked it already done",
+      "item-taken-back": "Owner took the mark back",
+      "item-added": "Item added",
+      "item-changed": "Item changed",
+      "item-moved": "Item moved off the list",
+      "item-removed": "Item removed"
     },
     "roles": {
       "coordinator": "Coordinator",
       "builder": "Builder",
       "reviewer": "Reviewer",
       "candidate": "Builder {{lane}}",
-      "judge": "Judge {{lane}}"
+      "judge": "Judge {{lane}}",
+      "helper": "Helper"
     },
     "glance": {
       "workers": "Who works on what",
@@ -385,7 +399,6 @@
     "watchmanOn": "On, looks every {{minutes}} min",
     "watchmanDoes": "Starts {{agent}} again if it stops",
     "watchmanOff": "Off in the settings",
-    "answered": "{{answered}} of {{total}} answered",
     "noDate": "Date not recorded"
   },
   "tabs": {
@@ -413,6 +426,7 @@
     "found": "Found {{when}}"
   },
   "listColumns": {
+    "file": "File",
     "number": "No.",
     "item": "Item",
     "state": "State",
@@ -732,7 +746,8 @@
     "armed": "Working",
     "stopped": "Stopped",
     "ended": "Ended",
-    "not-armed": "Not started"
+    "not-armed": "Not started",
+    "stopping": "Stopping"
   },
   "emptyArchivedTitle": "All wrapped up",
   "emptyArchived": "Every shift of this project is in the Archive.",
@@ -752,12 +767,26 @@
       "reviewer_one": "{{count}} Reviewer",
       "reviewer_other": "{{count}} Reviewers",
       "judge_one": "{{count}} Judge",
-      "judge_other": "{{count}} Judges"
+      "judge_other": "{{count}} Judges",
+      "helper_one": "{{count}} helper",
+      "helper_other": "{{count}} helpers"
     },
     "nobody": "Nobody is working at this moment.",
     "subagents_one": "{{count}} other subagent",
     "subagents_other": "{{count}} other subagents",
     "itemUnknown": "Which item each subagent works on is not recorded yet."
+  },
+  "stopping": {
+    "lead": "A running command finishes first, and nothing new starts. The shift is paused once everyone has left.",
+    "leadAgent": "The command it runs finishes first, and nothing new starts.",
+    "command": "{{who}} waits for a command that has run for {{time}}:",
+    "turn": "{{who}} runs no command and leaves as its turn ends.",
+    "conversation": "Your {{host}} conversation",
+    "theirs": "Only you can interrupt a conversation you opened: press Stop there.",
+    "now": "Stop now",
+    "nowTitle": "Stop now, without waiting?",
+    "cutsOff": "This cuts off the running command, which may be left half done:",
+    "nowIdle": "No command runs. The agent ends before its turn is over."
   },
   "pause": {
     "why": {
@@ -877,7 +906,25 @@
     "askMessage": "Archiving a shift from the app did not finish.\n\nShift: {{shift}}\nCommand: {{command}}\nWhat the archive command said:\n{{said}}\nStill in its old place: {{left}}\n\nFind the cause and repair it. Ask before a change, as my setting says. When it is a bug in Nightshift or cannot be fixed, write a report with problem.report.",
     "reportHappened": "Archiving a shift from the app did not finish. Shift: {{shift}}",
     "reportSteps": "The command was {{command}}. Still in its old place: {{left}}",
-    "reportFailed": "Archiving a shift from the app did not finish."
+    "reportFailed": "Archiving a shift from the app did not finish.",
+    "worktree": {
+      "about": "Folders this shift worked in that hold something:",
+      "runs": "Running from this folder:",
+      "files": "Files that are not committed or that Git ignores. They would be lost with the folder:",
+      "commits": "Commits on no branch:",
+      "ask": "What becomes of this folder?",
+      "shutDown": "Shut down and archive",
+      "deleteToo": "Delete the files too",
+      "toBranch": "Put the commits on a branch",
+      "keep": "Archive and keep the folder",
+      "stays": "This folder stays after archiving.",
+      "staysSet": "This folder stays: your settings keep worktrees.",
+      "reading": "Looking at the folders this shift worked in…",
+      "unread": "The folders this shift worked in could not be looked at. One that holds something stays."
+    },
+    "frees_one": "{{count}} folder of it is removed, which frees {{size}}. Branches and commits stay.",
+    "frees_other": "{{count}} folders of it are removed, which frees {{size}}. Branches and commits stay.",
+    "freesNothing": "No folder is removed, so this frees no room."
   },
   "acceptItems": {
     "label": "Accept all",
@@ -916,5 +963,79 @@
     "title": "Reset this shift?",
     "body": "It stops and loses its deadline. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
   },
-  "openPlans": "Open the plans"
+  "openPlans": "Open the plans",
+  "pausedMenu": {
+    "label": "More for {{title}}",
+    "hint": "Archive or delete",
+    "archive": "Archive anyway",
+    "delete": "Delete the shift"
+  },
+  "itemMark": {
+    "mark": "Mark as already done",
+    "takeBack": "Not done after all",
+    "about": "If this is done already, mark it, and no agent works on it.",
+    "marked": "You marked this item as already done. You can take that back until the shift is archived."
+  },
+  "deleting": {
+    "label": "Delete the shift",
+    "title": "Delete {{title}}?",
+    "goes": "The shift's folder goes for good: its contract, items, receipts, evidence, decisions, findings and log.",
+    "open": "This is still open and goes with it:",
+    "openKinds": {
+      "items": "Items: {{number}}",
+      "decisions": "Decisions: {{number}}",
+      "findings": "Findings: {{number}}"
+    },
+    "archiveInstead": "To keep any of it, archive the shift instead.",
+    "atWork": "Somebody still works on this shift. Stop it first, then delete it.",
+    "also": "Delete its work too",
+    "alsoHint": "Only what you tick is deleted.",
+    "onBranch": "On the branch {{branch}}",
+    "uncommitted": "These changes are committed nowhere:",
+    "uncommittedGo": "Delete the uncommitted work",
+    "uncommittedFirst": "It holds uncommitted work. Tick that first.",
+    "worktreeGo": "Delete the worktree",
+    "merged": "Merged into {{into}}, so nothing is lost with it.",
+    "lost": "Not merged. Commits that would be lost with it: {{number}}.",
+    "safe": "Not merged, but another branch holds all its commits.",
+    "branchGo": "Delete the branch",
+    "worktreeFirst": "Its worktree still uses it. Tick the worktree first.",
+    "stays": "What stays",
+    "staysFolder": "The folder",
+    "staysBranch": "The branch",
+    "staysMerged": "The work of {{branch}}, in {{into}}",
+    "confirm": "Type the shift's name, {{name}}, to turn the button on"
+  },
+  "itemMenu": {
+    "toDraft": "Move to a draft",
+    "toPlan": "Move to a plan",
+    "doDraft": "Move it",
+    "takesOff": "{{names}} works on this item now and is stopped first.",
+    "atWork": "{{names}} works on it now",
+    "goesOn": "The Coordinator works on this item now. It goes on with the list as you leave it."
+  },
+  "later": {
+    "added": "Added later",
+    "changed": "Changed later",
+    "created": "Created",
+    "modified": "Last changed",
+    "by": "by {{who}}",
+    "byHand": "edited in the files",
+    "wentTo": {
+      "draft": "Now a draft: {{name}}",
+      "plan": "Now in the plan {{name}}"
+    }
+  },
+  "helper": {
+    "title": "Helpers",
+    "noticed": "Agent noticed",
+    "itemUnknown": "item not known",
+    "since": "at work since {{time}}",
+    "ends": {
+      "finished": "finished",
+      "failed": "failed",
+      "unknown": "ended, how is not known"
+    },
+    "tokensUnknown": "tokens not known"
+  }
 }

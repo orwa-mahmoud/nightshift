@@ -20,8 +20,9 @@ fn normal(text: &str) -> String {
             "<dur>",
         ),
         (r"(<t> <t>) [0-9]+ ", "$1 <w> "),
-        // The timeline's coordinates follow the span; the timeline has its own exact contract.
-        (r"\b[0-9]+\.[0-9]{2}\b", "<x>"),
+        // The timeline runs to the present hour, so its hours and marks follow the clock; it has an
+        // exact contract of its own.
+        (r"(?s)<svg .*</svg>", "<timeline>"),
     ];
     rules.iter().fold(text.to_owned(), |t, (re, to)| {
         Regex::new(re)
@@ -81,7 +82,8 @@ fn one_stop_ordered_from_several_windows_at_once_is_one_line_of_the_log() {
     for mut order in orders {
         assert!(order.wait().expect("it ends").success());
     }
-    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let site = nightshift_application::project::site::Site::open(&f.project, None)
+        .expect("the site opens");
     let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("a log");
     assert_eq!(log.matches("stopped by owner").count(), 1, "{log}");
 }
@@ -213,7 +215,7 @@ fn purge_matches_the_shell() {
         None,
         armed,
         |r| {
-            let ns = nightshift_infra::paths::resolved(r.join(".nightshift"))
+            let ns = nightshift_application::system::fs::resolved(r.join(".nightshift"))
                 .expect("the state resolves");
             vec!["--project".into(), p(r), "--confirm-path".into(), p(&ns)]
         },

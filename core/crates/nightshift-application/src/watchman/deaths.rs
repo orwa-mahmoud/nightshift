@@ -2,13 +2,14 @@
 //! the person is told once. The count lives beside the watchman's other runtime files so a
 //! restarted watchman keeps it. A revival that takes does not clear it.
 
-use std::fs;
+use crate::system::fs;
 use std::path::PathBuf;
 
+use crate::project::state_dir::is_plain_file;
+use crate::rules::rules_loader;
+use crate::shift::punch_file;
 use nightshift_domain::outage::{self, DEFAULT_TELL_AFTER_DEATHS};
-use nightshift_domain::punch::{self, ItemState};
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{punch_file, rules_loader};
+use nightshift_domain::punch;
 
 use super::watched::Watch;
 
@@ -115,12 +116,13 @@ fn tell(w: &Watch, c: &Count) {
 
 fn open_item(w: &Watch) -> String {
     w.path("punch-list")
-        .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+        .and_then(|p| crate::shift::punch_file::read(&p).ok())
         .and_then(|text| {
             punch::items(&text)
                 .into_iter()
-                .find(|i| i.state == ItemState::Open)
-                .map(|i| i.label.trim_end_matches('.').to_owned())
+                .enumerate()
+                .find(|(nth, i)| punch::item_is_open_work(&text, *nth, i))
+                .map(|(_, i)| i.label.trim_end_matches('.').to_owned())
         })
         .unwrap_or_else(|| "none".into())
 }
@@ -176,7 +178,7 @@ fn write(w: &Watch, c: &Count) {
     }
     let told = i32::from(c.told);
     let open = i32::from(c.open);
-    if let Err(e) = nightshift_infra::write::replace(
+    if let Err(e) = crate::system::write::replace(
         &path,
         &format!(
             "count={}\ncause={}\ntold={told}\nopen={open}\nticked={}\n",

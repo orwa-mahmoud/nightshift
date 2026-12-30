@@ -5,6 +5,8 @@
 //!
 //! - **Host, model and effort.** The first line that names an agent decides it whole; with none,
 //!   the project's default for the role does, then the character's first preferred seat.
+//! - **A connection no line chose** is the project's when its default is for that host, then the
+//!   host's own default one.
 //! - **A model no line chose** is the character's preferred one on that host when the host offers
 //!   it, then the project's when its default is for that host, then the host's own.
 //! - **An effort no line chose** is the one the character prefers for exactly that host and model,
@@ -18,10 +20,9 @@
 
 use std::fmt;
 
-use crate::agent_identity;
+use crate::agent_identity::Seat;
 use crate::assignment::{Assignment, Chosen, Switch};
 use crate::character::{Book, Character};
-use crate::plan_records::{HostSeat, RoleSeat};
 use crate::skill::SkillRef;
 
 /// Where one part of an effective assignment comes from.
@@ -99,7 +100,7 @@ pub enum Offer {
 /// What can be used now, on the computer the shift starts on.
 pub struct Available<'a> {
     pub characters: &'a Book,
-    pub offer: &'a dyn Fn(&HostSeat) -> Offer,
+    pub offer: &'a dyn Fn(&Seat) -> Offer,
     /// Whether a skill can be given to an agent.
     pub skill: &'a dyn Fn(&SkillRef) -> Result<(), Unusable>,
     /// Why the host cannot be given the character's instructions; `None` when it can.
@@ -194,6 +195,8 @@ impl fmt::Display for Problem {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Effective {
     pub host: Option<Found<String>>,
+    /// `None` leaves the connection to the host's default one.
+    pub connection: Option<Found<String>>,
     /// `None` leaves the model to the host.
     pub model: Option<Found<String>>,
     /// `None` leaves the effort to the host.
@@ -225,17 +228,9 @@ fn found(value: &str, from: Origin) -> Option<Found<String>> {
     })
 }
 
-/// The seats `c` prefers, as a plan names a seat: one on a connection of the person's own is
-/// left out, since a plan's line names none.
-fn preferred(c: Option<&Character>) -> impl Iterator<Item = HostSeat> + '_ {
-    c.into_iter()
-        .flat_map(|c| &c.preferred_seats)
-        .filter(|s: &&agent_identity::Seat| s.connection.is_none())
-        .map(|s| HostSeat {
-            host: s.host.clone(),
-            model: s.model.clone(),
-            effort: s.effort.clone(),
-        })
+/// The seats `c` prefers.
+fn preferred(c: Option<&Character>) -> impl Iterator<Item = Seat> + '_ {
+    c.into_iter().flat_map(|c| &c.preferred_seats).cloned()
 }
 
 impl Effective {
@@ -245,8 +240,9 @@ impl Effective {
     pub fn assignment(&self) -> Assignment {
         let words = |f: &Option<Found<String>>| f.as_ref().map(|f| f.value.clone());
         Assignment {
-            seat: words(&self.host).map(|host| HostSeat {
+            seat: words(&self.host).map(|host| Seat {
                 host,
+                connection: words(&self.connection),
                 model: words(&self.model),
                 effort: words(&self.effort),
             }),
@@ -265,7 +261,12 @@ impl Effective {
     /// As it reads when the plan's own rules, not the project's, name the role's default agent.
     #[must_use]
     pub fn with_default_of_plan(mut self) -> Self {
-        let parts = [&mut self.host, &mut self.model, &mut self.effort];
+        let parts = [
+            &mut self.host,
+            &mut self.connection,
+            &mut self.model,
+            &mut self.effort,
+        ];
         let named = parts.into_iter().flatten().map(|part| &mut part.from);
         let stopped = self.problems.iter_mut().filter_map(|p| match p {
             Problem::HostUnavailable { from, .. } | Problem::ModelUnavailable { from, .. } => {
@@ -300,11 +301,7 @@ impl Effective {
     /// [`crate::assignment_places::of`] lists them. `project` is the project's host, model and
     /// effort for the role, each empty when it names none.
     #[must_use]
-    pub fn of(
-        lines: &[(Origin, Assignment)],
-        project: &RoleSeat,
-        available: &Available<'_>,
-    ) -> Self {
+    pub fn of(lines: &[(Origin, Assignment)], project: &Seat, available: &Available<'_>) -> Self {
         let mut out = Self::default();
         let (choice, reach) = chosen(lines);
         let character = choice.and_then(|(from, c)| out.take_character(from, c, available));
@@ -355,21 +352,21 @@ impl Effective {
     fn take_seat(
         &mut self,
         lines: &[(Origin, Assignment)],
-        project: &RoleSeat,
+        project: &Seat,
         character: Option<&Character>,
         available: &Available<'_>,
     ) {
-        let [project_host, project_model, project_effort] = project;
-        let runs = |s: &HostSeat| matches!((available.offer)(s), Offer::Yes | Offer::Unknown);
+        let part = |v: &Option<String>, from| found(v.as_deref().unwrap_or_default(), from);
+        let runs = |s: &Seat| matches!((available.offer)(s), Offer::Yes | Offer::Unknown);
         let named = lines
             .iter()
             .find_map(|(from, said)| said.seat.as_ref().map(|s| (*from, s)));
         self.host = match named {
             Some((from, s)) => found(&s.host, from),
-            None => found(project_host, Origin::Project).or_else(|| {
-                preferred(character)
-                    .find(&runs)
-                    .and_then(|s| found(&s.host, Origin::Character))
+            None => found(&project.host, Origin::Project).or_else(|| {
+                let first = preferred(character).find(&runs)?;
+                self.connection = part(&first.connection, Origin::Character);
+                found(&first.host, Origin::Character)
             }),
         };
         let Some(host) = self.host.clone() else {
@@ -377,27 +374,33 @@ impl Effective {
             return;
         };
         if let Some((from, s)) = named {
-            self.model = found(s.model.as_deref().unwrap_or_default(), from);
-            self.effort = found(s.effort.as_deref().unwrap_or_default(), from);
+            self.connection = part(&s.connection, from);
+            self.model = part(&s.model, from);
+            self.effort = part(&s.effort, from);
         }
         // A project default without a host is for whichever host runs.
-        let project_fits = project_host.is_empty() || *project_host == host.value;
+        let project_fits = project.host.is_empty() || project.host == host.value;
+        if self.connection.is_none() {
+            self.connection =
+                part(&project.connection, Origin::Project).filter(|_| project.host == host.value);
+        }
         if self.model.is_none() {
             self.model = preferred(character)
                 .filter(|s| s.host == host.value && s.model.is_some())
                 .find(runs)
                 .and_then(|s| found(&s.model?, Origin::Character))
-                .or_else(|| found(project_model, Origin::Project).filter(|_| project_fits));
+                .or_else(|| part(&project.model, Origin::Project).filter(|_| project_fits));
         }
         if self.effort.is_none() {
             let model = self.model.as_ref().map(|m| m.value.as_str());
             self.effort = preferred(character)
                 .filter(|s| s.host == host.value && model.is_some() && s.model.as_deref() == model)
                 .find_map(|s| found(&s.effort?, Origin::Character))
-                .or_else(|| found(project_effort, Origin::Project).filter(|_| project_fits));
+                .or_else(|| part(&project.effort, Origin::Project).filter(|_| project_fits));
         }
-        let seat = HostSeat {
+        let seat = Seat {
             host: host.value.clone(),
+            connection: self.connection.as_ref().map(|c| c.value.clone()),
             model: self.model.as_ref().map(|m| m.value.clone()),
             effort: self.effort.as_ref().map(|e| e.value.clone()),
         };
@@ -514,7 +517,7 @@ mod tests {
         }
     }
 
-    fn offer(seat: &HostSeat) -> Offer {
+    fn offer(seat: &Seat) -> Offer {
         match (seat.host.as_str(), seat.model.as_deref()) {
             ("codex", _) => Offer::NoHost(Unready::NoPlugin("it has no plugin".into())),
             (_, Some("gone")) => Offer::NoModel,
@@ -527,7 +530,7 @@ mod tests {
         let book = book();
         Effective::of(
             lines,
-            &project.map(str::to_owned),
+            &Seat::legacy(project[0], Some(project[1]), Some(project[2])),
             &Available {
                 characters: &book,
                 offer: &offer,

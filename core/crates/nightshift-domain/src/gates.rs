@@ -37,6 +37,23 @@ fn named<'a>(line: &'a str, known: &[&str]) -> Option<(Vec<String>, &'a str)> {
         .then_some((names, rest))
 }
 
+/// Whether two lists have the same `## Gates` block, whatever comments and blank lines stand in it.
+#[must_use]
+pub fn same_block(one: &str, other: &str) -> bool {
+    let said = |text: &str| -> Vec<String> {
+        let mut rest = crate::punch::gates_block(text);
+        while let Some((before, after)) = rest.split_once("<!--") {
+            let after = after.split_once("-->").map_or("", |(_, after)| after);
+            rest = format!("{before}{after}");
+        }
+        rest.lines()
+            .map(|line| line.trim_end().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect()
+    };
+    said(one) == said(other)
+}
+
 /// The gates of `punch`, where `known` are the names of the workspace's repositories.
 #[must_use]
 pub fn of(punch: &str, known: &[&str]) -> Vec<Gate> {

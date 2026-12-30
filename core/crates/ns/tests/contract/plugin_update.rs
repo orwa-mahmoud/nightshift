@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use nightshift_domain::retention::sha256_hex;
+use nightshift_domain::digest::sha256_hex;
 
 use crate::support::{copy_tree, native_watchman, plugin_root, Fixture, WatchCall};
 
@@ -47,7 +47,8 @@ impl Updated {
         copy_tree(&plugin_root(), &copy, &|_| false);
         crate::support::write_record(copy.join("runtime/core-locations"), "bin/ns\n")
             .expect("no core beside it");
-        let platform = nightshift_infra::core_release::platform().expect("a known platform");
+        let platform =
+            nightshift_application::installed::core_release::platform().expect("a known platform");
         crate::support::write_record(
             copy.join("runtime/core-release.tsv"),
             format!(
@@ -147,7 +148,8 @@ fn the_watchman_brings_the_core_of_an_updated_plugin_and_goes_over_to_it() {
         u.publish(CORE);
         assert_eq!(u.watch("3"), 0, "{host}: {}", u.log());
         let ran = crate::support::read_record(u.home("new-core")).unwrap_or_default();
-        let copy = nightshift_infra::paths::resolved(u.copy()).expect("the copy is there");
+        let copy =
+            nightshift_application::system::fs::resolved(u.copy()).expect("the copy is there");
         assert!(
             ran.contains(&format!("{} watchman --host {host}", copy.display())),
             "{host}: {ran}\n{}",

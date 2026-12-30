@@ -5,10 +5,14 @@
 use std::thread::sleep;
 use std::time::Duration;
 
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
+use nightshift_application::receipt::receipt_ledger;
+use nightshift_application::receipt::receipts;
+use nightshift_application::shift::active;
+use nightshift_application::shift::gate_usage;
 use nightshift_domain::session_words::{extra, fields};
 use nightshift_domain::usage::Reading;
-use nightshift_infra::site::Site;
-use nightshift_infra::{active, gate_usage, receipt_ledger, receipts, usage};
 
 use crate::support::Fixture;
 

@@ -20,6 +20,15 @@ under the same name. trust records that you compared a key's fingerprint with it
 band. grant gives an agent session a key of its own for the named actions only, by the names ns sign
 takes, such as plan.approved; a session may hold several grants.
 Every change asks you to type yes in a terminal; no agent's call makes one.
+Turning Sign what I do on uses the key you already hold, or makes one then, with nothing to type.
+The secret part stays on this computer; the public part goes into the project so the team can check
+a signature. No key is made while signing is off.
 
-Prints, tab separated: <keyId> <person> <kind> <fingerprint> revoked|trusted-by-me|listed
+The first key a computer sees for a person is remembered in that person's user folder and trusted, unless
+the rules set signing.confirmedOnly. When one of that person's keys vouches for another, the computer
+remembers the key no other of theirs vouches for. A later key under the same name stays listed until you compare
+it or a trusted key of that person vouches for it. Two keys of one name first seen together are
+not trusted by themselves.
+
+Prints, tab separated: <keyId> <person> <kind> <fingerprint> revoked|trusted-by-me|known|listed
 Exit: 0 done · 1 usage or a failure · 2 refused

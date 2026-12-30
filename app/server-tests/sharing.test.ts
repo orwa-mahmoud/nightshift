@@ -96,6 +96,40 @@ describe("sharing and the room from the app", () => {
     expect(((await opened.json()) as ConversationWays).agents[0]?.ways[0]).toBe(`claude --resume ${id}`);
   });
 
+  it("lists a receipt that seems to hold a secret, and cleans it only on the person's click", async () => {
+    const key = ["sk", "abcdefghijklmnopqrstuv"].join("-");
+    const madeUp = "not-a-real-password";
+    const receipts = join(project, ".nightshift", "shifts", "night", "receipts");
+    const receipt = join(receipts, "01-pier.md");
+    const text = `# Pier\n\npassword=${madeUp}\nkey ${key}\nThe rest stays.\n`;
+    await mkdir(receipts);
+    await writeFile(receipt, text);
+    const body = await (await send(SHARING_PATHS.sharing, "GET")).text();
+    expect(body, app.log()).not.toContain(madeUp);
+    expect(body).not.toContain(key);
+    const listed = (JSON.parse(body) as SharingState).secrets.find((one) => one.path === "shifts/night/receipts/01-pier.md");
+    expect(listed, app.log()).toMatchObject({
+      finds: [
+        { kind: "password", line: 3 },
+        { kind: "key", line: 4 },
+      ],
+      fixed: null,
+    });
+
+    const cleaning = { paths: [listed?.path] };
+    expect((await send(SHARING_PATHS.clean, "POST", cleaning)).status).toBe(HTTP_STATUS.forbidden);
+    expect(await readFile(receipt, "utf8")).toBe(text);
+
+    const cleaned = await send(SHARING_PATHS.clean, "POST", cleaning, byPerson);
+    expect(cleaned.status, app.log()).toBe(HTTP_STATUS.ok);
+    expect(((await cleaned.json()) as CleaningAnswer).secrets).toHaveLength(1);
+    const next = await readFile(receipt, "utf8");
+    expect(next).not.toContain(madeUp);
+    expect(next).not.toContain(key);
+    expect(next).toContain("# Pier");
+    expect(next).toContain("The rest stays.");
+  });
+
   /** A teammate's change of the rules, pulled into the project. */
   const pullFromTeammate = async () => {
     const theirs = join(root, "teammate");

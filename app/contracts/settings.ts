@@ -45,6 +45,21 @@ export const isAssistantPlace = (value: unknown): value is AssistantPlace => {
   );
 };
 
+/** Where a chat panel stands and how large it is, measured from the nearer edges like the assistant's button. */
+export interface ChatPanelPlace extends AssistantPlace {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A chat panel's size, in pixels: as it first opens, and the smallest it is made. */
+export const CHAT_PANEL_SIZE = { width: 420, height: 640, minWidth: 320, minHeight: 280 } as const;
+
+/** The most chat panels open next to each other: a kept place is for the first, the second, and so on up to it. */
+export const CHAT_PANELS_MAX = 12;
+
+/** The kept places of the chat panels, by the panel's number from 1. One without a place stands beside the assistant's button. */
+export type ChatPanelPlaces = Readonly<Record<string, ChatPanelPlace>>;
+
 export const BACKGROUND_CHOICES = { shipped: "shipped", own: "own", none: "none" } as const;
 export type BackgroundChoice = (typeof BACKGROUND_CHOICES)[keyof typeof BACKGROUND_CHOICES];
 
@@ -272,6 +287,7 @@ export interface AppSettings extends AppAppearance {
   readonly dock: { readonly side: DockSide; readonly visibility: DockVisibility };
   readonly background: BackgroundChoice;
   readonly assistantPlace: AssistantPlace;
+  readonly chatPanels: ChatPanelPlaces;
   readonly voice: VoiceSettings;
   readonly attachments: AttachmentSettings;
   readonly chat: ChatSettings;
@@ -299,6 +315,8 @@ export interface SettingsPatch {
   readonly dock?: Partial<AppSettings["dock"]>;
   readonly background?: BackgroundChoice;
   readonly assistantPlace?: AssistantPlace;
+  /** The places named are changed, the others stay. */
+  readonly chatPanels?: ChatPanelPlaces;
   readonly showToolCalls?: boolean;
   readonly commentKind?: DefaultCommentKind;
   readonly contextThresholds?: Partial<ContextThresholds>;
@@ -318,6 +336,19 @@ export interface SettingsPatch {
   readonly characters?: Partial<CharacterSettings>;
 }
 
+/** The kinds of the person's own acts that can carry their signature. */
+export const SIGNED_ACTS = ["decisions", "plans", "starts", "reviews"] as const;
+export type SignedAct = (typeof SIGNED_ACTS)[number];
+
+/** Whether what the person does is signed, and with which key. While `on` is false nothing is signed, and no key is made or asked for. */
+export interface PersonSigning extends Readonly<Record<SignedAct, boolean>> {
+  readonly on: boolean;
+  /** The short code of the key they sign with, for a teammate to compare; null while they hold none. */
+  readonly fingerprint: string | null;
+  /** In the answer to the change that turned it on: whether that change made the key, rather than take one they held. */
+  readonly keyMade?: boolean;
+}
+
 /**
  * Who the person is on their records, for every project on their computer. It lives in their own
  * Nightshift folder, never in a project; `ns person` reads and changes the same one.
@@ -329,12 +360,14 @@ export interface PersonSetting {
   readonly computer: string;
   /** Git's user name, used while `name` is empty; empty when Git has none. A project may set its own. */
   readonly gitName: string;
+  readonly signing: PersonSigning;
 }
 
-/** A change to the person's names: a field left out stays, an empty one is taken off. */
+/** A change to the person's setting: a field left out stays, an empty name is taken off. Turning signing on also makes their key when they hold none, and turns on every kind of act not named; `signing` needs the person's own click (`PERSON_CLICK_HEADER`). */
 export interface PersonPatch {
   readonly name?: string;
   readonly computer?: string;
+  readonly signing?: Partial<Readonly<Record<"on" | SignedAct, boolean>>>;
 }
 
 export const SETTINGS_PATHS = {

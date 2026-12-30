@@ -37,7 +37,7 @@ impl Chat {
             ));
         }
         let events = self.with_store(|store| store.events(id, 0))?;
-        let parsed = |kept: &nightshift_infra::app_store::KeptEvent| {
+        let parsed = |kept: &crate::system::app_store::KeptEvent| {
             serde_json::from_str::<Value>(&kept.json).unwrap_or(Value::Null)
         };
         let is_person = |v: &Value| v["kind"] == "message" && v["role"] == "user";
@@ -120,8 +120,8 @@ impl Chat {
     pub(super) fn shift_handoff(folder: &str, shift_id: &str) -> Option<String> {
         let project = std::path::Path::new(folder);
         let name = crate::app::shifts::action_name(project, shift_id).ok()?;
-        let site = nightshift_infra::site::Site::open(project, Some(name)).ok()?;
-        Some(nightshift_infra::handoff::brief(&site))
+        let site = crate::project::site::Site::open(project, Some(name)).ok()?;
+        Some(crate::shift::handoff::brief(&site))
     }
 }
 

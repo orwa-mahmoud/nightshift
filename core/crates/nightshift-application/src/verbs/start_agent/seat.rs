@@ -1,15 +1,20 @@
 //! Who the agent being started is: its host, model and effort, the character it acts as and its
 //! skills, from the item's lines, what the command names and the project's defaults.
 
+use crate::crew::agents;
+use crate::crew::cast::{
+    self, CONNECTION_FIELD, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_FIELD,
+};
+use crate::crew::review_rounds;
+use crate::host::hosts;
+use crate::project::site::Site;
+use crate::shift::shift_records;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_pick::{character_id, words, Asked, Before};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::Effective;
-use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::shift_records::{agent_name, AgentRole, BUILDER};
-use nightshift_infra::cast::{self, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_FIELD};
-use nightshift_infra::site::Site;
-use nightshift_infra::{agents, hosts, reading, shift_records};
 
 use super::options::Opts;
 use crate::casting::{self, Casting};
@@ -18,11 +23,20 @@ fn worded(v: &str) -> Option<String> {
     Some(v.to_owned()).filter(|v| !v.is_empty())
 }
 
+/// The host and the connection `o` came to, with `model` at `effort`.
+pub(super) fn named(o: &Opts, model: &str, effort: &str) -> Seat {
+    Seat {
+        connection: worded(&o.connection),
+        ..Seat::legacy(&o.host, Some(model), Some(effort))
+    }
+}
+
 /// The agent the command names, the custom one as a host of its own.
-fn asked(o: &Opts) -> Option<HostSeat> {
+fn asked(o: &Opts) -> Option<Seat> {
     let host = worded(&o.host).or_else(|| worded(&o.custom))?;
-    Some(HostSeat {
+    Some(Seat {
         host,
+        connection: worded(&o.connection),
         model: worded(&o.model),
         effort: worded(&o.effort),
     })
@@ -74,7 +88,7 @@ impl Settled {
     pub(super) fn keep(&self, site: &Site) -> Result<(), String> {
         for note in Casting::of(site)?.keep(&self.who)? {
             println!("warn character-kept {note}");
-            nightshift_infra::shift_log::note_once(site, &note);
+            crate::shift::shift_log::note_once(site, &note);
         }
         Ok(())
     }
@@ -84,8 +98,9 @@ impl Settled {
 fn given(site: &Site, name: &str) -> Option<Before> {
     let field = |key: &str| site.layout().agent_field(name, key);
     Some(Before {
-        seat: HostSeat {
+        seat: Seat {
             host: field(HOST_FIELD)?,
+            connection: field(CONNECTION_FIELD),
             model: field(MODEL_FIELD),
             effort: field(EFFORT_FIELD),
         },
@@ -93,14 +108,11 @@ fn given(site: &Site, name: &str) -> Option<Before> {
     })
 }
 
-/// The agent whose record says what it was given; for a review, the last one the item had.
-fn same_agent(site: &Site, shift: &str, o: &Opts) -> String {
+/// The agent whose record says what it was given; for a review, the last one its Reviewer gave.
+fn same_agent(site: &Site, shift: &str, o: &Opts, (receipt, reviewer): (&str, usize)) -> String {
     let role = match o.role() {
         AgentRole::Review(_) => AgentRole::Review(
-            reading::reviews(site, shift, &o.item)
-                .last()
-                .copied()
-                .unwrap_or(1),
+            review_rounds::last_of(site, (shift, &o.item), receipt, reviewer).unwrap_or(1),
         ),
         role => role,
     };
@@ -108,19 +120,21 @@ fn same_agent(site: &Site, shift: &str, o: &Opts) -> String {
 }
 
 /// What the Coordinator runs on, which an agent nobody names runs on too.
-fn coordinators(site: &Site, casting: &Casting, placed: &[Placed]) -> Result<HostSeat, String> {
+fn coordinators(site: &Site, casting: &Casting, placed: &[Placed]) -> Result<Seat, String> {
     let main = casting.coordinates_now(placed)?;
-    Ok(casting::seat_of(&main).unwrap_or_else(|| HostSeat {
-        host: shift_records::session_host(site),
-        model: None,
-        effort: None,
-    }))
+    Ok(casting::seat_of(&main)
+        .unwrap_or_else(|| Seat::legacy(&shift_records::session_host(site), None, None)))
 }
 
-/// Settle who the agent is: `o` gets the host, model and effort it runs on. An agent started again
+/// Settle who the agent is: `o` gets the host, connection, model and effort it runs on. An agent started again
 /// stays what it was given, until the plan's words for its place change or the command names
-/// another. A character or a skill that cannot be used is refused, and nothing takes its place.
-pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
+/// another. A character or a skill that cannot be used is refused, and nothing takes its place. A
+/// review is that of the Reviewer `reviewer`, of the item whose receipt is `receipt`.
+pub(super) fn settle(
+    site: &Site,
+    o: &mut Opts,
+    (receipt, reviewer): (&str, usize),
+) -> Result<Settled, u8> {
     let refuse = |why: &str, repair: &str| super::super::refuse(why, Some(repair));
     let shift = site.selected_shift().unwrap_or_default();
     let (placed, misread) = cast::places(site);
@@ -138,13 +152,13 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
     let project = cast::project_seat(
         site,
         if role.reads_only() {
-            cast::rules_role(Place::Reviewer)
+            cast::rules_role(Place::Reviewer(reviewer))
         } else {
             BUILDER
         },
     );
     let seat = asked(o);
-    let before = given(site, &same_agent(site, &shift, o));
+    let before = given(site, &same_agent(site, &shift, o, (receipt, reviewer)));
     let seat_of = |p: &Placed| {
         cast_now
             .effective(&p.lines, &project)
@@ -153,6 +167,7 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
     };
     let asks = Asked {
         role,
+        reviewer,
         item: &o.item,
         seat: seat.as_ref(),
         before: before.as_ref(),
@@ -211,11 +226,12 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
 
 /// What the agent runs on: `asked`, what the command names, over `base`, what it was given or its
 /// place says. A model or an effort named alone goes over the host of `base`.
-fn runs_on(o: &Opts, asked: Option<HostSeat>, base: Option<HostSeat>) -> Option<HostSeat> {
+fn runs_on(o: &Opts, asked: Option<Seat>, base: Option<Seat>) -> Option<Seat> {
     let names_a_part = !o.model.is_empty() || !o.effort.is_empty();
     let asked = asked.or_else(|| {
-        base.as_ref().filter(|_| names_a_part).map(|base| HostSeat {
+        base.as_ref().filter(|_| names_a_part).map(|base| Seat {
             host: base.host.clone(),
+            connection: base.connection.clone(),
             model: worded(&o.model),
             effort: worded(&o.effort),
         })
@@ -227,9 +243,10 @@ fn runs_on(o: &Opts, asked: Option<HostSeat>, base: Option<HostSeat>) -> Option<
 }
 
 /// Put the agent `seat` names in `o`: a host, or a custom agent, which takes no model or effort.
-fn take(o: &mut Opts, seat: HostSeat) -> Result<(), u8> {
+fn take(o: &mut Opts, seat: Seat) -> Result<(), u8> {
     if o.custom.is_empty() && (!o.host.is_empty() || hosts::known(&seat.host)) {
         o.host = seat.host;
+        o.connection = seat.connection.unwrap_or_default();
         o.model = seat.model.unwrap_or_default();
         o.effort = seat.effort.unwrap_or_default();
         return Ok(());

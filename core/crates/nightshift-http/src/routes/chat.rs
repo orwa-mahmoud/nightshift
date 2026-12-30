@@ -2,6 +2,8 @@
 //! endpoints: a session's own, reachable only with its token, and the catalog's, behind the app's
 //! key.
 
+use super::body;
+use super::refused;
 use serde_json::{json, Value};
 
 use nightshift_application::app::chat::line::{LineChange, Went};
@@ -55,11 +57,11 @@ fn attachment_ids(b: &Value, key: &str) -> Result<Option<Vec<String>>, Answer> {
             .map(|i| {
                 i.as_str()
                     .map(str::to_owned)
-                    .ok_or_else(|| invalid(&format!("{key} lists attachment ids as text")))
+                    .ok_or_else(|| refused(&format!("{key} lists attachment ids as text")))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Some),
-        Some(_) => Err(invalid(&format!("{key} is a list of attachment ids"))),
+        Some(_) => Err(refused(&format!("{key} is a list of attachment ids"))),
     }
 }
 
@@ -89,7 +91,7 @@ pub fn upload(
     let Some(name) =
         nightshift_domain::url_text::query_value(url, param).filter(|n| !n.trim().is_empty())
     else {
-        return invalid(&format!(
+        return refused(&format!(
             "an upload names its file with the {param} query parameter"
         ));
     };
@@ -112,7 +114,7 @@ fn line_change(b: &Value) -> Result<LineChange, Answer> {
         b.get(key)
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .ok_or_else(|| invalid(&format!("{key} is required")))
+            .ok_or_else(|| refused(&format!("{key} is required")))
     };
     Ok(match b.get("op").and_then(Value::as_str).unwrap_or("") {
         "add" => LineChange::Add {
@@ -131,7 +133,7 @@ fn line_change(b: &Value) -> Result<LineChange, Answer> {
                 .get("to")
                 .and_then(Value::as_u64)
                 .and_then(|to| usize::try_from(to).ok())
-                .ok_or_else(|| invalid("to is a place in the line, counted from 0"))?,
+                .ok_or_else(|| refused("to is a place in the line, counted from 0"))?,
         },
         "clear" => LineChange::Clear,
         "mode" => LineChange::Mode(text("mode")?),
@@ -141,7 +143,7 @@ fn line_change(b: &Value) -> Result<LineChange, Answer> {
             again: b.get("again").and_then(Value::as_bool) == Some(true),
         },
         other => {
-            return Err(invalid(&format!(
+            return Err(refused(&format!(
                 "op {other} is not one of {}",
                 values("QUEUE_OPS").join(", ")
             )))
@@ -168,14 +170,6 @@ fn queue(shared: &Shared, id: &str, call: &Call) -> Answer {
     }
 }
 
-fn invalid(why: &str) -> Answer {
-    Answer::error(status("badRequest"), error("invalidRequest"), Some(why))
-}
-
-fn body(call: &Call) -> Value {
-    serde_json::from_slice(call.body).unwrap_or(Value::Null)
-}
-
 fn one_of(table: &str, v: Option<&Value>) -> Option<String> {
     v.and_then(Value::as_str)
         .filter(|s| values(table).contains(s))
@@ -187,21 +181,21 @@ fn optional_text(b: &Value, key: &str) -> Result<Option<String>, Answer> {
     match b.get(key) {
         None => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone()).filter(|s| !s.is_empty())),
-        Some(_) => Err(invalid(&format!("{key} must be text"))),
+        Some(_) => Err(refused(&format!("{key} must be text"))),
     }
 }
 
 fn start(shared: &Shared, call: &Call) -> Answer {
     let b = body(call);
     let Some(host) = b.get("host").and_then(Value::as_str) else {
-        return invalid("host is required");
+        return refused("host is required");
     };
     let Some(purpose) = b
         .get("purpose")
         .and_then(Value::as_str)
         .and_then(Purpose::from_key)
     else {
-        return invalid(&format!(
+        return refused(&format!(
             "purpose must be one of {}",
             values("SESSION_PURPOSES").join(", ")
         ));
@@ -258,7 +252,7 @@ fn summary(done: Result<Summary, ChatError>) -> Answer {
 /// Which changes a conversation asks about, by the contract's name.
 fn ask_before(v: &Value) -> Result<AskBefore, Answer> {
     v.as_str().and_then(AskBefore::from_key).ok_or_else(|| {
-        invalid(&format!(
+        refused(&format!(
             "askBefore is one of {}",
             values("APPROVAL_POLICIES").join(", ")
         ))
@@ -273,11 +267,11 @@ fn chosen_skills(b: &Value) -> Result<Option<Vec<SkillRef>>, Answer> {
             .iter()
             .map(|s| {
                 SkillRef::from_json(s)
-                    .ok_or_else(|| invalid("each of skills names its source and its key"))
+                    .ok_or_else(|| refused("each of skills names its source and its key"))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Some),
-        Some(_) => Err(invalid("skills is a list of skills")),
+        Some(_) => Err(refused("skills is a list of skills")),
     }
 }
 
@@ -287,7 +281,7 @@ fn changed(b: &Value, key: &str) -> Result<Part, Answer> {
         None => Ok(Part::Keep),
         Some(Value::String(v)) if !v.is_empty() => Ok(Part::Set(v.clone())),
         Some(Value::Null | Value::String(_)) => Ok(Part::HostDefault),
-        Some(_) => Err(invalid(&format!(
+        Some(_) => Err(refused(&format!(
             "{key} must be text, or null for the host's default"
         ))),
     }
@@ -300,7 +294,7 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
             .as_str()
             .filter(|_| b.as_object().is_some_and(|o| o.len() == 1))
         else {
-            return invalid("title is text, and is changed on its own");
+            return refused("title is text, and is changed on its own");
         };
         return summary(shared.chat.rename(id, title));
     }
@@ -314,14 +308,14 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
         Err(a) => return a,
         Ok(None) => {}
         Ok(Some(_)) if b.as_object().is_some_and(|o| o.len() != 1) => {
-            return invalid("skills are changed on their own");
+            return refused("skills are changed on their own");
         }
         Ok(Some(skills)) => return summary(shared.chat.choose_skills(id, skills)),
     }
     let host = match b.get("host") {
         None => None,
         Some(Value::String(h)) => Some(h.clone()),
-        Some(_) => return invalid("host must be text"),
+        Some(_) => return refused("host must be text"),
     };
     let parts = (|| {
         Ok((
@@ -341,7 +335,7 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
         effort,
     };
     if to == Change::default() {
-        return invalid("name a host, a connection, a model or an effort");
+        return refused("name a host, a connection, a model or an effort");
     }
     summary(shared.chat.change(id, to))
 }
@@ -349,17 +343,17 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
 fn answer(shared: &Shared, id: &str, call: &Call) -> Answer {
     let b = body(call);
     let Some(request) = b.get("requestId").and_then(Value::as_str) else {
-        return invalid("requestId is required");
+        return refused("requestId is required");
     };
     let Some(decision) = one_of("PERMISSION_DECISIONS", b.get("decision")) else {
-        return invalid("decision must be allow or deny");
+        return refused("decision must be allow or deny");
     };
     let answers = b.get("answers").cloned();
     if answers.as_ref().is_some_and(|a| {
         !a.as_object()
             .is_some_and(|o| o.values().all(Value::is_string))
     }) {
-        return invalid("answers must map each question to the chosen answer");
+        return refused("answers must map each question to the chosen answer");
     }
     let message = b.get("message").and_then(Value::as_str).map(str::to_owned);
     match shared.chat.answer(
@@ -384,7 +378,7 @@ fn attachment_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> 
             b.get("record").and_then(Value::as_str),
             b.get("path").and_then(Value::as_str),
         ) else {
-            return Some(invalid("a record attachment names its record and path"));
+            return Some(refused("a record attachment names its record and path"));
         };
         return Some(
             shared
@@ -422,20 +416,22 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
     if let Some(id) = at("messages").filter(|_| post) {
         let b = body(call);
         let Some(text) = b.get("text").and_then(Value::as_str) else {
-            return Some(invalid("text is required"));
+            return Some(refused("text is required"));
         };
         let carried = match attachment_ids(&b, "attachments") {
             Ok(ids) => ids.unwrap_or_default(),
             Err(a) => return Some(a),
         };
         // While the agent is busy the message waits in the line, whoever sent it.
-        return Some(match shared.chat.say_with(&id, text, &carried) {
-            Ok(queued) => Answer::json(
-                status("accepted"),
-                &json!({ "accepted": true, "queued": queued }),
-            ),
-            Err(e) => failed(e),
-        });
+        return Some(
+            match shared.chat.say_with(&id, text, &carried, call.by_person) {
+                Ok(queued) => Answer::json(
+                    status("accepted"),
+                    &json!({ "accepted": true, "queued": queued }),
+                ),
+                Err(e) => failed(e),
+            },
+        );
     }
     if let Some(answer) = attachment_route(shared, call, path) {
         return Some(answer);
@@ -468,7 +464,7 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
             b.get("seq").and_then(Value::as_i64),
             b.get("text").and_then(Value::as_str),
         ) else {
-            return Some(invalid("seq and text are required"));
+            return Some(refused("seq and text are required"));
         };
         return Some(match shared.chat.rewind(&id, seq, text) {
             Ok((session, how)) => Answer::json(
@@ -514,7 +510,7 @@ fn catalog_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
             b.get("screenId").and_then(Value::as_str),
             b.get("descriptors").and_then(Value::as_array),
         ) else {
-            return Some(invalid("screenId and a list of descriptors are required"));
+            return Some(refused("screenId and a list of descriptors are required"));
         };
         shared.chat.bridge().report(screen, list.clone());
         return Some(Answer::no_content());
@@ -525,14 +521,14 @@ fn catalog_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
             b.get("callId").and_then(Value::as_str),
             b.get("receipt").filter(|r| r.is_object()),
         ) else {
-            return Some(invalid("callId and receipt are required"));
+            return Some(refused("callId and receipt are required"));
         };
         return Some(
             shared
                 .chat
                 .bridge()
                 .resolve(id, receipt.clone(), b.get("held").cloned())
-                .map_or_else(|e| invalid(&e), |()| Answer::no_content()),
+                .map_or_else(|e| refused(&e), |()| Answer::no_content()),
         );
     }
     if path == value("CHAT_PATHS", "catalogAsks") && call.method == "GET" {
@@ -546,7 +542,7 @@ fn catalog_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
         return None;
     }
     let Some(given) = one_of("ASK_ANSWERS", body(call).get("answer")) else {
-        return Some(invalid("answer must be one the person can give"));
+        return Some(refused("answer must be one the person can give"));
     };
     let allowed = body(call).get("delegation").cloned();
     Some(by_person(call, || {

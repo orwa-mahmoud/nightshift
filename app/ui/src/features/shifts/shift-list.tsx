@@ -15,6 +15,7 @@ import { MINUTE_MS, SECOND_MS } from "@core/time";
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { tokensOf } from "./receipt-tokens";
 import { isDoneUnrecorded, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 
 type Words = TFunction<typeof NAMESPACES.shifts>;
@@ -22,7 +23,7 @@ type Format = ReturnType<typeof useFormat>;
 
 const PERCENT = 100;
 
-const tokensOf = (shift: ShiftSummary): number => shift.tokens.input + shift.tokens.output;
+const spentBy = (shift: ShiftSummary): number => tokensOf(shift.tokens) ?? 0;
 export const itemsOf = (shift: ShiftSummary): number => shift.open + shift.ticked + shift.stopped + shift.closed;
 export const doneShare = (shift: ShiftSummary): number => (itemsOf(shift) === 0 ? 0 : shift.ticked / itemsOf(shift));
 
@@ -88,8 +89,8 @@ const ShiftTimes = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   if (startedAt !== undefined && (runs || lastActive !== undefined)) facts.push({ name: t("duration"), value: format.duration(Math.max(0, until - Date.parse(startedAt)) / SECOND_MS) });
   if (!isDoneUnrecorded(shift)) {
     // A shift that worked and counted no tokens kept no usage record; it did not work for free.
-    const unrecorded = tokensOf(shift) === 0 && worked > 0;
-    facts.push({ name: t("agentsWorked"), value: format.duration(worked) }, { name: t("columns.tokens"), value: unrecorded ? t("hero.noTime") : format.compact(tokensOf(shift)) });
+    const unrecorded = spentBy(shift) === 0 && worked > 0;
+    facts.push({ name: t("agentsWorked"), value: format.duration(worked) }, { name: t("columns.tokens"), value: unrecorded ? t("hero.noTime") : format.compact(spentBy(shift)) });
   }
   return facts.length === 0 ? null : (
     <Box component="dl" m={0} fz="xs" style={{ display: "grid", gridTemplateColumns: "fit-content(45%) 1fr", columnGap: "var(--mantine-spacing-sm)", rowGap: 4 }} data-testid="shift-times">
@@ -128,22 +129,23 @@ export const shiftColumns = (t: Words, format: Format, shared: ListColumns, own:
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: waitingOf, accessor: (shift) => <ShiftWaiting shift={shift} /> },
   ...dateColumns<ShiftSummary>(shared, (shift) => shift),
   { key: "working", align: "end", header: t("columns.working"), sortable: true, sortValue: (shift) => shift.time.workingSeconds, accessor: lineCell((shift) => format.duration(shift.time.workingSeconds)) },
-  { key: "tokens", align: "end", header: t("columns.tokens"), sortable: true, sortValue: tokensOf, accessor: (shift) => (tokensOf(shift) === 0 ? "—" : format.compact(tokensOf(shift))) },
+  { key: "tokens", align: "end", header: t("columns.tokens"), sortable: true, sortValue: spentBy, accessor: (shift) => (spentBy(shift) === 0 ? "—" : format.compact(spentBy(shift))) },
   { key: "models", header: t("columns.models"), sortable: true, sortValue: modelsText, accessor: (shift) => <ShiftModels shift={shift} /> },
 ];
 
 /** One shift's card: its name and standing, its items done, what `children` says of it now, what waits for the person, from when to when it ran and how long that took, what its agents worked in all and their tokens, and the models that worked it. `pick` sits beside its standing, for a list that chooses shifts. */
-export const ShiftCard = ({ shift, children, pick, actions }: Readonly<{ shift: ShiftSummary; children: ReactNode; pick?: ReactNode; /** What can be done with it, under everything it says. */ actions?: ReactNode }>) => {
+export const ShiftCard = ({ shift, children, pick, menu, actions }: Readonly<{ shift: ShiftSummary; children: ReactNode; pick?: ReactNode; /** What else can be done with it, at its top corner. */ menu?: ReactNode; /** What can be done with it, under everything it says. */ actions?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="xs" data-testid="shift-card" data-shift={shift.id}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <CardTitle fw={600} lineClamp={2}>
+        <CardTitle fw={600}>
           <InlineText text={shift.title} />
         </CardTitle>
         <Group gap={8} wrap="nowrap" style={{ flex: "none" }}>
           <StandingBadge shift={shift} />
           {pick}
+          {menu}
         </Group>
       </Group>
       <ShiftProgress shift={shift} />

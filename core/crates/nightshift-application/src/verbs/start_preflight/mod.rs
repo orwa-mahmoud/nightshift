@@ -11,15 +11,16 @@ mod worktrees;
 pub(crate) use preflight::{no_end, passed_deadline, picks_up, worked_shift};
 pub(crate) use worktrees::{branches, unready, unready_alone};
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::host::hosts;
+use crate::planning::starting::{self, Held};
+use crate::project::site::Site;
+use crate::project::workspace::{self, ChosenBy, Folders};
+use crate::rules::verdicts::Verdicts;
 use nightshift_domain::fits;
 use nightshift_domain::layout::STATE_FOLDER;
-use nightshift_infra::hosts;
-use nightshift_infra::site::Site;
-use nightshift_infra::starting::{self, Held};
-use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::workspace::{self, ChosenBy, Folders};
 
 const USAGE: &str = include_str!("../../../usage/start-preflight.txt");
 
@@ -115,15 +116,15 @@ const SITE_KEYS: [&str; 7] = [
 ];
 
 fn exists_or_link(p: &Path) -> bool {
-    std::fs::symlink_metadata(p).is_ok()
+    p.is_named()
 }
 
 /// The folder this start was given and the workspace it acts on, refusing a project it cannot
 /// resolve and one whose records folder cannot be used.
 fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
-    let Some(host_root) = nightshift_infra::paths::resolved(&o.project)
+    let Some(host_root) = crate::system::fs::resolved(&o.project)
         .ok()
-        .filter(|p| p.is_dir())
+        .filter(|p| p.holds_folder())
     else {
         v.refuse(&format!(
             "workspace cannot resolve the project path {}",
@@ -170,8 +171,8 @@ fn chosen(host_root: &Path, found: &Folders, v: &mut Verdicts) {
 }
 
 fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
-    let Some(opened) = nightshift_infra::hosts::bound_project()
-        .and_then(|p| nightshift_infra::paths::resolved(p).ok())
+    let Some(opened) =
+        crate::host::hosts::bound_project().and_then(|p| crate::system::fs::resolved(p).ok())
     else {
         return Ok(());
     };
@@ -200,8 +201,8 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
 
 fn site_check(host_root: &Path, ws: &Path, o: &Opts, v: &mut Verdicts) -> Result<Site, u8> {
     let ns = workspace::records_folder(ws);
-    let is_link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
-    let site = (!is_link && ns.is_dir())
+    let is_link = ns.is_link();
+    let site = (!is_link && ns.holds_folder())
         .then(|| Site::open(ws, super::named_shift()).ok())
         .flatten();
     let Some(site) = site else {
@@ -240,7 +241,7 @@ fn named_shift_is_there(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
         return Ok(());
     };
     v.refuse(&format!("shift {why}"));
-    if nightshift_infra::plans::list_of(site, &name).is_some() {
+    if crate::planning::plans::list_of(site, &name).is_some() {
         v.repair(&format!(
             "{name} is a plan that waits: start it with ns start-shift --plan \"{name}\""
         ));

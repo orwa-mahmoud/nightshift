@@ -2,18 +2,22 @@ ns agents — who does the work, on a project and on one item.
 
   ns agents [--project DIR]
   ns agents [--project DIR] --role coordinator|builder|reviewer
-            [--host HOST] [--model NAME] [--effort LEVEL]
+            [--host HOST] [--connection ID] [--model NAME] [--effort LEVEL]
   ns agents [--project DIR] (--plan NAME | --shift NAME) --item ID
   ns agents [--project DIR] (--plan NAME | --shift NAME) --item ID
-            [--builder SPEC] [--review SPEC] [--fallback SPEC]
+            [--builder SPEC] [--review SPEC] [--reviewing WAY]
+            [--review-rounds LIMITS] [--review-message TEXT] [--fallback SPEC]
   ns agents [--project DIR] --plan NAME [--coordinator SPEC] [--builders WORDS]
-            [--builder SPEC] [--review SPEC] [--fallback SPEC]
+            [--builder SPEC] [--review SPEC] [--reviewing WAY]
+            [--review-rounds LIMITS] [--review-message TEXT] [--fallback SPEC]
 
 With no role and no item, prints the three project defaults, one line each:
   role <name> host <host> model <model> effort <effort>
+with `connection <id>` after the host when the default names one.
 A flag that is present replaces that field. A flag that is absent leaves the
 field, and a role's fallback list and wait are left as they are. An empty
---host, --model or --effort clears that field. A host is one `ns hosts` lists.
+--host, --connection, --model or --effort clears that field, and another host
+starts on its own default connection. A host is one `ns hosts` lists.
 A Builder and a Reviewer can also be an agent the project adds under
 agents.custom, which takes no model or effort. An effort with no model is
 refused. Changing a default is refused while any shift is armed: stop it, then
@@ -21,12 +25,16 @@ set the default again.
 A model its host did not list when `ns hosts` or the app last asked is taken, and
 said to be unlisted. An effort the listed model does not take is refused.
 
-With --item, prints that item's Builder, Review and Fallback lines:
+With --item, prints that item's lines of who works on it:
   builder <text>
   review <text>
   fallback <text>
+  reviewing <text>
+  review-rounds <text>
+  review-message <text>
 A spec is what follows the colon. Review may be `none`. Anything else is
-`<host>`, `<host> model <name>`, or `<host> model <name> effort <level>`.
+`<host>`, `<host> model <name>`, or `<host> model <name> effort <level>`. A host
+can name one of its connections, such as a second account: `claude/work`.
 After it, or alone, a spec can name the character the agent acts as and switch
 skills on or off for this assignment:
   claude model opus as "Ada" (k3x9) with personal/charts without personal/pdf
@@ -34,8 +42,14 @@ skills on or off for this assignment:
 With no model named, the character's preferred one is used on the agent it is
 for. Naming the character without its `with` and `without` goes back to its own
 skills. A fallback always names its host.
-A fallback spec joins entries with `;` (or the word `then`). An empty spec
-removes the line. The lines are what a shift reads back. A plan that names an
+A review and a fallback spec join entries with `;` (or the word `then`). An empty
+spec removes the line. --reviewing is how several Reviewers agree: `coordinator`, the default, where each finding is fixed or set aside
+by the Coordinator; `majority vote`, where more than half approve; or
+`everyone approves`. --review-rounds is the most rounds of review, `soft 2`, `hard 3` or
+`soft 2, hard 3`: after round 2 the next review is asked to wrap up, and after round 3 none
+starts and the Coordinator settles what is left. --review-message is what a review past the
+soft limit is told, on one line, in place of Nightshift's own words. These three are printed
+when a line says them. The lines are what a shift reads back. A plan that names an
 item's Builder in a `Worker:` line is read the same.
 
 With --plan and no item, prints and sets what the plan says for its shift, then
@@ -45,6 +59,9 @@ for every item that names nobody:
   builder <text>
   review <text>
   fallback <text>
+  reviewing <text>
+  review-rounds <text>
+  review-message <text>
 --builders is how many may work at once, then the agents they are:
   at most 3 at once: 2 × cursor as "Ada" (k3x9); 1 × codex
 `ns character list --plan NAME` prints who each agent would work as, and what

@@ -23,7 +23,7 @@ export const useSetDefaultAction = (projectId: string, seats: readonly string[])
           type: "object",
           properties: {
             role: { type: "string", enum: Object.values(SEAT_ROLES), description: "Which default." },
-            seat: { type: "string", enum: [NO_SEAT, ...seats], description: "`host` or `host model <id>`; empty takes the default off." },
+            seat: { type: "string", enum: [NO_SEAT, ...seats], description: "`host` or `host/connection`, then `model <id>` if any; empty takes the default off." },
             effort: { type: "string", description: "The effort the model works at, of those it takes; left out, the model's own." },
           },
           required: ["role", "seat"],

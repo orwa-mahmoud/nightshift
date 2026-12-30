@@ -4,6 +4,7 @@ use super::{
     control, count_boxes, exists_or_link, fence, lease, recorded, shift_records, state_dir, Alive,
     Fence, Main, Occupant, Verdicts,
 };
+use crate::system::fs::OnDisk as _;
 
 impl Main<'_> {
     /// One shift, one agent: a live session, a live lease holder or a recovering watchman refuse.
@@ -19,7 +20,7 @@ impl Main<'_> {
         }
         let paused = fence::site_paused(site);
         let holder = fence::holder(site);
-        if !paused && shift_records::session_present(site) {
+        if !paused && crate::host::ownership::session_present(site) {
             self.live_session(v, holder.as_ref());
         }
         if let Some((l, by)) = lease
@@ -59,8 +60,7 @@ impl Main<'_> {
             .filter(|c| !c.is_whitespace())
             .collect();
         let start = shift_records::session_line(site, 4);
-        let alive = (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| recorded(&pid, &start));
+        let alive = nightshift_domain::words::is_digits(&pid).then(|| recorded(&pid, &start));
         match (alive, holder) {
             (Some(Alive::Yes), Some(by)) => {
                 v.refuse(&format!("session {}", by.works("this punch list")));
@@ -83,7 +83,7 @@ impl Main<'_> {
         let open = site
             .path("punch-list")
             .filter(|p| state_dir::is_plain_file(p))
-            .and_then(|p| nightshift_infra::punch_file::read(&p).ok())
+            .and_then(|p| crate::shift::punch_file::read(&p).ok())
             .map_or(0, |t| count_boxes(&t, ' '));
         let watchman_live = site
             .path("watchman")
@@ -93,7 +93,7 @@ impl Main<'_> {
                     && pid.bytes().all(|b| b.is_ascii_digit())
                     && recorded(&pid, &start) == Alive::Yes
             });
-        let armed = site.path("armed").is_some_and(|a| a.is_file());
+        let armed = site.path("armed").is_some_and(|a| a.holds_file());
         // One that finds its conversation closed stands down by itself, and is stopped here.
         let closed = site
             .path("session-end")

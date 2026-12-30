@@ -7,7 +7,7 @@ import { planPagePath } from "../paths";
 /** What an agent is told of a waiting plan, when it reads one and after it changed one. */
 export const namedAs = (projectId: string, plan: Plan) => ({ projectId, planKey: plan.key, plan: plan.name, link: planPagePath(projectId, plan.key) });
 
-const itemTold = ({ number, id, title, state, what, verify, evidence, commit, revision, builder, review, fallback, competition, repositories }: Plan["items"][number]) => ({ number, id, title, state, what, verify, evidence, commit, revision, builder, review, fallback, competition, repositories });
+const itemTold = ({ number, id, title, state, what, verify, evidence, commit, touches, budget, revision, builder, review, reviewing, reviewRounds, reviewMessage, fallback, competition, repositories }: Plan["items"][number]) => ({ number, id, title, state, what, verify, evidence, commit, touches, budget, revision, builder, review, reviewing, reviewRounds, reviewMessage, fallback, competition, repositories });
 
 /** How the shift works, with the limit in words: an agent reads a bare 0 as no time at all. */
 const shiftTold = (shift: Plan["shift"]) => (shift === null ? null : { ...shift, hours: { ...shift.hours, value: shift.hours.value === 0 ? "no limit" : shift.hours.value } });

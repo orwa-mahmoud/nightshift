@@ -1,6 +1,6 @@
-import { COORDINATOR, type FloorWorker, IN_HAND, type LiveFloor, READING_ROLES, watchFloor, WORKER_STATES, WORKING_ROLES, type WorkerRole } from "./replay";
+import { COORDINATOR, type FloorWorker, HELPER, IN_HAND, type LiveFloor, READING_ROLES, watchFloor, WORKER_STATES, WORKING_ROLES, type WorkerRole } from "./replay";
 import { AGENT_ROLES } from "@contracts/shifts";
-import type { TimelineEvent } from "@contracts/timeline";
+import type { NightEvent } from "../night";
 
 /** The sides of a desk: whoever makes the work sits at the near one, whoever reads it across from them. */
 export const SIDES = { near: "near", far: "far" } as const;
@@ -61,7 +61,7 @@ const LEAD_PLACE = 0;
 const NOBODY: Seating = { desks: [], seats: new Map() };
 
 /** Among those who sit down at the same moment, whoever makes the work comes first. */
-const ORDER: Readonly<Record<WorkerRole, number>> = { [AGENT_ROLES.builder]: 0, [COORDINATOR]: 1, [AGENT_ROLES.reviewer]: 2, [AGENT_ROLES.judge]: 3 };
+const ORDER: Readonly<Record<WorkerRole, number>> = { [AGENT_ROLES.builder]: 0, [COORDINATOR]: 1, [AGENT_ROLES.reviewer]: 2, [AGENT_ROLES.judge]: 3, [HELPER]: 4 };
 
 interface Sitter {
   readonly workerId: string;
@@ -101,10 +101,16 @@ const coordinatorDesk = (floor: LiveFloor, coordinator: FloorWorker, current: st
   return latest?.itemId ?? LEAD_DESK;
 };
 
-/** Everyone with a chair at this moment, in the order they choose it, whatever order the records came in. */
+/** The desk of `worker`; null for one that has none. */
+const deskOf = (floor: LiveFloor, worker: FloorWorker, current: string | undefined): string | null => {
+  if (worker.id === COORDINATOR) return coordinatorDesk(floor, worker, current);
+  return worker.itemId ?? (worker.role === HELPER ? LEAD_DESK : null);
+};
+
+/** Everyone with a chair at this moment, a helper whose item is not known at the coordinator's own desk, in the order they choose it, whatever order the records came in. */
 const sittersOf = (floor: LiveFloor, current: string | undefined): readonly Sitter[] => {
   const sitters = [...floor.workers.values()].flatMap((worker): readonly Sitter[] => {
-    const deskId = worker.id === COORDINATOR ? coordinatorDesk(floor, worker, current) : worker.itemId;
+    const deskId = deskOf(floor, worker, current);
     return worker.state === WORKER_STATES.away || deskId === null ? [] : [{ workerId: worker.id, deskId, role: worker.role, number: worker.number, gone: false }];
   });
   const gone = [...floor.stations.values()].flatMap(({ left }): readonly Sitter[] =>
@@ -212,7 +218,7 @@ class Desks {
  * the next item that needs one, so the room holds those at work and not one desk for every item begun. The seating at a moment follows from the moments up to it alone,
  * so a shift still going and its archive agree on every one of them.
  */
-export const seatingOf = (events: readonly TimelineEvent[]): SeatingHistory => {
+export const seatingOf = (events: readonly NightEvent[]): SeatingHistory => {
   const desks = new Desks();
   const moments: { at: number; seating: Seating }[] = [];
   watchFloor(events, (floor, at) => {

@@ -2,18 +2,24 @@
 //! thread first and otherwise starts a fresh `codex exec`, and reads Codex's own usage-limit
 //! errors and resets.
 
+use crate::system::fs::OnDisk as _;
 use std::io::BufRead as _;
 use std::path::{Path, PathBuf};
 
+use crate::crew::agent_news::{self, News};
+use crate::host::codex_chat;
+use crate::host::host_adapter::CODEX_READS_INPUT;
+use crate::host::hosts;
+use crate::host::limits;
+use crate::host::limits::CodexTurn;
+use crate::host::ownership::{self, Caller};
+use crate::shift::lease;
+use crate::shift::progress;
+use crate::shift::revival::Revival;
+use crate::shift::shift_records::{self, session_line};
+use crate::shift::watch;
 use nightshift_domain::progress::Snapshot;
 use nightshift_domain::session_words::codex_identity_kind;
-use nightshift_infra::agent_news::{self, News};
-use nightshift_infra::host_adapter::CODEX_READS_INPUT;
-use nightshift_infra::limits::CodexTurn;
-use nightshift_infra::ownership::{self, Caller};
-use nightshift_infra::revival::Revival;
-use nightshift_infra::shift_records::{self, session_line};
-use nightshift_infra::{codex_chat, hosts, lease, limits, progress, watch};
 
 use super::codex_wake::{self, Woken};
 use super::host::{Baseline, Clocked, Programs, Spawned, WatchHost};
@@ -87,11 +93,11 @@ fn rollout(w: &Watch) -> String {
 
 /// The folder the conversation of `rollout` was started in, as the rollout's first line has it.
 fn started_in(rollout: &str) -> Option<PathBuf> {
-    let file = std::fs::File::open(rollout).ok()?;
+    let file = crate::system::fs::File::open(rollout).ok()?;
     let first = std::io::BufReader::new(file).lines().next()?.ok()?;
     let meta: serde_json::Value = serde_json::from_str(&first).ok()?;
     let dir = PathBuf::from(meta.pointer("/payload/cwd")?.as_str()?);
-    dir.is_dir().then_some(dir)
+    dir.holds_folder().then_some(dir)
 }
 
 /// Whether the last turn of the shift's conversation ended on a usage limit, which every session of
@@ -202,7 +208,7 @@ impl Codex {
             return;
         }
         self.wedge_seen = failed;
-        if let Err(e) = nightshift_infra::usage::pause(
+        if let Err(e) = crate::host::usage::pause(
             &w.site,
             &format!("the session stopped on an API error ({error})"),
             failed,
@@ -218,10 +224,10 @@ impl Codex {
     /// The verdict a usage limit gives: wait for a reset still ahead, or stay usage-limited when
     /// the owner turned off watching after one; `None` to treat it as any failed turn.
     fn limit_verdict(w: &Watch, reset: Option<i64>) -> Option<&'static str> {
-        if reset.is_some_and(|r| nightshift_infra::clock::epoch_now() < r) {
+        if reset.is_some_and(|r| crate::system::clock::epoch_now() < r) {
             return Some("wait");
         }
-        (nightshift_infra::shift_end::rule(
+        (crate::shift::shift_end::rule(
             &w.site,
             "watchAfterUsageLimit",
             "NIGHTSHIFT_WATCH_AFTER_USAGE_LIMIT",
@@ -232,7 +238,7 @@ impl Codex {
     /// Whether `chat` was woken a moment ago and stayed silent.
     fn stays_silent(&self, chat: &str) -> bool {
         self.silent.as_ref().is_some_and(|s| {
-            s.chat == chat && nightshift_infra::clock::seconds_since(s.at) < STAYS_SILENT
+            s.chat == chat && crate::system::clock::seconds_since(s.at) < STAYS_SILENT
         })
     }
 
@@ -249,7 +255,7 @@ impl Codex {
             Woken::Silent(why) => {
                 self.silent = Some(Silent {
                     chat: chat.to_owned(),
-                    at: nightshift_infra::clock::epoch_now(),
+                    at: crate::system::clock::epoch_now(),
                     why: why.clone(),
                 });
                 w.did_not_start(why);
@@ -361,8 +367,8 @@ impl Codex {
     fn spawn_rung(&mut self, w: &mut Watch, rung: usize) -> Spawned {
         w.link_work_target();
         let before = progress::read(&w.site).snapshot;
-        let scope = nightshift_infra::recovery::effective_scope(&w.site, "codex");
-        if nightshift_infra::recovery::refusal(&scope).is_some() {
+        let scope = crate::shift::recovery::effective_scope(&w.site, "codex");
+        if crate::shift::recovery::refusal(&scope).is_some() {
             w.refuse_scope(&scope);
             return Spawned::Failed;
         }
@@ -436,7 +442,7 @@ impl Codex {
             .then(|| started_in(&rollout(w)))
             .flatten()
             .unwrap_or_else(|| w.work_target.clone());
-        let outside = nightshift_infra::host_adapter::codex_outside_git(&dir);
+        let outside = crate::host::host_adapter::codex_outside_git(&dir);
         let mut argv: Vec<String> = vec!["codex".into(), "exec".into()];
         if resume {
             argv.push("resume".into());

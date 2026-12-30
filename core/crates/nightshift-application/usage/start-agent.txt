@@ -28,7 +28,10 @@ or merged. It changes nothing there, records what it finds and its verdict with 
 and `ns review finish` on reviews/review-<n>.md beside the item's receipt, and appends each finding to
 the shift's snag log. Each review is a new one that reads the work as it
 stands, the second named <shift>-review2-<id> and so on; only a review cut short while the work
-stayed the same goes on in its own record. A review does not start while the Builder is at work, and
+stayed the same goes on in its own record. Where the plan names several Reviewers, each start is the
+next one's, and they may read at the same time; once all of them gave a verdict, or the work changed,
+the next start begins a new round. After the soft limit of the plan's `Review rounds:` line the
+Reviewer is asked to wrap up; after the hard one no review starts. A review does not start while the Builder is at work, and
 no Builder starts in a worktree that is being read.
 
 With --candidate N it is the Builder of one candidate of the item's competition,
@@ -73,6 +76,7 @@ limit. Its tokens, time and commands are read from its transcript and charged to
 the Coordinator. Sent a message after its end, it takes the item up again at its next tool call.
 --model and --effort name the model it runs.
 
+--host claude/work names one of the host's connections, such as a second account of the agent.
 --model and --effort are the common spelling. Each host puts them on its own command line.
 Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
 that spelling. What the command omits, the host included, comes from the item's own line for this

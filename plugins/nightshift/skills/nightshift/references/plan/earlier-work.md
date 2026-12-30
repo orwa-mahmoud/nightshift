@@ -19,7 +19,7 @@ Look in this order, and stop when the question is covered:
 3. **The shifts**, live and filed: `shifts/*/` and the shift folders of the archive, also one level deeper. In each, search
    - `receipts/*.md`, under "Tried and rejected" and "Not verified";
    - `discussion.md` and `decisions/*.md`, the lines `Decided:` and `Rejected:`;
-   - `inbox/snag-log.md` and `inbox/decisions/`;
+   - `inbox/snag-log.md`, `inbox/snags/` and `inbox/decisions/`;
    - `items/*.md` and `contract.md`, or the one `punch-list.md` of an older record.
 4. **The other plans** under `plans/`, their `discussion.md` and `decisions/`, for the same question still open.
 

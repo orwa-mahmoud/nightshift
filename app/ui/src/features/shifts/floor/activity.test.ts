@@ -75,7 +75,7 @@ describe("the allowances at an instant", () => {
   });
 
   it("never merges agents whose account is unknown", () => {
-    const unknown = (agent: "builder" | "reviewer"): TimelineRecord => ({ id: agent, at: sixAt("06:05"), itemId: "a1", role: agent, number: null, kind: "allowance", reading: { host: "cursor", account: null, limit: "", window: null, remainingPercent: null, resetsAt: null, availability: "unknown" } });
+    const unknown = (agent: "builder" | "reviewer"): TimelineRecord => ({ id: agent, at: sixAt("06:05"), itemId: "a1", role: agent, number: null, kind: "allowance", reading: { host: "cursor", connection: null, account: null, limit: "", window: null, remainingPercent: null, resetsAt: null, availability: "unknown" } });
     const { dispensers } = energyAt(activityOf([], [unknown("builder"), unknown("reviewer")]), Date.parse(sixAt("06:10")), NAMES);
     expect(dispensers).toHaveLength(2);
     expect(new Set(dispensers.map(({ mark }) => mark)).size).toBe(2);

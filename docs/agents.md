@@ -46,8 +46,11 @@ On one item, or for every item when the line stands in the contract:
 - Fallback: claude; codex
 ```
 
-Each line takes a host, then an optional `model`, `effort`, character and skills. `Touches:` names the files
-the item changes, so items that share none can be worked side by side. `Fallback:` takes over in the same
+Each line takes a host, then an optional `model`, `effort`, character and skills. `Review:` can name several
+Reviewers, separated by `;`. A `- Reviewing:` line says how they agree: `coordinator` (the default: each
+finding is fixed, or the Coordinator leaves it with a reason), `majority vote` or `everyone approves`. A
+`- Review rounds:` line, such as `soft 2, hard 3`, limits how often the work is reviewed, and
+`- Review message:` holds what a late Reviewer is told. `Touches:` names the files the item changes, so items that share none can be worked side by side. `Fallback:` takes over in the same
 worktree when the Builder gets stuck, fails or runs out of usage. A line left out falls back to the
 project's defaults: `ns agents` prints them, and [Agents](knobs.md#agents) explains each field.
 `ns character list --plan "<name>"` shows every agent the plan names as it would work, with what stands in
@@ -57,6 +60,26 @@ Builders need Git commits, so a plain folder is worked by the Coordinator alone.
 of its own on the host its line names. On Claude Code the Coordinator may use a subagent of its session
 instead; the subagent has the same worktree, limit, review and records, and ends when the session does.
 
+## Two accounts of one agent
+
+Claude Code and Codex can be signed in more than once. On the Agents page, **Add a connection →
+Another account** gives the second one a name, and the agent's own sign-in opens for it. Each account
+has a settings folder of its own, in your Nightshift folder under `accounts/`, where the agent keeps
+its sign-in; Nightshift never reads or copies it. The plugin is installed in each account's folder,
+and that account's sessions, usage and limits are read from there. Cursor keeps one sign-in for the
+whole computer, so it stays at one account.
+
+A line of a plan names an account after the agent, wherever it names an agent:
+
+```markdown
+- Main: claude model opus
+- Builder: claude/work model sonnet
+- Fallback: claude/work; codex
+```
+
+An agent without a name after it runs on that agent's default connection. A shift moves to another account
+only when its fallback list names it.
+
 ## From a Builder to the shift
 
 1. The Coordinator starts the Builder (`ns start-agent --item <id>`), and the Builder commits on its branch.
@@ -64,6 +87,11 @@ instead; the subagent has the same worktree, limit, review and records, and ends
    problem and then a verdict on a page of its own beside the item's receipt.
 3. Findings go back to the Builder, or to a replacement, in the same worktree
    (`--follow-up "<what to fix>"`). The fixed work gets a new review.
+   Several Reviewers read the same work, each on its own page, and the fixed work is read by all of them
+   again. Where they vote, the vote decides, and a finding that was outvoted stays listed.
+   Rounds have no limit unless the plan sets one. With `soft 2, hard 3`, the third review is asked to wrap
+   up: only real findings, each with how to fix it, or your own words from the `Review message:` line. No
+   fourth one starts. The Coordinator then settles each open finding, and the shift log says so.
 4. `ns integrate --item <id>` merges the work into the shift. It refuses while the Builder works, while a
    review reads, while a finding is open, or when the work changed after its review, and names the command
    that moves it on. A terminal you left open in the Builder's folder holds nothing up. Files Git ignores
@@ -83,6 +111,29 @@ the Coordinator goes on when an agent finishes, fails or goes quiet. That comes 
 host that reports the end of a background command, and otherwise from the watchman, so a background shift
 with `watchMinutes` at `0` waits in its own session.
 
+## Every agent is on record
+
+A shift's page shows each agent that works on it: the Builders, Reviewers and Judges that `ns start-agent`
+starts, and the ones nobody told Nightshift about. Those show as helpers.
+
+- **One short question.** `ns ask-agent --host codex "Is this migration safe to run twice?"` asks another agent
+  and prints its answer. It takes no item and no worktree. Claude Code, Codex and Cursor (Grok Build) only
+  read while they answer.
+- **A command that runs another agent,** such as `codex exec …`, is seen as it begins and as it ends.
+- **An agent a script left in the background** is found by its process, which the shift's watchman looks for
+  every half minute.
+- **A subagent of the conversation** shows by its name and its task, where the host keeps its own record of it.
+
+Each has a record in the shift's `runtime/helpers/`: the agent and its model, what it was asked, when it began
+and ended, how it ended, and its tokens where its program tells them. It stands at an item only when the
+command, the question or the task names one by its id or its whole title, or when the agent that started it
+works on one. Otherwise its item reads as not known.
+
+What stays unseen: an agent on another computer, one that a script starts and that is gone before the next
+look, and one started from a script outside the shift's own conversations. On Windows an agent whose script
+has already ended cannot be told from one of yours, so it is left out. Without a watchman a script's agents
+are looked for only while `recordComputerUse` is on.
+
 ## Worktrees leave by themselves
 
 A Builder's worktree is deleted once its work is safe in the shift's branch: its item is ticked, its review
@@ -90,7 +141,7 @@ and judging are done, its work is merged in every repository, and no check of it
 whole, with every file Git ignores in it, such as an `.env`, build output or a report. The branch, the
 commits, the receipt, the reviews and the votes stay.
 
-Every agent is told so when it starts, the Coordinator about the shift's own worktree too, with the folder
+Every agent is told so when it starts, the Coordinator about the shift's own worktree, with the folder
 that keeps what must stay: `keep/<role>-<item>/` in the shift's folder, outside the worktree. The result of an
 experiment or a benchmark goes there. It is archived with the shift, and Git does not share it.
 
@@ -143,8 +194,11 @@ ends with the command that removes it. If anything in it changed since you were 
 One in use, locked, on another branch, with a commit that is on no branch or with a merge that is not
 finished stays in any case.
 
-Your own checkouts are never touched, and the shift's own worktree leaves at Archive, whole, once its branch
-is merged into your checkout.
+Your own checkouts are never touched. The shift's own worktree leaves at Archive once nothing in it would be
+lost: a branch holds each of its commits, merged or not, no file is only there, and no program runs from it.
+What a build or an install makes again goes with it. When one of these does not hold, the app's Archive window
+[says what it found and asks you](app.md#programs-that-run-from-a-shifts-worktrees); from the command line the
+folder stays.
 
 To keep every worktree, the shift's own at Archive included, set `shift.autoRemoveMergedWorktrees` to `false` in
 `rules.json`, or turn off **Automatically remove merged Builder worktrees** in the app's settings.

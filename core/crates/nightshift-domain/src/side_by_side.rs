@@ -9,7 +9,6 @@ use regex::Regex;
 use crate::item_order;
 use crate::plan_edit;
 use crate::plan_records::PlanItem;
-use crate::punch::ItemState;
 
 /// An item's own line that names the files it touches.
 pub const TOUCHES: &str = "Touches";
@@ -70,11 +69,27 @@ pub fn files(item: &PlanItem) -> Vec<String> {
     out
 }
 
-/// The line that says which files an item touches.
-#[must_use]
-pub fn line(files: &[String]) -> String {
+/// The words of the line that says which files an item touches.
+///
+/// # Errors
+/// One of them is no path in the project; the words say so.
+pub fn words(files: &[String]) -> Result<String, String> {
+    if let Some(wrong) = files.iter().find(|f| !is_path(f)) {
+        return Err(format!(
+            "{wrong:?} is no path in the project: write each file an item touches as src/app.ts or docs/, with commas between them."
+        ));
+    }
     let names: Vec<String> = files.iter().map(|f| format!("`{f}`")).collect();
-    format!("- {TOUCHES}: {}", names.join(", "))
+    Ok(names.join(", "))
+}
+
+/// The paths a person typed, with commas or line ends between them.
+#[must_use]
+pub fn typed(text: &str) -> Vec<String> {
+    text.split([',', '\n'])
+        .map(|path| path.trim().trim_matches('`').to_owned())
+        .filter(|path| !path.is_empty())
+        .collect()
 }
 
 /// The path both name: the same one, or one inside the other's folder.
@@ -168,7 +183,7 @@ fn group(first: u64, near: impl Fn(u64) -> Vec<u64>) -> BTreeSet<u64> {
 /// the ones an agent expects it to touch.
 #[must_use]
 pub fn of(items: &[PlanItem], more: &BTreeMap<String, Vec<String>>) -> SideBySide {
-    let open = || items.iter().filter(|i| i.state == ItemState::Open);
+    let open = || items.iter().filter(|i| i.is_open_work());
     let numbers: BTreeSet<u64> = open().map(|i| i.number as u64).collect();
     let mut all: Vec<Beside> = open().map(|item| beside(item, &numbers, more)).collect();
     let shares: Vec<_> = all.iter().map(|mine| shared(mine, &all)).collect();

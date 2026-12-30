@@ -151,6 +151,7 @@
       "plansWaiting": "等待中的计划：{{count}}。",
       "inboxStray": "{{path}} 的第 {{line}} 行不是 `- ` 列表项，因此 Archive 永远不会归档它：{{text}}",
       "snagOpen": "{{path}} 的第 {{line}} 行没有处理结论，因此 Archive 让它保持未结：{{text}}",
+      "snagOpenFile": "{{path}} 没有处理结论，因此 Archive 让它保持未结：{{text}}",
       "scheduleUnchecked": "有一个计划任务无法检查：{{why}}",
       "scheduleStale": "{{schedule}}：{{wrong}}。",
       "olderUnreadable": "无法区分旧的计划记录：{{why}}",
@@ -278,8 +279,8 @@
       "archiveUnfinished": "将 {{shift}} 归档到 {{path}} 已开始但没有完成。",
       "recordsOpen": "Git 能看到 {{records}}/ 中这台电脑的私有文件，提交时会把它们共享出去。",
       "recordNotText": "{{path}} 无法作为文本读取。",
-      "trackedPrivate": "Git 正在跟踪 {{records}}/{{path}}，而 {{records}}/.gitignore 将其设为私有。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
-      "trackedRaw": "Git 正在跟踪 {{records}}/ 中已归档班次的 {{count}} 个原始数据文件，例如 {{path}}。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
+      "trackedPrivate": "Git 正在跟踪 {{records}}/{{path}}，而 {{records}}/.gitignore 将其设为私有。要停止跟踪，请运行下面的命令并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
+      "trackedRaw": "Git 正在跟踪 {{records}}/ 中已归档班次的 {{count}} 个原始数据文件，例如 {{path}}。要停止跟踪，请运行下面的命令并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
       "workModeMalformed": "无法读取工作模式，因此在 Setup 重新写入之前，项目被视为不可用。",
       "workMode": "工作模式：{{mode}}。",
       "workModeUnset": "未设置工作模式；Setup 会建议文件模式。",
@@ -298,7 +299,8 @@
       "templateUnmarked": "{{what}}：你的文件 {{path}} 没有说明它基于哪个内置版本，因此无法按版本比较。",
       "templateChanged": "{{what}}：你的副本 {{path}} 基于版本 {{version}} 创建，此后内置版本已有变化。你的副本仍按原样使用。",
       "templateGone": "{{what}}：Nightshift 已不再包含你的副本 {{path}} 所基于的内置文件。你的副本仍按原样使用。",
-      "templateMissing": "{{what}}：{{setting}} 指定了 {{path}}，但在此项目中无法读取。"
+      "templateMissing": "{{what}}：{{setting}} 指定了 {{path}}，但在此项目中无法读取。",
+      "copiesUnread": "无法读取此项目是否保留了目录的副本：{{why}}"
     },
     "advice": {
       "notSetUp": "在你想修改的项目中运行 Nightshift 的设置。",
@@ -313,6 +315,7 @@
       "projectHooks": "删除 {{path}}：已安装的 {{agent}} 插件已经在运行这些钩子。Doctor 不会删除该文件。",
       "hooksOff": "在 {{agent}} 的插件设置中开启 Nightshift 插件。Doctor 不会更改任何智能体的设置。",
       "installPlugin": "用 `ns repair hooks --host {{host}}` 将 Nightshift 插件安装到 {{agent}}，或更新它已有的副本。",
+      "installPluginInAccount": "在智能体页面打开 {{agent}}，然后按 安装 Nightshift。",
       "installPluginByHand": "按照 {{agent}} 自己的指南安装 Nightshift 插件；Doctor 不会安装它。",
       "hooksTrust": {
         "claude": "重启 Claude Code，让已安装插件的钩子加载。",
@@ -370,7 +373,7 @@
       "stateNewer": "更新 Nightshift。切勿改写或降低更新的布局版本。",
       "stateMalformed": "在没有已启动班次时查看 {{path}}，并将其替换为一个整数。切勿猜测。",
       "migrateOffer": "把记录迁移到布局 {{version}}：先用 {{command}} 预览，再加上 --apply 运行一次。",
-      "decisionsOffer": "已归档的班次把决定写在一个列表里。要让每个决定有自己的文件，先用 {{command}} 预览，再加上 --apply 运行一次。",
+      "entriesOffer": "有些决定或发现仍写在同一个列表里。要让每一条有自己的文件，先用 {{command}} 预览，再加上 --apply 运行一次。",
       "earlierLayoutWaits": "解决之后，用 `ns migrate-state` 预览迁移，再加上 --apply 运行一次。不会删除或覆盖任何文件。",
       "moveBlocked": "让你的智能体按照旧记录指南为每个冲突文件保留两份，然后用 {{command}} 预览迁移。",
       "deadlineDiffers": "在再次启动班次之前，让截止时间文件与策略一致。Doctor 两者都不会改。",
@@ -393,7 +396,8 @@
       "targetAmbiguous": "运行 Setup，选择一个仓库作为工作目标，或选择包含所需仓库的工作区模式。Doctor 不会替你选择。",
       "templateCompare": "把内置版本中你想要的内容写入 {{path}}，然后用 {{command}} 说明你已比较过。",
       "templateGone": "让 {{path}} 保持原样，或从内置文件重新创建一份副本。去掉第一行后就不再比较。",
-      "templateMissing": "把文件放回原处，或用 {{command}} 重新使用内置版本。"
+      "templateMissing": "把文件放回原处，或用 {{command}} 重新使用内置版本。",
+      "copiesOffer": "此项目保留了 {{count}} 个可由你所有项目共用的目录副本或设置。先用 {{command}} 预览，再加上 --apply 运行一次。"
     },
     "phrase": {
       "keptLaunchd": "launchd 代理 {{path}}",
@@ -516,27 +520,26 @@
   "parts": {
     "label": "健康的各部分",
     "check": "需要查看的",
-    "tidy": "清理",
-    "sharing": "共享"
+    "tidy": "清理"
   },
   "maintenance": {
     "title": "残留文件",
     "intro": "已结束班次不再需要的临时文件。记录、日志、证据、设置和源文件绝不会被删除，在你确认之前什么都不会删除。",
     "shifts": "班次",
     "allShifts": "所有班次",
-    "summary_other": "可移除 {{count}} 项残留，{{size}}。",
+    "summary_other": "可移除 {{count}} 项残留，可腾出 {{size}}。",
     "candidates": "可以删除的内容",
     "noCandidates": "没有可移除的内容。",
     "madeFrom": "来自：{{keys}}",
     "skipped": "保留的内容及原因",
     "files_other": "{{count}} 个文件",
     "branch": "分支",
-    "protected_other": "{{kinds}}中有 {{count}} 个文件受保护：记录、设置和状态从不移除。",
+    "protected_other": "{{kinds}}中有 {{count}} 条记录受保护：记录、设置和状态从不移除。",
     "kinds_other": "{{count}} 种",
-    "confirmTitle_other": "移除 {{count}} 项残留（{{size}}）？",
+    "confirmTitle_other": "移除 {{count}} 项残留，腾出 {{size}}？",
     "confirmBody": "移除之前，清理程序会再次检查，并保留预览后有变化的文件。每次清理都会写入相关班次的日志。移除的文件无法恢复。",
     "confirm": "移除",
-    "removed_other": "已移除 {{count}} 项残留，{{size}}。",
+    "removed_other": "已移除 {{count}} 项残留，腾出了 {{size}}。",
     "failed_other": "{{count}} 项未能移除：",
     "changed_other": "保留了 {{count}} 项，因为它们在预览后有变化。",
     "history": "以往的清理",
@@ -558,12 +561,13 @@
       "watchmanRuns": "看守仍在运行。",
       "young": "你的设置将临时文件保留 {{days}}。"
     },
-    "looked": "仅查看。可移除：{{number}} 项，{{size}}。",
-    "notRemoved": "未能移除：{{number}} 项。"
+    "looked": "仅查看。可移除：{{number}} 项，可腾出 {{size}}。",
+    "notRemoved": "未能移除：{{number}} 项。",
+    "skipped_other": "保留的 {{count}} 个文件及原因"
   },
   "sharing": {
-    "title": "共享",
-    "intro": "选择哪些 Nightshift 记录随项目一起交给他人，哪些只留给你自己。Nightshift 只更改它自己的那份“不进入 Git”的列表，并保留你写的每一行。提交和推送始终由你来做。",
+    "title": "你的团队能得到什么",
+    "intro": "当其他人和你一起做这个项目时，Git 也可以把它的 Nightshift 记录带给他们。为每一类选择：交给团队，还是只留给你自己。",
     "repository": "Git 仓库",
     "solo": "这里还没有做过选择。每一行显示的是 Git 目前的处理方式。",
     "categories": {
@@ -572,12 +576,12 @@
       "receipts": "回执",
       "evidence": "证据",
       "events": "事件历史",
-      "catalogs": "目录",
+      "catalogs": "此项目自己的目录条目",
       "rules": "规则"
     },
     "choices": {
-      "shared": "共享",
-      "personal": "个人"
+      "shared": "团队",
+      "personal": "仅自己"
     },
     "git": {
       "tracked": "已在 Git 中",
@@ -585,9 +589,12 @@
       "untracked": "尚未进入 Git",
       "absent": "还没有文件"
     },
-    "choiceFor": "{{name}}的保存位置",
+    "choiceFor": "谁能得到{{name}}",
     "followsCategory": "跟随所属类别（{{choice}}）",
     "reconstructable": "其他人可以根据共享内容重新生成这些内容",
+    "own": "你的团队会得到的你自己的文件",
+    "staysYours": "未列为共享的内容只留在你这里。",
+    "takeOut": "将其从 Git 中移除",
     "unshareable": "仍被你写的一行排除",
     "unshareableNote": "你选择共享这些内容，但 Nightshift 列表之外的一行（例如项目 .gitignore 中的某一行）仍把它们排除在 Git 之外。要共享它们，请自行修改那一行。",
     "leftOutBy": "<code>{{file}}</code> 中的 <code>{{line}}</code> 这一行把整个存储位置排除在 Git 之外。应用你的选择之后，请自行删除那一行以共享这些内容。",
@@ -620,6 +627,24 @@
         "raw": "班次的时间和词元由此文件统计，因此它绝不会被改写。请只留给自己。"
       }
     },
+    "secrets": {
+      "title": "似乎含有密码或密钥的文件",
+      "intro": "只会在你选择的文件中，把密码或密钥替换为 …。如果它已被推送，请更换它：从文件中去掉并不会将其从 Git 历史中去掉。",
+      "find": "{{kind}}，第 {{line}} 行",
+      "choose": "选择 {{path}}",
+      "clean": "从文本中去掉",
+      "mayMiss": "Nightshift 会查找常见的密码和密钥，但可能遗漏，因此推送前请检查内容。",
+      "problem": "你自己的密码和密钥规则未被使用",
+      "kinds": {
+        "password": "密码",
+        "key": "密钥",
+        "token": "令牌",
+        "header": "登录标头",
+        "url": "含密码的地址",
+        "pattern": "你自己的规则",
+        "random": "看起来像密钥的文本"
+      }
+    },
     "pending_other": "还有 {{count}} 项更改尚未应用。",
     "preview": "预览更改",
     "discard": "放弃更改",
@@ -627,16 +652,16 @@
     "managedBefore": "现在",
     "managedAfter": "更改后",
     "emptyBlock": "（空）",
-    "willShare": "新增为共享",
-    "willKeep": "新增为个人",
+    "willShare": "从现在起你的团队会得到",
+    "willKeep": "从现在起只留给你",
     "stillTracked": "已在 Git 中，因此他人仍然拥有",
-    "stillTrackedNote": "从现在起排除一个文件并不能把它收回：Git 会保留所有已提交的副本，拉取过的人也都有。Nightshift 不会把它从 Git 中移除，这一步由你来做。",
+    "stillTrackedNote": "从现在起排除一个文件并不能把它收回：Git 会保留所有已提交的副本，拉取过的人也都有。智能体可以和你一起将它从 Git 中移除，并会先展示要更改的内容。",
     "managed": "Nightshift 更改的行",
     "nothing": "无。",
     "apply": "应用",
-    "applied": "已保存。你提交并推送后，他人就能看到这次更改。",
+    "applied": "已保存。你提交并推送后，你的团队就能看到这次更改。",
     "unexpected": "仍在 Git 中，但你没有选择共享它们",
-    "unexpectedNote": "下次推送会共享它们。如果它们只应留给你自己，请自行将其从 Git 中移除。",
+    "unexpectedNote": "下次推送会共享它们。如果它们只应留给你自己，请将其从 Git 中移除。",
     "noUnexpected": "Git 中没有你未选择共享的内容。",
     "pulled": "来自他人的更改",
     "pulledIntro": "自你上次在这里启动以来，他人编写或更改了这些共享的规则、计划或目录。下次启动会指出它所遵循的那些，然后继续。",
@@ -645,19 +670,33 @@
     "newRevision": "自你上次启动以来新增",
     "noPulled": "自你上次启动以来，他人没有更改任何内容。",
     "files_other": "{{count}} 个文件和文件夹",
-    "noRepository": "该项目的记录不在任何 Git 仓库中，因此其他人不会得到它们。",
-    "noChange": "更改上方的某个选择，先看看它会带来什么。"
+    "noRepository": "项目的记录不在任何 Git 仓库中，因此其他人得不到它们。你独自工作时，这里无需任何操作。",
+    "noChange": "更改上方的某个选择，先看看它会带来什么。",
+    "onlyYou": "这些记录只有你有",
+    "throughGit": "你的团队会得到标为“团队”的记录",
+    "how": "你提交并推送后，它们就会到达团队。Nightshift 只更改它自己的那份“不进入 Git”的列表；提交和推送始终由你来做。",
+    "later": "现在就选好，等 Git 保存记录时使用",
+    "noFiles": "这里还没有内容。",
+    "holds": {
+      "plans": "计划了什么，以及交给每个班次做什么。",
+      "decisions": "班次提出的问题和答案。",
+      "receipts": "每个班次逐项交付的内容。",
+      "evidence": "展示工作的截图和结果。",
+      "events": "每个班次的逐步日志。",
+      "catalogs": "仅限你只为这个项目更改的条目。供你所有项目使用的目录不在这里。",
+      "rules": "项目的 Nightshift 设置。"
+    }
   },
   "room": {
-    "title": "你的个人空间",
-    "intro": "个人空间把你自己的记录保存在项目文件夹之外，因此不会随项目交给他人。",
+    "title": "你的私人文件夹",
+    "intro": "你为自己保存在项目文件夹之外的记录。它们绝不会随项目到达你的团队。",
     "location": "位置",
     "overrideRefused": "没有移动：{{reason}}",
     "history": "它有自己的历史，仅保存在本机。",
     "noHistory": "它没有自己的历史。",
     "keepHistory": "为它建立历史",
-    "overrides": "由个人空间存放在其自身位置的记录",
-    "promote": "共享个人空间中的记录",
+    "overrides": "保存在单独位置的记录",
+    "promote": "把其中一条记录交给你的团队",
     "promoteIntro": "将你自己的一条记录复制到项目中，让他人也能得到。你会先看到它链接到哪些内容，以及其中的私密信息。不会替你提交任何内容。",
     "promotePath": "记录",
     "promotePick": "选择一条记录",
@@ -669,7 +708,7 @@
     "noDependencies": "它没有链接到你的其他记录。",
     "promoteApply": "复制到项目中",
     "promoted": "已复制到项目中。你提交并推送后，他人就能得到它。",
-    "empty": "你的个人空间里还没有记录。该文件夹中有文件后，就可以把它复制到项目中。"
+    "empty": "这个文件夹里还没有记录。有文件之后，你可以把它复制到项目中。"
   },
   "retention": {
     "title": "旧历史",
@@ -679,7 +718,7 @@
     "items": "项目数",
     "files": "文件",
     "size": "大小",
-    "storageNote": "证据和回执也计入所属的已归档班次。",
+    "storageNote": "证据、回执和日志也计入所属的已归档班次。磁盘在两个副本之间共享的文件，在每个副本中都计入。",
     "categories": {
       "filedShifts": "已归档的班次",
       "runtimeLogs": "运行日志",
@@ -699,7 +738,7 @@
     "none": "无。",
     "candidates": "超出上限的内容",
     "nothing": "没有内容超出上限。",
-    "summary_other": "{{count}} 项可移除，{{size}}。",
+    "summary_other": "{{count}} 项可移除，可腾出 {{size}}。",
     "gitNote": "在本机移除文件，不会把它从 Git 历史或其他克隆中移除：拉取过已跟踪副本的人仍会保留它。",
     "approve": "批准 {{path}}",
     "approveAll": "全部批准",
@@ -791,11 +830,11 @@
     "restoreButton": "恢复",
     "restored_other": "已恢复并验证 {{count}} 个文件。",
     "restoreUnverified": "归档与清单不符，因此没有恢复任何内容。",
-    "confirmTitle_other": "移除 {{count}} 个已批准的项目（{{size}}）？",
+    "confirmTitle_other": "移除 {{count}} 个已批准的项目，腾出 {{size}}？",
     "confirmBody": "每一项都会先在项目锁的保护下重新检查。预览后有变化、变得不安全或有了新引用的项目会跳过，并记下原因。每次移除和跳过都会记录。",
     "confirmUnrecoverable_other": "其中 {{count}} 项没有导出，无法恢复。",
     "confirm": "移除",
-    "removed_other": "已移除 {{count}} 个文件，{{size}}。",
+    "removed_other": "已移除 {{count}} 个文件，腾出了 {{size}}。",
     "expired": "已过期",
     "wasMissing": "原本就不存在",
     "partial_other": "部分完成，跳过了 {{count}} 项：",
@@ -877,11 +916,28 @@
       "otherBranch": "其中检出的是另一个分支。",
       "unknown": "无法检查。"
     },
-    "removed": "已移除 {{folder}}。它的分支 {{branch}} 会保留。"
+    "removed": "已移除 {{folder}}。它的分支 {{branch}} 会保留。",
+    "all_other": "全部 {{count}} 个工作树，以及其中正在运行的内容"
+  },
+  "running": {
+    "title": "正在运行",
+    "unread": "无法读取从此班次的文件夹中运行的内容。请重新加载页面再试。",
+    "agent": "正在此文件夹中工作的智能体。",
+    "terminal": "在此文件夹中打开的终端。",
+    "other": "打开了此文件夹的应用。",
+    "open": "打开",
+    "openOf": "在 {{at}} 打开 {{name}}",
+    "noPage": "未找到网页",
+    "shutDown": "关闭",
+    "shutDownOf": "关闭 {{name}}",
+    "confirm": "要关闭 {{name}} 吗？",
+    "confirmAbout": "班次尚未结束，可能有智能体正在使用此程序。",
+    "refused": "{{name}} 没有关闭",
+    "refusedAbout": "已请求它关闭，但它仍在运行。现在强制结束可能会丢失尚未保存的内容。",
+    "endNow": "立即结束"
   },
   "storage": {
-    "title": "存储",
-    "about": "这个项目的 Nightshift 文件夹占用多少空间，包括工作树。",
+    "title": "占用的空间",
     "measuring": "正在测量。",
     "unread": "无法读取这个项目的 Nightshift 文件夹。",
     "measured": "测量于 {{when}}。",
@@ -890,32 +946,82 @@
       "warn": "超过提醒限度",
       "alert": "超过警告限度"
     },
-    "parts": {
-      "worktrees": "工作树（不含其中的构建产物）：{{size}}",
-      "build": "工作树内的构建产物：{{size}}",
-      "logs": "智能体日志：{{size}}",
-      "records": "记录：{{size}}"
-    },
-    "tree": "{{shift}}：{{size}}",
-    "open": "这个班次尚未结束。归档之前，它的工作树会留下。",
-    "archiveTip": "这个班次已结束且尚未归档。归档后会去掉它的工作树。",
-    "removeTip": "这个班次已归档。移除会去掉工作树；分支和提交仍在。",
-    "archive": "归档它",
-    "logsTip": "日志是智能体程序打印的内容。对已归档的班次，用卡片上的“删除日志”清除。",
+    "open": "这个班次尚未结束，因此归档之前它的文件夹会留下。",
+    "noShift": "这些文件夹由会话直接用 Git 创建，Nightshift 不知道它们属于哪个班次。它从不删除它们；你可以用 git worktree remove 删除。",
+    "archive": "归档班次",
     "logsLink": "打开归档",
     "again": "正在测量新的数值。",
     "atWork": "这个班次正在工作。暂停或结束之前，这里什么都不能清除。",
-    "clear": "清除",
-    "clearTip": "其中 {{size}} 是构建产物，构建或安装会再生成。清除它可以腾出这些空间。同一文件夹里的证据、报告和结果会留下。",
-    "confirm": "要清除这些构建产物吗？",
-    "confirmBody": "将删除 {{size}}。工作树、它的分支和改动都会留下。下次在那里构建时会重新生成，耗时更长。",
-    "cleared": "已清除 {{size}}。",
+    "clear": "清除构建产物",
+    "confirm": "清除 {{size}} 构建产物？",
+    "cleared": "已清除构建产物，腾出了 {{size}}。",
     "stayed": "以下内容留下了：",
     "failed": "以下内容无法删除：",
-    "nothing": "什么都没有清除。"
+    "nothing": "什么都没有清除。",
+    "freeable": "在下方可腾出 {{size}}。",
+    "parts": {
+      "build": "构建产物",
+      "worktrees": "工作树",
+      "logs": "日志",
+      "records": "记录"
+    },
+    "partsSay": {
+      "build": "构建或安装会再次生成。",
+      "worktrees": "班次工作的文件夹，不含构建产物。",
+      "logs": "智能体程序打印的内容。每个已归档班次的卡片上都有“删除日志”。",
+      "records": "计划、回执、证据和决定。它们会保留。"
+    },
+    "shifts": "班次文件夹",
+    "shiftsAbout": "每个班次在工作树中工作：它自己的文件夹，里面有一份你的代码副本。最大的排在最前。",
+    "noShifts": "没有班次的文件夹占用空间。",
+    "standing": {
+      "atWork": "工作中",
+      "open": "未结束",
+      "finished": "已结束",
+      "archived": "已归档",
+      "noShift": "班次未知"
+    },
+    "folders_other": "{{count}} 个文件夹",
+    "remove": "移除文件夹",
+    "clearOf": "清除 {{shift}} 的构建产物",
+    "archiveOf": "归档 {{shift}}",
+    "removeOf": "移除 {{folder}}",
+    "frees": "腾出 {{size}}",
+    "freesNothing": "本身不会腾出空间",
+    "clearSays": "只删除构建或安装会再次生成的内容。你的代码、改动、报告和证据都会保留。下次在那里构建会更久。",
+    "archiveSays": "它的记录会移入归档，你仍可在那里阅读。它工作过的文件夹会在不丢失任何内容时移除；分支和提交会保留。",
+    "archiveKeeps": "你的设置会保留所有工作树，因此它的文件夹会留下。",
+    "archiveAsks": "有一个文件夹会留下，或会先询问你{{size}}。{{why}}",
+    "removeSays": "文件夹会被移除。它的分支和提交会保留。",
+    "goes": "会删除：",
+    "clearGoes": "构建或安装会再次生成的文件，例如编译结果和已安装的包。",
+    "staysHere": "会保留：",
+    "clearStays": "工作树、它的分支、你的改动，以及所有报告、结果和证据。",
+    "back": "腾出的空间：",
+    "backAll": "{{size}}。",
+    "backShared": "{{size}}。其余空间由此磁盘上的其他副本使用，因此仍被占用。",
+    "after": "之后：",
+    "clearAfter": "下次在那里构建时会重新生成，耗时更长。",
+    "where": "在这些文件夹中：",
+    "oneStayed": "有一个文件夹保持原样。{{why}}"
   },
   "notSetUpTitle": "还差一步",
   "notSetUp": "这个项目还没有设置。",
   "setUp": "设置项目",
-  "unread": "无法读取这个项目的健康状况。请重试；如果仍然如此，可能是无法访问项目的文件夹。"
+  "unread": "无法读取这个项目的健康状况。请重试；如果仍然如此，可能是无法访问项目的文件夹。",
+  "ofShifts": "班次 {{shift}}",
+  "tidy": {
+    "reading": "正在查看…",
+    "nothing": "没有可腾出的空间",
+    "parts": {
+      "folders": "班次文件夹",
+      "leftovers": "残留文件",
+      "history": "旧历史"
+    },
+    "says": {
+      "folders": "班次构建所用的工作树：清除构建产物、归档已结束的班次，或移除文件夹。",
+      "leftovers": "已结束的班次不再需要的临时文件。",
+      "history": "超过你所设保留期限的归档记录。"
+    }
+  }
 }

@@ -5,21 +5,27 @@ mod target;
 mod whole;
 mod worktrees;
 
-use std::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::filing::archive_filing::{Fatal, Filing};
+use crate::filing::archive_journal;
+use crate::filing::filed_copies::Copies;
+use crate::project::site::Site;
+use crate::project::state_dir;
+use crate::project::state_dir::is_plain_file;
+use crate::project::workspace::{no_records, WorkspaceError};
+use crate::receipt::receipts;
+use crate::record::history;
+use crate::rules::prefs;
+use crate::shift::control;
+use crate::shift::gate_usage;
+use crate::shift::punch_file;
+use crate::shift::shift_history;
+use crate::system::lock;
 use nightshift_domain::archive::review_label;
 use nightshift_domain::item_closing::Closing;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::archive_filing::{Fatal, Filing};
-use nightshift_infra::filed_copies::Copies;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{no_records, WorkspaceError};
-use nightshift_infra::{
-    archive_journal, control, gate_usage, history, lock, prefs, punch_file, receipts,
-    shift_history, state_dir,
-};
 
 use crate::app::history::without_entry;
 
@@ -139,7 +145,7 @@ fn date_ok(d: &str) -> bool {
 /// The workspace resolved and its state checked, with no shift chosen.
 fn open_workspace(o: &Opts) -> Result<Site, u8> {
     let cannot = || fail(&format!("cannot cd to {}", o.project.display()), 1);
-    if !o.project.is_dir() {
+    if !o.project.holds_folder() {
         return Err(cannot());
     }
     let ws = match control::resolve(&o.project) {
@@ -207,7 +213,7 @@ fn rebuild(site: &Site) {
 }
 
 fn exists_or_link(p: &Path) -> bool {
-    p.exists() || fs::symlink_metadata(p).is_ok()
+    p.is_there() || p.is_named()
 }
 
 fn fatal((code, message): Fatal) -> u8 {
@@ -355,7 +361,7 @@ fn resumed_page(site: &Site, run: &str, t: &Target) -> bool {
                 |_| t.group.clone(),
                 |rel| {
                     t.group.join(nightshift_domain::layout::filed_rel(
-                        &nightshift_infra::paths::shown(rel),
+                        &crate::project::paths::shown(rel),
                     ))
                 },
             );
@@ -383,7 +389,7 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, (o, whole): (&Op
             retire: o.retire.clone(),
             carry: o.carry,
             close: o.close.clone(),
-            started: nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Minute),
+            started: crate::system::clock::local_now(crate::system::clock::Precision::Minute),
         },
     );
     if let Err(e) = noted {
@@ -394,7 +400,7 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, (o, whole): (&Op
 /// The date the shift is filed under: the one asked for, else today.
 fn filing_date(o: &Opts) -> Result<String, u8> {
     let date = if o.date.is_empty() {
-        nightshift_infra::clock::today()
+        crate::system::clock::today()
     } else {
         o.date.clone()
     };

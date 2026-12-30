@@ -21,13 +21,14 @@ export const ApprovalNotice = () => {
   const panel = useChatPanel();
   const sessions = useSessions();
   const onPage = useMatch(SESSIONS_PAGE_PATHS.session)?.params.sessionId ?? null;
-  const shown = onPage ?? (panel.opened ? panel.target.sessionId : null);
-  const waiting = useWaitingSessions().filter((id) => id !== shown);
+  const beside = panel.opened ? panel.chats.map((chat) => chat.sessionId) : [];
+  const shown = onPage === null ? beside : [onPage];
+  const waiting = useWaitingSessions().filter((id) => !shown.includes(id));
   const [first] = waiting;
   if (first === undefined) return null;
   const title = sessions.data?.sessions.find((session) => session.id === first)?.title;
   return (
-    <Paper role="status" className={classNames(surfaces.glass, classes.notice)} px="md" py="xs" radius="xl" data-at={shown === null ? "foot" : "top"} data-testid="approval-notice">
+    <Paper role="status" className={classNames(surfaces.glass, classes.notice)} px="md" py="xs" radius="xl" data-at={shown.length === 0 ? "foot" : "top"} data-testid="approval-notice">
       <Group gap="sm" wrap="nowrap">
         <IconMessageQuestion size={18} aria-hidden style={{ flex: "none" }} />
         <Text size="sm" lineClamp={2} style={{ minWidth: 0 }}>

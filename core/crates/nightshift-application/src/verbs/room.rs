@@ -3,11 +3,12 @@
 //! that must not leave the machine; and giving the room its own local Git history. Nothing is
 //! staged, and the room gets no remote.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::planning::room;
 use nightshift_domain::sharing;
-use nightshift_infra::room;
 use serde_json::{json, Value};
 
 use super::share::Project;
@@ -38,7 +39,7 @@ fn describe(p: &Project) -> Result<Value, String> {
         .collect();
     Ok(json!({
         "path": at.display().to_string(),
-        "history": room::has_history(&at),
+        "history": crate::checkout::git::holds_repository(&at),
         "overrides": overrides,
         "records": room::records(&at)?,
     }))
@@ -51,8 +52,8 @@ fn describe(p: &Project) -> Result<Value, String> {
 fn init_history(p: &Project) -> Result<Value, String> {
     let at = folder(p)?;
     fs::create_dir_all(&at).map_err(|e| format!("{} cannot be made: {e}", at.display()))?;
-    if !room::has_history(&at) {
-        nightshift_infra::git::exchange(&at, &["init", "-q"], &[], |c| c == 0)?;
+    if !crate::checkout::git::holds_repository(&at) {
+        crate::checkout::git::exchange(&at, &["init", "-q"], &[], |c| c == 0)?;
     }
     describe(p)
 }
@@ -64,11 +65,11 @@ fn record(at: &Path, named: &str) -> Result<PathBuf, String> {
     } else {
         at.join(named)
     };
-    let real = nightshift_infra::paths::resolved(&path)
+    let real = crate::system::fs::resolved(&path)
         .map_err(|e| format!("{} is not in the room: {e}", path.display()))?;
-    let room = nightshift_infra::paths::resolved(at)
+    let room = crate::system::fs::resolved(at)
         .map_err(|e| format!("{} cannot be read: {e}", at.display()))?;
-    if !real.starts_with(&room) || !real.is_file() {
+    if !real.starts_with(&room) || !real.holds_file() {
         return Err(format!(
             "{named} is not a file in the room {}",
             at.display()
@@ -83,7 +84,7 @@ fn destination(p: &Project, room_dir: &Path, from: &Path) -> Result<PathBuf, Str
     let moved = room::overrides(p.site.workspace(), p.site.table())?;
     let state = p.site.state().root();
     for o in moved.iter().filter(|o| o.refused.is_none()) {
-        let base = nightshift_infra::paths::resolved(&o.path).unwrap_or_else(|_| o.path.clone());
+        let base = crate::system::fs::resolved(&o.path).unwrap_or_else(|_| o.path.clone());
         if let Ok(rest) = from.strip_prefix(&base) {
             let shared = p
                 .site
@@ -106,7 +107,7 @@ fn destination(p: &Project, room_dir: &Path, from: &Path) -> Result<PathBuf, Str
 /// The record is not a file in the room, or the destination already holds other content.
 fn promote(p: &Project, named: &str, apply: bool) -> Result<Value, String> {
     let at = folder(p)?;
-    let room_dir = nightshift_infra::paths::resolved(&at)
+    let room_dir = crate::system::fs::resolved(&at)
         .map_err(|e| format!("{} cannot be read: {e}", at.display()))?;
     let from = record(&at, named)?;
     let to = destination(p, &room_dir, &from)?;
@@ -125,7 +126,7 @@ fn promote(p: &Project, named: &str, apply: bool) -> Result<Value, String> {
         let base = from.parent().unwrap_or(&room_dir);
         for target in sharing::links(&text) {
             let linked = base.join(&target);
-            let Ok(real) = nightshift_infra::paths::resolved(&linked) else {
+            let Ok(real) = crate::system::fs::resolved(&linked) else {
                 continue;
             };
             if real.starts_with(&room_dir) && real != from {
@@ -148,7 +149,7 @@ fn promote(p: &Project, named: &str, apply: bool) -> Result<Value, String> {
         let parent = to.parent().unwrap_or(p.site.state().root());
         fs::create_dir_all(parent)
             .map_err(|e| format!("{} cannot be made: {e}", parent.display()))?;
-        nightshift_infra::write::replace_bytes(&to, &bytes)
+        crate::system::write::replace_bytes(&to, &bytes)
             .map_err(|e| format!("{} was not written: {e}", to.display()))?;
     }
     Ok(json!({

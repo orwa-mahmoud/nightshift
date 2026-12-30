@@ -1,3 +1,5 @@
+import type { ItemList } from "@shared/items/ItemEditor";
+
 /** The catalog actions on waiting plans, as a click and a conversation name them. */
 export const PLAN_ACTIONS = {
   create: "plan.create",
@@ -8,6 +10,9 @@ export const PLAN_ACTIONS = {
   remove: "plan.remove-item",
   gates: "plan.set-gates",
   section: "plan.set-section",
+  opening: "plan.set-opening",
+  moveSection: "plan.move-section",
+  removeSection: "plan.remove-section",
   shift: "plan.set-shift",
   assign: "plan.assign",
   work: "plan.work",
@@ -27,3 +32,6 @@ export const PLAN_ACTIONS = {
   delete: "plan.delete",
   itemToPlan: "plan.item-to-plan",
 } as const;
+
+/** A waiting plan as the list its item form writes in. */
+export const planList = (projectId: string, planKey: string): ItemList => ({ add: PLAN_ACTIONS.add, change: PLAN_ACTIONS.change, on: { projectId, planKey } });

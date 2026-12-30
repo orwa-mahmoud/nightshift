@@ -1,4 +1,3 @@
-import type { ArgumentSchema } from "@contracts/catalog";
 import type { OnBehalf } from "@contracts/delegation";
 import { type ShiftDetail, SHIFT_STATES } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
@@ -13,9 +12,6 @@ import { useBeside } from "../use-beside";
 /** Which project and shift an action is for, worded the same in each. */
 export const PROJECT = { type: "string", description: "The project it acts on, by id. Always named, so the project is never guessed." } as const;
 export const SHIFT = { type: "string", description: "The shift, by id." } as const;
-
-/** The arguments of an action, and those it cannot do without. */
-export const schema = (properties: ArgumentSchema["properties"], required: readonly string[]): ArgumentSchema => ({ type: "object", properties, required, additionalProperties: false });
 
 /** Whether a representative may start work from the page that is open. */
 export const useDispatchAllowed = (): (() => boolean) => {

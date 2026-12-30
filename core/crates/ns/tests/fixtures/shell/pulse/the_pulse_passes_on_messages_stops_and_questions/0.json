@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -37,7 +37,7 @@
       "root": 0,
       "path": ".home/.config/nightshift/hooks-seen",
       "bytes": {
-        "text": "claude\t0.68.0\n"
+        "text": "claude\t<plugin-version>\n"
       }
     },
     {
@@ -51,7 +51,7 @@
       "root": 0,
       "path": ".nightshift/runtime/hook-copies",
       "bytes": {
-        "text": "1798409260\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.68.0\n"
+        "text": "1798409260\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       }
     },
     {
@@ -100,7 +100,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 02:07:40 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to\n"
+        "text": "2026-12-12 02:07:40 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix\n"
       }
     },
     {
@@ -128,7 +128,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/settings-told",
       "bytes": {
-        "text": "Questions: use the default and go on\nChecks: never\nLength: no limit, the shift ends when every item is done\nCommit: commit your work, as many commits as you judge unless the contract says\nPush: do not push, except where an item says to\n"
+        "text": "Questions: use the default and go on\nChecks: never\nLength: no limit, the shift ends when every item is done\nCommit: commit your work, as many commits as you judge unless the contract says\nPush: do not push, except where an item says to\nBugs: fix every bug you find on the way, and record it in the snag log with its fix\n"
       }
     }
   ]

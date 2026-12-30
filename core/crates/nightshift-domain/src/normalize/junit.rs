@@ -1,6 +1,6 @@
 //! A `JUnit` XML report: each failed or errored test as a row.
 
-use super::{awk_number, nt, plural, row, Row, Stream};
+use super::{awk_number, counted, nt, row, Row, Stream};
 
 /// White space as XML has it.
 const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
@@ -238,7 +238,7 @@ impl Reader {
                 word(tests, "test", "tests"),
                 word(failures, "failure", "failures"),
                 word(errors, "error", "errors"),
-                plural(self.leaves, "suite")
+                counted(self.leaves, "suite")
             ),
             counts: vec![
                 ("errors".into(), errors),

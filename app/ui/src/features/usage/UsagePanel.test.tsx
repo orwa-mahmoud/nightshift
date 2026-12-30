@@ -28,3 +28,13 @@ it("names a shift by its title and leads to its page, also once it is filed", as
   expect(await screen.findByRole("link", { name: "Export notes to a folder" })).toHaveAttribute("href", `/projects/p1/shifts/${encodeURIComponent("2026-11-18~export")}`);
   expect(screen.getByRole("link", { name: "tidy" })).toHaveAttribute("href", "/projects/p1/shifts/tidy");
 });
+
+it("shows what went through the cache and what was reasoning, for the project and for each shift", async () => {
+  const spent: UsageTotals = { ...TOTALS, input: 5, cacheWrite: 2_000, cacheRead: 40_000, output: 700, reasoning: 300 };
+  const history: ProjectHistory = { ...HISTORY, usage: { ...HISTORY.usage, total: spent, byShift: [{ ...shift("tidy", null, false), totals: spent }] } };
+  stubFetch((request) => (request.url.endsWith("/computer-use") ? Response.json({ error: "not-found" }, { status: 404 }) : Response.json(history)));
+  renderWithProviders(<MemoryRouter initialEntries={["/projects/p1?tab=usage&by=time"]}><UsagePanel projectId="p1" /></MemoryRouter>);
+  expect(await screen.findAllByText("42K")).toHaveLength(2);
+  expect(screen.getByRole("cell", { name: "42K" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "300" })).toBeInTheDocument();
+});

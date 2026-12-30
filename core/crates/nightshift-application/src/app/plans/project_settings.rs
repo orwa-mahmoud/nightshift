@@ -2,10 +2,13 @@
 
 use std::path::Path;
 
-use nightshift_infra::rule_change::{Scope, StatedBy};
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{owner_request, rule_change, settings_view, worktree_cleanup};
+use crate::checkout::worktree_cleanup;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::owner_request;
+use crate::rules::rule_change;
+use crate::rules::rule_change::{Scope, StatedBy};
+use crate::rules::settings_view;
 use serde_json::Value;
 
 use super::{base, line, object, PlansError};
@@ -157,7 +160,7 @@ fn placed(project: &Path, place: &settings_view::Place) -> Result<Site, PlansErr
     let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
     let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
     if let settings_view::Place::Plan(key) = place {
-        if nightshift_infra::plans::find(&site, key).is_none() {
+        if crate::planning::plans::find(&site, key).is_none() {
             return Err(PlansError::NotFound);
         }
     }
@@ -176,6 +179,20 @@ pub fn settings(
     place: &settings_view::Place,
     body: Option<&Value>,
 ) -> Result<settings_view::View, PlansError> {
+    settings_as(project, place, body, settings_view::Choosing::default())
+}
+
+/// The settings at `place`, with the profile `choosing` names about to be chosen. A change in
+/// `body` is written first; the preview is read-only and is not kept.
+///
+/// # Errors
+/// As [`settings`], or the profile about to be chosen is not in the catalog.
+pub fn settings_as(
+    project: &Path,
+    place: &settings_view::Place,
+    body: Option<&Value>,
+    choosing: settings_view::Choosing,
+) -> Result<settings_view::View, PlansError> {
     let site = placed(project, place)?;
     if let Some(body) = body {
         let f = object(body, &["name", "value", "reset"])?;
@@ -192,7 +209,7 @@ pub fn settings(
         settings_view::change(&site, place, name.trim(), value, IN_THE_APP)
             .map_err(|why| PlansError::Refused(Some(why)))?;
     }
-    settings_view::view(&site, place).map_err(PlansError::Unreadable)
+    settings_view::view(&site, place, choosing).map_err(PlansError::Unreadable)
 }
 
 /// What a shift of the project, of the waiting plan or of the shift at `place` may do, with the

@@ -1,6 +1,6 @@
 //! The command that starts this app again, which its page shows a person once the app has stopped.
 
-use nightshift_infra::plugin;
+use nightshift_application::installed::plugin;
 
 use crate::{Own, DEFAULT_PORT};
 
@@ -10,7 +10,7 @@ const STARTED_BY_ENV: &str = "NIGHTSHIFT_APP_START_COMMAND";
 
 /// What a person types to start this app again, on the port its open pages wait at.
 pub fn again(server: Own, port: u16) -> String {
-    let started_by = std::env::var(STARTED_BY_ENV)
+    let started_by = nightshift_application::system::env::var(STARTED_BY_ENV)
         .ok()
         .filter(|c| !c.trim().is_empty());
     let program = started_by

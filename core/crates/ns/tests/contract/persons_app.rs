@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::app_store::AppStore;
+use nightshift_application::system::app_store::{AppStore, Records};
 use serde_json::json;
 
 use crate::support::Fixture;
@@ -58,7 +58,7 @@ impl Person {
             "preferredSeats": [{ "host": "codex", "model": "codex-only" }],
         });
         AppStore::open(&self.app)
-            .and_then(|s| s.put_character(id, &record.to_string()))
+            .and_then(|s| s.put(Records::Characters, id, &record.to_string()))
             .expect("the character is kept");
     }
 }

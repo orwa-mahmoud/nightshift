@@ -4,29 +4,36 @@
 
 use std::path::Path;
 
+use super::plans::site;
 use serde_json::{json, Map, Value};
 
+use crate::crew::cast;
+use crate::planning::plan_choice;
+use crate::rules::rules_loader;
 use nightshift_domain::agent_edit::{self, Line};
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::assignment_places::written_json;
+use nightshift_domain::budget::{Budget, Limit};
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::competition::{Candidates, Pace, Plan as Competition};
 use nightshift_domain::competition_edit::Change as CompetitionChange;
+use nightshift_domain::evidence::{self, Shows};
 use nightshift_domain::fits::ITEM;
 use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
 use nightshift_domain::shift_choices::{
-    Checks, Choices, Questions, COMMIT_RULE, DEFAULT_COMMIT, DEFAULT_PUSH, PUSH_RULE,
+    Checks, Choices, Questions, BUGS_RULE, COMMIT_RULE, DEFAULT_BUGS, DEFAULT_COMMIT, DEFAULT_PUSH,
+    PUSH_RULE,
 };
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
 use nightshift_domain::worker_seats::Role;
-use nightshift_infra::{cast, plan_choice, rules_loader};
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
+use super::verbs;
 
 /// How many times an edit is made again on a plan that moved on while it was written.
 const TRIES: usize = 4;
@@ -43,7 +50,7 @@ pub struct Edited {
 /// What a part of a plan is at, so a change made since it was read is seen.
 #[must_use]
 pub fn revision(part: &str) -> String {
-    punch::digest_bytes(part.as_bytes())
+    nightshift_domain::digest::sha256_hex(part.as_bytes())
 }
 
 fn read(project: &Path, key: &str) -> Result<PlanText, PlansError> {
@@ -51,7 +58,7 @@ fn read(project: &Path, key: &str) -> Result<PlanText, PlansError> {
 }
 
 /// The text argument `name`; `None` when it is left out.
-fn text(f: &Map<String, Value>, name: &str) -> Result<Option<String>, PlansError> {
+pub(crate) fn text(f: &Map<String, Value>, name: &str) -> Result<Option<String>, PlansError> {
     match f.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
@@ -59,13 +66,13 @@ fn text(f: &Map<String, Value>, name: &str) -> Result<Option<String>, PlansError
     }
 }
 
-fn needed(f: &Map<String, Value>, name: &str) -> Result<String, PlansError> {
+pub(crate) fn needed(f: &Map<String, Value>, name: &str) -> Result<String, PlansError> {
     text(f, name)?
         .filter(|s| !s.trim().is_empty())
         .ok_or(PlansError::Invalid)
 }
 
-fn place(f: &Map<String, Value>) -> Result<Option<usize>, PlansError> {
+pub(crate) fn place(f: &Map<String, Value>) -> Result<Option<usize>, PlansError> {
     match f.get("place") {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v
@@ -77,17 +84,164 @@ fn place(f: &Map<String, Value>) -> Result<Option<usize>, PlansError> {
     }
 }
 
-fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
+pub(crate) fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
     Ok(Parts {
         what: text(f, "what")?,
         verify: text(f, "verify")?,
         evidence: text(f, "evidence")?,
+        shows: f
+            .get("shows")
+            .map(|v| said_or_off(v, shows_of))
+            .transpose()?,
         commit: text(f, "commit")?,
+        touches: text(f, "touches")?,
+        budget: text(f, "budget")?,
+        limits: f
+            .get("limits")
+            .map(|v| said_or_off(v, budget_of))
+            .transpose()?,
+        receipt: text(f, "receipt")?,
+        priority: text(f, "priority")?,
     })
 }
 
+/// What a request says of a part that null takes off, as `read` reads it.
+fn said_or_off<T>(
+    v: &Value,
+    read: impl Fn(&Value) -> Result<T, PlansError>,
+) -> Result<Option<T>, PlansError> {
+    (!v.is_null()).then(|| read(v)).transpose()
+}
+
+/// `shows` of a request: its kinds and words.
+fn shows_of(v: &Value) -> Result<Shows, PlansError> {
+    let said = plans::object(v, &["kinds", "words"])?;
+    let kinds = said
+        .get("kinds")
+        .and_then(Value::as_array)
+        .ok_or(PlansError::Invalid)?
+        .iter()
+        .map(|k| k.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
+        .collect::<Result<Vec<_>, _>>()?;
+    let words = match said.get("words") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(s)) => s.clone(),
+        Some(_) => return Err(PlansError::Invalid),
+    };
+    Ok(Shows { kinds, words })
+}
+
+/// `limits` of a request: the four numbers.
+fn budget_of(v: &Value) -> Result<Budget, PlansError> {
+    let said = plans::object(v, &["soft", "hard"])?;
+    Ok(Budget {
+        soft: limit_of(said.get("soft"))?,
+        hard: limit_of(said.get("hard"))?,
+    })
+}
+
+fn limit_of(v: Option<&Value>) -> Result<Limit, PlansError> {
+    let Some(v) = v.filter(|v| !v.is_null()) else {
+        return Ok(Limit::default());
+    };
+    let said = plans::object(v, &["seconds", "tokens"])?;
+    Ok(Limit {
+        seconds: count(said.get("seconds"))?,
+        tokens: count(said.get("tokens"))?,
+    })
+}
+
+/// A limit's seconds or tokens: null or left out for none, a whole number above zero otherwise.
+fn count(v: Option<&Value>) -> Result<Option<u64>, PlansError> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => {
+            if let Some(i) = n.as_i64() {
+                if i < 0 {
+                    return Err(PlansError::Refused(Some(
+                        "A limit cannot be negative.".to_owned(),
+                    )));
+                }
+                if i == 0 {
+                    return Err(PlansError::Refused(Some(
+                        "A limit of zero is no limit: leave it empty, or give a time or a token count above zero."
+                            .to_owned(),
+                    )));
+                }
+                return u64::try_from(i).map(Some).map_err(|_| PlansError::Invalid);
+            }
+            n.as_u64()
+                .filter(|n| *n > 0)
+                .map(Some)
+                .ok_or(PlansError::Invalid)
+        }
+        Some(_) => Err(PlansError::Invalid),
+    }
+}
+
+/// Catalog keys the parts name: a receipt, a priority, and evidence kinds the item does not already
+/// name. A priority given by its name is written as its key.
+pub(crate) fn catalog_parts(
+    project: &Path,
+    mut parts: Parts,
+    had: Option<&nightshift_domain::plan_records::PlanItem>,
+) -> Result<Parts, PlansError> {
+    let site = site(project)?;
+    if let Some(key) = parts
+        .receipt
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+    {
+        hold_key(&site, "receipts", key)?;
+    }
+    if let Some(said) = parts
+        .priority
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+    {
+        let labels =
+            crate::rules::labels::Labels::of(Some(&site), crate::rules::labels::PRIORITIES);
+        let Some(key) = labels.key_of(said) else {
+            return Err(PlansError::Refused(Some(crate::rules::labels::none_named(
+                crate::rules::labels::PRIORITIES,
+                said,
+                labels.offered(),
+            ))));
+        };
+        parts.priority = Some(key.to_owned());
+    }
+    if let Some(Some(shows)) = &parts.shows {
+        let already = had
+            .and_then(|item| plan_edit::parts(&item.body).evidence)
+            .map_or_default(|said| evidence::kinds(&said));
+        for key in &shows.kinds {
+            if already.iter().any(|k| k == key) {
+                continue;
+            }
+            hold_key(&site, "evidence", key)?;
+        }
+    }
+    Ok(parts)
+}
+
+/// That the catalog `name` holds `key`.
+fn hold_key(site: &crate::project::site::Site, name: &str, key: &str) -> Result<(), PlansError> {
+    if crate::rules::catalog::entry_in_force(site, name, key).is_some() {
+        return Ok(());
+    }
+    let root = super::plugin::found().map_err(PlansError::NoCopy)?.root;
+    Err(PlansError::Refused(Some(crate::rules::catalog::no_entry(
+        &root,
+        Some(site),
+        name,
+        key,
+    ))))
+}
+
 /// The id of the item the request names, by its id or by its place in the list.
-pub(super) fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
+pub(crate) fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
     let (said, id) = match f.get("item") {
         Some(Value::String(id)) => (id.clone(), Some(id.clone())),
         Some(Value::Number(n)) => (
@@ -126,6 +280,7 @@ fn shift_choices(f: &Map<String, Value>) -> Result<Choices, PlansError> {
         },
         commit: switch(f, "commit")?,
         push: switch(f, "push")?,
+        bugs: switch(f, "bugs")?,
     })
 }
 
@@ -140,7 +295,7 @@ fn switch(f: &Map<String, Value>, name: &str) -> Result<Option<bool>, PlansError
 /// Keeps how the plan `key`'s shift works beside the plan, never in its text.
 fn keep_shift(project: &Path, key: &str, choices: &Choices) -> Result<(), PlansError> {
     let site = site(project)?;
-    let folder = nightshift_infra::plans::find(&site, key).ok_or(PlansError::NotFound)?;
+    let folder = crate::planning::plans::find(&site, key).ok_or(PlansError::NotFound)?;
     let text = read(project, key)?.text;
     plan_choice::keep_settings(&site, &folder.key, &text, choices, &[])
         .map_err(PlansError::Unreadable)
@@ -276,11 +431,13 @@ fn agent_line(f: &Map<String, Value>, plan: &Plan) -> Result<Line, PlansError> {
             role: Role::Builder,
             item: of_plan()?,
         },
-        at if is("reviewer", at) => Line::Role {
+        at if is("reviewer", at) => Line::Entry {
             role: Role::Review,
             item: of_plan()?,
+            entry,
         },
-        at if is("fallback", at) => Line::Fallback {
+        at if is("fallback", at) => Line::Entry {
+            role: Role::Fallback,
             item: of_plan()?,
             entry,
         },
@@ -310,7 +467,13 @@ fn still_there(
     };
     let site = site(project)?;
     let known = |name: &str| cast::known(&site, name);
-    let takes_over = matches!(line, Line::Fallback { .. });
+    let takes_over = matches!(
+        line,
+        Line::Entry {
+            role: Role::Fallback,
+            ..
+        }
+    );
     let none = super::contract::value("REVIEW_CHOICES", "none");
     let said = agent_edit::said(now, &line).map_err(refusal)?;
     let reads = |words: &str| {
@@ -324,9 +487,9 @@ fn still_there(
     let holds = |n: usize| said.get(n).is_some_and(|words| reads(words) == *was);
     let (entry, is_list) = match &line {
         Line::Coordinator | Line::Role { .. } => (Some(1), false),
-        Line::AnyBuilder { entry, .. }
-        | Line::Fallback { entry, .. }
-        | Line::Judge { entry, .. } => (*entry, true),
+        Line::AnyBuilder { entry, .. } | Line::Entry { entry, .. } | Line::Judge { entry, .. } => {
+            (*entry, true)
+        }
         // Their number is who they are, so one is never looked for elsewhere.
         Line::Candidate { entry, .. } => (Some(*entry), false),
     };
@@ -344,7 +507,7 @@ fn still_there(
     let entry = Some(at + 1);
     Ok(match line {
         Line::AnyBuilder { count, .. } => Line::AnyBuilder { entry, count },
-        Line::Fallback { item, .. } => Line::Fallback { item, entry },
+        Line::Entry { role, item, .. } => Line::Entry { role, item, entry },
         Line::Judge { item, .. } => Line::Judge { item, entry },
         other => other,
     })
@@ -361,7 +524,7 @@ fn agent_edit_of(
     let none = super::contract::value("REVIEW_CHOICES", "none");
     let is_review = matches!(
         line,
-        Line::Role {
+        Line::Entry {
             role: Role::Review,
             ..
         }
@@ -375,15 +538,10 @@ fn agent_edit_of(
     Ok(Edit::Agent { line, words })
 }
 
-fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
-    nightshift_infra::site::Site::open(project, None)
-        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
-}
-
-fn refusal(why: Refused) -> PlansError {
+pub(crate) fn refusal(why: Refused) -> PlansError {
     match why {
         Refused::NoItem => PlansError::NotFound,
-        Refused::Invalid(why) => PlansError::Refused(Some(why)),
+        Refused::Invalid(why) => PlansError::Refused(verbs::sentence(&why)),
     }
 }
 
@@ -414,9 +572,13 @@ fn repositories_edit(
         .unwrap_or_default();
     let is_new = |n: &&String| !known.contains(n) && !had.contains(n);
     if let Some(unknown) = names.iter().find(is_new) {
+        let choose = if known.is_empty() {
+            "none is chosen for it yet".to_owned()
+        } else {
+            format!("choose from {}", known.join(", "))
+        };
         return Err(PlansError::Refused(Some(format!(
-            "{unknown} is not one of the repositories chosen for this project: {}",
-            known.join(", ")
+            "This project works in no repository called {unknown}: {choose}."
         ))));
     }
     let part = plan_edit::item_written(now, &id);
@@ -459,6 +621,33 @@ fn who_edit(
     })
 }
 
+/// A change to one of the plan's sections, and the section as it reads now.
+fn section_edit(
+    f: &Map<String, Value>,
+    op: &str,
+    now: &str,
+) -> Result<(Edit, Option<String>), PlansError> {
+    let heading = needed(f, "heading")?;
+    let part = plan_edit::section_text(now, &heading);
+    let edit = match op {
+        "move-section" => Edit::MoveSection {
+            heading,
+            place: place(f)?.ok_or(PlansError::Invalid)?,
+        },
+        "remove-section" => Edit::Section {
+            heading,
+            text: String::new(),
+            rename: None,
+        },
+        _ => Edit::Section {
+            heading,
+            text: text(f, "text")?.ok_or(PlansError::Invalid)?,
+            rename: text(f, "to")?,
+        },
+    };
+    Ok((edit, part))
+}
+
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
 fn asked(
     project: &Path,
@@ -470,13 +659,13 @@ fn asked(
     Ok(match needed(f, "op")?.as_str() {
         "add" => {
             let site = site(project)?;
-            let id = nightshift_infra::ids::fresh(&site, &punch::item_ids(now))
+            let id = crate::record::ids::fresh(&site, &punch::item_ids(now))
                 .ok_or(PlansError::Refused(None))?;
             (
                 Edit::Add {
                     id,
                     title: needed(f, "title")?,
-                    parts: parts(f)?,
+                    parts: catalog_parts(project, parts(f)?, None)?,
                     place: place(f)?,
                 },
                 None,
@@ -485,11 +674,12 @@ fn asked(
         "change" => {
             let id = item(f, plan)?;
             let part = written(&id);
+            let had = plan.items.iter().find(|i| i.id.as_ref() == Some(&id));
             (
                 Edit::Change {
                     id,
                     title: text(f, "title")?,
-                    parts: parts(f)?,
+                    parts: catalog_parts(project, parts(f)?, had)?,
                 },
                 part,
             )
@@ -510,20 +700,16 @@ fn asked(
             let commands = texts(f, "commands")?;
             (
                 Edit::Gates { commands },
-                plan_edit::section_text(now, "Gates"),
+                plan_edit::section_text(now, plan_edit::GATES),
             )
         }
-        "section" => {
-            let heading = needed(f, "heading")?;
-            let part = plan_edit::section_text(now, &heading);
-            (
-                Edit::Section {
-                    heading,
-                    text: text(f, "text")?.ok_or(PlansError::Invalid)?,
-                },
-                part,
-            )
-        }
+        "opening" => (
+            Edit::Opening {
+                text: text(f, "text")?.ok_or(PlansError::Invalid)?,
+            },
+            Some(plan_edit::opening_text(now)),
+        ),
+        op @ ("section" | "move-section" | "remove-section") => section_edit(f, op, now)?,
         // The choices themselves are kept beside the plan; a plan written earlier loses the lines
         // that said them.
         "shift" => (Choices::lines_off(), None),
@@ -549,9 +735,11 @@ fn asked(
 /// rules beside it, or the lines a plan written earlier says it in), the project's rules or the
 /// default every shift starts with.
 fn shift_json(project: &Path, key: &str, text: &str) -> Value {
-    let site = nightshift_infra::site::Site::open(project, None).ok();
+    let site = crate::project::site::Site::open(project, None)
+        .ok()
+        .map(|site| site.of_project());
     let kept = site.as_ref().and_then(|site| {
-        let folder = nightshift_infra::plans::find(site, key)?;
+        let folder = crate::planning::plans::find(site, key)?;
         plan_choice::settings(site, &folder.key)
             .map_err(|why| {
                 eprintln!("ns ui: the settings of the plan {key} could not be read: {why}");
@@ -563,7 +751,7 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
         rules_loader::load(
             site,
             rules_loader::Strictness::Lenient,
-            &nightshift_infra::decisions::ParkNotice,
+            &crate::record::decisions::ParkNotice,
         )
         .ok()
     });
@@ -581,8 +769,8 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
     let profile = said("shift", "verificationProfile");
     let every = said("shift", "verificationEvery").unwrap_or_default();
     let of_profile = site.as_ref().and_then(|site| {
-        let folder = nightshift_infra::plans::find(site, key)?;
-        let found = nightshift_infra::profile::in_force(site, Some(&folder.key));
+        let folder = crate::planning::plans::find(site, key)?;
+        let found = crate::rules::profile::in_force(site, Some(&folder.key));
         found
             .map_err(|why| {
                 eprintln!("ns ui: the profile of the plan {key} could not be read: {why}");
@@ -614,6 +802,7 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
         "hours": { "value": mine.hours.unwrap_or(0), "source": from(mine.hours.is_some(), false) },
         "commit": switch_json(mine.commit, said("shift", COMMIT_RULE).as_deref(), DEFAULT_COMMIT),
         "push": switch_json(mine.push, said("shift", PUSH_RULE).as_deref(), DEFAULT_PUSH),
+        "bugs": switch_json(mine.bugs, said("shift", BUGS_RULE).as_deref(), DEFAULT_BUGS),
     })
 }
 
@@ -654,7 +843,7 @@ fn item_of(edit: Edit) -> Option<String> {
             ..
         }
         | Edit::Agent {
-            line: Line::Role { item: Some(id), .. } | Line::Fallback { item: Some(id), .. },
+            line: Line::Role { item: Some(id), .. } | Line::Entry { item: Some(id), .. },
             ..
         } => Some(id),
         _ => None,
@@ -692,7 +881,13 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "what",
             "verify",
             "evidence",
+            "shows",
             "commit",
+            "touches",
+            "budget",
+            "limits",
+            "receipt",
+            "priority",
             "place",
             "commands",
             "heading",
@@ -702,10 +897,14 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "hours",
             "coordinator",
             "builders",
+            "onlyDirects",
             "files",
             "names",
             "builder",
             "review",
+            "reviewing",
+            "reviewRounds",
+            "reviewMessage",
             "fallback",
             "count",
             "pace",
@@ -751,7 +950,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         });
     }
     Err(PlansError::Refused(Some(
-        "the plan keeps changing; try again in a moment".to_owned(),
+        "The plan keeps changing. Try again in a moment.".to_owned(),
     )))
 }
 
@@ -790,6 +989,8 @@ fn team_json(project: &Path, text: &str) -> Result<Value, PlansError> {
 
 /// What a plan's page shows beyond the plan's own fields.
 pub struct Extras {
+    /// The text above the contract's first section, with what it is at.
+    pub opening: Value,
     /// The contract's sections, with what each is at.
     pub sections: Value,
     pub lacks: Value,
@@ -809,14 +1010,21 @@ pub struct Extras {
 /// The plan cannot be read.
 pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     let now = read(project, key)?;
+    let opening = plan_edit::opening_text(&now.text);
     let sections: Value = plan_edit::section_names(&now.text)
         .into_iter()
         .map(|heading| {
             let part = plan_edit::section_text(&now.text, &heading).unwrap_or_default();
-            json!({ "heading": heading, "text": part, "revision": revision(&part) })
+            json!({
+                "heading": heading,
+                "text": part,
+                "revision": revision(&part),
+                "reads": plan_edit::reads_by_shift(&heading),
+            })
         })
         .collect();
     Ok(Extras {
+        opening: json!({ "heading": "", "text": opening, "revision": revision(&opening) }),
         sections,
         lacks: lacks_json(&now.text),
         shift: shift_json(project, key, &now.text),
@@ -834,11 +1042,11 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
 /// The layout table cannot be read.
 fn item_fields(project: &Path, key: &str) -> Result<Vec<&'static str>, PlansError> {
     let site = site(project)?;
-    let folder = nightshift_infra::plans::find(&site, key).map(|w| w.key);
+    let folder = crate::planning::plans::find(&site, key).map(|w| w.key);
     let Some(file) = plan_choice::item_template_file(&site, folder.as_deref()) else {
         return Ok(Vec::new());
     };
-    match std::fs::read_to_string(&file) {
+    match crate::system::fs::read_to_string(&file) {
         Ok(text) => Ok(plan_edit::template_fields(&text)),
         Err(e) => {
             eprintln!(

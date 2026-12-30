@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
+use nightshift_application::project::site::Site;
+use nightshift_application::record::decision_pages::index_page;
 use nightshift_domain::decision::{standing, State};
 use nightshift_domain::{plan_records, record};
-use nightshift_infra::decision_pages::index_page;
-use nightshift_infra::site::Site;
 use regex::Regex;
 
 use crate::support::{native, tree, Fixture};

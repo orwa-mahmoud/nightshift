@@ -2,9 +2,10 @@ import type { RuleSetting } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Box, Button, Group, Stack, Text } from "@mantine/core";
 import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
+import { useFormat } from "@shared/format";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { PROFILE_SETTING } from "./fields/ChoiceField";
+import { PROFILE_SETTING, useProfileName } from "./fields/ChoiceField";
 import { SaveNote } from "./fields/SaveNote";
 import { isWide, SettingField } from "./fields/SettingField";
 import { ShownValue, useSettingValue } from "./fields/ShownValue";
@@ -13,19 +14,7 @@ import { HISTORY_RULES_SETTING } from "./history-rules";
 import { HistoryRules } from "./HistoryRules";
 import { useRuleWords } from "./rule-words";
 import type { SettingsPlace } from "./rules";
-import type { SettingsTree } from "./settings-tree";
-
-/** What stands for a kind of value nothing sets: off, or no words. */
-const emptyOf = (value: unknown): unknown => {
-  if (typeof value === "boolean") return false;
-  return typeof value === "string" ? "" : null;
-};
-
-/** Whether a file writes the value that would stand anyway: nothing to mark, and nothing to go back to. */
-const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
-  if ((value ?? null) === null) return (otherwise ?? null) === null || otherwise === "";
-  return JSON.stringify(value) === JSON.stringify(otherwise ?? emptyOf(value));
-};
+import { type SettingsTree, standsAnyway } from "./settings-tree";
 
 /** The choice that has to be made before a setting counts, in one line. */
 const NeedLine = ({ tree, setting }: Readonly<{ tree: SettingsTree; setting: RuleSetting }>) => {
@@ -35,14 +24,26 @@ const NeedLine = ({ tree, setting }: Readonly<{ tree: SettingsTree; setting: Rul
 };
 
 const NeedWords = ({ above, values, except }: Readonly<{ above: RuleSetting; values: readonly unknown[]; except: boolean }>) => {
-  const { t, i18n } = useTranslation(NAMESPACES.plans);
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
   const { words } = useRuleWords();
   const said = useSettingValue(above);
-  const value = new Intl.ListFormat(i18n.resolvedLanguage ?? i18n.language, { type: "disjunction" }).format(values.map(said));
+  const value = format.either(values.map(said));
   return (
     <Text size="xs" c="dimmed">
       {t(except ? "rules.countsUnless" : "rules.countsWhen", { name: words(above.name, undefined)?.name ?? above.name, value })}
     </Text>
+  );
+};
+
+/** Whose value a setting has, in a word or two; the profile by its name. */
+const SourceBadge = ({ projectId, place, setting }: Readonly<{ projectId: string; place: SettingsPlace; setting: RuleSetting }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const nameOf = useProfileName(projectId);
+  return (
+    <Badge size="xs" variant="light" color={setting.source === "own" ? "blue" : "gray"}>
+      {setting.source === "profile" && setting.from !== null ? t("rules.fromProfile", { profile: nameOf(setting.from) }) : t(`rules.source.${place.kind}.${setting.source}`)}
+    </Badge>
   );
 };
 
@@ -118,11 +119,7 @@ export const RuleSettingRow = memo(function RuleSettingRow({ projectId, records,
             </Text>
           )}
           <Group gap={6}>
-            {!stands && setting.source !== "built-in" && (
-              <Badge size="xs" variant="light" color={setting.source === "own" ? "blue" : "gray"}>
-                {t(`rules.source.${place.kind}.${setting.source}`)}
-              </Badge>
-            )}
+            {(!stands || setting.source === "profile") && setting.source !== "built-in" && <SourceBadge projectId={projectId} place={place} setting={setting} />}
             {setting.differs && (
               <Badge size="xs" variant="light" color="orange">
                 {t("rules.differs")}

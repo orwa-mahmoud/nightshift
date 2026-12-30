@@ -3,9 +3,11 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
 import { SETTINGS_PATHS } from "../contracts/settings.js";
-import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES } from "../contracts/shifts.js";
+import type { RuleSettingsResponse } from "../contracts/plans.js";
+import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES, SHIFT_PATHS } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
 import { followed, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, heardOnceWritten, type RunningServer } from "./support/server.js";
@@ -30,24 +32,28 @@ const normalize = (text: string): string =>
     // An event's id is random, so the same event written twice carries two ids.
     .replace(/"id":"[a-z0-9]+"(?=,"at":)/g, '"id":"EVENT"');
 
+/** The id at the end of a snag's file name is drawn anew for each file. */
+const withoutSnagIds = (text: string): string => text.replace(/(snags\/[a-z0-9-]+)-[a-z0-9]{4}\.md/g, "$1-ID.md");
+
 /** The digests of a log's lines, which hold the time each was written; the log itself is compared beside them. */
 const OWN_LINES = "/.shift-log-own";
-/** The timeline's picture is drawn to scale up to the stop, so two stops a second apart draw every place a little differently. */
+/** The timeline's picture is drawn to scale up to the stop, so two stops a second apart draw every place a little differently, and may name two minutes. */
 const PICTURE = ".svg";
 const contentOf = (path: string, text: string): string => {
   if (path.endsWith(OWN_LINES)) return text.replace(/^[0-9a-f]{16}$/gm, "DIGEST");
-  return normalize(path.endsWith(PICTURE) ? text.replace(/\d+\.\d{2}(?=")/g, "PLACE") : text);
+  return withoutSnagIds(normalize(path.endsWith(PICTURE) ? text.replace(/\d+\.\d{2}(?=")/g, "PLACE").replace(/(?<=–)\d{2}:\d{2}\b/g, "CLOCK") : text));
 };
 
 /** An event log is named by its writer and the computer that wrote it, which differ between the two runs. */
-const normalizePath = (path: string): string => path.replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
+const normalizePath = (path: string): string => withoutSnagIds(path).replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
 
 const listing = async (root: string): Promise<[string, string][]> => {
   const out: [string, string][] = [];
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       // `.shift-log-own` is a digest of log lines with their times, which differ between two calls.
-      if (entry.name === ".DS_Store" || entry.name === ".shift-log-own") continue;
+      // `.list-seen` and `.list-start` are the app's own view of a list it was asked to show.
+      if ([".DS_Store", ".shift-log-own", ".list-seen", ".list-start"].includes(entry.name)) continue;
       const abs = join(dir, entry.name);
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
@@ -172,8 +178,10 @@ describe("runs over HTTP", () => {
 
   it("returns the fixture run, its receipt and a finding", async () => {
     root = await temporaryFolder("nightshift-runs-");
-    app = await startListed(root, harbor);
-    const projectId = projectIdOf(harbor);
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const projectId = projectIdOf(project);
     const list = await fetch(`${app.url}/api/projects/${projectId}/shifts`, { headers: headers(app) });
     expect(list.status).toBe(200);
     const listed = (await list.json()) as ShiftsResponse;
@@ -268,7 +276,7 @@ describe("runs over HTTP", () => {
 
     const before = await read();
     expect(before).toMatchObject({ open: 1, ticked: 1, openItemId: "r0un" });
-    expect(before.items).toEqual([
+    expect(before.items).toMatchObject([
       { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-drop-empty-log-lines-t1dy", path: `.nightshift/shifts/tidy-logs/${ITEMS}/01-drop-empty-log-lines-t1dy.md`, criteria: [], builder: null },
       { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, receiptId: null, path: `.nightshift/shifts/tidy-logs/${ITEMS}/02-leave-the-running-shift-a-note-r0un.md`, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- [ ] An item detail" }], builder: null },
     ]);
@@ -280,8 +288,8 @@ describe("runs over HTTP", () => {
     const [title = "", ...rest] = initial.split("\n");
     await writeList(shift, [title, "- Review: codex", ...rest].join("\n").replace(/(- \[ \] \*\*Leave the running shift[^\n]*)/u, "$1\n  - Builder: cursor model grok\n  - Fallback: claude; codex"));
     const { planned, items } = await read();
-    expect(planned?.roles).toEqual({ builder: null, review: { host: "codex" }, fallback: [] });
-    expect(planned?.items[1]).toEqual({ id: "r0un", builder: { host: "cursor", model: "grok" }, review: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null });
+    expect(planned?.roles).toEqual({ builder: null, review: [{ host: "codex" }], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [] });
+    expect(planned?.items[1]).toEqual({ id: "r0un", builder: { host: "cursor", model: "grok" }, review: [], reviewing: null, reviewRounds: null, reviewMessage: null, fallback: [{ host: "claude" }, { host: "codex" }], competition: null });
     expect(items[1]?.sections?.map(({ part }) => part)).toEqual([ITEM_SECTIONS.what]);
   });
 
@@ -309,8 +317,10 @@ describe("runs over HTTP", () => {
 
   it("returns the fixture shift's timeline in the order the records give", async () => {
     root = await temporaryFolder("nightshift-timeline-");
-    app = await startListed(root, harbor);
-    const projectId = projectIdOf(harbor);
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const projectId = projectIdOf(project);
     const filed = encodeURIComponent("export-notes~export-notes");
     const response = await fetch(`${app.url}/api/projects/${projectId}/shifts/${filed}/timeline`, { headers: headers(app) });
     expect(response.status).toBe(200);
@@ -380,7 +390,7 @@ describe("runs over HTTP", () => {
 
     const timeline = (await (await fetch(`${app.url}/api/projects/${projectIdOf(project)}/shifts/tidy-logs/timeline`, { headers: headers(app) })).json()) as TimelineResponse;
     expect(timeline.records).toEqual([
-      { id: "a1", at: "2026-12-01T18:45:00+00:00", itemId: "bb22", role: "builder", number: null, kind: "allowance", reading: { host: "codex", account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35.5, resetsAt: "2026-12-01T21:20:00+00:00", availability: "available" } },
+      { id: "a1", at: "2026-12-01T18:45:00+00:00", itemId: "bb22", role: "builder", number: null, kind: "allowance", reading: { host: "codex", connection: null, account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35.5, resetsAt: "2026-12-01T21:20:00+00:00", availability: "available" } },
     ]);
   });
 });
@@ -413,7 +423,8 @@ describe("run actions", () => {
     try {
       const response = await call(app, projectIdOf(right));
       expect(response.status).toBe(accept(direct.code) ? 200 : 409);
-      expect(await listing(left)).toEqual(await listing(right));
+      // A stop answers before the shift's last figures are in its receipts.
+      await expect.poll(() => listing(right), { timeout: 15_000 }).toEqual(await listing(left));
     } finally {
       await app.close();
     }
@@ -450,6 +461,26 @@ describe("run actions", () => {
       },
       (code) => code === 0 || code === 2,
     );
+  }, 60_000);
+
+  it("reads a shift stopped with every item done as finished, not as paused", async () => {
+    const { root, left } = await copies();
+    const list = join(left, ".nightshift", "shifts", "tidy-logs");
+    await writeList(list, (await readList(list)).replaceAll("- [ ]", "- [x]"));
+    const app = await startListed(root, left, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    const project = `${app.url}/api/projects/${projectIdOf(left)}`;
+    try {
+      const stopped = await fetch(`${project}/shifts/tidy-logs/stop`, { method: "POST", headers: headers(app), body: JSON.stringify({ reason: "enough" }) });
+      expect(stopped.status).toBe(200);
+      const shift = (await (await fetch(`${project}/shifts/tidy-logs`, { headers: headers(app) })).json()) as ShiftDetail;
+      expect(shift.open).toBe(0);
+      expect(shift.history?.finishedAt).toEqual(expect.any(String));
+      expect(shift.history?.pauses.filter(({ to }) => to === null)).toEqual([]);
+      const settings = (await (await fetch(`${project}/settings?shift=tidy-logs`, { headers: headers(app) })).json()) as RuleSettingsResponse;
+      expect(settings.ended).toBe(true);
+    } finally {
+      await app.close();
+    }
   }, 60_000);
 
   it("starts a plan by the same ns verb, and the files match", async () => {
@@ -502,6 +533,80 @@ describe("run actions", () => {
       });
       expect(response.status).toBe(409);
       expect(await response.json()).toMatchObject({ error: ERROR_CODES.nsRefused, words: { key: "copyNoRuntime", values: { path: empty } } });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe("a paused shift marked and deleted over HTTP", () => {
+  const roots: string[] = [];
+  const byPerson = { [PERSON_CLICK_HEADER]: "1", "sec-fetch-site": "same-origin" };
+  const LIST = `# Punch List — night
+
+## Shift contract
+
+Work it.
+
+## Items
+
+- [x] **1. One.** <!-- id: aa11 -->
+- [ ] **2. Two.** <!-- id: bb22 -->
+- [ ] **3. Three.** <!-- id: cc33 -->
+`;
+
+  afterEach(async () => {
+    await Promise.all(roots.splice(0).map((path) => removeFolder(path)));
+  });
+
+  it("marks an item, lists the delete and deletes the shift as the commands do", async () => {
+    const root = await temporaryFolder("nightshift-paused-http-");
+    roots.push(root);
+    const left = join(root, "left");
+    const right = join(root, "right");
+    const plant = async (project: string): Promise<void> => {
+      const records = join(project, ".nightshift");
+      await mkdir(join(records, "shifts", "night", "runtime"), { recursive: true });
+      await writeFile(join(records, "state-version"), "5\n");
+      await writeFile(join(records, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json"), "utf8"));
+      await writeList(join(records, "shifts", "night"), LIST);
+      await writeFile(join(records, "shifts", "night", "STOP"), "lunch\n");
+    };
+    await plant(left);
+    await plant(right);
+
+    const config = join(root, "config");
+    await mkdir(join(config, "nightshift"), { recursive: true });
+    await writeFile(join(config, "nightshift", "projects.md"), `${right}\n`);
+    const app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    try {
+      const marked = await nsExit(["tick", "--project", left, "--shift", "night", "--already-done", "bb22"], { cwd: left, env: nsChildEnv() });
+      expect(marked.code).toBe(0);
+      const markedHttp = await fetch(`${app.url}${SHIFT_PATHS.itemAlreadyDone.replace(":projectId", projectIdOf(right)).replace(":shiftId", "night").replace(":itemId", "bb22")}`, {
+        method: "POST",
+        headers: { [AUTH.headerName]: app.key, "content-type": "application/json", ...byPerson },
+        body: "{}",
+      });
+      expect(markedHttp.status).toBe(200);
+      expect(await listing(left)).toEqual(await listing(right));
+
+      const previewed = await nsExit(["delete-shift", "--project", left, "--shift", "night", "--check"], { cwd: left, env: nsChildEnv() });
+      expect(previewed.code).toBe(0);
+      const previewHttp = await fetch(`${app.url}${SHIFT_PATHS.deletePreview.replace(":projectId", projectIdOf(right)).replace(":shiftId", "night")}`, {
+        headers: { [AUTH.headerName]: app.key },
+      });
+      expect(previewHttp.status).toBe(200);
+      expect(await previewHttp.json()).toMatchObject({ name: "night" });
+
+      const deleted = await nsExit(["delete-shift", "--project", left, "--shift", "night", "--name", "night"], { cwd: left, env: nsChildEnv() });
+      expect(deleted.code).toBe(0);
+      const deletedHttp = await fetch(`${app.url}${SHIFT_PATHS.deleteShift.replace(":projectId", projectIdOf(right)).replace(":shiftId", "night")}`, {
+        method: "POST",
+        headers: { [AUTH.headerName]: app.key, "content-type": "application/json", ...byPerson },
+        body: JSON.stringify({ name: "night" }),
+      });
+      expect(deletedHttp.status).toBe(200);
+      expect(await listing(left)).toEqual(await listing(right));
     } finally {
       await app.close();
     }

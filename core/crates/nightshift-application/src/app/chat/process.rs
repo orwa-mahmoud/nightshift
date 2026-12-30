@@ -1,6 +1,8 @@
 //! Running a conversation's agent: launching its process, its hooks, what happens when it exits, and its questions to the person and their answers.
 
-use nightshift_infra::{hosts, installs, owner_request};
+use crate::host::hosts;
+use crate::installed::installs;
+use crate::rules::owner_request;
 
 use std::sync::mpsc;
 
@@ -8,11 +10,12 @@ use crate::app::connectors;
 
 use super::{
     domain, folder_for, number, text, value, values, Agent, Answer, Arc, Chat, ChatError, Event,
-    Hooks, Launch, Path, PathBuf, Pending, State, Value, ASSISTANT_FOLDER, QUESTION_TOOL,
+    Hooks, Launch, Path, PathBuf, Pending, Purpose, State, Summary, Value, ASSISTANT_FOLDER,
+    QUESTION_TOOL,
 };
 
 /// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.
-const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled prompt works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
+const UNATTENDED_REFUSAL: &str = "No one is here to answer: this conversation works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
 
 /// Where the skills of `host`'s installed copy are, for a host whose conversations do not load them.
 fn skills_to_read(host: &str) -> Option<String> {
@@ -23,7 +26,51 @@ fn skills_to_read(host: &str) -> Option<String> {
     Some(domain::skills_in(&folder.display().to_string()))
 }
 
+/// Where the agent of a conversation that takes files out of Git finds the page it follows. A copy
+/// removed since is said on stderr, and the agent is told its task without the place.
+fn places_to_read(summary: &Summary) -> Option<String> {
+    if summary.purpose != Purpose::Untrack {
+        return None;
+    }
+    crate::app::sharing::places_for(&summary.host)
+        .map_err(|why| {
+            eprintln!("ns ui: where Nightshift's page on Git is could not be told: {why:?}");
+        })
+        .ok()
+}
+
 impl Chat {
+    /// What the agent of the conversation `summary` is told as it starts, before any message.
+    pub(super) fn instructions_for(summary: &Summary, is_scheduled: bool) -> String {
+        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
+        let server = text("MCP_SERVER_NAME");
+        if summary.purpose == Purpose::Audit {
+            return domain::instructions(summary.purpose, name.as_deref(), server);
+        }
+        let purpose = if is_scheduled {
+            domain::scheduled_instructions(name.as_deref(), server)
+        } else {
+            domain::instructions(summary.purpose, name.as_deref(), server)
+        };
+        [
+            Some(purpose),
+            places_to_read(summary),
+            skills_to_read(&summary.host),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n\n")
+    }
+
+    /// The project a reviewer looks into, to check what the texts say of it.
+    pub(in crate::app) fn reviewed_folder(summary: &Summary) -> Option<PathBuf> {
+        (summary.purpose == Purpose::Audit)
+            .then(|| folder_for(summary.project_id.as_deref()))
+            .flatten()
+            .map(|(folder, _)| PathBuf::from(folder))
+    }
+
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
         let (summary, cwd, resume, token, handoff, fork, unattended) = {
             let mut s = self.lock();
@@ -42,15 +89,8 @@ impl Chat {
                 l.unattended,
             )
         };
-        let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
-        let server = text("MCP_SERVER_NAME");
         let instructions = [
-            Some(if unattended.is_some() {
-                domain::scheduled_instructions(name.as_deref(), server)
-            } else {
-                domain::instructions(summary.purpose, name.as_deref(), server)
-            }),
-            skills_to_read(&summary.host),
+            Some(Self::instructions_for(&summary, unattended.is_some())),
             handoff,
         ]
         .into_iter()
@@ -77,7 +117,7 @@ impl Chat {
         }
         // The agent reads what the person attaches from the conversation's own folder.
         let attachments = self.attachments_folder(id);
-        std::fs::create_dir_all(&attachments).map_err(|e| {
+        crate::system::fs::create_dir_all(&attachments).map_err(|e| {
             fail(format!(
                 "the conversation's attachments folder {} could not be made: {e}",
                 attachments.display()
@@ -98,7 +138,7 @@ impl Chat {
                     .replace("{}", &nightshift_domain::url_text::percent_encoded(id))
             ),
             token,
-            server: server.to_owned(),
+            server: text("MCP_SERVER_NAME").to_owned(),
             permission_tool: text("PERMISSION_TOOL").to_owned(),
             catalog_tools: values("CATALOG_TOOLS")
                 .into_iter()
@@ -109,9 +149,11 @@ impl Chat {
             instructions,
             instructions_file: self.instructions_file(id),
             env,
-            // It reads the files of a chosen skill where the skill is.
+            // It reads the files of a chosen skill where the skill is, and a reviewer those of the
+            // project it does not work in.
             read_dirs: std::iter::once(attachments)
                 .chain(self.chosen_folders(&summary.skills)?)
+                .chain(Self::reviewed_folder(&summary))
                 .collect(),
             unattended,
         };
@@ -187,10 +229,10 @@ impl Chat {
                     chat.exited(&ic, launched, code, &detail);
                 }
             }),
-            ask: Box::new(move |tool, input| {
+            ask: Box::new(move |tool, input, reason| {
                 on_ask.upgrade().map_or_else(
                     || Answer::Deny("The app is closing.".into()),
-                    |chat| chat.ask(&id_, &tool, input),
+                    |chat| chat.ask(&id_, &tool, input, reason),
                 )
             }),
         })
@@ -245,7 +287,7 @@ impl Chat {
     }
 
     pub(super) fn exited(&self, id: &str, launched: u64, code: Option<i32>, detail: &str) {
-        let (host, idle, cut_short) = {
+        let (host, idle, cut_short, cwd) = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return };
             // An agent that was already replaced has nothing left to end.
@@ -265,10 +307,38 @@ impl Chat {
             }
             let idle = l.stopping_idle;
             l.stopping_idle = false;
-            (l.stored.summary.host.clone(), idle, cut_short)
+            (
+                l.stored.summary.host.clone(),
+                idle,
+                cut_short,
+                l.stored.cwd.clone(),
+            )
         };
         if let Some(c) = code.filter(|c| *c != 0) {
             eprintln!("ns ui: the chat agent of {id} on {host} exited with {c}: {detail}");
+        }
+        // The agent died in a turn because the folder is not trusted yet.
+        if cut_short.is_some() && hosts::trust_asked(&host, detail).is_some() {
+            if let Some(cli) = hosts::field(&host, "BIN").filter(|cli| !cli.is_empty()) {
+                self.record(
+                    id,
+                    &Event::TrustNeeded {
+                        command: domain::trust_command(&cwd, &cli),
+                        folder: cwd,
+                    },
+                );
+                self.record(
+                    id,
+                    &Event::TurnEnd {
+                        is_error: true,
+                        text: String::new(),
+                    },
+                );
+                self.set_state(id, State::Idle);
+                return;
+            }
+        }
+        if let Some(c) = code.filter(|c| *c != 0) {
             self.record(
                 id,
                 &Event::Error(format!("{host} stopped (exit {c}): {detail}")),
@@ -282,8 +352,14 @@ impl Chat {
     }
 
     /// Put an ask to the person and wait for their answer.
-    pub(super) fn ask(&self, id: &str, tool: &str, input: Value) -> Answer {
-        let Ok(request) = nightshift_infra::ids::uuid() else {
+    pub(super) fn ask(
+        &self,
+        id: &str,
+        tool: &str,
+        input: Value,
+        reason: Option<domain::AskReason>,
+    ) -> Answer {
+        let Ok(request) = crate::record::ids::uuid() else {
             return Answer::Deny("The question could not be asked.".into());
         };
         let (tx, rx) = mpsc::channel();
@@ -316,6 +392,7 @@ impl Chat {
                     reply: tx,
                     tool: tool.to_owned(),
                     input: input.clone(),
+                    reason,
                 },
             );
         }

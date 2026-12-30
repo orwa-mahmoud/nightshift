@@ -2,11 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::ports::Events as _;
+use crate::receipt::receipts_index::shift_intervals;
+use crate::system::clock::{local_time, Precision};
 use nightshift_domain::receipts_index::Interval;
 use nightshift_domain::time_states::{self, Claim, Session, State, Stretch};
-use nightshift_infra::clock::{local_time, Precision};
-use nightshift_infra::receipts_index::shift_intervals;
 
 use super::asked::{asked, site_of};
 
@@ -67,8 +66,8 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(why) => return fail(&why),
     };
-    let events = crate::ports::EventFiles(&site).read();
-    let (claims, conflicts) = nightshift_infra::time_states::claims_from(&site, events);
+    let events = crate::shift::events::read(&site);
+    let (claims, conflicts) = crate::shift::time_states::claims_from(&site, events);
     let rows = shift_intervals(&site);
     let lanes = lanes(&rows, &claims);
     let sessions: Vec<Session> = rows.iter().filter_map(Interval::session).collect();

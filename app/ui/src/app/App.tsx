@@ -12,6 +12,7 @@ import { AppTheme } from "./AppTheme";
 import { ErrorBoundary } from "./errors/ErrorBoundary";
 import { PageFailed } from "./errors/PageFailed";
 import { ConnectionNotice } from "./ConnectionNotice";
+import { UnsignedNotice } from "./UnsignedNotice";
 import { LiveUpdates } from "./LiveUpdates";
 import { Preferences } from "./Preferences";
 import { isAppPage, router } from "./router";
@@ -68,6 +69,7 @@ export const App = () => (
                     </AppPagesContext>
                   </ShiftTargetProvider>
                   <ConnectionNotice />
+                  <UnsignedNotice />
                 </ChatPanelProvider>
               </CatalogProvider>
             </Preferences>

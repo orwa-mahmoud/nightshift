@@ -5,11 +5,11 @@ import { Alert, Stack } from "@mantine/core";
 import { parseBlocks } from "@shared/markdown/parse";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { ReceiptEvidence } from "@shared/records/ReceiptEvidence";
-import { type EvidenceFile, evidenceSection, formOf, type ReceiptParts, saysNone } from "@shared/records/receipt-parts";
+import { type EvidenceFile, evidenceSection, type ReceiptParts, saysNone } from "@shared/records/receipt-parts";
 import { StateView } from "@shared/ui/StateView";
 import { IconAlertTriangle, IconPaperclip } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { evidenceGroups } from "./shift-evidence";
+import { evidenceGroups, filesOf } from "./shift-evidence";
 
 /** What an item has of evidence: the files kept for it, whether there is any at all, and whether its list asked for some that is not there. */
 export interface EvidenceOfItem {
@@ -26,7 +26,7 @@ const nameOf = (item: ShiftItem): string => `${String(item.number)}. ${item.titl
 export const evidenceOfItem = (shift: ShiftDetail, item: ShiftItem, parts: ReceiptParts | undefined): EvidenceOfItem => {
   const files = evidenceGroups(shift)
     .filter(({ receipt }) => receipt?.itemId === item.id)
-    .flatMap((group) => group.files.flatMap(({ name, inReceipts }) => (inReceipts === null ? [] : [{ form: formOf(inReceipts), label: name, path: inReceipts }])));
+    .flatMap(filesOf);
   const lacking = shift.evidenceMissing?.includes(nameOf(item)) === true;
   const asked = lacking || (item.sections ?? []).some(({ part, text }) => part === ITEM_SECTIONS.evidence && !saysNone(parseBlocks(text)));
   const has = files.length > 0 || (parts !== undefined && evidenceSection(parts.sections) !== undefined);

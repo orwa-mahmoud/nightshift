@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::receipts_index::write_archive_index;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::receipt::receipts_index::write_archive_index;
 
 fn folders(root: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(root) else {
@@ -52,6 +52,7 @@ fn pages(dir: &Path) -> Vec<(String, String)> {
 
 #[test]
 fn archive_indexes_match_the_shell() {
+    crate::support::git_identity();
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let temp = std::env::temp_dir().join(format!("ns-archive-index-{}", std::process::id()));
     let site = Site::open(&temp, None).expect("the layout table reads");

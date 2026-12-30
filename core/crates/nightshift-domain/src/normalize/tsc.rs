@@ -1,6 +1,6 @@
 //! The TypeScript compiler's text output: each diagnostic as a row, read past colour codes.
 
-use super::{awk_number, nt, plural, row, whole_text, BTreeSet, Chars, Peekable, Row, Stream};
+use super::{awk_number, counted, nt, row, whole_text, BTreeSet, Chars, Peekable, Row, Stream};
 
 pub(super) fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
@@ -83,7 +83,7 @@ pub(super) fn located(line: &str) -> Option<(String, String, f64)> {
     let nums = n >= 3
         && [parts[n - 2], parts[n - 1]]
             .iter()
-            .all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()));
+            .all(|p| crate::words::is_digits(p));
     (nums && diagnostic(rest)).then(|| {
         (
             rest.to_owned(),
@@ -178,7 +178,7 @@ pub(super) fn tsc(text: &str) -> Result<Stream, String> {
     let mut read = TscRead::default();
     if !text.is_empty() {
         for raw in text.strip_suffix('\n').unwrap_or(text).split('\n') {
-            read.line(&strip_ansi(raw.strip_suffix('\r').unwrap_or(raw)));
+            read.line(&strip_ansi(crate::line_ends::bare(raw)));
         }
     }
     read.agrees()?;
@@ -193,9 +193,9 @@ pub(super) fn tsc(text: &str) -> Result<Stream, String> {
     Ok(Stream {
         headline: format!(
             "tsc: {}, {} in {}",
-            plural(errors, "error"),
-            plural(warnings, "warning"),
-            plural(files, "file")
+            counted(errors, "error"),
+            counted(warnings, "warning"),
+            counted(files, "file")
         ),
         counts: vec![
             ("errors".into(), f64::from(errors)),

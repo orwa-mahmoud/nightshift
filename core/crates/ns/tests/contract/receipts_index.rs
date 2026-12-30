@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::receipts_index::{redraw_filed, write_index};
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::receipt::receipts_index::{redraw_filed, write_index};
 
 fn copy_state(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("the copy folder");

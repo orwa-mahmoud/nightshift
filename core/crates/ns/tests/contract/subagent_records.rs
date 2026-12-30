@@ -5,14 +5,17 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_application::crew::agents;
+use nightshift_application::host::allowance;
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::events;
+use nightshift_application::system::clock::epoch_now;
 use nightshift_domain::allowance::Observation;
 use nightshift_domain::events::Kind;
 use nightshift_domain::receipt_sessions::session_data;
 use nightshift_domain::session_words::extra;
 use nightshift_domain::usage::field;
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::site::Site;
-use nightshift_infra::{agents, allowance, events, usage};
 use serde_json::{json, Value};
 
 use crate::competition::{ns_with, shift};
@@ -423,7 +426,28 @@ fn a_subagent_stopped_with_the_shift_keeps_its_figures() {
     n.declare("aa11", "a1");
     let (out, err, code) = ns_with(&n.f, &["stop-shift"], &[]);
     assert_eq!(code, 0, "{out}{err}");
+    crate::support::wait_stop_settled(&n.f.project);
     let rows = n.rows("aa11");
     assert_eq!(rows.len(), 1, "{rows:#?}");
     assert_eq!(row(&rows[0]).1, truth(&one));
+}
+
+#[test]
+fn the_agents_of_a_workflow_are_read_with_the_other_subagents() {
+    let n = Night::new("subagent-workflow");
+    let one = n.transcript("a1");
+    write(&one, &[asked(1, "Work.")]);
+    let folder = one.parent().expect("the subagents folder");
+    let run = folder.join("workflows/wf_1");
+    std::fs::create_dir_all(&run).expect("the folder of the run");
+    std::fs::write(run.join("agent-b2.jsonl"), "{}\n").expect("written");
+    std::fs::write(run.join("journal.jsonl"), "{}\n").expect("written");
+    let transcript = folder
+        .parent()
+        .expect("the session")
+        .with_extension("jsonl");
+    assert_eq!(
+        usage::subagents(&transcript),
+        [one, run.join("agent-b2.jsonl")]
+    );
 }

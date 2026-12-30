@@ -6,7 +6,7 @@ import { NAMESPACES } from "@core/constants";
 import { Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
-import { useLastHighestOf } from "@shared/computer-use/project-use";
+import { useLastMeasuredOf } from "@shared/computer-use/project-use";
 import { useFormat } from "@shared/format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
@@ -108,13 +108,13 @@ const ProjectsList = () => {
   const now = useProjectsNow({ live: true });
   const readyIds = ready.map((project) => project.id);
   const bytesOf = useStorageOf(readyIds);
-  const highestOf = useLastHighestOf(readyIds);
+  const lastOf = useLastMeasuredOf(readyIds);
   const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: setRemoving }), []);
   const home = useHome();
   const written = usePathInWords();
   const apart = useMemo(() => foldersApart(projects.data?.projects ?? [], home), [projects.data, home]);
   const shared = useListColumns();
-  const projectsColumns = useMemo(() => projectsColumnsOf({ t, nextHeader: tCommon("columns.actions"), shared, tools, nowOf: now.of, bytesOf, highestOf, apart }), [t, tCommon, shared, tools, now.of, bytesOf, highestOf, apart]);
+  const projectsColumns = useMemo(() => projectsColumnsOf({ t, nextHeader: tCommon("columns.actions"), shared, tools, nowOf: now.of, bytesOf, lastOf, apart }), [t, tCommon, shared, tools, now.of, bytesOf, lastOf, apart]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} above={apart.get(project.id)} tools={tools} />, [tools, apart]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 

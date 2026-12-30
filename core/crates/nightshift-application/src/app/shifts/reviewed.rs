@@ -1,11 +1,13 @@
 //! What was judged of a shift's items: competitions between candidates, and the owner's reviews.
 
+use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
+use crate::crew::competition::AgentNow;
+use crate::crew::review_record;
+use crate::project::site::Site;
 use nightshift_domain::competition::Candidate;
-use nightshift_infra::competition::AgentNow;
-use nightshift_infra::review_record;
-use nightshift_infra::site::Site;
+use nightshift_domain::reviewers::{Reviewers, Round};
 
 use super::{Shift, ShiftItem};
 use crate::app::records::{in_folder, layout, relative, RecordError};
@@ -90,7 +92,7 @@ fn live_site(project: &Path, shift: &Shift) -> Option<Site> {
 fn receipt_base(site: Option<&Site>, item: &ShiftItem) -> Option<String> {
     item.receipt_id.clone().or_else(|| {
         let label = format!("{}. {}", item.number, item.title);
-        site.map(|s| nightshift_infra::receipts::base(s, &label, Some(&item.id)))
+        site.map(|s| crate::receipt::receipts::base(s, &label, Some(&item.id)))
     })
 }
 
@@ -100,8 +102,8 @@ fn receipt_base(site: Option<&Site>, item: &ShiftItem) -> Option<String> {
 /// # Errors
 /// The layout keeps no receipts folder.
 pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition>, RecordError> {
-    use nightshift_infra::competition as on_disk;
-    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    use crate::crew::competition as on_disk;
+    let folder = in_folder(layout()?, &shift.dir, "receipts")?;
     // A filed shift has no live agents to read; its record says how each candidate ended.
     let site = live_site(project, shift);
     Ok(shift
@@ -127,7 +129,7 @@ pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition
                                 .join(b)
                                 .join(on_disk::account_name(u32::try_from(n).unwrap_or(0)))
                         })
-                        .filter(|f| f.is_file())
+                        .filter(|f| f.holds_file())
                         .map(|f| relative(project, &f));
                     let known = now
                         .iter()
@@ -178,18 +180,16 @@ pub struct ItemReview {
 /// # Errors
 /// The layout keeps no receipts folder.
 pub fn reviews(shift: &Shift) -> Result<Vec<ItemReview>, RecordError> {
-    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    let folder = in_folder(layout()?, &shift.dir, "receipts")?;
     Ok(shift
         .items
         .iter()
         .filter_map(|item| {
             let receipt_id = item.receipt_id.clone()?;
-            let file = folder
-                .join(&receipt_id)
-                .join(nightshift_infra::reviews::FILE);
+            let file = folder.join(&receipt_id).join(crate::crew::reviews::FILE);
             Some(ItemReview {
                 item_id: item.id.clone(),
-                review: nightshift_infra::reviews::load(&file),
+                review: crate::crew::reviews::load(&file),
                 receipt_id,
             })
         })
@@ -212,7 +212,7 @@ pub struct AgentReview {
 /// # Errors
 /// The layout keeps no receipts folder.
 pub fn agent_reviews(project: &Path, shift: &Shift) -> Result<Vec<AgentReview>, RecordError> {
-    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    let folder = in_folder(layout()?, &shift.dir, "receipts")?;
     let site = live_site(project, shift);
     let mut out = Vec::new();
     for item in &shift.items {
@@ -229,4 +229,35 @@ pub fn agent_reviews(project: &Path, shift: &Shift) -> Result<Vec<AgentReview>, 
         }
     }
     Ok(out)
+}
+
+/// The rounds of an item that several Reviewers read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewRounds {
+    pub item_id: String,
+    pub who: Reviewers,
+    pub rounds: Vec<Round>,
+}
+
+/// The rounds of every item of the shift that was reviewed, from the `reviews` and the shift's list
+/// `punch`, which says who reviews, how they agree and for how many rounds.
+#[must_use]
+pub fn review_rounds(reviews: &[AgentReview], shift: &Shift, punch: &str) -> Vec<ReviewRounds> {
+    shift
+        .items
+        .iter()
+        .filter_map(|item| {
+            let of: Vec<_> = reviews
+                .iter()
+                .filter(|r| r.item_id == item.id)
+                .map(|r| (r.page.turn_of(r.number), r.page.verdict))
+                .collect();
+            let who = nightshift_domain::plan_records::reviewers_of(punch, &item.id);
+            (!of.is_empty()).then(|| ReviewRounds {
+                item_id: item.id.clone(),
+                rounds: who.rounds(&of),
+                who,
+            })
+        })
+        .collect()
 }

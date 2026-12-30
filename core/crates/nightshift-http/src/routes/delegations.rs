@@ -1,7 +1,9 @@
 //! Delegations: list them, and grant, change or revoke one by the person's own click; what they
 //! decide for one call now; and the places a request in the person's words may mean.
 
-use serde_json::{json, Value};
+use super::body;
+use super::refused;
+use serde_json::json;
 
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::delegations::DelegationError;
@@ -21,17 +23,9 @@ const NOT_BY_PERSON: &str =
 pub(super) fn failed(e: DelegationError) -> Answer {
     match e {
         DelegationError::Unknown(_) => Answer::not_found(),
-        DelegationError::Invalid(why) => invalid(&why),
+        DelegationError::Invalid(why) => refused(&why),
         DelegationError::Store(why) => internal("keeping the delegations", &why),
     }
-}
-
-fn invalid(why: &str) -> Answer {
-    Answer::error(status("badRequest"), error("invalidRequest"), Some(why))
-}
-
-fn body(call: &Call) -> Value {
-    serde_json::from_slice(call.body).unwrap_or(Value::Null)
 }
 
 fn one(status_key: &str, done: Result<Delegation, DelegationError>) -> Answer {
@@ -59,13 +53,13 @@ fn authority(shared: &Shared, call: &Call) -> Answer {
             .delegations
             .authority(&request)
             .map_or_else(failed, |a| Answer::json(status("ok"), &a.to_json())),
-        Err(why) => invalid(&why),
+        Err(why) => refused(&why),
     }
 }
 
 fn found(shared: &Shared, call: &Call) -> Answer {
     let Some(request) = query_value(call.url, FIND_QUERY) else {
-        return invalid("a request to find something is given as ?q=");
+        return refused("a request to find something is given as ?q=");
     };
     match find::find(&shared.chat, &shared.councils, &request) {
         Ok(all) => Answer::json(

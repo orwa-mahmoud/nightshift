@@ -16,7 +16,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { applyRetentionAsk, fromFolder, useLogs, useOriginals } from "./retention";
+import { applyRetention, fromFolder, useLogs, useOriginals } from "./retention";
 
 /** What a card can delete of one filed shift. */
 export const DELETE_KINDS = { records: "records", logs: "logs" } as const;
@@ -154,7 +154,7 @@ export const DeleteFiled = ({ projectId, folder, title, kind, summary, opened, o
         if (args.folder !== folder) throw new Error(`folder is ${folder}`);
         const named = Array.isArray(args.paths) ? args.paths : [];
         const approved = candidates.filter(({ path }) => named.includes(path)).map(({ path, fingerprint }) => ({ path, fingerprint }));
-        const answer = await applyRetentionAsk(projectId, records ? { condensed: true, shift: folder, approved } : { logs: true, shift: folder, approved });
+        const answer = await applyRetention(projectId, records ? { condensed: true, shift: folder, approved } : { logs: true, shift: folder, approved });
         setApplied(answer);
         await Promise.all([QUERY_KEYS.history(projectId), QUERY_KEYS.shifts(projectId), QUERY_KEYS.projectHealth(projectId), QUERY_KEYS.projectStorage(projectId), QUERY_KEYS.originals(projectId), QUERY_KEYS.logs(projectId)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
         return answer;

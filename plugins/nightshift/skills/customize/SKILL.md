@@ -72,7 +72,8 @@ line of meaning. Nothing is asked line by line.
   `agents.coordinator.waitMinutes` (default 20) is how long a usage limit is waited out before the
   Coordinator moves to the next fallback host. `agents.custom` holds the owner's own agent CLIs.
   `agents.toolSelection` names the tools a background worker starts with, on Claude Code and Codex. A shift's
-  own rules file overrides a member settings file, which overrides the team file.
+  own rules file overrides a member settings file, which overrides the team file. A shift that copied its
+  settings at start keeps that copy; a project edit reaches it only as a new ban.
 - **The owner's name** — `ns person`: the name their records carry, the name they give the computer, and
   the Git name used while none is set. It is theirs for every project and in no project file.
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.
@@ -88,10 +89,17 @@ line of meaning. Nothing is asked line by line.
 - **Storage** — `disk.warnAt` and `disk.alertAt`, in megabytes: when the project's Health page turns the Nightshift folder's size yellow and red. Shipped 500 and 2000. `0` turns that one off; both `0` turns the warning off. `disk.madeAgain` lists ignored files and folders a command makes again, by path from the repository's top: they keep no merged worktree. `disk.keepNotTaken: true` keeps the worktrees of candidates a competition did not take after Archive too.
 - **Sharing** — what the project shares through Git and what stays in the person's room, as
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share` shows it: each category and path, its Git state,
-  links others cannot follow, sensitive paths, and pulled changes waiting for acceptance; and the
+  links others cannot follow, the pages Nightshift draws, the person's own files the team gets,
+  sensitive paths, records that name this computer, shared files that seem to hold a password, key
+  or token (kind and line, never the value), and pulled changes waiting for acceptance; and the
   room as `ns room` names it. A change goes through `ns share --set <category|path>=shared|personal`,
   previewed to the owner first and applied with `--apply` only on their word; Nightshift never
-  stages, commits or pushes.
+  stages, commits or pushes. Older files that seem to hold a secret are cleaned only with
+  `ns share --clean`, previewed first, and only the files the owner names. `takeOutSecrets` (on by
+  default) takes passwords and keys out of a running shift's shared records; `useOwnSecretList`,
+  `alsoTakeOutSecrets` and `neverTakeOutSecrets` say which list and patterns that uses. Nightshift
+  looks for common passwords and keys and can miss some, and it can also take out harmless text
+  that looks like one.
 - **Template status** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" templates`: each owner template a setting
   names, and whether the plugin file it was made from has changed since: `current`, `changed`, `gone`
   (the plugin no longer ships it), `unmarked` (it does not say what it was made from, so it cannot be
@@ -100,7 +108,9 @@ line of meaning. Nothing is asked line by line.
   word. Once they have compared the two, `ns templates --seen --setting <name>` writes that down in the
   copy's first line and changes nothing else.
 - **Catalogs** — for each of shifts, evidence entries, gate stacks, edge-case packs, receipt
-  templates, plan items, plan contracts, morning reports, priorities and tags: the owner's entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
+  templates, plan items, plan contracts, morning reports, priorities and tags: the owner's entries and what
+  each replaces, the folders and the template set for every project, the project's own
+  `catalogs.<catalog>.paths` and `catalogs.<catalog>.template` where it names any, and the template in force
   (`ns catalog-index --catalog <catalog> --template`).
 - **Hosts and models** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" hosts`: every supported host,
   whether its CLI is installed, its version, whether it is signed in where the CLI can say so,
@@ -129,7 +139,8 @@ With no shift armed, write through the existing commands, and nothing else:
   the fields the owner named.
 - **The profile a project uses** — an entry of the profiles catalog. Every line is optional: plan
   item, plan contract, receipt, morning report, permissions (`allow`, `deny`, or `project`), when the
-  checks run, the checks (a gates catalog key), and what is kept from the agent (commands it may not
+  checks run, the checks (a gates catalog key), skills (`with SOURCE/KEY`), the plan room's
+  brainstorming, evidence and review, and what is kept from the agent (commands it may not
   run, text it may not commit, folders Git never touches). A line it leaves out stays as the project
   has it. A plan's profile answers first, then the project's profile, then the project's own rules. A
   plan's or a shift's own setting answers over every profile. The three lines on what is kept from the
@@ -139,21 +150,29 @@ With no shift armed, write through the existing commands, and nothing else:
   depend on the project. A plan that names its own checks keeps them. Choose one for the project with
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset` to
   go back to the project's own rules; a waiting plan takes its own with `ns plan-settings --plan
-  <name> --profile <key>`. Make or change one as any catalog entry, below; in the app the owner does
-  it in Settings, under Profiles.
-- **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
-  the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
-  with `--for me` in the user folder for every project. The key is the entry's path below that
+  <name> --profile <key>`. The plan keeps a copy of that profile: a change to the catalog entry
+  reaches new plans, and plans and shifts already made keep their copy until the owner applies it.
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" profile-review --profile <key>` shows what would change;
+  `--apply plan:<key>` or `--apply shift:<name>` writes it there. What was changed by hand stays.
+  Make or change one as any catalog entry, below; in the app the owner does it in Settings, under
+  Profiles.
+- **A new catalog entry or template** — one set of catalogs serves every project, so ask once whom the
+  change is for: all the owner's projects (`--for me`), or this one only (`--for team`), which alone keeps a
+  copy in the project. `ns catalog new --catalog <catalog> --key <key>` with the answer starts the entry
+  from the template in force, in the user folder or in the project's (`ns path catalog-<catalog>`). A
+  project gives its own entry back with `ns catalog delete`, and uses the common one again. The key is the entry's path below that
   folder, each name lowercase words joined by hyphens: put the entry in the folder of its group
   (`ns catalog-index --catalog <catalog> --groups` lists them) to replace or join the shipped ones
   there. An existing file is never overwritten. To change a shipped entry,
   `ns catalog copy --catalog <catalog> --key <key>` copies the one in force; to stop one being offered,
-  `ns catalog hide --catalog <catalog> --key <key>` hides it for the team, or with `--for me` for the
-  owner alone, and `ns catalog show` with the same two brings it back. Without `--catalog` the command
+  `ns catalog hide --catalog <catalog> --key <key>` hides it in this project for the team, or with `--for me` for the
+  owner in every project, and `ns catalog show` with the same two brings it back. Without `--catalog` the command
   means the shifts catalog. Show the file, fill it with the owner, and check it with
   `ns catalog-index --catalog <catalog> --check-draft <file>`. An owner
-  template is a file the owner keeps anywhere in the workspace; set its path in
-  `catalogs.<catalog>.template`, `receipts.templatePath`, `handoff.templatePath`,
+  template is a file the owner keeps. For new entries, `ns catalog template --catalog <catalog> --from <file>`
+  sets one for every project, and `ns catalog add-folder` or `drop-folder` with `--from <folder>` adds or
+  takes off a folder of entries every project reads; `catalogs.<catalog>.template` and
+  `catalogs.<catalog>.paths` do the same for this project alone. The others are set by their path in `receipts.templatePath`, `handoff.templatePath`,
   `archive.templatePath` or `archive.historyTemplatePath`. A template copied from a plugin file opens
   with the marker line `ns templates --help` describes, so a later check can tell when the plugin's
   file has changed.

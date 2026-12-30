@@ -23,7 +23,7 @@ type Phase = (typeof PHASES)[keyof typeof PHASES];
 
 /** One of the two: a plain figure with a cross on its chest and its back. */
 const bearer = (end: string): Robot => {
-  const robot = new Robot({ id: `crew-${end}`, host: "", name: null, colour: MATERIALS.shell, subagent: false, twin: null }, null);
+  const robot = new Robot({ id: `crew-${end}`, host: "", connection: null, name: null, colour: MATERIALS.shell, subagent: false, twin: null }, null);
   for (const side of [-1, 1]) robot.group.add(at(cross(0.15), 0, side > 0 ? 0.63 : 0.5, side * 0.24));
   robot.pose(POSES.haul);
   return robot;

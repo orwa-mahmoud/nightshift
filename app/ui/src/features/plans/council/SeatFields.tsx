@@ -1,5 +1,5 @@
 import { seatOf } from "@contracts/agents";
-import { COUNCIL_CONTEXTS } from "@contracts/council";
+import type { CouncilContext } from "@contracts/council";
 import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Group, Select, Stack, Text, TextInput } from "@mantine/core";
@@ -9,22 +9,27 @@ import { useAgents, useAgentTitle, useModelChoices } from "@shared/agents/use-ag
 import { EFFORT_GAPS, effortsOf } from "@shared/agents/efforts";
 import { useCharacters } from "@shared/characters/api";
 import { usePlainView } from "@shared/characters/characters";
+import { useFormat } from "@shared/format";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
+import { Fold } from "../Fold";
+import { ContextField } from "./ContextField";
 import { GroupsField } from "./GroupsField";
-import { oneOf, type SeatDraft } from "./requests";
+import { type SeatDraft } from "./requests";
 
 /**
  * One participant's seat as the owner picks it: any agent, provider connection and model the app
- * discovered or the owner configured, its effort, and an optional label, groups, context and
- * character. Another model keeps the effort only while it takes it, and a list with nothing to pick
+ * discovered or the owner configured, its effort and a name; its groups, what it
+ * reads and its character open on demand. Another model keeps the effort only while it takes it, and a list with nothing to pick
  * says why.
  */
-export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = false }: Readonly<{
+export const SeatFields = ({ projectId, seat, groups, context, onChange, name, isFirst = false }: Readonly<{
   projectId: string;
   seat: SeatDraft;
   /** Groups already named in the council, offered for this seat. */
   groups: readonly string[];
+  /** What the council's setting has a participant read; undefined while it is not known. */
+  context: CouncilContext | undefined;
   onChange: (seat: SeatDraft) => void;
   /** What its fields are named by for a screen reader, such as "participant 2". */
   name: string;
@@ -37,6 +42,7 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
   const title = useAgentTitle();
   const choices = useModelChoices({ connections: true, needs: "chat", role: MODEL_ROLES.chat, projectId, keep: [seat.choice] });
   const plain = usePlainView();
+  const format = useFormat();
   const clearButton = useClearButtons();
   const characters = (useCharacters().data?.characters ?? []).filter((character) => !character.retired);
   const picked = seat.choice === null ? null : seatOf(seat.choice);
@@ -47,8 +53,15 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
     onChange({ ...seat, choice, effort: seat.effort !== null && takes.includes(seat.effort) ? seat.effort : null });
   };
   const effortSays = gap === null || gap === EFFORT_GAPS.unlisted ? t("council.seat.default") : t("council.seat.effortInModel");
+  /** What was set of the fields that wait behind their button. */
+  const set = [
+    ...(seat.groups.length === 0 ? [] : [t("council.participants.inGroups", { groups: format.names(seat.groups) })]),
+    ...(seat.context === null ? [] : [t("council.participants.reads", { what: t(`council.settings.contexts.${seat.context}`) })]),
+    ...(seat.character === null || plain ? [] : [characters.find((character) => character.id === seat.character)?.name ?? seat.character]),
+  ];
+  const hint = t(plain ? "council.seat.moreHintPlain" : "council.seat.moreHint");
   return (
-    <Stack gap={4} data-testid="council-seat">
+    <Stack gap="xs" data-testid="council-seat">
       <Group align="flex-start" gap="xs">
         <Select
           label={t("council.seat.model")}
@@ -86,39 +99,6 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
           dir="auto"
           style={{ flex: 1, minInlineSize: 120 }}
         />
-        <GroupsField
-          aria-label={t("council.seat.groupsOf", place)}
-          groups={groups}
-          value={seat.groups}
-          onChange={(next) => { onChange({ ...seat, groups: next }); }}
-          style={{ flex: 1, minInlineSize: 140 }}
-        />
-        <Select
-          label={t("council.seat.context")}
-          aria-label={t("council.seat.contextOf", place)}
-          placeholder={t("council.followsCouncil")}
-          data={Object.values(COUNCIL_CONTEXTS).map((value) => ({ value, label: t(`council.settings.contexts.${value}`) }))}
-          value={seat.context}
-          onChange={(context) => { onChange({ ...seat, context: oneOf(Object.values(COUNCIL_CONTEXTS), context) }); }}
-          clearable
-          clearButtonProps={clearButton(t("council.seat.contextOf", place))}
-          style={{ flex: 1, minInlineSize: 140 }}
-        />
-        {!plain && (
-          <Select
-            label={t("council.seat.character")}
-            aria-label={t("council.seat.characterOf", place)}
-            placeholder={t("council.seat.default")}
-            data={characters.map((character) => ({ value: character.id, label: character.name }))}
-            value={seat.character}
-            onChange={(character) => { onChange({ ...seat, character }); }}
-            searchable
-            nothingFoundMessage={characters.length === 0 ? t("council.seat.noCharacters") : tCommon("states.noMatch")}
-            clearable
-            clearButtonProps={clearButton(t("council.seat.characterOf", place))}
-            style={{ flex: 1, minInlineSize: 140 }}
-          />
-        )}
       </Group>
       {choices.length === 0 && (
         <Text size="xs" c="dimmed">
@@ -131,6 +111,40 @@ export const SeatFields = ({ projectId, seat, groups, onChange, name, isFirst = 
         </Text>
       )}
       <ModelFlag seat={picked} />
+      <Fold label={t("council.seat.more")} name={t("council.seat.moreOf", place)} says={set.length === 0 ? hint : set.join(" · ")}>
+        <Group align="flex-start" gap="xs">
+          <GroupsField
+            aria-label={t("council.seat.groupsOf", place)}
+            groups={groups}
+            value={seat.groups}
+            onChange={(next) => { onChange({ ...seat, groups: next }); }}
+            style={{ flex: 1, minInlineSize: 220 }}
+          />
+          <ContextField
+            aria-label={t("council.seat.contextOf", place)}
+            value={seat.context}
+            council={context}
+            onChange={(next) => { onChange({ ...seat, context: next }); }}
+            style={{ flex: 1, minInlineSize: 220 }}
+          />
+          {!plain && (
+            <Select
+              label={t("council.seat.character")}
+              description={t("council.seat.characterHint")}
+              aria-label={t("council.seat.characterOf", place)}
+              placeholder={t("council.seat.noCharacter")}
+              data={characters.map((character) => ({ value: character.id, label: character.name }))}
+              value={seat.character}
+              onChange={(character) => { onChange({ ...seat, character }); }}
+              searchable
+              nothingFoundMessage={characters.length === 0 ? t("council.seat.noCharacters") : tCommon("states.noMatch")}
+              clearable
+              clearButtonProps={clearButton(t("council.seat.characterOf", place))}
+              style={{ flex: 1, minInlineSize: 220 }}
+            />
+          )}
+        </Group>
+      </Fold>
     </Stack>
   );
 };

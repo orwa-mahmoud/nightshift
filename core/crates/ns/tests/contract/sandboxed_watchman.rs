@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use nightshift_infra::process::{pid_alive, Alive};
+use nightshift_application::system::process::{pid_alive, Alive};
 
 use crate::start_watchman::RULES;
 use crate::support::{

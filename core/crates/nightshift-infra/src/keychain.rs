@@ -9,9 +9,10 @@
 use std::sync::LazyLock;
 
 use keyring_core::{Entry, Error};
+use nightshift_domain::ports::secrets::Secrets;
 
 /// The service every saved key is filed under.
-pub const SERVICE: &str = "nightshift-agents";
+const SERVICE: &str = "nightshift-agents";
 /// The account a first look reads to learn whether a keychain answers at all.
 const PROBE_ACCOUNT: &str = "keychain-check";
 
@@ -39,8 +40,7 @@ static STORE: LazyLock<Result<(), String>> = LazyLock::new(|| {
 
 /// Whether a saved key outlasts the process: false when `NIGHTSHIFT_KEYCHAIN=memory` keeps keys
 /// in memory alone.
-#[must_use]
-pub fn persists() -> bool {
+fn persists() -> bool {
     std::env::var(STORE_ENV).map_or(true, |kind| kind != MEMORY_STORE)
 }
 
@@ -53,7 +53,7 @@ fn entry(account: &str) -> Result<Entry, String> {
 ///
 /// # Errors
 /// No keychain answers; the platform's own words.
-pub fn available() -> Result<(), String> {
+fn available() -> Result<(), String> {
     match entry(PROBE_ACCOUNT)?.get_password() {
         Ok(_) | Err(Error::NoEntry) => Ok(()),
         Err(e) => Err(e.to_string()),
@@ -64,7 +64,7 @@ pub fn available() -> Result<(), String> {
 ///
 /// # Errors
 /// The keychain cannot be read.
-pub fn read(account: &str) -> Result<Option<String>, String> {
+fn read(account: &str) -> Result<Option<String>, String> {
     match entry(account)?.get_password() {
         Ok(key) => Ok(Some(key)),
         Err(Error::NoEntry) => Ok(None),
@@ -78,7 +78,7 @@ pub fn read(account: &str) -> Result<Option<String>, String> {
 ///
 /// # Errors
 /// The keychain cannot be written.
-pub fn save(account: &str, secret: &str) -> Result<(), String> {
+fn save(account: &str, secret: &str) -> Result<(), String> {
     entry(account)?
         .set_password(secret)
         .map_err(|e| format!("saving the {account} key in the keychain failed: {e}"))
@@ -88,11 +88,36 @@ pub fn save(account: &str, secret: &str) -> Result<(), String> {
 ///
 /// # Errors
 /// The keychain cannot be written.
-pub fn remove(account: &str) -> Result<(), String> {
+fn remove(account: &str) -> Result<(), String> {
     match entry(account)?.delete_credential() {
         Ok(()) | Err(Error::NoEntry) => Ok(()),
         Err(e) => Err(format!(
             "removing the {account} key from the keychain failed: {e}"
         )),
+    }
+}
+
+/// The adapter for a person's keys: the keychain.
+pub struct Keychain;
+
+impl Secrets for Keychain {
+    fn persists(&self) -> bool {
+        persists()
+    }
+
+    fn available(&self) -> Result<(), String> {
+        available()
+    }
+
+    fn read(&self, account: &str) -> Result<Option<String>, String> {
+        read(account)
+    }
+
+    fn save(&self, account: &str, secret: &str) -> Result<(), String> {
+        save(account, secret)
+    }
+
+    fn remove(&self, account: &str) -> Result<(), String> {
+        remove(account)
     }
 }

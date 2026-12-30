@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 
 use crate::receipts_index::Interval;
 use crate::time_states::{self, Claim, Session, State, Stretch};
+use crate::words::signed;
 
 /// The legend counts in minutes, so a state that lasted less than one is left out of it.
 const MINUTE: i64 = 60;
@@ -77,7 +78,7 @@ impl Colours {
             fallback: "#6B7280".to_owned(),
         };
         for line in text.split_terminator('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+            let line = crate::line_ends::bare(line);
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -127,7 +128,7 @@ fn step_of(span: i64) -> i64 {
 }
 
 fn count(v: &str) -> Option<i64> {
-    (!v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())).then(|| v.parse().unwrap_or(0))
+    crate::words::is_digits(v).then(|| v.parse().unwrap_or(0))
 }
 
 struct Piece {
@@ -233,7 +234,10 @@ pub fn timeline(
             tout,
         });
     }
-    let summary = summary(&mut items);
+    for it in &mut items {
+        it.e = it.e.max(it.s + MINUTE);
+    }
+    let summary = summary(&valid);
     if pieces.is_empty() {
         return Some((None, summary));
     }
@@ -308,30 +312,42 @@ impl Model {
     }
 }
 
-fn summary(items: &mut [Item]) -> String {
-    for it in items.iter_mut() {
-        if it.e <= it.s {
-            it.e = it.s + 60;
-        }
-    }
-    let total: i64 = items.iter().map(|it| it.e - it.s).sum();
-    let spans: Vec<(i64, i64)> = items.iter().map(|it| (it.s, it.e)).collect();
-    let took = crate::spans::covered(&spans);
-    let peak = items
+/// How long the sessions took by the clock, and, where several worked at once, how long they worked
+/// in all and how many there were at most.
+fn summary(rows: &[&Interval]) -> String {
+    let worked: Vec<(i64, i64, i64)> = rows
         .iter()
-        .map(|a| items.iter().filter(|b| b.s <= a.s && b.e > a.s).count())
+        .filter_map(|r| {
+            Some((
+                count(&r.start)?,
+                count(&r.end)?,
+                count(&r.work).unwrap_or(0),
+            ))
+        })
+        .collect();
+    let spans: Vec<(i64, i64)> = worked.iter().map(|(s, e, _)| (*s, *e)).collect();
+    let took = crate::spans::covered(&spans);
+    let total: i64 = worked.iter().map(|(_, _, work)| work).sum();
+    let peak = worked
+        .iter()
+        .filter(|(s, e, work)| *work > 0 && e > s)
+        .map(|(at, _, _)| {
+            worked
+                .iter()
+                .filter(|(s, e, work)| *work > 0 && s <= at && e > at)
+                .count()
+        })
         .max()
-        .unwrap_or(1)
-        .max(1);
-    let mut out = format!(
-        "Took {}. One after another it would have taken {}.",
-        dur(took),
-        dur(total)
-    );
+        .unwrap_or(0);
+    let mut out = format!("Took {}.", dur(took));
     if peak > 1 {
-        put!(out, " At most {peak} at once.");
+        put!(
+            out,
+            " The sessions worked {} in all, at most {peak} at once.",
+            dur(total)
+        );
     }
-    out.push_str("\nIn includes cached context re-read on every turn.");
+    out.push_str("\nOn the chart, in includes cached context re-read on every turn.");
     out
 }
 
@@ -457,10 +473,6 @@ const LANE_H: i64 = 1200;
 const LEGEND_W: i64 = 35_000;
 const LEGEND_Y: i64 = 1400;
 
-fn n(v: usize) -> i64 {
-    i64::try_from(v).unwrap_or(i64::MAX)
-}
-
 impl Chart<'_> {
     fn geometry(&self) -> Geometry {
         let tmin = self.pieces.iter().map(|p| p.s).min().unwrap_or(0);
@@ -469,11 +481,11 @@ impl Chart<'_> {
             .items
             .iter()
             .filter(|it| !it.lanes.is_empty())
-            .map(|it| n(it.shown().chars().count()) * 700)
+            .map(|it| signed(it.shown().chars().count()) * 700)
             .fold(29_800, i64::max);
         let label_right = 2000 + label_w;
         let plot_left = label_right + 3200;
-        let legend_h = 1600 + n(self.legend.len() + self.state_rows().len()) * 2200;
+        let legend_h = 1600 + signed(self.legend.len() + self.state_rows().len()) * 2200;
         let first_bar = (LEGEND_Y + legend_h).max(9600);
         let mut y = first_bar;
         let mut item_y = vec![0; self.items.len()];
@@ -484,7 +496,7 @@ impl Chart<'_> {
             .filter(|(_, it)| !it.lanes.is_empty())
         {
             item_y[ix] = y;
-            y += n(it.lanes.len()) * LANE_H + 1200;
+            y += signed(it.lanes.len()) * LANE_H + 1200;
         }
         let axis_y = y + 1800;
         let svg_w = (plot_left + PLOT_W + 5200).max(102_000);
@@ -579,7 +591,7 @@ impl Chart<'_> {
             .enumerate()
             .filter(|(_, it)| !it.lanes.is_empty())
         {
-            let nl = n(it.lanes.len());
+            let nl = signed(it.lanes.len());
             let row = g.item_y[ix];
             put!(
                 out,
@@ -627,7 +639,7 @@ impl Chart<'_> {
                     hhmm(st.to, self.tzoff),
                     st.reason
                 );
-                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), fill(st.state, model, self.colours), crate::xml_text::escape(&tip));
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + signed(l) * LANE_H), px(w), px(LANE_H), fill(st.state, model, self.colours), crate::xml_text::escape(&tip));
             }
         }
     }
@@ -649,7 +661,7 @@ impl Chart<'_> {
                 let w = (xat(g, p.d) - x).max(0);
                 widen(extent, x, w);
                 let tip = self.piece_tip(it, p);
-                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), self.colours.of(&p.name), crate::xml_text::escape(&tip));
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + signed(l) * LANE_H), px(w), px(LANE_H), self.colours.of(&p.name), crate::xml_text::escape(&tip));
             }
         }
     }
@@ -676,7 +688,7 @@ impl Chart<'_> {
         let mut out = String::new();
         put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n", px(g.legend_x), px(LEGEND_Y), px(LEGEND_W), px(g.legend_h));
         for (i, (name, m)) in self.legend.iter().enumerate() {
-            let sy = LEGEND_Y + 1000 + n(i) * 2200;
+            let sy = LEGEND_Y + 1000 + signed(i) * 2200;
             let mut totals = legtime(m.work);
             if m.tin_ok {
                 put!(totals, " · {} in", scale(m.tin));
@@ -688,7 +700,7 @@ impl Chart<'_> {
                 px(g.legend_x + 1200), px(sy), self.colours.of(name), px(g.legend_x + 3000), px(sy + 1000), crate::xml_text::escape(name), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), crate::xml_text::escape(&totals));
         }
         for (i, (state, wall, worker)) in self.state_rows().into_iter().enumerate() {
-            let sy = LEGEND_Y + 1000 + n(self.legend.len() + i) * 2200;
+            let sy = LEGEND_Y + 1000 + signed(self.legend.len() + i) * 2200;
             // The bars of work are drawn in the models' colours, which the rows above name.
             if state != State::Working {
                 put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>", px(g.legend_x + 1200), px(sy), fill(state, "", self.colours));

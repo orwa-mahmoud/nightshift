@@ -17,8 +17,10 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { DECISION_STATES } from "@contracts/plans";
 import classes from "./decision-view.module.css";
-import { type Answer, type AnswerFields, AnswerForm, type AnswerFormState, decisionKey, isListed, itemWords, type ProjectDecision, startFields, STATE_COLOURS } from "./answer";
+import { type Answer, type AnswerFields, AnswerForm, type AnswerFormState, beganKey, decisionKey, isListed, itemWords, type ProjectDecision, startFields, STATE_COLOURS } from "./answer";
+import { DecidedBy } from "./DecidedBy";
 import { InOldList } from "./InOldList";
+import { conversationIn, OpenConversation, withoutConversation } from "./OpenConversation";
 import { wentTo } from "./went-to";
 import { useHeldWords } from "../ui/held-words";
 
@@ -30,8 +32,8 @@ const ANSWER_HEADING = "\n## Answer\n";
 /** A record's parts: what was asked, and each answer under it, the first given first. */
 const partsOf = (text: string): readonly string[] => `\n${text.replaceAll("\r\n", "\n")}`.split(ANSWER_HEADING);
 
-/** What was asked, without the answers under it. */
-const askedIn = (text: string): string => (partsOf(text)[0] ?? "").slice(1);
+/** What was asked, without the answers under it and the line that names its conversation. */
+const askedIn = (text: string): string => withoutConversation((partsOf(text)[0] ?? "").slice(1));
 
 /** The answers a later one took the place of, the latest first. */
 const earlierAnswersIn = (text: string): readonly string[] => partsOf(text).slice(1, -1).map((said) => said.trim()).reverse();
@@ -176,6 +178,7 @@ export const DecisionView = ({ decision, onAnswered, form, onOpenItem }: Readonl
   const parts = useMemo(() => decisionParts(askedIn(decision.text)), [decision.text]);
   const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
   const open = decision.state === DECISION_STATES.open && !decision.notice;
+  const conversation = conversationIn(decision.text);
   const answering = isListed(decision) ? (
     <InOldList decision={decision} />
   ) : (
@@ -206,7 +209,7 @@ export const DecisionView = ({ decision, onAnswered, form, onOpenItem }: Readonl
           {t(`state.${decision.state}`)}
         </Badge>
         <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-          {[decision.projectName, decision.shift, itemWords(decision), decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
+          {[decision.projectName, decision.shift, itemWords(decision), decision.created === "" ? "" : t(beganKey(decision), { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
         </Text>
         {onOpenItem !== undefined && (
           <Button variant="subtle" size="compact-sm" style={{ flex: "none" }} onClick={onOpenItem}>
@@ -214,8 +217,10 @@ export const DecisionView = ({ decision, onAnswered, form, onOpenItem }: Readonl
           </Button>
         )}
       </Group>
+      <DecidedBy decision={decision} />
+      {conversation !== null && <OpenConversation projectId={decision.projectId} label={conversation} />}
       {parts.options.length > 0 && (
-        <RecordPart title={t("card.options")} part="options">
+        <RecordPart title={t(decision.made === true ? "card.reasons" : "card.options")} part="options">
           <SimpleGrid cols={{ base: 1, sm: parts.options.length > 1 ? 2 : 1 }} spacing="sm">
             {parts.options.map((option) => (
               <Paper key={option.label} withBorder radius="md" p="sm" data-testid="decision-option">

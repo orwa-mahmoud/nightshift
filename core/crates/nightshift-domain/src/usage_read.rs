@@ -3,7 +3,17 @@
 //! of an unexpected shape yields nothing rather than a guess.
 
 /// The model Claude Code names on a reply it wrote itself, which no model gave.
-pub(crate) const STAND_IN_MODEL: &str = "<synthetic>";
+pub const STAND_IN_MODEL: &str = "<synthetic>";
+
+/// `model` when a host record names one; empty when it stands for none.
+#[must_use]
+pub fn known_model(model: &str) -> &str {
+    if matches!(model, "" | "-" | "unknown" | STAND_IN_MODEL) {
+        ""
+    } else {
+        model
+    }
+}
 
 /// The digits after `"key":` on `line`, or `None`.
 fn num(line: &str, key: &str) -> Option<i64> {

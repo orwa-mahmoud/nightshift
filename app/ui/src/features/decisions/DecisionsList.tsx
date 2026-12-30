@@ -18,7 +18,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useWho } from "@shared/who";
 import { IconPencil, IconGavel, IconFilterOff } from "@tabler/icons-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BulkAnswerActions } from "./BulkAnswer";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
@@ -118,6 +118,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     }),
     [found.projects, projectNames, every.decisions, every.isRead, filters.project, filters.shift, labels.all],
   );
+  const [hasTableRoom, setHasTableRoom] = useState(true);
   const answerable = shown.filter((decision) => decision.state === DECISION_STATES.open && !isListed(decision));
   const answered = useAnsweredHere(every.decisions);
   const lastAnswered = answered.at(-1);
@@ -136,7 +137,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   return (
     <Stack gap="md">
       <NamedRecordGone letGo={letGo} />
-      <DecisionFilterBar filters={filters} onChange={set} onSort={sortBy} onClear={clear} options={options} showProject={showProject} />
+      <DecisionFilterBar filters={filters} onChange={set} onSort={sortBy} onClear={clear} options={options} showProject={showProject} hasTableRoom={hasTableRoom} />
       <BulkAnswerActions projectId={projectId ?? ""} decisions={answerable} />
       {filters.state === DECISION_STATES.open && lastAnswered !== undefined && (
         <div aria-live="polite">
@@ -169,6 +170,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
               onRowClick={(decision) => { openCard(decision); }}
               toolsIn="none"
               layout={filters.view}
+              onRoom={setHasTableRoom}
               order={order}
               columns={columns}
               card={decisionCard}

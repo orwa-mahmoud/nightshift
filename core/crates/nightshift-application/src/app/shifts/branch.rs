@@ -2,11 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::checkouts;
+use crate::checkout::git::PLAIN_DIFF;
+use crate::checkout::work_target::Worktree;
+use crate::shift::shift_branch;
+use crate::shift::shift_branch::NamedBy;
 use nightshift_domain::shift_records as records;
-use nightshift_infra::git::PLAIN_DIFF;
-use nightshift_infra::shift_branch::NamedBy;
-use nightshift_infra::work_target::Worktree;
-use nightshift_infra::{checkouts, shift_branch};
 
 use super::{one, Role, Shift};
 use crate::app::records::{in_folder, layout, text, RecordError};
@@ -29,7 +30,7 @@ pub fn branch(shift: &Shift) -> Result<Option<Branch>, RecordError> {
         return Ok(None);
     }
     let table = layout()?;
-    let at = |key: &str| in_folder(&table, &shift.dir, key);
+    let at = |key: &str| in_folder(table, &shift.dir, key);
     let only = at("shift-worktree")?;
     let record = checkouts::records_in(only.parent().unwrap_or(&shift.dir))
         .into_iter()
@@ -87,7 +88,7 @@ pub enum NoDiff {
 pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, RecordError> {
     let (shift, _) = one(project, shift_id)?;
     let table = layout()?;
-    let only = in_folder(&table, &shift.dir, "shift-worktree")?;
+    let only = in_folder(table, &shift.dir, "shift-worktree")?;
     let runtime = only.parent().unwrap_or(&shift.dir);
     let several: Vec<PathBuf> = checkouts::records_in(runtime)
         .into_iter()
@@ -95,7 +96,7 @@ pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, Reco
         .collect();
     if several.is_empty() {
         let worktree = text(&only)?;
-        let branch = text(&in_folder(&table, &shift.dir, "shift-branch")?)?;
+        let branch = text(&in_folder(table, &shift.dir, "shift-branch")?)?;
         return Ok(
             match records::shift_branch(worktree.as_deref(), branch.as_deref()) {
                 Some(at) => diff_of(project, &named_now(at, &only), ""),
@@ -147,7 +148,7 @@ fn diff_of(project: &Path, at: &records::ShiftBranch, repository: &str) -> Resul
         .map_or_else(|| project.to_path_buf(), PathBuf::from);
     // The whole of each answer: the person reads the full patch and an agent pages through it.
     let git = |args: &[&str]| -> Result<String, String> {
-        nightshift_infra::git::exchange(&cwd, args, &[], |code| code == 0)
+        crate::checkout::git::exchange(&cwd, args, &[], |code| code == 0)
             .map(|(_, out)| String::from_utf8_lossy(&out).into_owned())
     };
     let read = || -> Result<Diff, String> {

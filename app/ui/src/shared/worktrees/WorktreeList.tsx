@@ -1,7 +1,7 @@
-import type { LeftWorktree } from "@contracts/health";
+import type { LeftWorktree, Running, WorktreeStays } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { Alert, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { Alert, Button, Code, Divider, Group, Stack, Text } from "@mantine/core";
 import { IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,10 +14,15 @@ import { Folded } from "../ui/Folded";
 import { ListRow, WrappedPath } from "../ui/listed";
 import { StateView } from "../ui/StateView";
 import { isRemovable } from "./api";
+import { useRunning } from "./running";
+import { RunningPrograms } from "./RunningPrograms";
 import { type Ended, REMOVE_WORKTREE_KEY, removalOf, useRemoveWorktree } from "./use-remove-worktree";
 
 /** How many of the files a worktree stays for are named. */
 const NAMED = 5;
+
+/** The reason that what runs from the worktree says better. */
+const IN_USE: WorktreeStays = "inUse";
 
 /** How the project names a path of it. */
 const useWhere = (projectId: string) => {
@@ -60,17 +65,18 @@ export const WhatWouldGo = ({ projectId, worktree }: Readonly<{ projectId: strin
   );
 };
 
-/** One worktree: the shift it was made for, why it stays, and its Remove when it can go. */
-const Worktree = ({ projectId, worktree, removing, onRemove }: Readonly<{ projectId: string; worktree: LeftWorktree; removing: boolean; onRemove: () => void }>) => {
+/** One worktree: the shift it was made for, what runs from it, why it stays, and its Remove when it can go. */
+const Worktree = ({ projectId, worktree, running, looking, removing, onRemove }: Readonly<{ projectId: string; worktree: LeftWorktree; running: readonly Running[]; /** What runs is not read yet. */ looking: boolean; removing: boolean; onRemove: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const more = worktree.files.length - NAMED;
+  const saidByWhatRuns = worktree.stays === IN_USE && (looking || running.length > 0);
   return (
     <ListRow testId="left-worktree">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <Stack gap={2} style={{ minWidth: 0 }}>
           <WhichWorktree projectId={projectId} worktree={worktree} />
-          {worktree.stays !== null && <Text size="xs" c="dimmed">{t(`worktrees.stays.${worktree.stays}`)}</Text>}
+          {worktree.stays !== null && !saidByWhatRuns && <Text size="xs" c="dimmed">{t(`worktrees.stays.${worktree.stays}`)}</Text>}
           {worktree.files.slice(0, NAMED).map((file) => <WrappedPath key={file} path={file} />)}
           {more > 0 && <Text size="xs" c="dimmed">{t("worktrees.more", { number: format.number(more) })}</Text>}
         </Stack>
@@ -80,6 +86,13 @@ const Worktree = ({ projectId, worktree, removing, onRemove }: Readonly<{ projec
           </Button>
         )}
       </Group>
+      {/* An agent of a shift that is not archived may still use it. */}
+      {running.length > 0 && (
+        <Stack gap="xs" mt={6}>
+          <Divider />
+          <RunningPrograms projectId={projectId} running={running} asksFirst={!worktree.archived} />
+        </Stack>
+      )}
     </ListRow>
   );
 };
@@ -107,6 +120,8 @@ const HowItEnded = ({ projectId, ended }: Readonly<{ projectId: string; ended: E
 export const WorktreeList = ({ projectId, worktrees }: Readonly<{ projectId: string; worktrees: readonly LeftWorktree[] }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const { click, busy, error } = useClick();
+  const { data, isLoading: looking } = useRunning(projectId, worktrees.length > 0);
+  const running = data?.running ?? [];
   const { ended, forget } = useRemoveWorktree(projectId, worktrees);
   /** The worktree the question is about, as the person was shown it, kept while the question closes. */
   const [asked, setAsked] = useState<LeftWorktree | null>(null);
@@ -116,7 +131,7 @@ export const WorktreeList = ({ projectId, worktrees }: Readonly<{ projectId: str
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       {ended !== null && <HowItEnded projectId={projectId} ended={ended} />}
       {worktrees.map((worktree) => (
-        <Worktree key={worktree.path} projectId={projectId} worktree={worktree} removing={busy !== null && asked?.path === worktree.path} onRemove={() => { setAsked(worktree); setAsking(true); }} />
+        <Worktree key={worktree.path} projectId={projectId} worktree={worktree} running={running.filter((one) => one.worktree === worktree.path)} looking={looking} removing={busy !== null && asked?.path === worktree.path} onRemove={() => { setAsked(worktree); setAsking(true); }} />
       ))}
       <ConfirmDialog
         opened={asking}

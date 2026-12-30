@@ -4,15 +4,18 @@ import { Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
 import { useActionName } from "@shared/attestation/action-names";
 import { Dialog } from "@shared/ui/Dialog";
 import { useFormat } from "@shared/format";
+import { useSettingsTrail } from "@shared/more-pages";
 import { PageAction, PagePrimary } from "@shared/ui/PageActions";
+import { Folded } from "@shared/ui/Folded";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconKey, IconPlus, IconRobot } from "@tabler/icons-react";
+import { IconKey, IconPlus, IconRobot, IconSettings } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { refreshAttestation, sendKeyChange, useKeys } from "./api";
 import { useProblemOf } from "./DisputeForm";
 import { useKeyName } from "./key-names";
@@ -30,19 +33,25 @@ const usePersonKeyChange = (projectId: string) => {
 
 type AttestationT = TFunction<typeof NAMESPACES.attestation>;
 
-/** Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody. A first key made on this device needs nobody's. */
-const authorizationOf = (t: AttestationT, { authorizedBy, here }: RosterKey, nameOf: (keyId: string) => string): string | null => {
-  if (authorizedBy === null) return here ? null : t("keys.unauthorized");
+/** Who signed the roster entry that added the key: a key trusted then, a recovery, or nobody. One the person trusts by hand needs nobody's. */
+const authorizationOf = (t: AttestationT, { authorizedBy, trustedByMe, here }: RosterKey, nameOf: (keyId: string) => string): string | null => {
+  if (authorizedBy === null) return here || trustedByMe ? null : t("keys.unauthorized");
   if (authorizedBy === "recovery") return t("keys.recovery");
   return t("keys.authorizedBy", { name: nameOf(authorizedBy) });
 };
 
-/** How the key is trusted: made on this device, by the person directly, through another trusted key, or not at all. */
-const trustOf = (t: AttestationT, rosterKey: RosterKey): string => {
-  if (rosterKey.trustedByMe && rosterKey.here) return t("keys.here");
-  if (rosterKey.trustedByMe) return t("keys.trusted");
-  if (rosterKey.trusted) return t("keys.trustedThrough");
-  return t("keys.untrusted");
+/** Whether a teammate's key came under the name of somebody who already had a trusted one, and nothing trusted vouches for it. */
+const isNewUnderAName = (rosterKey: RosterKey, keys: readonly RosterKey[]): boolean =>
+  !rosterKey.mine && !rosterKey.trusted && isLive(rosterKey) && keys.some((other) => other.keyId !== rosterKey.keyId && other.person === rosterKey.person && other.trusted);
+
+/** How the key is trusted, and its colour: made on this device, compared by the person, first seen here, through another trusted key, or not at all. */
+const trustOf = (t: AttestationT, rosterKey: RosterKey, keys: readonly RosterKey[], format: ReturnType<typeof useFormat>): { readonly words: string; readonly color: string } => {
+  const trusted = (words: string) => ({ words, color: "teal" });
+  if (rosterKey.trustedByMe && rosterKey.here) return trusted(t("keys.here"));
+  if (rosterKey.trustedByMe) return trusted(t("keys.trusted"));
+  if (rosterKey.trusted && rosterKey.firstSeen) return trusted(rosterKey.knownSince === null ? t("keys.known") : t("keys.knownSince", { at: format.dateTime(rosterKey.knownSince) }));
+  if (rosterKey.trusted) return trusted(t("keys.trustedThrough"));
+  return isNewUnderAName(rosterKey, keys) ? { words: t("keys.newKey"), color: "orange" } : { words: t("keys.untrusted"), color: "gray" };
 };
 
 const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; keys: readonly RosterKey[]; onEdit: (editing: KeyEditing) => void }>) => {
@@ -59,6 +68,7 @@ const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; k
     return other === undefined ? keyId : keyName(other);
   };
   const authorization = authorizationOf(t, rosterKey, nameOf);
+  const trust = trustOf(t, rosterKey, keys, format);
   return (
     <Paper
       p="sm"
@@ -78,8 +88,8 @@ const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; k
           </Text>
           {name !== t(`keys.kinds.${rosterKey.kind}`) && <Text size="sm">{name}</Text>}
           <Badge variant="light">{t(`keys.kinds.${rosterKey.kind}`)}</Badge>
-          <Badge variant="light" color={rosterKey.trusted ? "teal" : "gray"}>
-            {trustOf(t, rosterKey)}
+          <Badge variant="light" color={trust.color}>
+            {trust.words}
           </Badge>
           {!live && (
             <Badge variant="light" color="grape">
@@ -97,7 +107,9 @@ const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; k
           </Text>
         </Stack>
         <Text size="xs">{t("keys.addedAt", { at: format.dateTime(rosterKey.addedAt) })}</Text>
-        {authorization !== null && (
+        {rosterKey.broughtBy !== null && <Text size="xs">{t("keys.broughtBy", { name: rosterKey.broughtBy })}</Text>}
+        {isNewUnderAName(rosterKey, keys) && <Text size="xs" role="note">{t("keys.newKeyNote", { name: rosterKey.person })}</Text>}
+        {authorization !== null && !rosterKey.firstSeen && !isNewUnderAName(rosterKey, keys) && (
           <Text size="xs" data-testid="authorized-by">
             {authorization}
           </Text>
@@ -137,10 +149,36 @@ const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; k
   );
 };
 
-const TITLE_KEYS = { register: "keys.register", grant: "keys.grantNew", rotate: "keys.rotate", revoke: "keys.revoke", trust: "keys.trust" } as const;
+/** How many of the agents' keys show before the rest wait behind a click. */
+const AGENT_KEYS_SHOWN = 1;
 
-/** The command that signs a record in a terminal. */
-const SIGN_COMMAND = "ns sign";
+/**
+ * People's keys first, the ones nobody checked at the top, then the agents', newest first and folded:
+ * an agent gets a key for each conversation it signs in.
+ */
+const Roster = ({ keys, onEdit }: Readonly<{ keys: readonly RosterKey[]; onEdit: (editing: KeyEditing) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  const card = (rosterKey: RosterKey) => <KeyCard key={rosterKey.keyId} rosterKey={rosterKey} keys={keys} onEdit={onEdit} />;
+  const unchecked = (rosterKey: RosterKey) => Number(isNewUnderAName(rosterKey, keys));
+  const people = keys.filter((key) => key.kind === "device").sort((a, b) => unchecked(b) - unchecked(a));
+  const agents = keys.filter((key) => key.kind === "agent").sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+  if (keys.length === 0) return <Text size="sm" c="dimmed">{t("keys.empty")}</Text>;
+  return (
+    <>
+      {people.length > 0 && <Text size="sm" fw={600}>{t("keys.ofPeople")}</Text>}
+      {people.map(card)}
+      {agents.length > 0 && (
+        <Stack gap={2}>
+          <Text size="sm" fw={600}>{t("keys.ofAgents")}</Text>
+          <Text size="xs" c="dimmed">{t("keys.ofAgentsNote")}</Text>
+        </Stack>
+      )}
+      <Folded items={agents} rows={AGENT_KEYS_SHOWN}>{card}</Folded>
+    </>
+  );
+};
+
+const TITLE_KEYS = { register: "keys.register", grant: "keys.grantNew", rotate: "keys.rotate", revoke: "keys.revoke", trust: "keys.trust" } as const;
 
 /**
  * The roster's keys with their whole history, and the person's own trust in each. Registering,
@@ -161,6 +199,7 @@ export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: 
     change.reset();
     setEditing(null);
   };
+  const [signing] = useSettingsTrail("attestation");
   const list = keys.data?.keys;
   // Only a trusted key of this device can vouch for an agent's.
   const mayGrant = list?.some((key) => key.kind === "device" && key.here && key.trusted && isLive(key)) === true;
@@ -170,14 +209,19 @@ export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: 
         {first ? (
           <>
             <Text size="sm">{t("start")}</Text>
-            <Text size="sm">{t("startKey", { command: SIGN_COMMAND })}</Text>
+            <Text size="sm">{t("startKey")}</Text>
           </>
         ) : (
           <Text size="sm">{t("keys.intro")}</Text>
         )}
         {first ? (
           <Group>
-            <Button size="xs" leftSection={<IconPlus size={14} />} disabled={keys.data === undefined} onClick={() => { open({ op: "register" }); }}>
+            {signing !== undefined && (
+              <Button component={Link} to={signing.to} size="xs" leftSection={<IconSettings size={14} />}>
+                {t("openSigning")}
+              </Button>
+            )}
+            <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} disabled={keys.data === undefined} onClick={() => { open({ op: "register" }); }}>
               {t("keys.register")}
             </Button>
           </Group>
@@ -193,7 +237,7 @@ export const KeysSection = ({ projectId, first = false }: Readonly<{ projectId: 
           </Text>
         )}
         <QueryState isPending={keys.isPending} error={keys.error} hasData={list !== undefined} onRetry={() => void keys.refetch()}>
-          {list !== undefined && !first && (list.length === 0 ? <Text size="sm" c="dimmed">{t("keys.empty")}</Text> : list.map((rosterKey) => <KeyCard key={rosterKey.keyId} rosterKey={rosterKey} keys={list} onEdit={open} />))}
+          {list !== undefined && !first && <Roster keys={list} onEdit={open} />}
         </QueryState>
       </Stack>
       <Dialog opened={editing !== null} onClose={close} title={editing === null ? "" : t(TITLE_KEYS[editing.op])}>

@@ -6,7 +6,7 @@
 //! | Coordinator | `Main:` | |
 //! | Any Builder | its entry in `Builders:` | |
 //! | Builder | the item's `Builder:` | the plan's `Builder:` |
-//! | Reviewer | the item's `Review:` | the plan's `Review:` |
+//! | Reviewer | its entry in the item's `Review:` | the same entry in the plan's `Review:` |
 //! | Candidate | its line under `Candidates:` | the item's `Builder:`, the plan's `Builder:` |
 //! | Judge | its entry in `Judge:` | |
 //! | Fallback | its entry in `Fallback:` | the item's `Builder:`, the plan's `Builder:` |
@@ -22,10 +22,11 @@ use crate::assignment::{Assignment, Unreadable};
 use crate::assignment_resolve::Origin;
 use crate::plan_edit;
 use crate::plan_records::{Plan, PlanItem, ITEM_FIELD, PLAN_FIELD};
-use crate::punch::ItemState;
+use crate::review_limits::Limits;
+use crate::reviewers::Agreement;
 use crate::shift_choices::{said, HEADING};
 use crate::team::{at_once, builder_entries, builders_said, counted, BUILDERS, MAIN};
-use crate::worker_seats::{self, fallback_entries, EARLIER_BUILDER};
+use crate::worker_seats::{self, fallback_entries, review_entries, Role, Specs, NOBODY};
 
 const BUILDER: &str = "Builder";
 const REVIEW: &str = "Review";
@@ -44,7 +45,7 @@ pub enum Place {
         count: u64,
     },
     Builder,
-    Reviewer,
+    Reviewer(usize),
     Candidate(usize),
     Judge(usize),
     Fallback(usize),
@@ -108,8 +109,6 @@ impl fmt::Display for Misread {
 #[derive(Clone)]
 enum Line {
     Silent,
-    /// `none`: nobody works there.
-    Nobody,
     Says(Assignment),
     Unread,
 }
@@ -152,9 +151,6 @@ impl Reader<'_> {
         let spec = spec.trim();
         if spec.is_empty() {
             return Line::Silent;
-        }
-        if line == REVIEW && spec == "none" {
-            return Line::Nobody;
         }
         match Assignment::read(spec, self.known, self.name_ok) {
             Ok(said) => Line::Says(said),
@@ -202,9 +198,8 @@ impl Reader<'_> {
             id: item.id.clone(),
         };
         let at = Some(&at);
-        let [builder, review, fallback] = fields(&ITEM_FIELD, item.body.iter().map(String::as_str));
-        let builder = self.read(at, BUILDER, builder);
-        let review = self.read(at, REVIEW, review);
+        let own = fields(&ITEM_FIELD, item.body.iter().map(String::as_str));
+        let builder = self.read(at, BUILDER, &own[Role::Builder as usize]);
         match &item.competition {
             None if matches!((&builder, &plan.builder), (Line::Silent, Line::Silent)) => {}
             None => self.place(
@@ -234,15 +229,27 @@ impl Reader<'_> {
                 }
             }
         }
-        match (&review, &plan.review) {
-            (Line::Nobody, _) | (Line::Silent, Line::Silent | Line::Nobody) => {}
-            _ => self.place(
-                Place::Reviewer,
+        let review = &own[Role::Review as usize];
+        let reviewers = self.reviewers(at, review);
+        self.how_reviewed(at, &own);
+        // An item that says who reviews says how many do; each leans on the plan's one of its number.
+        let count = if review.trim().is_empty() {
+            plan.review.len()
+        } else {
+            reviewers.len()
+        };
+        for n in 1..=count {
+            let line = |of: &[Line]| of.get(n - 1).cloned().unwrap_or(Line::Silent);
+            self.place(
+                Place::Reviewer(n),
                 at,
-                &[(Origin::Assignment, &review), (Origin::Plan, &plan.review)],
-            ),
+                &[
+                    (Origin::Assignment, &line(&reviewers)),
+                    (Origin::Plan, &line(&plan.review)),
+                ],
+            );
         }
-        let own = self.fallbacks(at, fallback);
+        let own = self.fallbacks(at, &own[Role::Fallback as usize]);
         let (from, entries) = if own.is_empty() {
             (Origin::Plan, &plan.fallback)
         } else {
@@ -258,6 +265,34 @@ impl Reader<'_> {
                     (Origin::Plan, &plan.builder),
                 ],
             );
+        }
+    }
+
+    /// The Reviewers a line names, in order; none for `none`.
+    fn reviewers(&mut self, item: Option<&ItemRef>, spec: &str) -> Vec<Line> {
+        if spec.trim() == NOBODY {
+            return Vec::new();
+        }
+        let entries = review_entries(spec);
+        let are_several = entries.len() > 1;
+        (1..)
+            .zip(entries)
+            .map(|(n, at)| self.read_entry(item, (REVIEW, are_several.then_some(n)), &spec[at]))
+            .collect()
+    }
+
+    /// Looks at the lines that say how several Reviewers agree and how many rounds they read.
+    fn how_reviewed(&mut self, item: Option<&ItemRef>, said: &Specs) {
+        let agreement = Agreement::parse(&said[Role::Reviewing as usize]);
+        let limits = Limits::parse(&said[Role::ReviewRounds as usize]);
+        let wrong = [
+            (Role::Reviewing, agreement.err().map(Unreadable::Agreement)),
+            (Role::ReviewRounds, limits.err().map(Unreadable::Limits)),
+        ];
+        for (role, why) in wrong {
+            if let Some(why) = why {
+                self.misread(item, (role.label(), None), &said[role as usize], why);
+            }
         }
     }
 
@@ -277,47 +312,49 @@ impl Reader<'_> {
 /// What the contract says for every item.
 struct Defaults {
     builder: Line,
-    review: Line,
+    review: Vec<Line>,
     fallback: Vec<Line>,
 }
 
-/// What the `Builder`, `Review` and `Fallback` lines that `field` matches say; the last of each
-/// counts, and one not there says nothing.
-fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> [&'a str; 3] {
-    let mut out = [""; 3];
+/// What the lines of the roles that `field` matches say; the last of each counts, and one not there
+/// says nothing.
+fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> Specs {
+    let mut out = Specs::default();
     for found in lines.filter_map(|l| field.captures(l.trim_end_matches('\r'))) {
         let (Some(word), Some(spec)) = (found.get(1), found.get(2)) else {
             continue;
         };
-        let word = match word.as_str() {
-            EARLIER_BUILDER => BUILDER,
-            word => word,
-        };
-        if let Some(at) = [BUILDER, REVIEW, FALLBACK].iter().position(|w| *w == word) {
-            out[at] = spec.as_str();
+        if let Some(role) = Role::named(word.as_str()) {
+            spec.as_str().trim().clone_into(&mut out[role as usize]);
         }
     }
     out
 }
 
-/// The words of the lines that say who builds, who reviews and what takes over, as written: empty
-/// where there is no line, and each fallback on its own.
+/// The words of the lines that say who builds, who reviews and how, and what takes over, as
+/// written: empty where there is no line, and each Reviewer and fallback on its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Written {
     pub builder: String,
-    pub review: String,
+    pub review: Vec<String>,
     pub fallback: Vec<String>,
+    pub reviewing: String,
+    pub review_rounds: String,
+    pub review_message: String,
 }
 
 impl Written {
-    fn of([builder, review, fallback]: [&str; 3]) -> Self {
+    fn of([builder, review, fallback, reviewing, review_rounds, review_message]: Specs) -> Self {
+        let each = |spec: &str, entries: Vec<std::ops::Range<usize>>| {
+            entries.into_iter().map(|at| spec[at].to_owned()).collect()
+        };
         Self {
-            builder: builder.trim().to_owned(),
-            review: review.trim().to_owned(),
-            fallback: fallback_entries(fallback)
-                .into_iter()
-                .map(|at| fallback[at].to_owned())
-                .collect(),
+            builder,
+            review: each(&review, review_entries(&review)),
+            fallback: each(&fallback, fallback_entries(&fallback)),
+            reviewing,
+            review_rounds,
+            review_message,
         }
     }
 
@@ -333,9 +370,20 @@ impl Written {
         Self::of(fields(&ITEM_FIELD, item.body.iter().map(String::as_str)))
     }
 
-    /// Whether somebody reviews; `None` when no line says.
-    fn reviews(&self) -> Option<bool> {
-        (!self.review.is_empty()).then(|| self.review != "none")
+    /// Whether the line says that nobody reviews.
+    #[must_use]
+    pub fn is_unreviewed(&self) -> bool {
+        self.review == [NOBODY]
+    }
+
+    /// How many review; `None` when no line says.
+    fn reviews(&self) -> Option<usize> {
+        let count = if self.is_unreviewed() {
+            0
+        } else {
+            self.review.len()
+        };
+        (!self.review.is_empty()).then_some(count)
     }
 }
 
@@ -413,7 +461,7 @@ pub fn assigned(plan: &Plan) -> (Assigned, Vec<(usize, Assigned)>) {
     };
     let mut left = 0;
     let mut items = Vec::new();
-    for item in plan.items.iter().filter(|i| i.state == ItemState::Open) {
+    for item in plan.items.iter().filter(|i| i.is_open_work()) {
         let own = Written::by_item(item);
         let mut here = Assigned::default();
         if let Some(competition) = &item.competition {
@@ -426,7 +474,7 @@ pub fn assigned(plan: &Plan) -> (Assigned, Vec<(usize, Assigned)>) {
         } else {
             here.coordinator = 1;
         }
-        here.reviewers = usize::from(own.reviews().or(all.reviews()).unwrap_or(false));
+        here.reviewers = own.reviews().or(all.reviews()).unwrap_or(0);
         shift.builders += here.builders;
         shift.reviewers += here.reviewers;
         shift.judges += here.judges;
@@ -456,13 +504,15 @@ pub fn of(
         misread: Vec::new(),
     };
     reader.shift(&plan.contract);
-    let [builder, review, fallback] = fields(&PLAN_FIELD, plan.contract.lines());
+    let said = fields(&PLAN_FIELD, plan.contract.lines());
+    reader.how_reviewed(None, &said);
+    let [builder, review, fallback, ..] = said;
     let defaults = Defaults {
-        builder: reader.read(None, BUILDER, builder),
-        review: reader.read(None, REVIEW, review),
-        fallback: reader.fallbacks(None, fallback),
+        builder: reader.read(None, BUILDER, &builder),
+        review: reader.reviewers(None, &review),
+        fallback: reader.fallbacks(None, &fallback),
     };
-    for item in plan.items.iter().filter(|i| i.state == ItemState::Open) {
+    for item in plan.items.iter().filter(|i| i.is_open_work()) {
         reader.item(item, &defaults);
     }
     (reader.placed, reader.misread)
@@ -596,7 +646,7 @@ Fallback: codex; cursor as no character
                     says(&[(Own, r#"claude model opus as "Ada" (k3x9) with lib/web"#)])
                 ),
                 (
-                    Place::Reviewer,
+                    Place::Reviewer(1),
                     Some(2),
                     says(&[(Plan, r#"codex as "Bo; then" (b2b2)"#)])
                 ),
@@ -633,6 +683,50 @@ Fallback: codex; cursor as no character
         assert!(misread[1].to_string().starts_with("item 1, Builder: "));
         let item_1 = |p: &&Placed| p.item.as_ref().is_some_and(|i| i.number == 1);
         assert_eq!(placed.iter().filter(item_1).count(), 0);
+    }
+
+    #[test]
+    fn each_of_an_items_reviewers_leans_on_the_plans_one_of_its_number() {
+        use Origin::{Assignment as Own, Plan};
+        let (placed, misread) = read("# P\n\nReview: codex; claude model opus\n\n## Items\n\n- [ ] **1. A.**\n- [ ] **2. B.**\n  - Review: cursor; as \"Ada\" (k3x9); codex\n- [ ] **3. C.**\n  - Review: none\n- [ ] **4. D.**\n  - Review: vim; codex\n");
+        let of = |item: usize| -> Vec<(Place, Vec<(Origin, String)>)> {
+            told(&placed)
+                .into_iter()
+                .filter(|(_, at, _)| *at == Some(item))
+                .map(|(place, _, lines)| (place, lines))
+                .collect()
+        };
+        let said = |from, words: &str| (from, words.to_owned());
+        let opus = said(Plan, "claude model opus");
+        assert_eq!(
+            of(1),
+            [
+                (Place::Reviewer(1), vec![said(Plan, "codex")]),
+                (Place::Reviewer(2), vec![opus.clone()]),
+            ]
+        );
+        assert_eq!(
+            of(2),
+            [
+                (
+                    Place::Reviewer(1),
+                    vec![said(Own, "cursor"), said(Plan, "codex")]
+                ),
+                (
+                    Place::Reviewer(2),
+                    vec![said(Own, "as \"Ada\" (k3x9)"), opus.clone()]
+                ),
+                (Place::Reviewer(3), vec![said(Own, "codex")]),
+            ]
+        );
+        assert_eq!(of(3), []);
+        // One that cannot be read leaves the others where they are.
+        assert_eq!(
+            of(4),
+            [(Place::Reviewer(2), vec![said(Own, "codex"), opus])]
+        );
+        assert_eq!(misread.len(), 1);
+        assert_eq!((misread[0].line, misread[0].entry), ("Review", Some(1)));
     }
 
     #[test]

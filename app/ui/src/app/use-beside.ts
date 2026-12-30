@@ -9,13 +9,13 @@ import { matchPath } from "react-router";
  * steps into the panel, as a click on one of its links does.
  */
 export const useBeside = (): ((onBehalf: OnBehalf) => void) => {
-  const { open, expanded, toggleExpanded } = useChatPanel();
+  const { open, shrink } = useChatPanel();
   return useCallback(
     ({ agent }) => {
       if (agent === null) return;
       if (matchPath(SESSIONS_PAGE_PATHS.session, window.location.pathname)?.params.sessionId === agent.sessionId) open({ sessionId: agent.sessionId });
-      else if (expanded) toggleExpanded();
+      else shrink();
     },
-    [open, expanded, toggleExpanded],
+    [open, shrink],
   );
 };

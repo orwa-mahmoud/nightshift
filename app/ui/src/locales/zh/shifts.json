@@ -17,7 +17,8 @@
     "ended": "已完成",
     "not-armed": "未开始",
     "unfinished": "未完成",
-    "gone": "无人工作"
+    "gone": "无人工作",
+    "stopping": "正在停止"
   },
   "item": {
     "notStarted": "未开始",
@@ -80,7 +81,13 @@
       "changes-requested": "要求修改"
     },
     "nothingFound": "审阅者没有发现需要修改的地方。",
-    "page": "阅读完整审阅"
+    "page": "阅读完整审阅",
+    "rounds": {
+      "round": "第 {{number}} 轮",
+      "passed": "通过：{{total}} 位中有 {{approved}} 位批准",
+      "against": "未通过：{{total}} 位中有 {{approved}} 位批准",
+      "inReview": "审阅第 {{number}} 轮"
+    }
   },
   "itemCount": "已完成 {{ticked}}/{{total}}",
   "notFiled": "尚未归档",
@@ -132,11 +139,11 @@
     "messagePlaceholder": "班次需要知道什么？",
     "send": "发送",
     "openReceipt": "打开回执",
-    "stopBody": "每个智能体做完手上的步骤后停止。未完成的条目保持不变，你可以在这里继续这个班次。",
+    "stopBody": "正在运行的命令会先完成，不会开始新的工作。未完成的事项保持打开，所有代理离开后，你可以在这里恢复班次。",
     "stopClosedBody": "已经没有未完成的条目。班次停止后，就可以归档。",
     "stopAgent": "停止这个智能体",
     "stopAgentTitle": "停止{{who}}？",
-    "stopAgentBody": "只有这个智能体停止。班次和其他智能体继续工作，由协调者决定谁接手这个条目。",
+    "stopAgentBody": "只有这个代理会停止，并先完成正在运行的命令。班次和其他代理继续工作，由协调者决定谁接手该事项。",
     "stopTitle": "停止班次 {{title}}？",
     "stopsWith": "一起停止的有：{{agents}}。"
   },
@@ -182,14 +189,21 @@
       "revival": "恢复工作",
       "decision-parked": "决定已搁置",
       "decision-answered": "决定已回答",
-      "clock-out": "已下班"
+      "clock-out": "已下班",
+      "item-closed": "所有者标记为早已完成",
+      "item-taken-back": "所有者撤回了标记",
+      "item-added": "添加了条目",
+      "item-changed": "更改了条目",
+      "item-moved": "条目移出列表",
+      "item-removed": "移除了条目"
     },
     "roles": {
       "coordinator": "协调者",
       "builder": "构建者",
       "reviewer": "审阅者",
       "candidate": "构建者 {{lane}}",
-      "judge": "评委 {{lane}}"
+      "judge": "评委 {{lane}}",
+      "helper": "助手"
     },
     "glance": {
       "workers": "谁在做什么",
@@ -382,7 +396,6 @@
     "watchmanOn": "已开启，每 {{minutes}} 分钟检查一次",
     "watchmanDoes": "{{agent}} 停止时会重新启动它",
     "watchmanOff": "已在设置中关闭",
-    "answered": "已回答 {{answered}}/{{total}}",
     "noDate": "未记录日期"
   },
   "tabs": {
@@ -410,6 +423,7 @@
     "found": "发现于 {{when}}"
   },
   "listColumns": {
+    "file": "文件",
     "number": "序号",
     "item": "条目",
     "state": "状态",
@@ -725,7 +739,8 @@
     "armed": "工作中",
     "stopped": "已停止",
     "ended": "已结束",
-    "not-armed": "未开始"
+    "not-armed": "未开始",
+    "stopping": "正在停止"
   },
   "emptyArchivedTitle": "全部收尾完成",
   "emptyArchived": "这个项目的所有班次都已归档。",
@@ -740,11 +755,24 @@
       "coordinator_other": "{{count}} 个协调者",
       "builder_other": "{{count}} 个构建者",
       "reviewer_other": "{{count}} 个审阅者",
-      "judge_other": "{{count}} 个评委"
+      "judge_other": "{{count}} 个评委",
+      "helper_other": "{{count}} 个助手"
     },
     "nobody": "此刻没有人在工作。",
     "subagents_other": "另有 {{count}} 个子智能体",
     "itemUnknown": "尚未记录每个子智能体在处理哪个条目。"
+  },
+  "stopping": {
+    "lead": "正在运行的命令会先完成，不会开始新的工作。所有人离开后，班次即暂停。",
+    "leadAgent": "它正在运行的命令会先完成，不会开始新的工作。",
+    "command": "{{who}}正在等待一条已运行 {{time}} 的命令：",
+    "turn": "{{who}}没有正在运行的命令，本轮结束后即离开。",
+    "conversation": "你在 {{host}} 上的对话",
+    "theirs": "你打开的对话只有你能中断：请在那里按“停止”。",
+    "now": "立即停止",
+    "nowTitle": "不再等待，立即停止？",
+    "cutsOff": "这会中断正在运行的命令，可能只完成一半：",
+    "nowIdle": "没有正在运行的命令。代理会在本轮结束前被终止。"
   },
   "pause": {
     "why": {
@@ -864,7 +892,24 @@
     "askMessage": "从应用归档班次没有完成。\n\n班次：{{shift}}\n命令：{{command}}\n归档命令的输出：\n{{said}}\n仍在原来的位置：{{left}}\n\n请找出原因并修好。改动之前先询问，按我的设置来。若这是 Nightshift 的缺陷或无法修复，请用 problem.report 写一份报告。",
     "reportHappened": "从应用归档班次没有完成。班次：{{shift}}",
     "reportSteps": "命令是 {{command}}。仍在原来的位置：{{left}}",
-    "reportFailed": "从应用归档班次没有完成。"
+    "reportFailed": "从应用归档班次没有完成。",
+    "worktree": {
+      "about": "此班次工作过且仍有内容的文件夹：",
+      "runs": "从此文件夹运行：",
+      "files": "未提交或被 Git 忽略的文件，会随文件夹一起丢失：",
+      "commits": "不在任何分支上的提交：",
+      "ask": "如何处理此文件夹？",
+      "shutDown": "关闭并归档",
+      "deleteToo": "同时删除文件",
+      "toBranch": "将提交放到分支上",
+      "keep": "归档并保留文件夹",
+      "stays": "归档后此文件夹会保留。",
+      "staysSet": "此文件夹会保留：你的设置会保留工作树。",
+      "reading": "正在查看此班次工作过的文件夹…",
+      "unread": "无法查看此班次工作过的文件夹。其中有内容的文件夹会保留。"
+    },
+    "frees_other": "会移除它的 {{count}} 个文件夹，腾出 {{size}}。分支和提交会保留。",
+    "freesNothing": "不会移除文件夹，因此不会腾出空间。"
   },
   "acceptItems": {
     "label": "全部接受",
@@ -903,5 +948,79 @@
     "title": "重置这个班次？",
     "body": "它会停止并失去截止时间。条目、回执、决定和工作都会保留，再次启动会从原处继续。"
   },
-  "openPlans": "打开计划"
+  "openPlans": "打开计划",
+  "pausedMenu": {
+    "label": "{{title}} 的更多操作",
+    "hint": "归档或删除",
+    "archive": "仍要归档",
+    "delete": "删除班次"
+  },
+  "itemMark": {
+    "mark": "标记为早已完成",
+    "takeBack": "其实还没完成",
+    "about": "如果这项早已完成，请标记它，智能体就不会再处理。",
+    "marked": "你已将此条目标记为早已完成。在班次归档之前可以撤回。"
+  },
+  "deleting": {
+    "label": "删除班次",
+    "title": "删除“{{title}}”？",
+    "goes": "班次的文件夹将永久删除：其中的合同、条目、回执、证据、决定、发现项和日志。",
+    "open": "以下内容仍未了结，会一并删除：",
+    "openKinds": {
+      "items": "条目：{{number}}",
+      "decisions": "决定：{{number}}",
+      "findings": "发现项：{{number}}"
+    },
+    "archiveInstead": "如需保留其中任何内容，请改为归档班次。",
+    "atWork": "仍有人在处理这个班次。请先停止它，再删除。",
+    "also": "同时删除它的工作",
+    "alsoHint": "只会删除你勾选的内容。",
+    "onBranch": "在分支 {{branch}} 上",
+    "uncommitted": "这些更改没有提交到任何地方：",
+    "uncommittedGo": "删除未提交的工作",
+    "uncommittedFirst": "其中有未提交的工作。请先勾选那一项。",
+    "worktreeGo": "删除工作树",
+    "merged": "已合并到 {{into}}，不会丢失任何内容。",
+    "lost": "未合并。会随之丢失的提交：{{number}}。",
+    "safe": "未合并，但其所有提交都在另一个分支上。",
+    "branchGo": "删除分支",
+    "worktreeFirst": "它的工作树仍在使用它。请先勾选工作树。",
+    "stays": "保留的内容",
+    "staysFolder": "文件夹",
+    "staysBranch": "分支",
+    "staysMerged": "{{branch}} 的工作，保留在 {{into}} 中",
+    "confirm": "输入班次名称 {{name}} 以启用按钮"
+  },
+  "itemMenu": {
+    "toDraft": "移为草稿",
+    "toPlan": "移到计划",
+    "doDraft": "移动",
+    "takesOff": "{{names}} 正在处理此条目，会先被停止。",
+    "atWork": "正在处理：{{names}}",
+    "goesOn": "协调者正在处理此条目，会按您改动后的列表继续工作。"
+  },
+  "later": {
+    "added": "后来添加",
+    "changed": "后来更改",
+    "created": "创建于",
+    "modified": "上次更改",
+    "by": "由 {{who}}",
+    "byHand": "在文件中编辑",
+    "wentTo": {
+      "draft": "现为草稿：{{name}}",
+      "plan": "现在计划“{{name}}”中"
+    }
+  },
+  "helper": {
+    "title": "助手",
+    "noticed": "发现智能体",
+    "itemUnknown": "条目未知",
+    "since": "自 {{time}} 起工作中",
+    "ends": {
+      "finished": "已完成",
+      "failed": "失败",
+      "unknown": "已结束，方式未知"
+    },
+    "tokensUnknown": "词元数未知"
+  }
 }

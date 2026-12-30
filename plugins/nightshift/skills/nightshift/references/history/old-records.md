@@ -15,6 +15,10 @@ the name that the entry and the shift's records give, and the parking lot become
 the files. Do not make those files by hand, and ask the owner nothing about one that is still open: it is
 listed as open, and the owner answers it when they want to.
 
+It gives each entry of a snag log a snag file of its own the same way: live shifts, the project's log,
+and archived shifts. The log becomes the page that links to the files. Text that is no snag stays in the
+log and is named. Do not make those files by hand.
+
 History cleanup runs these steps first for a filed folder that has no history entry. The same
 steps, for that folder.
 

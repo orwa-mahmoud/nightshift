@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use crate::judging::{
     listed, Ballot, Candidates, Finding, Judging, Outcome, Reason, Revisions, Round, Vote,
 };
+use crate::words::counted;
 
 /// How much of a revision is shown, and the least of it that names one.
 const SHOWN: usize = 10;
@@ -64,10 +65,6 @@ pub fn read_examined(text: &str, on_offer: &Candidates) -> Result<Candidates, St
         }
     }
     Ok(out)
-}
-
-fn counted(many: usize, one: &str) -> String {
-    format!("{many} {one}{}", if many == 1 { "" } else { "s" })
 }
 
 impl Vote {

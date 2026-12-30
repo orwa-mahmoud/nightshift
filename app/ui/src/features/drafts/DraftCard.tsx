@@ -37,7 +37,7 @@ export const DraftCard = ({ draft, drafts, labels, onPriority, pick, actions }: 
       <Group gap={8} wrap="nowrap" align="flex-start" justify="space-between">
         <Group gap={8} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
           {draft.kind === DRAFT_KINDS.idea ? <IconBulb size={18} color="var(--mantine-color-yellow-6)" style={{ flex: "none", marginTop: 2 }} /> : <IconFileDescription size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />}
-          <CardTitle fw={600} lineClamp={3}>
+          <CardTitle fw={600}>
             <InlineText text={draft.title} />
           </CardTitle>
         </Group>

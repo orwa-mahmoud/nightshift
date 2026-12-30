@@ -117,7 +117,7 @@ describe("the same seating however the moment is reached", () => {
   const all = [...SIX_EVENTS, ...COMPETITION.filter((event) => event.kind !== "start").map((event) => ({ ...event, itemId: `x${event.itemId ?? ""}`, id: `x${event.id}` }))];
   const times = [...new Set(all.map((event) => Date.parse(event.at)))].sort((left, right) => left - right);
   const drawn = (events: readonly TimelineEvent[], at: number) => {
-    const cast = castOf(events, [], { host: "claude", model: "claude-opus-5-5" });
+    const cast = castOf(events, [], { host: "claude", connection: null, model: "claude-opus-5-5" });
     const { actors, desks } = stageAt(floorAt(SIX_ITEMS, events, at), cast, at);
     return { desks, seated: actors.filter((actor) => actor.seat !== null).map(({ figureId, workerId, seat }) => ({ figureId, workerId, seat })) };
   };
@@ -156,7 +156,7 @@ describe("the same seating however the moment is reached", () => {
 });
 
 describe("what the records of a seat say about it", () => {
-  const stretch = (from: string, role: CastSeat["role"], number: number | null): CastSeat => ({ from: on(from) / 1000, to: null, itemId: ITEM, role, number, host: "claude", model: "claude-opus-5-5", subagent: false });
+  const stretch = (from: string, role: CastSeat["role"], number: number | null): CastSeat => ({ from: on(from) / 1000, to: null, itemId: ITEM, role, number, host: "claude", connection: null, model: "claude-opus-5-5", subagent: false });
 
   it("names the role, the candidate and the character of each agent, and no character where the archive has none", () => {
     const seats = [{ ...stretch("06:05", "builder", 1), character: { name: "Inspector", mark: "I" } }, stretch("06:05", "builder", 2)];

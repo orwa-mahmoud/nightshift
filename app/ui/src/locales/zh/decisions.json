@@ -1,8 +1,7 @@
 {
   "table": "决定",
   "columns": {
-    "project": "项目",
-    "shift": "班次",
+    "where": "位置",
     "item": "条目",
     "status": "状态",
     "labels": "优先级和标签"
@@ -60,10 +59,12 @@
   "card": {
     "question": "问题",
     "options": "可选项",
+    "reasons": "决定的缘由",
     "answer": "回答",
     "by": "回答者",
     "answered": "已回答",
     "parkedOn": "搁置于 {{when}}",
+    "decidedOn": "决定于 {{when}}",
     "answeredOn": "回答于 {{when}}",
     "answeredBy": "{{who}}",
     "answeredUnknown": "已回答，时间未记录",
@@ -75,6 +76,19 @@
     "moved": "已移至项目的决定",
     "default": "默认选择：",
     "openItem": "打开条目"
+  },
+  "maker": {
+    "by": "由 {{name}} 决定",
+    "recorded": "由 {{name}} 记录",
+    "asked": "应 {{person}} 的要求，由 {{name}} 决定",
+    "confirmed": "由 {{name}} 批准",
+    "unconfirmed": "尚未确认",
+    "anAgent": "某个智能体",
+    "aPerson": "某人",
+    "kind": {
+      "person": "人",
+      "agent": "智能体"
+    }
   },
   "emptyFound": "没有决定符合你的选择。",
   "unread": "无法读取以下项目的决定：{{names}}",
@@ -105,7 +119,8 @@
     "none": "这里没有决定提到这一项。",
     "daysReversed": "这一天早于起始日期。",
     "clearAll": "清除所有筛选",
-    "gone": "已不在列表中"
+    "gone": "已不在列表中",
+    "decidedBy": "决定者"
   },
   "sort": {
     "parked": "创建时间",

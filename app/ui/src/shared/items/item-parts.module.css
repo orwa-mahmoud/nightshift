@@ -1,0 +1,103 @@
+/* What an item says beside what to build: its name, what it says and its pencil, in columns that line up. */
+.lines {
+  display: flex;
+  flex-direction: column;
+  border-block-start: 1px solid var(--mantine-color-default-border);
+  padding-block-start: 6px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, max-content) auto;
+  column-gap: var(--mantine-spacing-sm);
+  align-items: start;
+  padding: 4px 6px;
+  margin-inline: -6px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.line:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.opened,
+.opened:hover {
+  background: var(--mantine-color-default-hover);
+  margin-block: 6px;
+  padding: 8px 10px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 22px;
+  color: var(--mantine-color-dimmed);
+}
+
+.name svg {
+  flex: none;
+}
+
+.says {
+  min-inline-size: 0;
+  min-block-size: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* Quiet until its line is under the pointer or it has the focus; always there to touch. */
+.change {
+  justify-self: start;
+}
+
+@media (hover: hover) {
+  .change {
+    opacity: 0.45;
+  }
+
+  .line:hover .change,
+  .change:focus-visible,
+  .opened .change {
+    opacity: 1;
+  }
+}
+
+.editor {
+  grid-column: 1 / -1;
+  padding-block-start: 4px;
+}
+
+/* A budget's two limits, side by side where there is room. */
+.limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--mantine-spacing-md);
+  padding-block-start: 6px;
+}
+
+.limit {
+  border-inline-start: 2px solid var(--mantine-color-default-border);
+  padding-inline-start: var(--mantine-spacing-sm);
+}
+
+.number {
+  flex: 1 1 9rem;
+  max-inline-size: 13rem;
+}
+
+@media (max-width: 36em) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .says {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

@@ -1,8 +1,10 @@
-ns decide — answer one parked decision.
+ns decide — answer one parked decision, or record one the person made in a conversation.
 
   ns decide [--project DIR] <id> approve|reject|answer|follow-up|later|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--draft] [--submission ID]
   ns decide [--project DIR] <id> wait [--seconds N]
   ns decide [--project DIR] <id> dismiss
+  ns decide [--project DIR] record --title TEXT --decision TEXT [--why TEXT] [--rejected TEXT]
+            [--asked-to-choose] [--by NAME] [--priority NAME] [--tags NAME,NAME] [--conversation ID]
   ns decide [--project DIR] <id> label [--priority NAME] [--tags NAME,NAME]
 
 Sets that decision's status, by and answered, and appends the note under a new
@@ -41,6 +43,19 @@ seconds (540 when not named), printing `ok waiting <id>`.
 
 dismiss puts a notice aside: it leaves the lists of what is open, and its record
 stays. A question is refused, since it needs an answer.
+
+record writes down a decision made in a conversation: what it is about, what was decided,
+why, and what was turned down. Without --asked-to-choose the person decided, and the record
+says the agent recorded it for them, naming the agent by its program and model when the
+host's records name them. With --asked-to-choose the agent decided, because the
+person asked it to choose. When Sign what I do is on, a click or a bound chat yes signs the
+answer as the person; with no clear yes the answer is saved and the agent signs that it recorded
+it for them. Ask with ns sign-ask before a chat yes. It goes to the decisions of the shift NIGHTSHIFT_SHIFT
+names, or of the one at work in that conversation, else to the project's own, answered, by
+the person; decided-by the agent when --asked-to-choose, with the conversation it was made in: the one this command runs in, or the one
+--conversation names where the agent tells a command of none. The same decision
+recorded twice is there once. A later change of mind is an answer to it: ns decide <id>
+answer --note.
 
 label sets the decision's priority or its tags, answered or not, by the key or
 the name ns catalog-index --catalog priorities (or tags) lists; an empty value

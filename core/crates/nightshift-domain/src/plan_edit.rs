@@ -15,19 +15,22 @@ use regex::Regex;
 use crate::plan_records::PlanItem;
 use crate::worker_seats::Role;
 use crate::{
-    agent_edit, competition, competition_edit, item_order, line_ends, plan, plan_records, punch,
+    agent_edit,
+    budget::{self, BudgetError},
+    competition, competition_edit, evidence, item_order, line_ends, plan, plan_records, punch,
     repositories, shift_choices, side_by_side,
 };
 use item_body::{lead_of, rewritten};
-use sections::{gates, section};
+use sections::{gates, move_section, opening, rename_section, section};
 
 pub use item_body::{
     body_text, item_sections, names_a_check, parts, template_fields, template_own_parts, Part,
     Parts, Section,
 };
 pub(crate) use sections::section_at;
-pub(crate) use sections::NO_GATES;
-pub use sections::{lacks, section_names, section_text, Lack};
+pub use sections::{
+    lacks, opening_text, reads_by_shift, section_names, section_text, Lack, GATES, NO_GATES,
+};
 
 const INDENT: &str = "  ";
 
@@ -278,8 +281,8 @@ pub enum Edit {
     NoCompetition {
         id: String,
     },
-    /// Who builds, reviews and takes over every item that names nobody, as the contract's own
-    /// lines say it; empty words take a line off.
+    /// Who builds, reviews and takes over every item that names nobody, and how its Reviewers agree,
+    /// as the contract's own lines say it; empty words take a line off.
     Roles {
         set: Vec<(Role, String)>,
     },
@@ -291,10 +294,21 @@ pub enum Edit {
     Gates {
         commands: Vec<String>,
     },
-    /// The text under one heading of its contract; an empty one takes the section out.
+    /// The text under one heading of its contract; an empty one takes the section out. `rename`
+    /// gives it another heading.
     Section {
         heading: String,
         text: String,
+        rename: Option<String>,
+    },
+    /// The text above the first section of its contract.
+    Opening {
+        text: String,
+    },
+    /// A section of its contract to another place, counted from 1.
+    MoveSection {
+        heading: String,
+        place: usize,
     },
 }
 
@@ -361,8 +375,112 @@ fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
         }),
         Edit::Shift { set } => change_shift_lines(text, set),
         Edit::Gates { commands } => gates(text, commands),
-        Edit::Section { heading, text: to } => section(text, heading, to),
+        Edit::Section {
+            heading,
+            text: to,
+            rename,
+        } => {
+            let written = match rename {
+                Some(to_heading) => rename_section(text, heading, to_heading)?,
+                None => text.to_owned(),
+            };
+            let name = rename.as_deref().unwrap_or(heading);
+            section(&written, name, to)
+        }
+        Edit::Opening { text: to } => opening(text, to),
+        Edit::MoveSection { heading, place } => move_section(text, heading, *place),
     }
+}
+
+/// `parts` as the plan's lines hold them: the files it touches each as a path, a budget that can
+/// be measured, and Evidence written from its parts when those are given.
+fn written_parts(parts: &Parts, body: &[String]) -> Result<Parts, Refused> {
+    if parts.budget.is_some() && parts.limits.is_some() {
+        return Err(Refused::Invalid(
+            "Give the budget as words or as limits, not both.".to_owned(),
+        ));
+    }
+    if parts.evidence.is_some() && parts.shows.is_some() {
+        return Err(Refused::Invalid(
+            "Give what shows the item as words or as its parts, not both.".to_owned(),
+        ));
+    }
+    let touches = parts.touches.as_ref();
+    let budget = match &parts.limits {
+        Some(None) => Some(String::new()),
+        Some(Some(limits)) => Some(limits.checked().map_err(Refused::Invalid)?.words()),
+        None => parts.budget.as_ref().map(|said| line_ends::one_line(said)),
+    };
+    if budget
+        .as_ref()
+        .is_some_and(|said| !said.is_empty() && budget::parse(said) == Err(BudgetError::Invalid))
+    {
+        return Err(Refused::Invalid(budget::SHAPE.to_owned()));
+    }
+    if let Some(said) = budget.as_ref().filter(|said| !said.is_empty()) {
+        if let Ok(parsed) = budget::parse(said) {
+            parsed.checked().map_err(Refused::Invalid)?;
+        }
+    }
+    let evidence = match &parts.shows {
+        Some(None) => Some(String::new()),
+        Some(Some(shows)) => Some(shows_written(body, shows)?),
+        None => parts.evidence.clone(),
+    };
+    Ok(Parts {
+        touches: touches
+            .map(|said| side_by_side::words(&side_by_side::typed(said)))
+            .transpose()
+            .map_err(Refused::Invalid)?,
+        budget,
+        evidence,
+        shows: None,
+        limits: None,
+        receipt: parts.receipt.as_ref().map(|said| line_ends::one_line(said)),
+        priority: parts
+            .priority
+            .as_ref()
+            .map(|said| line_ends::one_line(said)),
+        ..parts.clone()
+    })
+}
+
+/// The Evidence line for `shows`: the line as it stands when the parts are unchanged, else the
+/// words as they stand when those are unchanged, then each kind as `kind: <key>`.
+fn shows_written(body: &[String], shows: &evidence::Shows) -> Result<String, Refused> {
+    if shows.kinds.is_empty() && shows.words.trim().is_empty() {
+        return Ok(String::new());
+    }
+    for key in &shows.kinds {
+        if !crate::catalog::key_valid(key) {
+            return Err(Refused::Invalid(format!(
+                "{key} is not a key of the evidence catalog."
+            )));
+        }
+    }
+    let now = parts(body).evidence;
+    if now
+        .as_ref()
+        .is_some_and(|said| evidence::shows(said) == *shows)
+    {
+        return Ok(now.unwrap_or_default());
+    }
+    Ok(evidence::shows_kept(now.as_deref(), shows))
+}
+
+/// The lines under an item with Receipt and Priority as `parts` asks; a part left out stays.
+fn with_named(body: Vec<String>, parts: &Parts) -> Vec<String> {
+    let mut body = body;
+    if let Some(receipt) = &parts.receipt {
+        let line = (!receipt.trim().is_empty()).then(|| format!("- Receipt: {}", receipt.trim()));
+        body = with_line(&body, "Receipt", line);
+    }
+    if let Some(priority) = &parts.priority {
+        let line =
+            (!priority.trim().is_empty()).then(|| format!("- Priority: {}", priority.trim()));
+        body = with_line(&body, "Priority", line);
+    }
+    body
 }
 
 fn add(
@@ -374,7 +492,8 @@ fn add(
 ) -> Result<String, Refused> {
     let title = titled(title, next_number(text)).map_err(Refused::Invalid)?;
     let mut block = format!("\n- [ ] **{title}** <!-- id: {id} -->\n");
-    for line in rewritten(&[], parts) {
+    let written = written_parts(parts, &[])?;
+    for line in with_named(rewritten(&[], &written), &written) {
         block.push_str(&line);
         block.push('\n');
     }
@@ -402,7 +521,9 @@ fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<St
             block[0] = retitled(&block[0], &now, &new, id);
         }
     }
-    block.extend(rewritten(&lines.all[range.start + 1..range.end], parts));
+    let body = &lines.all[range.start + 1..range.end];
+    let written = written_parts(parts, body)?;
+    block.extend(with_named(rewritten(body, &written), &written));
     lines.all.splice(range, block);
     Ok(lines.text())
 }
@@ -449,13 +570,8 @@ fn with_line(body: &[String], name: &str, line: Option<String>) -> Vec<String> {
 
 fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
     with_body(text, id, |body| {
-        if files.iter().any(|f| !side_by_side::is_path(f)) {
-            return Err(Refused::Invalid(
-                "each file an item touches is a path in the project, such as src/app.ts or docs/"
-                    .into(),
-            ));
-        }
-        let line = (!files.is_empty()).then(|| side_by_side::line(files));
+        let words = side_by_side::words(files).map_err(Refused::Invalid)?;
+        let line = (!files.is_empty()).then(|| format!("- {}: {words}", side_by_side::TOUCHES));
         Ok(with_line(body, side_by_side::TOUCHES, line))
     })
 }
@@ -619,7 +735,7 @@ pub fn item_written(text: &str, id: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::item_body::{tells, template_fields};
-    use super::sections::{lacks, section_names, section_text, Lack};
+    use super::sections::{lacks, opening_text, reads_by_shift, section_names, section_text, Lack};
     use super::*;
     use crate::judging::Strategy;
 
@@ -631,6 +747,42 @@ mod tests {
 
     fn done(text: &str, edit: &Edit) -> String {
         apply(text, edit).expect("the edit is made")
+    }
+
+    #[test]
+    fn the_files_and_the_budget_of_an_item_are_written_so_they_can_be_read_and_wrong_ones_are_not()
+    {
+        let change = |touches: &str, budget: &str| Edit::Change {
+            id: "la1p".into(),
+            title: None,
+            parts: Parts {
+                touches: Some(touches.to_owned()),
+                budget: Some(budget.to_owned()),
+                ..Parts::default()
+            },
+        };
+        let changed = done(PLAN, &change("src/lamp.rs, docs/", "soft 30m, hard 45m"));
+        let back = plan_records::plan("", &changed, None);
+        assert_eq!(
+            side_by_side::files(&back.items[0]),
+            ["src/lamp.rs", "docs/"]
+        );
+        assert!(budget::parse(&punch::item_budget(&changed, "Light the lamp.")).is_ok());
+        let said = parts(&back.items[0].body);
+        assert_eq!(said.touches.as_deref(), Some("src/lamp.rs, docs/"));
+        assert_eq!(said.budget.as_deref(), Some("soft 30m, hard 45m"));
+        assert_eq!(
+            said.what,
+            parts(&plan_records::plan("", PLAN, None).items[0].body).what
+        );
+        assert_eq!(done(&changed, &change("", "")), PLAN);
+        for (touches, budget) in [("the lamp", ""), ("", "about an hour")] {
+            let refused = apply(PLAN, &change(touches, budget));
+            assert!(
+                matches!(refused, Err(Refused::Invalid(_))),
+                "{touches}{budget}"
+            );
+        }
     }
 
     #[test]
@@ -659,7 +811,7 @@ mod tests {
                 what: Some("- Make it shine\n  all night.".to_owned()),
                 verify: Some("it shines\nfrom the pier".to_owned()),
                 evidence: Some("`lamp.png`".to_owned()),
-                commit: None
+                ..Parts::default()
             }
         );
 
@@ -926,6 +1078,7 @@ mod tests {
         let edit = |heading: &str, text: &str| Edit::Section {
             heading: heading.into(),
             text: text.into(),
+            rename: None,
         };
         let site = done(PLAN, &edit("site", "- Stay ashore."));
         assert_eq!(site, PLAN.replace("Stay in the harbour", "Stay ashore"));
@@ -940,6 +1093,104 @@ mod tests {
             apply(PLAN, &edit("Site", "## Items")),
             Err(Refused::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn a_section_is_renamed_moved_and_the_opening_changed_and_the_rest_stays() {
+        let edit = |heading: &str, text: &str| Edit::Section {
+            heading: heading.into(),
+            text: text.into(),
+            rename: None,
+        };
+        let opened = done(
+            PLAN,
+            &Edit::Opening {
+                text: "The harbour at night.".into(),
+            },
+        );
+        assert_eq!(opening_text(&opened), "The harbour at night.");
+        assert_eq!(opened.lines().next(), PLAN.lines().next());
+        assert_eq!(
+            section_text(&opened, "Site").as_deref(),
+            Some("- Stay in the harbour.")
+        );
+        assert_eq!(
+            opened.replace("The harbour at night.", "The contract."),
+            PLAN
+        );
+        let renamed = done(
+            PLAN,
+            &Edit::Section {
+                heading: "Site".into(),
+                text: "- Stay in the harbour.".into(),
+                rename: Some("Harbour".into()),
+            },
+        );
+        assert_eq!(section_names(&renamed), ["Harbour", "Gates"]);
+        assert_eq!(
+            section_text(&renamed, "Harbour").as_deref(),
+            Some("- Stay in the harbour.")
+        );
+        assert!(renamed.contains("## After\n\nNotes.\n"));
+        let moved = done(
+            PLAN,
+            &Edit::MoveSection {
+                heading: "Gates".into(),
+                place: 1,
+            },
+        );
+        assert_eq!(section_names(&moved), ["Gates", "Site"]);
+        let back = done(
+            &moved,
+            &Edit::MoveSection {
+                heading: "Gates".into(),
+                place: 2,
+            },
+        );
+        assert_eq!(back, PLAN);
+        let apart = "# Harbour\n\n## Site\n\nStay.\n\n## Gates\n\n- `true`\n";
+        assert_eq!(
+            apply(
+                apart,
+                &Edit::MoveSection {
+                    heading: "Gates".into(),
+                    place: 1,
+                }
+            )
+            .ok(),
+            Some("# Harbour\n\n## Gates\n\n- `true`\n\n## Site\n\nStay.\n\n".to_owned())
+        );
+        assert_eq!(section_text(&moved, "Site"), section_text(PLAN, "Site"));
+        assert_eq!(section_text(&moved, "Gates"), section_text(PLAN, "Gates"));
+        assert!(matches!(
+            apply(PLAN, &edit("Items", "x")),
+            Err(Refused::Invalid(_))
+        ));
+        assert!(matches!(
+            apply(
+                PLAN,
+                &Edit::Section {
+                    heading: "Site".into(),
+                    text: "- Stay in the harbour.".into(),
+                    rename: Some("Gates".into()),
+                }
+            ),
+            Err(Refused::Invalid(_))
+        ));
+        assert!(reads_by_shift("Gates") && reads_by_shift("Shift") && reads_by_shift("Run"));
+        assert!(!reads_by_shift("Site"));
+        assert!(matches!(
+            apply(
+                PLAN,
+                &Edit::Opening {
+                    text: "## Site".into()
+                }
+            ),
+            Err(Refused::Invalid(_))
+        ));
+        let gone = done(PLAN, &edit("Site", ""));
+        assert_eq!(section_names(&gone), ["Gates"]);
+        assert_eq!(section_text(&gone, "Gates"), section_text(PLAN, "Gates"));
     }
 
     #[test]
@@ -1104,7 +1355,7 @@ mod tests {
         let text =
             apply(TEAM, &set(&[(Role::Builder, ada), (Role::Review, "none")])).expect("written");
         assert_eq!(
-            plan_records::contract_lines(&text),
+            plan_records::contract_lines(&text)[..3],
             [ada.to_owned(), "none".to_owned(), String::new()]
         );
         assert!(!text.contains("Worker:"));
@@ -1139,5 +1390,214 @@ mod tests {
             apply(TEAM, &to(&["a b"])),
             Err(Refused::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn limits_shows_receipt_and_priority_are_written_and_the_rest_of_the_item_stays() {
+        let plan = PLAN.replace(
+            "  - Worker: cursor\n",
+            "  - Evidence: `lamp.png` kind: ui\n  - Budget: soft 45m / 2M tokens, hard 1h 30m\n  - Worker: cursor\n  - Receipt: item\n  - Priority: high\n",
+        );
+        let change = |parts: Parts| Edit::Change {
+            id: "la1p".into(),
+            title: None,
+            parts,
+        };
+        let limits = budget::parse("soft 45m / 2M tokens, hard 1h 30m").expect("reads");
+        let written = done(
+            &plan,
+            &change(Parts {
+                limits: Some(Some(limits)),
+                shows: Some(Some(evidence::shows("`lamp.png` kind: ui"))),
+                receipt: Some("item".into()),
+                priority: Some("high".into()),
+                ..Parts::default()
+            }),
+        );
+        assert_eq!(item(&written, "la1p"), item(&plan, "la1p"));
+        let changed = done(
+            &plan,
+            &change(Parts {
+                limits: Some(Some(
+                    budget::parse("soft 91s / 1501 tokens, hard 1h 1m 1s").expect("reads"),
+                )),
+                shows: Some(Some(evidence::Shows {
+                    kinds: vec!["docs".into()],
+                    words: "the log".into(),
+                })),
+                receipt: Some("release/notes".into()),
+                priority: Some("low".into()),
+                verify: Some("it shines.".into()),
+                ..Parts::default()
+            }),
+        );
+        let body = nth(&changed, 0);
+        assert_eq!(
+            budget::parse(&parts(&body.body).budget.expect("a budget")).map(|b| b.line()),
+            Ok("91 1501 3661 -".into())
+        );
+        assert_eq!(
+            evidence::shows(&parts(&body.body).evidence.expect("evidence")),
+            evidence::Shows {
+                kinds: vec!["docs".into()],
+                words: "the log".into(),
+            }
+        );
+        assert_eq!(body.receipt, "release/notes");
+        assert_eq!(body.priority, "low");
+        assert!(item(&changed, "la1p").contains("  - Make it shine\n    all night.\n"));
+        assert!(item(&changed, "la1p").contains("  - Worker: cursor\n"));
+        let cleared = done(
+            &changed,
+            &change(Parts {
+                limits: Some(None),
+                shows: Some(None),
+                receipt: Some(String::new()),
+                priority: Some(String::new()),
+                ..Parts::default()
+            }),
+        );
+        let gone = nth(&cleared, 0);
+        assert_eq!(parts(&gone.body).budget, None);
+        assert_eq!(parts(&gone.body).evidence, None);
+        assert_eq!(gone.receipt, "");
+        assert_eq!(gone.priority, "");
+        assert!(item(&cleared, "la1p").contains("  - Worker: cursor"));
+    }
+
+    #[test]
+    fn a_part_said_twice_and_limits_out_of_order_are_refused() {
+        let change = |parts: Parts| Edit::Change {
+            id: "la1p".into(),
+            title: None,
+            parts,
+        };
+        for parts in [
+            Parts {
+                budget: Some("soft 30m".into()),
+                limits: Some(None),
+                ..Parts::default()
+            },
+            Parts {
+                evidence: Some("a picture".into()),
+                shows: Some(None),
+                ..Parts::default()
+            },
+            Parts {
+                limits: Some(Some(budget::Budget {
+                    soft: budget::Limit {
+                        seconds: Some(3600),
+                        tokens: None,
+                    },
+                    hard: budget::Limit {
+                        seconds: Some(60),
+                        tokens: None,
+                    },
+                })),
+                ..Parts::default()
+            },
+        ] {
+            assert!(matches!(
+                apply(PLAN, &change(parts)),
+                Err(Refused::Invalid(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn an_added_item_takes_its_limits_evidence_receipt_and_priority() {
+        let limits = budget::parse("soft 45m / 2M tokens, hard 1h 30m").expect("reads");
+        let added = done(
+            PLAN,
+            &Edit::Add {
+                id: "ne4w".into(),
+                title: "Sweep the pier".into(),
+                parts: Parts {
+                    limits: Some(Some(limits)),
+                    shows: Some(Some(evidence::Shows {
+                        kinds: vec!["ui".into()],
+                        words: "the pier".into(),
+                    })),
+                    receipt: Some("item".into()),
+                    priority: Some("high".into()),
+                    ..Parts::default()
+                },
+                place: None,
+            },
+        );
+        let new = nth(&added, 3);
+        assert_eq!(new.receipt, "item");
+        assert_eq!(new.priority, "high");
+        assert_eq!(
+            parts(&new.body).budget.as_deref(),
+            Some("soft 45m / 2M tokens, hard 1h 30m")
+        );
+        assert_eq!(item(&added, "la1p"), item(PLAN, "la1p"));
+        assert_eq!(item(&added, "be2l"), item(PLAN, "be2l"));
+    }
+
+    #[test]
+    fn adding_or_taking_out_a_kind_keeps_handwritten_evidence() {
+        let plan = PLAN.replace(
+            "  - Verify: it shines.\n",
+            "  - Verify: it shines.\n  - Evidence: see  the  lamp\n",
+        );
+        let change = |shows: evidence::Shows| Edit::Change {
+            id: "la1p".into(),
+            title: None,
+            parts: Parts {
+                shows: Some(Some(shows)),
+                ..Parts::default()
+            },
+        };
+        let same = done(&plan, &change(evidence::shows("see  the  lamp")));
+        assert_eq!(item(&same, "la1p"), item(&plan, "la1p"));
+        let both = done(
+            &plan,
+            &change(evidence::Shows {
+                kinds: vec!["ui".into(), "docs".into()],
+                words: "see  the  lamp".into(),
+            }),
+        );
+        assert!(
+            item(&both, "la1p").contains("  - Evidence: see  the  lamp kind: ui kind: docs\n"),
+            "{}",
+            item(&both, "la1p")
+        );
+        let one = done(
+            &both,
+            &change(evidence::Shows {
+                kinds: vec!["ui".into()],
+                words: "see  the  lamp".into(),
+            }),
+        );
+        assert!(
+            item(&one, "la1p").contains("  - Evidence: see  the  lamp kind: ui\n"),
+            "{}",
+            item(&one, "la1p")
+        );
+        let beside = PLAN.replace(
+            "  - Verify: it shines.\n",
+            "  - Verify: it shines.\n  - Evidence: see  the  lamp kind: ui\n",
+        );
+        let kept = done(&beside, &change(evidence::shows("see  the  lamp kind: ui")));
+        assert_eq!(item(&kept, "la1p"), item(&beside, "la1p"));
+        let blank = PLAN.replace(
+            "  - Verify: it shines.\n",
+            "  - Verify: it shines.\n  - Evidence: first line\n\n    second line\n",
+        );
+        let with_kind = done(
+            &blank,
+            &change(evidence::Shows {
+                kinds: vec!["ui".into()],
+                words: evidence::shows("first line\n\nsecond line").words,
+            }),
+        );
+        assert!(
+            item(&with_kind, "la1p")
+                .contains("  - Evidence: first line\n\n    second line kind: ui\n"),
+            "{}",
+            item(&with_kind, "la1p")
+        );
     }
 }

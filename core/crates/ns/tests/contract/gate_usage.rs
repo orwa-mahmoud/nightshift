@@ -5,9 +5,10 @@
 
 use std::process::Command;
 
+use nightshift_application::host::usage;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::gate_usage;
 use nightshift_domain::usage::Reading;
-use nightshift_infra::site::Site;
-use nightshift_infra::{gate_usage, usage};
 use regex::Regex;
 
 use crate::support::{plugin_root, Fixture};
@@ -242,7 +243,8 @@ fn rollout() -> String {
     .concat()
 }
 
-fn rebuild_site(f: &Fixture) {
+/// Three items, the first two ticked, and the conversation that worked them.
+fn rebuild_files(f: &Fixture) {
     f.file("state-version", "5\n");
     f.file("shifts/night/punch-list.md", "# Punch List — night\n\nDate: 2026-11-30\n\n## Items\n\n- [x] **1. First item.** <!-- id: aa11 -->\n- [x] **2. Second item.** <!-- id: bb22 -->\n- [ ] **3. Third item.** <!-- id: cc33 -->\n");
     f.file("rollout.jsonl", &rollout());
@@ -255,6 +257,10 @@ fn rebuild_site(f: &Fixture) {
         "shifts/night/receipts/morning-2026-11-30-0123456789abcdef.md",
         "# Morning receipt\nstale\n",
     );
+}
+
+fn rebuild_site(f: &Fixture) {
+    rebuild_files(f);
     let r = f
         .project
         .join(".nightshift/rollout.jsonl")
@@ -297,6 +303,13 @@ fn unhooked_items_are_read_back_as_the_shell_reads_them() {
     );
     rebuild_site(&theirs);
     rebuild_site(&ours);
+    // The conversation of a shift that ended before its next tick went on to other work.
+    let over = Fixture::new("rebuild-ended");
+    crate::support::copy_tree(&ours.project, &over.project, &|_| false);
+    let ended = nightshift_domain::usage_scan::epoch_of("2026-11-30T10:05:00").expect("a moment");
+    over.file("shifts/night/runtime/.ended", &format!("endedAt={ended}\n"));
+    let site = Site::open(&over.project, Some("night".to_owned())).expect("the site opens");
+    assert!(!gate_usage::rebuild_unhooked(&site).expect("the rebuild runs"));
     shell(&theirs, "ns_usage_rebuild_unhooked \"$1\" \"$2\"", &[]);
     let native = Site::open(&ours.project, Some("night".to_owned())).expect("the site opens");
     assert!(
@@ -323,4 +336,106 @@ fn unhooked_items_are_read_back_as_the_shell_reads_them() {
         marks.contains("2. Second item.\t") && marks.contains("\tpause\t"),
         "the shell closed both spans: {marks}"
     );
+}
+
+/// The stop-work order holds the hooks back, so an item that a command ticks while the agent wraps up
+/// is closed from the transcript when the shift clocks out.
+#[test]
+fn an_item_ticked_after_the_stop_keeps_its_time_and_tokens() {
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
+    let f = Fixture::new("gate-usage-ticked-after-stop");
+    rebuild_files(&f);
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site");
+    let epoch = |iso: &str| nightshift_domain::usage_scan::epoch_of(iso).expect("a moment");
+    let rollout = f.project.join(".nightshift/rollout.jsonl");
+    let base = "input=1000,cache_write=0,cache_read=0,output=100,reasoning=0";
+    usage::mark(
+        &site,
+        "",
+        "arm",
+        Some(epoch("2026-11-30T09:59:00")),
+        None,
+        None,
+    )
+    .expect("the arm");
+    usage::record(
+        &site,
+        &Reading {
+            id: &rollout.display().to_string(),
+            host: "codex",
+            model: "gpt-5.5",
+            source: "rollout",
+            fields: base,
+            offset: "0",
+            carry: "",
+        },
+    )
+    .expect("the reading");
+    let hosts = format!("codex/gpt-5.5:{base}");
+    let first = Some(epoch("2026-11-30T10:05:00"));
+    usage::mark(
+        &site,
+        "1. First item.",
+        "tick",
+        first,
+        Some(base),
+        Some(&hosts),
+    )
+    .expect("a tick");
+    usage::set_active(&site, Some("3. Third item.")).expect("the item in hand");
+    gate_usage::settle_after_stop(&site, epoch("2026-11-30T10:30:00"));
+    let item = "shifts/night/items/03-third-item-cc33.md";
+    let text = std::fs::read_to_string(f.project.join(".nightshift").join(item)).expect("the item");
+    f.file(item, &text.replace("- [ ]", "- [x]"));
+    gate_usage::settle_after_stop(&site, epoch("2026-11-30T10:45:00"));
+    let sessions = f.project.join(".nightshift/shifts/night/receipts");
+    let receipt = nightshift_application::receipt::receipts::path(&site, "3. Third item.", None);
+    assert!(receipt.starts_with(&sessions), "{}", receipt.display());
+    let rows = nightshift_application::receipt::receipt_ledger::session_data(&receipt)
+        .expect("its sessions");
+    let closed: Vec<&str> = rows
+        .lines()
+        .filter(|row| row.contains(" ticked "))
+        .collect();
+    assert_eq!(closed.len(), 1, "{rows}");
+    let cells: Vec<&str> = closed[0].split(' ').collect();
+    assert_eq!(
+        cells[1..6],
+        [
+            epoch("2026-11-30T10:30:00").to_string().as_str(),
+            epoch("2026-11-30T10:40:00").to_string().as_str(),
+            "600",
+            "3000",
+            "300",
+        ]
+    );
+}
+
+#[test]
+fn an_agent_no_hook_recorded_is_named_in_the_work_it_did() {
+    for (model, named) in [
+        ("", "host=codex/-"),
+        ("model=gpt-6.3-astra\n", "host=codex/gpt-6.3-astra"),
+    ] {
+        let f = Fixture::new("gate-usage-unrecorded-agent");
+        site(&f);
+        let run = "shifts/night-builder-aa11/runtime";
+        f.file(
+            &format!("{run}/agent"),
+            &format!("parent=night\nitem=aa11\nhost=codex\n{model}"),
+        );
+        f.file(
+            &format!("{run}/usage/marks.tsv"),
+            "1798437167\tarm\t\t\t\tb3d370fc9a5f5deb\n1798437534\t1. One.\t\tswitch\t\n",
+        );
+        let agent =
+            Site::open(&f.project, Some("night-builder-aa11".to_owned())).expect("the site");
+        gate_usage::session_row(&agent, "1. One.", "switched-away");
+        let receipt = std::fs::read_to_string(
+            f.project
+                .join(".nightshift/shifts/night/receipts/01-one-aa11.md"),
+        )
+        .expect("the receipt");
+        assert!(receipt.contains(named), "{named} in {receipt}");
+    }
 }

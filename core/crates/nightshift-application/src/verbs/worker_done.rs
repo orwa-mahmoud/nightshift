@@ -1,13 +1,14 @@
 //! `ns worker-done` and `ns custom-done`: record how a background worker ended. The launcher's
 //! trampoline calls them once the worker exits, with the worker's status.
 
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::agents;
-use nightshift_infra::shift_end;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::worker::{self, custom_done, record_end, Custom};
+use crate::crew::agents;
+use crate::crew::worker::{self, custom_done, record_end, Custom};
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_file;
+use crate::shift::shift_end;
 
 fn status(text: Option<&String>) -> i32 {
     text.and_then(|s| s.parse().ok()).unwrap_or(1)
@@ -48,7 +49,7 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
         }
         return;
     }
-    nightshift_infra::host_adapter::worker_usage_record(&site);
+    crate::host::host_adapter::worker_usage_record(&site);
     if rc == 0 && !ended {
         crate::watchman::worker_ended(&site, nonce);
     }
@@ -58,7 +59,7 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
 /// Says in the shift log why a worker that failed left its item. One told to stop was told why; one
 /// that failed says it in its own last words.
 fn say_why(site: &Site, rc: i32) {
-    if rc == 0 || site.path("stop").is_some_and(|s| s.exists()) {
+    if rc == 0 || site.path("stop").is_some_and(|s| s.is_there()) {
         return;
     }
     let words = site

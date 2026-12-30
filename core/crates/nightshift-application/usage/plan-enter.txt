@@ -14,6 +14,9 @@ It prints what planning resumes from, and what a new plan can start from: a
 `plan item template: <key> · <title>` line for each plan item template, the entry in use marked
 ` · in use`. With more than one in either, the person picks before `ns plan-new` names them. When
 the profiles catalog holds more than one profile, a `profile: <key> · <title>` line names each, the
-project's marked ` · in use`; a plan that takes another passes it as `ns plan-new --profile`.
+project's marked ` · in use`; a plan that takes another passes it as `ns plan-new --profile`. A
+`skills:`, `brainstorming:`, `evidence:` or `review:` line names what a profile holds for the plan,
+so the room does not ask it again: those lines follow each `profile:` line when several profiles
+exist, and print for the one in use when the catalog holds one.
 
 Exit: 0 open · 1 usage/resolve

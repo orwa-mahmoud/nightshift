@@ -16,7 +16,7 @@ impl Text {
 
     /// The line with its comments removed, or `None` while a comment is still open after it.
     pub fn line(&mut self, raw: &str) -> Option<String> {
-        let mut rest = raw.strip_suffix('\r').unwrap_or(raw);
+        let mut rest = crate::line_ends::bare(raw);
         let mut line = String::new();
         while !rest.is_empty() {
             if self.in_comment {

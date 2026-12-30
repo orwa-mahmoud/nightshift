@@ -3,15 +3,17 @@
 //! commits and records stay, a refused or interrupted cleanup costs the merge nothing, and a
 //! cleanup never reads as progress.
 
-use nightshift_infra::paths::shown;
+use nightshift_application::project::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use nightshift_application::checkout::worktree_cleanup;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::events;
+use nightshift_application::shift::progress;
 use nightshift_domain::events::Kind;
 use nightshift_domain::observed::{Observation, Outcome};
-use nightshift_infra::site::Site;
-use nightshift_infra::{events, progress, worktree_cleanup};
 
 use crate::competition::{ns_with, shift};
 use crate::reading::{agent, ended, git, worktree};
@@ -225,11 +227,8 @@ fn every_repository_is_merged_before_any_worktree_goes() {
 #[test]
 fn with_the_setting_off_they_stay_at_archive_too_and_resources_still_go() {
     let f = started("cleanup-off", ONE);
-    edit(
-        &f.project.join(".nightshift/rules.json"),
-        "\"autoRemoveMergedWorktrees\": true",
-        "\"autoRemoveMergedWorktrees\": false",
-    );
+    let keep = ["shift", "autoRemoveMergedWorktrees"];
+    crate::support::shift_rule(&f, "later", &keep, false.into());
     // A shift that began before there was such a setting has none in its policy.
     let policy = runtime(&f, "").join("shift-policy.json");
     let text = crate::support::read_record(&policy).expect("the policy");
@@ -302,7 +301,10 @@ fn an_ended_shift_keeps_the_choice_it_was_worked_with() {
     );
     assert_eq!(on(), Ok(false));
     tick(&f, "night", "aa11");
-    assert!(nightshift_infra::shift_end::end(&site(&f, "night"), "done"));
+    assert!(nightshift_application::shift::shift_end::end(
+        &site(&f, "night"),
+        "done"
+    ));
     fs::remove_file(&policy).unwrap_or_default();
     assert_eq!(on(), Ok(false), "read from the ending");
     crate::support::write_record(&policy, "{").expect("a broken policy");
@@ -404,6 +406,9 @@ fn the_owner_takes_one_away_though_the_setting_is_off_and_never_one_not_merged()
     tick(&f, "night", "aa11");
     merged(&f);
     assert!(kept(&f, &wt).contains("autoRemoveMergedWorktrees is off"));
+    let (said, code) = night(&f, &["release-worktrees", "--worktree", &path, "--check"]);
+    assert_ne!(code, 0, "{said}");
+    assert!(Path::new(&path).is_dir(), "a look removes nothing");
     let (said, code) = night(&f, &chosen);
     assert_eq!(code, 0, "{said}");
     assert!(!wt.exists(), "{said}");
@@ -924,7 +929,7 @@ fn another_cleanup_at_work_is_no_error() {
     let wt = built(&f);
     tick(&f, "night", "aa11");
     let lock = site(&f, "night").path("worktree-cleanup").expect("a lock");
-    let held = nightshift_infra::lock::PidLock::acquire(&lock, 1).expect("held");
+    let held = nightshift_application::system::lock::PidLock::acquire(&lock, 1).expect("held");
     let (said, code) = night(&f, &["release-worktrees"]);
     assert_eq!(code, 0, "{said}");
     assert!(
@@ -1248,13 +1253,9 @@ fn a_judges_reading_frees_no_candidate_and_a_verdict_on_the_merged_work_does() {
     assert!(!both[0].exists() && both[1].is_dir(), "{said}");
 }
 
-/// Set `disk.<name>` in the project's rules.
-fn disk(f: &Fixture, name: &str, from: &str, to: &str) {
-    edit(
-        &f.project.join(".nightshift/rules.json"),
-        &format!("\"{name}\": {from}"),
-        &format!("\"{name}\": {to}"),
-    );
+/// Set `disk.<name>` for the shift `night`.
+fn disk(f: &Fixture, name: &str, value: serde_json::Value) {
+    crate::support::shift_rule(f, "night", &["disk", name], value);
 }
 
 /// Archive the shift `night`, which nobody works on any more.
@@ -1287,8 +1288,7 @@ fn what_the_project_makes_again_keeps_no_worktree_and_anything_else_does() {
     disk(
         &f,
         "madeAgain",
-        "[]",
-        "[\"reports/latest.json\", \".scan/\", \"out/observed\"]",
+        serde_json::json!(["reports/latest.json", ".scan/", "out/observed"]),
     );
     let wt = built(&f);
     never_told(&f);
@@ -1422,7 +1422,7 @@ fn a_candidate_not_taken_stays_while_there_is_a_reason() {
     assert!(said.contains("half.txt"), "{said}");
 
     let (f, both) = compared("cleanup-compare-kept");
-    disk(&f, "keepNotTaken", "false", "true");
+    disk(&f, "keepNotTaken", true.into());
     merged_by_hand(&f, &both[1]);
     let said = archived(&f);
     assert!(both[0].is_dir(), "{said}");

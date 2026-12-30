@@ -2,6 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Group, Text } from "@mantine/core";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { usePathInWords } from "@shared/projects/use-shown-path";
+import { bringIntoView } from "@shared/ui/bring-into-view";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Removed } from "./RemoveProjectDialog";
@@ -25,9 +26,6 @@ export interface Notice {
 }
 
 export const removedNotice = ({ name, deleted }: Removed): Notice => (deleted === null ? { kind: "removed", name } : { kind: "purged", name, folder: deleted });
-
-/** Given as the `ref` of a notice: what was done to a project far down the list is said where the person looks. */
-const bringIntoView = (notice: HTMLElement | null): void => { notice?.scrollIntoView({ block: "center" }); };
 
 /** What came of the last thing done on the projects page, until it is closed. */
 export const ProjectsNotice = ({ notice: { kind, name, folder }, onClose }: Readonly<{ notice: Notice; onClose: () => void }>) => {

@@ -5,8 +5,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::shift_records as records;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::shift_records as records;
 
 use crate::support::Fixture;
 

@@ -29,15 +29,7 @@ pub fn fingerprint(parts: &[&str]) -> String {
         hasher.update(part.len().to_le_bytes());
         hasher.update(part.as_bytes());
     }
-    hasher
-        .finalize()
-        .iter()
-        .take(16)
-        .fold(String::new(), |mut out, byte| {
-            use std::fmt::Write as _;
-            put!(out, "{byte:02x}");
-            out
-        })
+    crate::digest::hex(&hasher.finalize()[..16])
 }
 
 /// A failure's text with its durations, times and dates left out, so the same failure reads the

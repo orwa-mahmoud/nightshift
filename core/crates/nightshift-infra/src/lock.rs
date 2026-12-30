@@ -12,11 +12,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-/// How often a busy lock is tried by what must not keep an agent waiting: about four seconds.
-pub const SHORT_WAIT: u32 = 20;
+use nightshift_domain::ports::locks::{Held, Locks, Names};
+use nightshift_domain::ports::processes::{Alive, Processes as _};
 
-/// How often a busy lock is tried by a command a person or an agent asked for: about ten seconds.
-pub const LONG_WAIT: u32 = 50;
+use crate::process::SystemProcesses;
 
 /// How often moving a lock away is tried while Windows refuses it, 5ms apart: a folder cannot be
 /// moved while a file in it is open, and a waiting process reads the holder's id now and then.
@@ -29,7 +28,7 @@ thread_local! {
 
 /// A held lock, released when dropped. Taking a lock the same thread already holds answers at once
 /// and releases nothing: the outer holder still owns it.
-pub struct PidLock {
+struct PidLock {
     dir: PathBuf,
     nested: bool,
     /// The lock belongs to the thread that took it, so it never moves to another.
@@ -46,15 +45,6 @@ fn beside(dir: &Path) -> PathBuf {
         NAMED.fetch_add(1, Ordering::Relaxed)
     ));
     dir.with_file_name(name)
-}
-
-/// What a lock names its holder by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Names {
-    /// Its process id, as every release reads it.
-    Process,
-    /// Its process id and, in a file of its own, when that process started.
-    ProcessAndStart,
 }
 
 /// The file that holds the holder's process id.
@@ -85,15 +75,9 @@ fn name_holder(staged: &Path, names: Names) -> std::io::Result<()> {
     let pid = std::process::id().to_string();
     fs::write(staged.join(PID), &pid)?;
     if names == Names::ProcessAndStart {
-        fs::write(staged.join(START), crate::process::start_time(&pid))?;
+        fs::write(staged.join(START), SystemProcesses.start_time(&pid))?;
     }
     Ok(())
-}
-
-/// Whether a process with this id is running.
-#[must_use]
-pub fn alive(pid: u32) -> bool {
-    crate::process::pid_alive(&pid.to_string()) == crate::process::Alive::Yes
 }
 
 /// How long a lock folder may stand without its holder's id: an earlier release makes the folder,
@@ -108,7 +92,6 @@ const START_SLACK: i64 = 3;
 /// line end, as a shell writes it, names its process the same. With [`Names::ProcessAndStart`], one
 /// that names no start was not made by a holder of this lock.
 fn gone(dir: &Path, holder: &str, names: Names) -> bool {
-    use crate::process::Alive;
     let holder = holder.trim();
     let made = fs::symlink_metadata(dir).and_then(|m| m.modified()).ok();
     if holder.is_empty() {
@@ -116,20 +99,20 @@ fn gone(dir: &Path, holder: &str, names: Names) -> bool {
             .and_then(|made| made.elapsed().ok())
             .is_some_and(|age| age > UNNAMED_FOR);
     }
-    match crate::process::pid_alive(holder) {
+    match SystemProcesses.alive(holder) {
         Alive::No => return true,
         Alive::Yes => {}
         Alive::Invalid | Alive::Unknown => return false,
     }
     if names == Names::ProcessAndStart {
         return fs::read_to_string(dir.join(START)).map_or(true, |start| {
-            crate::process::recorded(holder, start.trim()) == Alive::No
+            SystemProcesses.recorded(holder, start.trim()) == Alive::No
         });
     }
     let made = made
         .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
         .and_then(|at| i64::try_from(at.as_secs()).ok());
-    made.zip(crate::process::started(holder))
+    made.zip(SystemProcesses.started(holder))
         .is_some_and(|(made, started)| started > made + START_SLACK)
 }
 
@@ -143,8 +126,7 @@ fn holder_gone(dir: &Path, names: Names) -> bool {
 }
 
 /// Whether a process that still runs holds the lock at `dir`.
-#[must_use]
-pub fn held(dir: &Path) -> bool {
+fn held(dir: &Path) -> bool {
     fs::symlink_metadata(dir).is_ok() && !holder_gone(dir, Names::Process)
 }
 
@@ -228,18 +210,6 @@ impl PidLock {
     }
 
     /// Claim the lock at `dir`, breaking one whose holder is gone; each of `tries` waits 0.2s.
-    #[must_use]
-    pub fn acquire(dir: &Path, tries: u32) -> Option<Self> {
-        Self::take(dir, tries, Names::Process)
-    }
-
-    /// The same for a lock that can be held for minutes, whose holder is known by its process id
-    /// and that process's start together.
-    #[must_use]
-    pub fn acquire_for_long(dir: &Path, tries: u32) -> Option<Self> {
-        Self::take(dir, tries, Names::ProcessAndStart)
-    }
-
     fn take(dir: &Path, tries: u32, names: Names) -> Option<Self> {
         if HELD.with_borrow(|held| held.iter().any(|h| h == dir)) {
             return Some(Self::new(dir, true));
@@ -282,6 +252,21 @@ impl PidLock {
     }
 }
 
+impl Held for PidLock {}
+
+/// The adapter for the locks: a folder each.
+pub struct FolderLocks;
+
+impl Locks for FolderLocks {
+    fn take(&self, dir: &Path, tries: u32, names: Names) -> Option<Box<dyn Held>> {
+        PidLock::take(dir, tries, names).map(|lock| Box::new(lock) as Box<dyn Held>)
+    }
+
+    fn held(&self, dir: &Path) -> bool {
+        held(dir)
+    }
+}
+
 impl Drop for PidLock {
     fn drop(&mut self) {
         if self.nested {
@@ -311,7 +296,7 @@ mod tests {
         for written in ["999999", "999999\n", "999999\r\n"] {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("pid"), written).unwrap();
-            let held = PidLock::acquire(&dir, 2);
+            let held = PidLock::take(&dir, 2, Names::Process);
             assert!(
                 held.is_some(),
                 "a stale lock written as {written:?} was not broken"
@@ -364,19 +349,19 @@ mod tests {
             folder.access_mode(0x100).custom_flags(0x0200_0000);
         }
         folder.open(&dir).unwrap().set_modified(made).unwrap();
-        assert!(PidLock::acquire(&dir, 2).is_some());
+        assert!(PidLock::take(&dir, 2, Names::Process).is_some());
 
         // The holder of a lock held for long names its start, so one that names none is nobody's.
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("pid"), other.0.id().to_string()).unwrap();
         assert!(
-            PidLock::acquire(&dir, 1).is_none(),
+            PidLock::take(&dir, 1, Names::Process).is_none(),
             "it may hold a short one"
         );
-        let held = PidLock::acquire_for_long(&dir, 2);
+        let held = PidLock::take(&dir, 2, Names::ProcessAndStart);
         assert!(held.is_some());
         let waits = std::thread::scope(|s| {
-            s.spawn(|| PidLock::acquire_for_long(&dir, 1).is_some())
+            s.spawn(|| PidLock::take(&dir, 1, Names::ProcessAndStart).is_some())
                 .join()
                 .unwrap()
         });
@@ -390,11 +375,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ns-lock-unnamed-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert!(
-            PidLock::acquire(&dir, 1).is_none(),
+            PidLock::take(&dir, 1, Names::Process).is_none(),
             "its holder may be writing its id"
         );
         std::thread::sleep(super::UNNAMED_FOR + std::time::Duration::from_millis(300));
-        let held = PidLock::acquire(&dir, 2);
+        let held = PidLock::take(&dir, 2, Names::Process);
         assert!(
             held.is_some(),
             "a folder that never got its holder's id was not broken"
@@ -408,13 +393,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ns-lock-nested-{}", std::process::id()));
         let elsewhere = || {
             let dir = dir.clone();
-            std::thread::spawn(move || PidLock::acquire(&dir, 1).is_some())
+            std::thread::spawn(move || PidLock::take(&dir, 1, Names::Process).is_some())
                 .join()
                 .unwrap()
         };
-        let outer = PidLock::acquire(&dir, 1);
+        let outer = PidLock::take(&dir, 1, Names::Process);
         assert!(outer.is_some());
-        let inner = PidLock::acquire(&dir, 1);
+        let inner = PidLock::take(&dir, 1, Names::Process);
         assert!(inner.is_some());
         assert!(!elsewhere());
         drop(inner);
@@ -459,7 +444,7 @@ mod tests {
     fn a_lock_taken_since_its_last_holder_was_judged_gone_stays_with_its_new_holder() {
         use std::sync::atomic::{AtomicBool, Ordering};
         let dir = std::env::temp_dir().join(format!("ns-lock-passed-{}", std::process::id()));
-        let held = PidLock::acquire(&dir, 1);
+        let held = PidLock::take(&dir, 1, Names::Process);
         assert!(held.is_some());
         let over = AtomicBool::new(false);
         let taken = std::thread::scope(|scope| {

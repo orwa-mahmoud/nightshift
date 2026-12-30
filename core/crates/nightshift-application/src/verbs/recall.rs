@@ -3,12 +3,12 @@
 //! nothing: where a session's transcript lives is the person's own, and what it holds never
 //! becomes part of a record. Exit 0 found or not, 2 usage.
 
+use crate::system::fs;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::PathBuf;
 
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 use serde_json::Value;
 
 const USAGE: &str = include_str!("../../usage/recall.txt");
@@ -72,7 +72,7 @@ fn excerpt(text: &str, find: &str, around: usize) -> Option<String> {
 /// The sessions the shift's own records name: the one that owns the shift, and every one that
 /// wrote to its event streams.
 fn sessions(site: &Site) -> BTreeSet<String> {
-    let mut found: BTreeSet<String> = nightshift_infra::events::read(site)
+    let mut found: BTreeSet<String> = crate::shift::events::read(site)
         .events
         .into_iter()
         .map(|e| e.worker)
@@ -172,12 +172,12 @@ fn search(site: &Site, asked: &Asked) -> Option<usize> {
     // A session may be on record by its id and by its label: its transcript is read once.
     let transcripts: BTreeSet<PathBuf> = sessions(site)
         .iter()
-        .filter_map(|session| nightshift_infra::observed::transcript_of(session))
-        .filter(|t| nightshift_infra::state_dir::is_plain_file(t))
+        .filter_map(|session| crate::host::observed::transcript_of(session))
+        .filter(|t| crate::project::state_dir::is_plain_file(t))
         .collect();
     for transcript in transcripts {
         kept_here = true;
-        let read = nightshift_infra::growing_file::first_to_last(&transcript, |lines| {
+        let read = crate::record::growing_file::first_to_last(&transcript, |lines| {
             for piece in mentions(lines, asked).take(asked.max - shown) {
                 shown += 1;
                 println!("excerpt {shown}: {piece}");

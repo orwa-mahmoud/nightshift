@@ -1,4 +1,4 @@
-//! What ties a change of an armed shift's rules or deadline to the owner's own words: the two
+//! What ties a change of an armed shift's rules, deadline or profile to the owner's own words: the
 //! commands that make such a change, the exact change each names, and what one conversation holds of
 //! it: the owner's latest message, and the one change that waits for their answer.
 //!
@@ -16,8 +16,10 @@ use crate::owner_words::{self, Place};
 pub const EXTEND: &str = "extend";
 /// The command that sets one rule.
 pub const SET_RULE: &str = "set-rule";
+/// The command that applies a changed profile to a running shift.
+pub const PROFILE_REVIEW: &str = "profile-review";
 /// The commands that need the owner's request while a shift is armed.
-pub const VERBS: [&str; 2] = [EXTEND, SET_RULE];
+pub const VERBS: [&str; 3] = [EXTEND, SET_RULE, PROFILE_REVIEW];
 /// The command that says where a project keeps its records, and changes it.
 pub const RECORDS_FOLDER: &str = "records-folder";
 
@@ -57,6 +59,11 @@ pub enum Change {
         value: Option<String>,
         shift: Option<String>,
     },
+    /// A changed profile applied to a running shift.
+    Profile {
+        profile: String,
+        shift: String,
+    },
 }
 
 impl Change {
@@ -74,6 +81,7 @@ impl Change {
                 shift,
             } => json!([EXTEND, "until", at, shift]),
             Self::Rule { rule, value, shift } => json!([SET_RULE, rule, value, shift]),
+            Self::Profile { profile, shift } => json!([PROFILE_REVIEW, profile, shift]),
         }
         .to_string()
     }
@@ -82,17 +90,18 @@ impl Change {
     #[must_use]
     pub fn shift(&self) -> Option<&str> {
         match self {
-            Self::Extend { shift, .. } => Some(shift),
+            Self::Extend { shift, .. } | Self::Profile { shift, .. } => Some(shift),
             Self::Rule { shift, .. } => shift.as_deref(),
         }
     }
 
-    /// The rule it sets, empty for a deadline.
+    /// The rule it sets, empty for a deadline; the profile key when a profile is applied.
     #[must_use]
     pub fn rule(&self) -> &str {
         match self {
             Self::Extend { .. } => "",
             Self::Rule { rule, .. } => rule,
+            Self::Profile { profile, .. } => profile,
         }
     }
 }
@@ -143,6 +152,12 @@ impl Heard {
             used: false,
             said_before: None,
         }
+    }
+
+    /// A message heard at `at`, as a host's record is asked for it.
+    #[must_use]
+    pub fn kept(at: i64, text: &str) -> Self {
+        Self::new(at, text)
     }
 
     /// Whether a line of the host's record that holds `typed`, written at `at` when the line says

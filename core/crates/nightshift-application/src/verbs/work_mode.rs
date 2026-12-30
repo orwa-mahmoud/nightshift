@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
+use crate::checkout::repositories::offered;
+use crate::project::work_mode::{propose, ProposeError, WorkMode};
 use nightshift_domain::repositories::record_line;
-use nightshift_infra::repositories::offered;
-use nightshift_infra::work_mode::{propose, ProposeError, WorkMode};
 
 const USAGE: &str = include_str!("../../usage/work-mode.txt");
 

@@ -1,6 +1,6 @@
 //! `ns projects`: the person's Nightshift projects, one absolute path per line.
 
-use nightshift_infra::projects::{change, found, list, Change, Did};
+use crate::project::projects::{change, found, list, Change, Did};
 
 const USAGE: &str = include_str!("../../usage/projects.txt");
 
@@ -150,9 +150,9 @@ fn folder_for(
     match command {
         "add" => project
             .or_else(|| {
-                std::env::current_dir()
+                crate::system::env::current_dir()
                     .ok()
-                    .and_then(|d| nightshift_infra::paths::resolved(d).ok())
+                    .and_then(|d| crate::system::fs::resolved(d).ok())
                     .map(|d| d.to_string_lossy().into_owned())
             })
             .map(Some)

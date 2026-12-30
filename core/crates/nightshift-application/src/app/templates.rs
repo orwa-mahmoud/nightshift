@@ -3,12 +3,12 @@
 
 use std::path::Path;
 
+use crate::project::paths;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::rules::history_rules::{self, InUse};
+use crate::rules::templates::{self, Template};
 use nightshift_domain::template_copy::Line;
-use nightshift_infra::history_rules::{self, InUse};
-use nightshift_infra::paths;
-use nightshift_infra::site::Site;
-use nightshift_infra::templates::{self, Template};
-use nightshift_infra::workspace::workspace_root;
 use serde_json::{json, Value};
 
 use super::contract::value;
@@ -61,7 +61,9 @@ pub fn rules_json(site: &Site, rules: &InUse) -> Value {
 /// cannot be read.
 pub fn history_rules(project: &Path, body: Option<&Value>) -> Result<Value, PlansError> {
     let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
-    let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
+    let site = Site::open(&workspace, None)
+        .map_err(|e| PlansError::Unreadable(e.to_string()))?
+        .of_project();
     let plugin = plugin::found().map_err(PlansError::NoCopy)?.root;
     if let Some(body) = body {
         change(&plugin, &site, body)?;

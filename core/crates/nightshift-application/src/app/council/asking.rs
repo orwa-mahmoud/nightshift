@@ -2,7 +2,7 @@
 //! between participants, consulting the ones the person names, and verifying what they said.
 
 use super::{
-    domain, now, tools, Action, Arc, BTreeMap, ChatError, Consult, CouncilError, Councils, Entry,
+    domain, tools, Action, Arc, BTreeMap, ChatError, Consult, CouncilError, Councils, Entry,
     Participant, Target,
 };
 use std::sync::mpsc::Receiver;
@@ -440,7 +440,7 @@ impl Councils {
                     to: consult.to.clone(),
                     text: consult.text.clone(),
                 },
-                now(),
+                crate::system::clock::utc_millis(),
             ));
             Ok(question)
         })?;

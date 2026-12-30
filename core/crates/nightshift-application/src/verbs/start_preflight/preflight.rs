@@ -8,27 +8,39 @@ mod resume;
 mod rules;
 mod target;
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{Run as _, Stdio};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 
+use crate::checkout::work_target as targets;
+use crate::checkout::work_target::{work_mode, work_target, TargetError};
+use crate::filing::archive_journal;
+use crate::host::usage;
+use crate::project::setup;
+use crate::project::site::Site;
+use crate::project::state_dir;
+use crate::project::work_mode::{propose, WorkMode};
+use crate::receipt::receipts;
+use crate::record::migrate;
+use crate::record::records;
+use crate::rules::policy_write::{restore_continued, Restored};
+use crate::rules::prefs;
+use crate::rules::rules_check::{self, Check};
+use crate::rules::verdicts::Verdicts;
+use crate::shift::control;
+use crate::shift::fence::{self, Fence, Occupant};
+use crate::shift::gate_usage;
+use crate::shift::lease;
+use crate::shift::shift_history;
+use crate::shift::shift_page;
+use crate::shift::shift_records;
+use crate::system::process::{recorded, Alive};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::repositories::Repository;
 use nightshift_domain::shift_history::PauseWhy;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::fence::{self, Fence, Occupant};
-use nightshift_infra::policy_write::{restore_continued, Restored};
-use nightshift_infra::process::{recorded, Alive};
-use nightshift_infra::rules_check::{self, Check};
-use nightshift_infra::site::Site;
-use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::work_mode::{propose, WorkMode};
-use nightshift_infra::work_target::{work_mode, work_target, TargetError};
-use nightshift_infra::{
-    archive_journal, control, gate_usage, lease, migrate, prefs, receipts, records, setup,
-    shift_history, shift_page, shift_records, state_dir, usage, work_target as targets,
-};
 
 use super::Opts;
 
@@ -76,7 +88,7 @@ pub struct Main<'a> {
 }
 
 fn exists_or_link(p: &std::path::Path) -> bool {
-    fs::symlink_metadata(p).is_ok()
+    p.is_named()
 }
 
 /// What a punch list has left to work.
@@ -129,7 +141,7 @@ impl Main<'_> {
     fn count(&self, key: &str, count: fn(&str) -> usize) -> usize {
         self.site
             .path(key)
-            .filter(|p| p.is_file())
+            .filter(|p| p.holds_file())
             .and_then(|p| fs::read_to_string(p).ok())
             .map_or(0, |t| count(&t))
     }
@@ -138,7 +150,7 @@ impl Main<'_> {
     /// and nobody is asked for new items.
     fn list_reads(&self, v: &mut Verdicts) -> Result<(), u8> {
         let list = self.site.path("punch-list").unwrap_or_default();
-        let Some(damage) = nightshift_infra::punch_file::unread(&list) else {
+        let Some(damage) = crate::shift::punch_file::unread(&list) else {
             return Ok(());
         };
         v.refuse(&format!(
@@ -176,8 +188,8 @@ impl Main<'_> {
     /// What waits to be started, and what to do when nothing is in hand.
     fn staged(&self, v: &mut Verdicts, left: Left) {
         let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
-        let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
-        let plans = nightshift_infra::plans::waiting(&self.site).len();
+        let drafts = crate::planning::drafts::waiting(&self.site).drafts;
+        let plans = crate::planning::plans::waiting(&self.site).len();
         v.ok(&format!(
             "staged orders={orders} drafts={drafts} plans={plans}"
         ));
@@ -192,15 +204,15 @@ impl Main<'_> {
 
     /// What a revival may do, or why one would refuse.
     fn revival(&self, v: &mut Verdicts) {
-        let scope = nightshift_infra::recovery::effective_scope(&self.site, &self.o.host);
+        let scope = crate::shift::recovery::effective_scope(&self.site, &self.o.host);
         let rules = self.site.name("rules");
         if scope == "unavailable:unrecorded" {
-            match nightshift_infra::hosts::field(&self.o.host, "UNRECORDED_SCOPE").filter(|s| !s.is_empty()) {
+            match crate::host::hosts::field(&self.o.host, "UNRECORDED_SCOPE").filter(|s| !s.is_empty()) {
                 Some(note) => v.warn(&format!("recovery {note} Set recovery.launchScope to host-default in {rules} to allow them.")),
-                None => v.warn(&format!("recovery {} - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in {rules} to authorize one.", nightshift_infra::recovery::refusal(&scope).unwrap_or_default())),
+                None => v.warn(&format!("recovery {} - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in {rules} to authorize one.", crate::shift::recovery::refusal(&scope).unwrap_or_default())),
             }
         } else if scope.starts_with("unavailable:") {
-            v.warn(&format!("recovery {} - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in {rules} to authorize one.", nightshift_infra::recovery::refusal(&scope).unwrap_or_default()));
+            v.warn(&format!("recovery {} - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in {rules} to authorize one.", crate::shift::recovery::refusal(&scope).unwrap_or_default()));
         } else if !scope.is_empty() {
             v.ok(&format!("recovery revival scope {scope}"));
         }
@@ -213,10 +225,10 @@ impl Main<'_> {
             .then(|| fs::read_to_string(&deadline).ok())
             .flatten()
             .map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>())
-            .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()));
+            .filter(|t| nightshift_domain::words::is_digits(t));
         let from_policy = (!self.shelved.get())
             .then(
-                || match nightshift_infra::policy_view::shift_policy(&self.site) {
+                || match crate::rules::policy_view::shift_policy(&self.site) {
                     ShiftPolicy::Ok(s) => s
                         .document
                         .get("deadlineEpoch")
@@ -249,24 +261,24 @@ impl Main<'_> {
             .target
             .clone()
             .unwrap_or_else(|| self.site.workspace().to_path_buf());
-        if !nightshift_infra::host_checks::check_permissions(&self.site, host, &target, v) {
+        if !crate::host::host_checks::check_permissions(&self.site, host, &target, v) {
             v.ok("permissions host unknown - no permission-mode note");
         }
         if let Some(note) =
-            nightshift_infra::hosts::field(host, "UNFENCED_QUESTIONS").filter(|n| !n.is_empty())
+            crate::host::hosts::field(host, "UNFENCED_QUESTIONS").filter(|n| !n.is_empty())
         {
             v.warn(&format!("questions {note}"));
         }
-        if !self.rules_ok || !nightshift_infra::ask_owner::enabled(&self.site) {
+        if !self.rules_ok || !crate::rules::ask_owner::enabled(&self.site) {
             return;
         }
-        match nightshift_infra::hosts::field(host, "OWNER_PING").filter(|p| !p.is_empty()) {
+        match crate::host::hosts::field(host, "OWNER_PING").filter(|p| !p.is_empty()) {
             Some(ping) => {
                 v.ok(&format!(
                     "ask-owner on: wait {} minutes for a reply; ping with {ping}",
-                    nightshift_infra::ask_owner::wait(&self.site)
+                    crate::rules::ask_owner::wait(&self.site)
                 ));
-                let gaps = nightshift_infra::host_checks::owner_ping_gaps(host, &self.host_root);
+                let gaps = crate::host::host_checks::owner_ping_gaps(host, &self.host_root);
                 if !gaps.is_empty() {
                     let gaps: Vec<String> = gaps.into_iter().map(|g| g.text).collect();
                     v.warn(&format!("ask-owner-phone {} - Customize offers the fix", gaps.join("; ")));
@@ -278,7 +290,7 @@ impl Main<'_> {
 
     /// What the shift may do and who says so, for the person who starts it.
     fn may_do(&self, v: &mut Verdicts) {
-        use nightshift_infra::settings_view::{permissions, Choosing, Place};
+        use crate::rules::settings_view::{permissions, Choosing, Place};
         let Some(shift) = self.site.selected_shift().filter(|_| self.rules_ok) else {
             return;
         };
@@ -339,7 +351,7 @@ impl Main<'_> {
         }
         let repositories = match self.mode {
             Some(WorkMode::Workspace) => {
-                nightshift_infra::repositories::selected(&self.site).unwrap_or_default()
+                crate::checkout::repositories::selected(&self.site).unwrap_or_default()
             }
             _ => Vec::new(),
         };
@@ -350,7 +362,7 @@ impl Main<'_> {
         };
         let commands = self.gate_lines(&repositories);
         for (name, cmd) in &commands {
-            let status = nightshift_infra::process::owner_command(cmd, &[])
+            let status = crate::system::process::owner_command(cmd, &[])
                 .current_dir(folder(name.as_deref()))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -363,10 +375,10 @@ impl Main<'_> {
                 "exit".into(),
                 code.as_ref().map_or(127, |c| i64::from(*c)).into(),
             );
-            nightshift_infra::events::record(
+            crate::shift::events::record(
                 &self.site,
-                &nightshift_infra::events::writer("cli"),
-                nightshift_infra::events::Note {
+                &crate::shift::events::writer("cli"),
+                crate::shift::events::Note {
                     kind: nightshift_domain::events::Kind::Check,
                     worker: "",
                     item: "",
@@ -451,7 +463,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     if v.refused {
         return 1;
     }
-    if !o.dry_run && !m.keep_finished && nightshift_infra::decision_pages::build(&m.site).is_err() {
+    if !o.dry_run && !m.keep_finished && crate::record::decision_pages::build(&m.site).is_err() {
         v.warn("decisions the decisions pages were not rebuilt");
     }
     0

@@ -3,22 +3,28 @@
 //! made, and each worktree is recorded before it is made, so a start that was cut short goes on
 //! from what it left.
 
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::checkout::bases;
+use crate::checkout::branches::Branches;
+use crate::checkout::checkouts;
+use crate::checkout::git;
+use crate::checkout::repositories;
+use crate::checkout::work_target::Worktree;
+use crate::checkout::worktree_release;
+use crate::checkout::worktree_release::same;
+use crate::host::hosts;
+use crate::project::paths;
+use crate::project::site::Site;
+use crate::project::work_mode::WorkMode;
+use crate::record::records;
+use crate::rules::prefs;
+use crate::rules::verdicts::Verdicts;
 use nightshift_domain::branch_name::Problem;
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::Repository;
-use nightshift_infra::branches::Branches;
-use nightshift_infra::checkouts;
-use nightshift_infra::git;
-use nightshift_infra::site::Site;
-use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::work_target::Worktree;
-use nightshift_infra::worktree_release::same;
-use nightshift_infra::{bases, hosts, paths, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
     absolute_git_dir, current_branch, default_branch, default_name, exists_or_link, free_branch,
@@ -58,10 +64,13 @@ const AGAIN: &str = "settle what is named, then run this again; nothing was made
 
 /// The repositories the open items of the shift work in together.
 fn shift_scope(site: &Site, chosen: &[Repository]) -> Result<Vec<Repository>, String> {
-    let text = nightshift_infra::punch_file::text(site);
+    let text = crate::shift::punch_file::text(site);
     let mut names = BTreeSet::new();
-    for item in nightshift_domain::punch::items(&text) {
-        if item.state == ItemState::Open {
+    for (nth, item) in nightshift_domain::punch::items(&text)
+        .into_iter()
+        .enumerate()
+    {
+        if nightshift_domain::punch::item_is_open_work(&text, nth, &item) {
             names.extend(
                 repositories::scope_of(site, &item.id)?
                     .into_iter()
@@ -279,7 +288,7 @@ impl Phase<'_> {
         let chosen = self
             .site
             .path("shift-branch")
-            .filter(|p| p.is_file())
+            .filter(|p| p.holds_file())
             .and_then(|p| records::first_line(&p))
             .filter(|b| !b.is_empty());
         if let Some(branch) = chosen {
@@ -325,7 +334,7 @@ impl Phase<'_> {
     }
 
     /// The worktrees of an agent that works `item` as `role`: each on a branch of its own from
-    /// the commit the shift's worktree there stands on now.
+    /// the commit the shift's checkout there stands on now.
     fn agent(
         &self,
         parent: &Site,
@@ -334,7 +343,7 @@ impl Phase<'_> {
         scope: &[Repository],
     ) -> Vec<Result<Part, Wrong>> {
         let wrong = |why: String| vec![Err((why, AGAIN))];
-        let (own, ours) = match (checkouts::recorded(self.site), checkouts::recorded(parent)) {
+        let (own, ours) = match (checkouts::recorded(self.site), checkouts::worked(parent)) {
             (Ok(own), Ok(ours)) => (own, ours),
             (Err(why), _) | (_, Err(why)) => return wrong(why),
         };
@@ -347,7 +356,7 @@ impl Phase<'_> {
         for r in missing {
             let Some(from) = ours.iter().find(|c| c.repository == r.name) else {
                 all.push(Err((
-                    format!("{}: the shift has no worktree there to branch from", r.name),
+                    format!("{}: the shift has no checkout there to branch from", r.name),
                     AGAIN,
                 )));
                 continue;
@@ -368,7 +377,7 @@ impl Phase<'_> {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
         }
-        nightshift_infra::write::replace(
+        crate::system::write::replace(
             &file,
             &format!(
                 "path={}\nbranch={}\nbase={}\ncheckout={}\nshift={}\nrepository={}\n",
@@ -433,8 +442,8 @@ impl Phase<'_> {
 
 /// The folder of `p` as a path from the workspace, which is how a file picked in it is written.
 fn folder_of(site: &Site, p: &Part) -> Option<PathBuf> {
-    let top = paths::resolved(&p.top).ok()?;
-    let from = paths::resolved(site.workspace()).ok()?;
+    let top = crate::system::fs::resolved(&p.top).ok()?;
+    let from = crate::system::fs::resolved(site.workspace()).ok()?;
     top.strip_prefix(from).ok().map(Path::to_path_buf)
 }
 
@@ -455,7 +464,7 @@ fn copies(site: &Site, v: &mut Verdicts, parts: &[Part]) -> Vec<(String, String)
         }
         let before = out.len();
         let has =
-            |p: &Part, file: &str| nightshift_infra::state_dir::is_plain_file(&p.top.join(file));
+            |p: &Part, file: &str| crate::project::state_dir::is_plain_file(&p.top.join(file));
         let below = |p: &Part, folder: &Path| {
             let file = paths::shown(Path::new(entry).strip_prefix(folder).ok()?);
             has(p, &file).then(|| (p.name.clone(), file))
@@ -493,7 +502,7 @@ fn plan(site: &Site, shift_id: &str) -> Result<Vec<Part>, Vec<Wrong>> {
     let one = |why: String| vec![(why, AGAIN)];
     let chosen = repositories::selected(site)
         .map_err(|all| all.into_iter().map(|why| (why, AGAIN)).collect::<Vec<_>>())?;
-    let agent = nightshift_infra::competition::role_of(site);
+    let agent = crate::crew::competition::role_of(site);
     let found = match agent {
         Some((role, parent, item)) => {
             let parent = site.for_shift(&parent);
@@ -526,7 +535,7 @@ fn said(p: &Part) -> String {
 
 /// Run the phase. Returns the exit status.
 pub fn run(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> u8 {
-    if let Some((_, parent, _)) = nightshift_infra::competition::role_of(site) {
+    if let Some((_, parent, _)) = crate::crew::competition::role_of(site) {
         // The shift may not have worked in all of the item's repositories yet.
         let code = ready(&site.for_shift(&parent), o, v, shift_id, false);
         if code != 0 {
@@ -684,7 +693,7 @@ fn no_room(root: &Path) -> Option<String> {
 /// is made there and removed.
 fn git_closed(host: &str, top: &Path) -> Option<String> {
     let folder = absolute_git_dir(top, "--git-common-dir")?;
-    let trial = folder.join(format!("nightshift-{}", std::process::id()));
+    let trial = folder.join(format!("nightshift-{}", crate::system::env::process_id()));
     let why = fs::write(&trial, "")
         .and_then(|()| fs::remove_file(&trial))
         .err()?;
@@ -707,7 +716,7 @@ fn first_commit(top: &Path) -> Result<String, String> {
 /// What keeps a shift of the plan `text` in a project with one repository from getting its worktree
 /// on `branch` or, when that is empty, on one of its own.
 pub fn unready_alone(site: &Site, host: &str, branch: &str, text: &str) -> Vec<String> {
-    let Ok(top) = nightshift_infra::work_target::owner_work_target(site) else {
+    let Ok(top) = crate::checkout::work_target::owner_work_target(site) else {
         // The preflight names a work target that cannot be found.
         return Vec::new();
     };
@@ -741,18 +750,18 @@ pub fn unready_alone(site: &Site, host: &str, branch: &str, text: &str) -> Vec<S
 /// `text` can work on: one that each repository it works in has free or has not yet, and no folder
 /// has checked out. What [`unready`] and [`unready_alone`] refuse is not among them.
 pub fn branches(site: &Site, text: &str) -> (Option<String>, Vec<String>) {
-    let tops: Vec<PathBuf> = match nightshift_infra::work_target::work_mode(site) {
+    let tops: Vec<PathBuf> = match crate::checkout::work_target::work_mode(site) {
         Some(WorkMode::Workspace) => in_scope(site, text)
             .unwrap_or_default()
             .iter()
             .map(|r| site.workspace().join(&r.path))
             .collect(),
-        _ => nightshift_infra::work_target::owner_work_target(site)
+        _ => crate::checkout::work_target::owner_work_target(site)
             .ok()
             .into_iter()
             .collect(),
     };
-    let is_alone = nightshift_infra::work_target::work_mode(site) != Some(WorkMode::Workspace);
+    let is_alone = crate::checkout::work_target::work_mode(site) != Some(WorkMode::Workspace);
     let own = tops
         .first()
         .filter(|_| is_alone)
@@ -777,13 +786,9 @@ fn in_scope(site: &Site, text: &str) -> Result<Vec<Repository>, Vec<String>> {
     let chosen = repositories::selected(site)?;
     let items = nightshift_domain::plan_records::plan("", text, None).items;
     let is_worked = |r: &Repository| {
-        items
-            .iter()
-            .filter(|i| i.state == ItemState::Open)
-            .any(|i| {
-                nightshift_domain::repositories::scope(&i.body, &chosen)
-                    .is_ok_and(|of| of.contains(&r))
-            })
+        items.iter().filter(|i| i.is_open_work()).any(|i| {
+            nightshift_domain::repositories::scope(&i.body, &chosen).is_ok_and(|of| of.contains(&r))
+        })
     };
     Ok(chosen.iter().filter(|r| is_worked(r)).cloned().collect())
 }

@@ -3,7 +3,7 @@ import { ATTESTATION_PATHS } from "@contracts/attestation";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { PERSON_CLICK } from "@shared/delegation/api";
+import { clickOf, PERSON_CLICK } from "@shared/delegation/api";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 
 /** The claims in the person's name that do not verify, each classified as on the full list. */
@@ -25,7 +25,7 @@ export const useKeys = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.at
  * signed as the agent.
  */
 export const sendDispute = (projectId: string, dispute: ActionDispute, byPerson: boolean) =>
-  sendJson<unknown>(fillPath(ATTESTATION_PATHS.dispute, { projectId }), "POST", dispute, undefined, byPerson ? PERSON_CLICK : {});
+  sendJson<unknown>(fillPath(ATTESTATION_PATHS.dispute, { projectId }), "POST", dispute, undefined, clickOf(byPerson));
 
 /** Registers, rotates, revokes or trusts a key, or grants one to an agent: only ever from the person's own click. */
 export const sendKeyChange = (projectId: string, change: KeyChange) =>

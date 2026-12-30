@@ -7,6 +7,9 @@ import { getJson, sendJson } from "../api/client";
 /** What a request the person clicked carries, so the server honours it as theirs. */
 export const PERSON_CLICK = { [PERSON_CLICK_HEADER]: "1" } as const;
 
+/** What a request carries that a person's click or an agent's call can send: the mark of the click only for the click. */
+export const clickOf = (byPerson: boolean) => (byPerson ? PERSON_CLICK : {});
+
 /** The list as the server answers it; a grant, change or revoke is followed by reading it again. */
 interface DelegationsResponse {
   readonly delegations: readonly Delegation[];

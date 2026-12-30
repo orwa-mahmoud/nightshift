@@ -1,8 +1,11 @@
 //! When the watchman ends or stands by: the shift is over, disarmed, blocked, or waits for its agents.
 
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::waiting::{Agents, Waiting};
-use nightshift_infra::{idle, shift_records, waiting, watch};
+use crate::project::state_dir::is_plain_file;
+use crate::shift::idle;
+use crate::shift::shift_records;
+use crate::shift::waiting;
+use crate::shift::waiting::{Agents, Waiting};
+use crate::shift::watch;
 
 use super::blocked::{self, Block};
 use super::host::WatchHost;

@@ -1,8 +1,7 @@
 {
   "table": "Decisions",
   "columns": {
-    "project": "Project",
-    "shift": "Shift",
+    "where": "Where",
     "item": "Item",
     "status": "Status",
     "labels": "Priority and tags"
@@ -60,10 +59,12 @@
   "card": {
     "question": "The question",
     "options": "What it offers",
+    "reasons": "What is behind it",
     "answer": "Answer",
     "by": "Answered by",
     "answered": "Answered",
     "parkedOn": "Parked {{when}}",
+    "decidedOn": "Decided {{when}}",
     "answeredOn": "answered {{when}}",
     "answeredBy": "by {{who}}",
     "answeredUnknown": "answered, time not recorded",
@@ -75,6 +76,19 @@
     "moved": "Moved to the project's Decisions",
     "default": "Default:",
     "openItem": "Open the item"
+  },
+  "maker": {
+    "by": "Decided by {{name}}",
+    "recorded": "written down by {{name}}",
+    "asked": "Decided by {{name}}, whom {{person}} asked to choose",
+    "confirmed": "approved by {{name}}",
+    "unconfirmed": "Not confirmed yet",
+    "anAgent": "an agent",
+    "aPerson": "a person",
+    "kind": {
+      "person": "A person",
+      "agent": "An agent"
+    }
   },
   "emptyFound": "No decision matches what you chose.",
   "unread": "The decisions of these projects could not be read: {{names}}",
@@ -105,7 +119,8 @@
     "none": "No decision here names one.",
     "daysReversed": "This is before the first day.",
     "clearAll": "Clear the filters",
-    "gone": "Not in the list any more"
+    "gone": "Not in the list any more",
+    "decidedBy": "Decided by"
   },
   "sort": {
     "parked": "Created",

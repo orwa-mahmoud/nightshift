@@ -3,50 +3,101 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::checkout::checkouts;
+use crate::checkout::revision;
+use crate::crew::agents;
+use crate::crew::integration;
+use crate::crew::reading;
+use crate::crew::review_record;
+use crate::crew::review_rounds::{self, Next};
+use crate::project::site::Site;
 use nightshift_domain::agent_line;
 use nightshift_domain::reading::Read;
-use nightshift_domain::shift_records::{agent_name, AgentRole};
-use nightshift_infra::site::Site;
-use nightshift_infra::{agents, checkouts, integration, reading, review_record, revision};
+use nightshift_domain::reviewers::Agreement;
+use nightshift_domain::shift_records::AgentRole;
 
 use super::worktrees::remove;
 use super::Agent;
 
-/// What a reader in `role` reads, and the role with its review's number: a review that was cut
-/// short goes on in its own record while the work is as it was, and any other is a new one.
-pub(super) fn plan(
-    parent: &Site,
-    shift: &str,
-    item: &str,
-    receipt: &str,
-    role: AgentRole,
-) -> Result<(AgentRole, Vec<Read>), String> {
-    let AgentRole::Review(_) = role else {
-        return Ok((role, reading::for_judge(parent, shift, item)?));
-    };
-    let reads = reading::for_review(parent, shift, item, receipt)?;
-    let number = match reading::reviews(parent, shift, item).last() {
-        None => 1,
-        Some(&last) => {
-            let name = agent_name(shift, AgentRole::Review(last), item);
-            let before = reading::of(&parent.for_shift(&name));
-            let decided = review_record::page(parent, receipt, last).verdict.is_some();
-            let goes_on = agents::busy(parent, &name)
-                || !decided && !reading::finished(parent, &name) && unchanged(&before, &reads);
-            last + u32::from(!goes_on)
-        }
-    };
-    Ok((AgentRole::Review(number), reads))
+/// What a reader reads, and which review it is when it makes one.
+pub(super) struct Plan {
+    pub role: AgentRole,
+    pub reads: Vec<Read>,
+    /// `None` for a Judge.
+    pub next: Option<Next>,
 }
 
-/// Whether the same checkouts hold the same files.
-fn unchanged(before: &[Read], now: &[Read]) -> bool {
-    !before.is_empty()
-        && before.len() == now.len()
-        && before
-            .iter()
-            .zip(now)
-            .all(|(a, b)| a.path == b.path && a.revision.same_files(&b.revision))
+fn unread(why: &str) -> u8 {
+    super::super::refuse(
+        &format!("reading {why}"),
+        Some("bring back or commit what it names, then run this again"),
+    )
+}
+
+/// The review that is asked for next of the item whose receipt is `receipt`, and what it reads.
+fn next(parent: &Site, of: (&str, &str), receipt: &str) -> Result<(Next, Vec<Read>), u8> {
+    let who = review_rounds::reviewers(parent, of.1);
+    if let Err(unknown) = &who.agreement {
+        return Err(super::super::refuse(
+            &format!("review {unknown}"),
+            Some("write it that way in the plan's `Reviewing:` line, then run this again"),
+        ));
+    }
+    if let Err(unknown) = &who.limits {
+        return Err(super::super::refuse(
+            &format!("review {unknown}"),
+            Some("write it that way in the plan's `Review rounds:` line, then run this again"),
+        ));
+    }
+    let (next, reads) =
+        review_rounds::next(parent, of, receipt, &who).map_err(|why| unread(&why))?;
+    if let Some(hard) = who.spent_at(next.turn.round) {
+        let item = of.1;
+        return Err(super::super::refuse(
+            &format!("review item {item} had its {hard} rounds of review, the most its plan allows"),
+            Some(&format!(
+                "settle what is left yourself: fix each open finding or leave it as it is, say which with `ns review set-aside --item {item} --review <n> --finding <n> --why \"<reason>\"`, then run `ns integrate --item {item}`"
+            )),
+        ));
+    }
+    Ok((next, reads))
+}
+
+/// Whose turn it is to review `item`, before that turn is taken. Work that cannot be read now is
+/// refused then.
+pub(super) fn turn(parent: &Site, item: &str, receipt: &str) -> usize {
+    let who = review_rounds::reviewers(parent, item);
+    let shift = parent.selected_shift().unwrap_or_default();
+    review_rounds::next(parent, (&shift, item), receipt, &who)
+        .map_or(1, |(next, _)| next.turn.reviewer)
+}
+
+/// What a reader in `role` reads now. A review is Reviewer `reviewer`'s, whose agent is settled.
+pub(super) fn plan(
+    parent: &Site,
+    of: (&str, &str),
+    receipt: &str,
+    (role, reviewer): (AgentRole, usize),
+) -> Result<Plan, u8> {
+    let AgentRole::Review(_) = role else {
+        return Ok(Plan {
+            role,
+            reads: reading::for_judge(parent, of.0, of.1).map_err(|why| unread(&why))?,
+            next: None,
+        });
+    };
+    let (next, reads) = next(parent, of, receipt)?;
+    if next.turn.reviewer != reviewer {
+        return Err(super::super::refuse(
+            &format!("review another start took the turn of Reviewer {reviewer} meanwhile"),
+            Some("run this again for the next Reviewer"),
+        ));
+    }
+    Ok(Plan {
+        role: AgentRole::Review(next.number),
+        reads,
+        next: Some(next),
+    })
 }
 
 /// The Builder still writing in one of `reads`, so nobody can read it yet.
@@ -83,11 +134,14 @@ impl Agent<'_> {
             }
         }
         let folder = reading::borrow(&self.site, &self.reads).map_err(unwritten)?;
-        if let Some(number) = self.review() {
+        if let Some(next) = self.next {
+            let of = review_rounds::reviewers(&self.parent, &self.o.item)
+                .numbers
+                .len();
             review_record::open(
                 &self.parent,
                 (&self.receipt, &self.label),
-                number,
+                (next.number, next.turn, of),
                 &self.who(),
                 &self.reads,
             )
@@ -101,10 +155,41 @@ impl Agent<'_> {
 
     /// Which review of its item this is; `None` for an agent that makes none.
     pub(super) fn review(&self) -> Option<u32> {
-        match self.role {
-            AgentRole::Review(n) => Some(n),
-            _ => None,
-        }
+        self.next.map(|next| next.number)
+    }
+
+    /// Which of several Reviewers this is, and what their verdicts come to; empty for one alone.
+    fn among_reviewers(&self) -> String {
+        let who = review_rounds::reviewers(&self.parent, &self.o.item);
+        let (Some(next), Ok(way), true) = (self.next, &who.agreement, who.are_several()) else {
+            return String::new();
+        };
+        let comes_to = match way {
+            Agreement::Coordinator => "Each finding is then fixed, or set aside by the Coordinator with a reason.",
+            Agreement::Majority => "You vote with your verdict: the work is taken when more than half of you approve, and a finding of yours that is open is a vote against it.",
+            Agreement::Everyone => "You vote with your verdict: the work is taken when all of you approve, and a finding of yours that is open is a vote against it.",
+        };
+        format!(
+            " You are Reviewer {} of {} in round {} of this item's review. Read the work for yourself, without the pages of the others' reviews in this round. {comes_to}",
+            next.turn.reviewer,
+            who.numbers.len(),
+            next.turn.round
+        )
+    }
+
+    /// What the plan has a Reviewer told once the item is past its soft limit of rounds; empty before.
+    fn wrap_up(&self) -> String {
+        let who = review_rounds::reviewers(&self.parent, &self.o.item);
+        self.next
+            .and_then(|next| who.wrap_up(next.turn.round))
+            .map_or_default(|said| format!(" {said}"))
+    }
+
+    /// Whether review `number` of the item was made in a round before this one.
+    fn is_of_earlier_round(&self, number: u32) -> bool {
+        let page = review_record::page(&self.parent, &self.receipt, number);
+        self.next
+            .is_some_and(|next| page.turn_of(number).round < next.turn.round)
     }
 
     /// The page its review is written to.
@@ -165,7 +250,7 @@ impl Agent<'_> {
     }
 
     /// What a Reviewer is told.
-    pub(super) fn review_prompt(&self, snags: &str) -> String {
+    pub(super) fn review_prompt(&self) -> String {
         let (you, item) = (self.you(), &self.o.item);
         let begin = if self.resume {
             " You are resuming that review."
@@ -182,6 +267,8 @@ impl Agent<'_> {
             ),
         )
         .iter()
+        // What another Reviewer found in this round is for that one to say.
+        .filter(|o| self.is_of_earlier_round(o.review))
         .map(|o| format!("{}.{} {}", o.review, o.finding.number, o.finding.what))
         .collect();
         let earlier = if open.is_empty() {
@@ -190,7 +277,9 @@ impl Agent<'_> {
             format!(" Check each finding still open from an earlier review, and record again one that still stands: {}.", open.join("; "))
         };
         format!(
-            "{you}.{begin} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record each finding with `ns review finding --item {item} --what \"<the problem and where>\"`, adding --serious when the work must not go in with it, and append it to the shift's snag log, {snags}. Anything else worth saying goes on the review's page, {}.{earlier} When you have read it all, also when you found nothing, give the verdict with `ns review finish --item {item}`: without it the review counts for nothing. Then stop.",
+            "{you}.{begin}{}{} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record each finding with `ns review finding --item {item} --what \"<the problem and where>\"`, adding --serious when the work must not go in with it, and add it to the shift's snags with `ns snag add \"<the problem>\" --item {item}`. Anything else worth saying goes on the review's page, {}.{earlier} When you have read it all, also when you found nothing, give the verdict with `ns review finish --item {item}`: without it the review counts for nothing. Then stop.",
+            self.among_reviewers(),
+            self.wrap_up(),
             self.places().join("; "),
             page.display()
         )

@@ -1,14 +1,15 @@
 //! The runs that started a plan's shift. The shift goes on under its own watchman, so what says that
 //! such a run ended is the shift: it is armed no more.
 
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
 use nightshift_domain::scheduled::{Schedule, Start};
 
 use super::super::records::RecordError;
 use super::super::shifts;
+use super::key;
 use super::starts::{finish_start, Ending};
-use super::{key, now};
 
 /// A run whose shift was at work when the app last looked.
 pub(super) struct PlanRun {
@@ -60,7 +61,7 @@ impl PlanRun {
     }
 
     pub(super) fn at_work(&self) -> bool {
-        self.armed.exists()
+        self.armed.is_there()
     }
 
     /// Records how the run ended, as its shift tells it. A shift that is not in the project any more
@@ -78,7 +79,7 @@ impl PlanRun {
             }
         };
         let ending = Ending {
-            at: left.at.unwrap_or_else(now),
+            at: left.at.unwrap_or_else(crate::system::clock::epoch_now),
             outcome: if left.finished { "done" } else { "stopped" },
             tokens: left.tokens,
         };

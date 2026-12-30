@@ -20,7 +20,7 @@ fn apart(said: &str, name: &str) -> usize {
 }
 
 /// The last key of a dotted name.
-fn last(name: &str) -> &str {
+pub(crate) fn last(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
 }
 

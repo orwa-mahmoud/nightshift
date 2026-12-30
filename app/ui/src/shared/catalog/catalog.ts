@@ -16,6 +16,7 @@ import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, conversati
 import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { ApiError, reasonWords } from "../api/client";
+import { Listeners } from "@core/listeners";
 
 export interface ActionDefinition {
   readonly descriptor: ActionDescriptor;
@@ -25,8 +26,8 @@ export interface ActionDefinition {
   readonly personOnly?: boolean;
   /** A call must name the revision it was planned against, so one planned before the screen moved is refused. */
   readonly requiresRevision?: boolean;
-  /** The signal aborts when the person takes the call over while it runs; `onBehalf` says who stands behind the call, the person for their own click. */
-  readonly run: (args: Readonly<Record<string, unknown>>, signal: AbortSignal, onBehalf: OnBehalf) => unknown;
+  /** The signal aborts when the person takes the call over while it runs; `onBehalf` says who stands behind the call, the person for their own click. `byPerson` is true for that click alone, never for a call nobody is named for. */
+  readonly run: (args: Readonly<Record<string, unknown>>, signal: AbortSignal, onBehalf: OnBehalf, byPerson: boolean) => unknown;
 }
 
 /** What a receipt says of a refusal by the server: its code, its reason, and what a page words the reason from. */
@@ -90,7 +91,6 @@ const isWrite = (kind: ActionKind): boolean => kind === ACTION_KINDS.write || ki
 /** Who let a call run without asking: a delegation, or what its conversation asks about. */
 const allowedBy = (answer: AuthorityAnswer): AllowedBy => (answer.delegation === null ? ALLOWED_BY.setting : ALLOWED_BY.delegation);
 
-type Listener = () => void;
 
 /** How long a receipt waits for what an action changed to reach the screen, and how often it looks. */
 const SETTLE_STEP_MS = 10;
@@ -114,7 +114,7 @@ export class ActionCatalog {
   readonly #pending = new Map<string, PendingApproval>();
   readonly #running = new Map<string, AbortController>();
   readonly #records = new Map<string, CallRecord>();
-  readonly #listeners = new Set<Listener>();
+  readonly #listeners = new Listeners();
   #history: CallRecord[] = [];
   /** The agents' writes, in the order they came; each waits for the one before it. */
   #writes: Promise<void> = Promise.resolve();
@@ -196,12 +196,7 @@ export class ActionCatalog {
     return this.#receipts.get(idempotencyKey);
   }
 
-  subscribe(listener: Listener): () => void {
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-    };
-  }
+  readonly subscribe = this.#listeners.subscribe;
 
   /** Runs a call, or answers how it stands; `origin` names the agent's session behind it, and `forwarded` says the server passed it on. */
   async execute(call: ActionCall, origin?: CallOrigin, forwarded = false): Promise<Receipt> {
@@ -405,7 +400,7 @@ export class ActionCatalog {
       const before = this.#revision;
       // A call taken over is answered by the take-over, never by the action's own late outcome.
       const onBehalf = this.#records.get(call.idempotencyKey)?.onBehalf ?? BY_PERSON;
-      const result: unknown = await Promise.race([action.run(call.args, controller.signal, onBehalf), stopped]);
+      const result: unknown = await Promise.race([action.run(call.args, controller.signal, onBehalf, call.byPerson === true), stopped]);
       // The screen catches up with the action before the receipt says where things are; an action
       // that changes nothing visible is answered when the time is up. The clock says when: a
       // browser slows the timers of a tab nobody sees, so a count of steps could take minutes.
@@ -486,6 +481,6 @@ export class ActionCatalog {
   }
 
   #notify(): void {
-    for (const listener of this.#listeners) listener();
+    this.#listeners.tell();
   }
 }

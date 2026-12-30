@@ -2,6 +2,7 @@
 //! person's own, customize a library's as their own, find and import one from elsewhere on the
 //! computer, and add or forget a library.
 
+use super::body;
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, text, value};
@@ -25,10 +26,6 @@ fn failed(e: SkillError) -> Answer {
         }
         SkillError::Store(why) => internal("keeping the skills", &why),
     }
-}
-
-fn body(call: &Call) -> Value {
-    serde_json::from_slice(call.body).unwrap_or(Value::Null)
 }
 
 fn answered(status_key: &str, done: Result<Value, SkillError>) -> Answer {

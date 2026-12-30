@@ -3,8 +3,8 @@
 
 use std::process::Command;
 
+use nightshift_application::project::site::Site;
 use nightshift_domain::layout::expand_injected;
-use nightshift_infra::site::Site;
 
 use crate::support::Fixture;
 

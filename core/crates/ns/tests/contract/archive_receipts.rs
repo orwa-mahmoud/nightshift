@@ -16,7 +16,8 @@ fn normal(text: &str) -> String {
         ),
         (r"\b1[0-9]{9}\b", "<t>"),
     ];
-    rules.iter().fold(text.to_owned(), |t, (re, to)| {
+    let text = crate::support::snag_ids_read_as_one(text);
+    rules.iter().fold(text, |t, (re, to)| {
         Regex::new(re)
             .expect("compiles")
             .replace_all(&t, *to)
@@ -102,9 +103,14 @@ fn a_filed_page_keeps_links_to_filed_evidence_and_to_what_stays_live() {
     // The shift's page, kept live at shifts/night/README.md, filed directly in its folder.
     let page = group.join("README.md");
     let text = "[Evidence](receipts/one/file.txt) [Receipt](receipts/one.md) [Live](live.md)\n";
-    let relocated =
-        nightshift_infra::archive::relocate_text(text, "shifts/night", &page, &group, &ns)
-            .expect("valid archive");
+    let relocated = nightshift_application::filing::archive::relocate_text(
+        text,
+        "shifts/night",
+        &page,
+        &group,
+        &ns,
+    )
+    .expect("valid archive");
     assert_eq!(
         relocated,
         "[Evidence](receipts/one/file.txt) [Receipt](receipts/one.md) [Live](../../shifts/night/live.md)\n"

@@ -1,0 +1,26 @@
+ns profile-review — show what a changed profile would do to the plans and shifts already made from it, and apply it where you tick.
+
+  ns profile-review --profile KEY [--project DIR] [--for team|me] [--json]
+  ns profile-review --profile KEY --apply plan:KEY|shift:NAME [--apply ...] [--project DIR] [--for team|me] [--json]
+
+A waiting plan, a running shift and a paused shift each keep the copy of the profile they were
+made from. Changing the catalog entry does not rewrite that copy. This command lists each one
+whose copy is not already the catalog entry, with every fact of the profile that would change
+(the value now and the value after) and the names of what a person changed by hand, which stay.
+A plan or a shift with nothing to change is not listed. Every target starts unticked. A shift
+that has ended is not listed and is never changed. --for me reads every project on your list;
+--for team (the default) reads the project named by --project.
+
+--apply writes the catalog entry into that plan or shift, keeps what was changed by hand, and
+leaves every other plan and shift as it was. On a waiting plan it also brings the gates, skills
+and contract the profile now picks, when those are still what the last copy put there. A running
+or paused shift that copied its settings at start takes the new copy into that freeze. A shift
+started before this version keeps reading as it does today, and applying writes its copy. While
+a running shift is ticked, only the owner's own request makes the change: their latest message, a
+click in the app, or the command typed in a terminal no agent runs in. A waiting plan or a paused
+shift needs no such request.
+
+Prints one block per plan or shift, or the same as JSON with --json. After a save, ns catalog
+prints one line when anything still holds the old copy.
+
+Exit: 0 done · 1 usage or refused

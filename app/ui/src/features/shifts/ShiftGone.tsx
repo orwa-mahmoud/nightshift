@@ -4,6 +4,7 @@ import { projectTabPath } from "@shared/project-tabs";
 import { InReadyProject } from "@shared/projects/InReadyProject";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { PageHeading } from "@shared/ui/PageActions";
+import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
@@ -13,17 +14,21 @@ export const ShiftGone = ({ projectId, shiftId }: Readonly<{ projectId: string; 
   const trail = useProjectTrail(projectId);
   return (
     <InReadyProject projectId={projectId}>
-      <Stack gap="sm" align="flex-start" data-testid="shift-gone">
+      <Stack gap="sm" data-testid="shift-gone">
         <PageHeading name={shiftId} trail={trail} />
-        <Text size="sm">{t("gone.body")}</Text>
-        <Group gap="xs">
-          <Button component={Link} to={projectTabPath(projectId, "shifts")}>
-            {t("gone.openShifts")}
-          </Button>
-          <Button component={Link} to={projectTabPath(projectId, "archive")} variant="default">
-            {t("openArchive")}
-          </Button>
-        </Group>
+        <Section>
+          <Stack gap="sm" align="flex-start">
+            <Text size="sm">{t("gone.body")}</Text>
+            <Group gap="xs">
+              <Button component={Link} to={projectTabPath(projectId, "shifts")}>
+                {t("gone.openShifts")}
+              </Button>
+              <Button component={Link} to={projectTabPath(projectId, "archive")} variant="default">
+                {t("openArchive")}
+              </Button>
+            </Group>
+          </Stack>
+        </Section>
       </Stack>
     </InReadyProject>
   );

@@ -1,6 +1,7 @@
 import type { HealthFinding } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
+import { fileNameOf } from "@core/path-names";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { WHOLE_TITLE } from "@shared/ui/whole-title";
@@ -33,7 +34,7 @@ export const OwnerChoice = ({ projectId, finding, onFix, fixing }: Readonly<{ pr
       <Group gap="xs" wrap="wrap">
         {finding.choices.map(({ shift, fix }) => (
           <Button key={shift} size="compact-sm" variant="light" styles={WHOLE_TITLE} disabled={fixing} onClick={() => { onFix(fix); }}>
-            <bdi>{t("choice.fileWith", { shift: leftToRight(shift.split("/").at(-1) ?? shift) })}</bdi>
+            <bdi>{t("choice.fileWith", { shift: leftToRight(fileNameOf(shift)) })}</bdi>
           </Button>
         ))}
         <Button size="compact-sm" variant="default" disabled={fixing} onClick={() => { setLeft([...left, finding.text]); }}>

@@ -1,20 +1,19 @@
-import type { ProjectHistory, UsageTotals } from "@contracts/history";
+import type { ProjectHistory } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
 import { Stack } from "@mantine/core";
 import { useProjectComputerUse } from "@shared/computer-use/project-use";
-import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { HISTORY_COMPUTER_VIEW, HISTORY_VIEW_PARAM, projectShiftPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
 import { QueryState } from "@shared/ui/QueryState";
-import { StatTile, StatTiles } from "@shared/ui/StatTile";
 import { StateView } from "@shared/ui/StateView";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconArrowUpRight, IconClock, IconDeviceDesktopAnalytics, IconListCheck, IconPlayerPause, IconSparkles, IconChartBar } from "@tabler/icons-react";
+import { IconChartBar, IconDeviceDesktopAnalytics, IconListCheck, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { ComputerShifts } from "./ComputerShifts";
 import { ComputerTiles } from "./ComputerTiles";
 import { UsageBoard } from "./UsageBoard";
+import { UsageTiles } from "./UsageTiles";
 import { byWorkingTime, modelEntries, type UsageEntry } from "./usage-views";
 
 const VIEWS = { time: "time", models: "models", computer: HISTORY_COMPUTER_VIEW } as const;
@@ -23,20 +22,6 @@ type View = (typeof VIEWS)[keyof typeof VIEWS];
 /** The shifts the usage names, live and filed, each leading to its page. */
 const shiftEntries = ({ projectId, usage }: ProjectHistory): readonly UsageEntry[] =>
   byWorkingTime(usage.byShift.map(({ shift, id, title, totals }) => ({ key: id, name: title ?? shift, colour: null, hosts: [], totals, to: projectShiftPath(projectId, id) })));
-
-/** The time and the tokens of all the project's shifts together. */
-const UsageTiles = ({ total }: Readonly<{ total: UsageTotals }>) => {
-  const { t } = useTranslation(NAMESPACES.usage);
-  const format = useFormat();
-  return (
-    <StatTiles>
-      <StatTile icon={<IconClock size={14} />} label={t("tiles.working")} value={format.duration(total.workingSeconds)} />
-      <StatTile icon={<IconPlayerPause size={14} />} label={t("tiles.paused")} value={format.duration(total.pausedSeconds)} />
-      <StatTile icon={<IconArrowUpRight size={14} />} label={t("tiles.input")} value={format.compact(total.input)} />
-      <StatTile icon={<IconSparkles size={14} />} label={t("tiles.output")} value={format.compact(total.output)} />
-    </StatTiles>
-  );
-};
 
 /**
  * One project's usage: the choice of view first, then the figures of that view.

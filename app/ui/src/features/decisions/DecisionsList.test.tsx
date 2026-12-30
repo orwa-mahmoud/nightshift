@@ -1,4 +1,5 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { ANSWER_ACTION, PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "@contracts/plans";
 import { type MigrateRequest, PROJECT_PATHS, type ProjectsResponse } from "@contracts/projects";
@@ -75,6 +76,7 @@ const answered = (records: readonly Decision[], url: string): Response => {
       (kind === null || (kind === "notice") === record.notice) &&
       (states.length === 0 || states.includes(record.state)) &&
       ((query.get(DECISION_QUERY.shift) ?? "") === "" || record.shift === query.get(DECISION_QUERY.shift)) &&
+      ((query.get(DECISION_QUERY.decidedBy) ?? "") === "" || record.decidedBy === query.get(DECISION_QUERY.decidedBy)) &&
       ((query.get(DECISION_QUERY.by) ?? "") === "" || record.by === query.get(DECISION_QUERY.by)) &&
       (words === "" || `${record.title} ${record.text} ${record.answer}`.toLowerCase().includes(words)),
   );
@@ -83,10 +85,13 @@ const answered = (records: readonly Decision[], url: string): Response => {
 
 let sent: { url: string; body: unknown }[];
 let asked: string[];
+/** Whether each answer came marked as the person's own click. */
+let clicked: boolean[];
 
 /** A server with `records` in the first project and none in the second. */
-const serve = (records: readonly Decision[]) => ({ url, method, body }: StubRequest): Response => {
+const serve = (records: readonly Decision[]) => ({ url, method, body, headers }: StubRequest): Response => {
   if (method === "POST") {
+    if (!url.endsWith("/labels")) clicked.push(headers.has(PERSON_CLICK_HEADER));
     // Every answer is named, so the first one to a decision stays; the name itself is the window's own.
     const { submission, ...rest } = body as { submission?: string };
     if (!url.endsWith("/labels")) expect(submission).toBeTruthy();
@@ -141,6 +146,7 @@ const decisionDialog = async (title: string): Promise<HTMLElement> => {
 describe("the decisions list", () => {
   beforeEach(() => {
     sent = [];
+    clicked = [];
     asked = [];
     stubFetch(serve([DECISION, SECOND, APPROVED, IGNORED, NOTICE]));
   });
@@ -285,6 +291,27 @@ describe("the decisions list", () => {
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
+  it("says who made each decision, marks what nobody confirmed, and leaves only an agent's own on request", async () => {
+    const agent = { recordedBy: "Claude Code (Opus 5.6)" };
+    stubFetch(serve([
+      { ...DECISION, id: "d1", title: "One: a default", decidedBy: "agent", how: "nobody-asked", ...agent },
+      { ...APPROVED, id: "d2", title: "Two: said in a chat", decidedBy: "person", how: "asked", forPerson: "Mina", ...agent },
+      { ...APPROVED, id: "d3", title: "Three: approved since", decidedBy: "agent", how: "nobody-asked", confirmedBy: "Mina", ...agent },
+      { ...APPROVED, id: "d4", title: "Four: from before" },
+    ]));
+    open("/decisions?state=all", <DecisionsList tableId="decisions" showProject />);
+    const cards = async () => Object.fromEntries((await screen.findAllByTestId("decision-card")).map((card) => [["One", "Two", "Three", "Four"].find((start) => card.textContent.includes(`${start}:`)) ?? "", within(card).queryByTestId("decided-by")]));
+    const all = await cards();
+    expect(all.One).toHaveTextContent(/Claude Code \(Opus 5\.6\).*Not confirmed/);
+    expect(all.Two).toHaveTextContent(/Mina.*Claude Code \(Opus 5\.6\)/);
+    expect(all.Three).toHaveTextContent(/Claude Code \(Opus 5\.6\).*Mina/);
+    expect(all.Three).not.toHaveTextContent("Not confirmed");
+    expect(all.Four).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "An agent" }));
+    await waitFor(async () => { expect(Object.keys(await cards()).sort()).toEqual(["One", "Three"]); });
+  });
+
   it("says an answer's time was not recorded instead of inventing one", async () => {
     open("/decisions?state=ignored", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(titles()).toEqual([IGNORED.title]); });
@@ -318,6 +345,14 @@ describe("the decisions list", () => {
     expect(screen.queryByTestId("decision-view")).toBeNull();
   });
 
+  it("lists a decision filed open with its shift under every state and under that shift, not among the open ones", async () => {
+    stubFetch(serve([DECISION, IN_OLD_LIST]));
+    const waiting = open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    expect(await screen.findAllByTestId("decision-card")).toHaveLength(1);
+    await act(() => waiting.navigate("/decisions?state=all"));
+    await waitFor(() => { expect(screen.getAllByTestId("decision-card")).toHaveLength(2); });
+  });
+
   it("gives a decision in the list of an archived shift a file, and then takes its answer", async () => {
     let records: readonly Decision[] = [IN_OLD_LIST];
     const applied: boolean[] = [];
@@ -326,9 +361,9 @@ describe("the decisions list", () => {
       const { apply } = request.body as MigrateRequest;
       applied.push(apply);
       if (apply) records = [{ ...IN_OLD_LIST, path: "archive/2026-03-02-tidy-logs/inbox/decisions/keep-the-short-names-o3ld.md" }];
-      return Response.json({ done: apply, able: true, atWork: [], moves: 0, settings: 0, links: 0, decisions: 1, said: "  decision  a (new)", project: PROJECTS.projects[0] });
+      return Response.json({ done: apply, able: true, atWork: [], moves: 0, settings: 0, links: 0, decisions: 1, snags: 0, copies: [], said: "  decision  a (new)", project: PROJECTS.projects[0] });
     });
-    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    open("/decisions?state=all", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     const card = await screen.findByTestId("decision-card");
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
     await userEvent.click(within(card).getByRole("button", { name: IN_OLD_LIST.title }));
@@ -514,6 +549,17 @@ describe("the decisions list", () => {
     await userEvent.click(screen.getByRole("button", { name: "Filter" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "Item" }));
     expect(await screen.findByRole("option", { name: "2. Keep the Item column" })).toBeInTheDocument();
+  });
+
+  it("marks an answer as the person's own only when they clicked it", async () => {
+    const catalog = new ActionCatalog();
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />, catalog);
+    await screen.findByText("Keep the column name");
+    const args = { projectId: "p1", decisionId: "k7qm", answer: "approve" };
+    expect(await catalog.execute({ key: ANSWER_ACTION, args, idempotencyKey: "an-agent" })).toMatchObject({ status: RECEIPT_STATUSES.awaitingApproval });
+    expect(await catalog.decide("an-agent", true)).toMatchObject({ status: RECEIPT_STATUSES.executed });
+    expect(await catalog.execute(clickCall(ANSWER_ACTION, args))).toMatchObject({ status: RECEIPT_STATUSES.executed });
+    expect(clicked).toEqual([false, true]);
   });
 
   it("offers the list's own capabilities in the catalog", async () => {

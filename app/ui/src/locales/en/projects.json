@@ -23,18 +23,28 @@
     "title": "Migrate {{name}}?",
     "atWork": "The shift {{name}} is at work. Stop it first; nothing changes until then.",
     "atWorkUnnamed": "A shift is at work. Stop it first; nothing changes until then.",
+    "stopping": "The shift {{name}} is stopping. You can migrate once the agent on it has finished its step.",
+    "stoppingUnnamed": "A shift is stopping. You can migrate once the agent on it has finished its step.",
+    "stop": "Stop the shift",
+    "stopTitle": "Stop the shift {{name}}?",
+    "stopTitleUnnamed": "Stop the shift?",
+    "stopBody": "Each agent finishes the step it is on and stops. Open items stay open, and you can resume the shift once the project is migrated.",
     "changes": "This is what changes. Nothing in your records is lost.",
     "moves": "Records that move to their new places: {{number}}",
     "lists": "Punch lists that become a contract and a file for each item: {{number}}",
     "settings": "Settings that take their new names: {{number}}",
     "links": "Links written again so they still open: {{number}}",
     "decisions": "Decisions that get files of their own: {{number}}",
+    "snags": "Findings that get files of their own: {{number}}",
     "shared": "If your team shares these records through Git, one person migrates and commits, and the others pull and then migrate too.",
     "blocked": "Something stands in the way. The list says what to put right.",
     "show": "Show the full list",
     "hide": "Hide the full list",
     "again": "Check again",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "copies": "Catalog copies and settings your projects now share: {{number}}",
+    "copiesTeam": "Your team gets these copies through Git, so they stay unless you pick them:",
+    "copiesStay": "These differ from the shared catalogs and stay this project's own:"
   },
   "records": {
     "open": "Storage location…",
@@ -313,5 +323,10 @@
     "alert": "{{size}}, over the alert limit",
     "used": "{{size}} used",
     "unread": "This project's Nightshift folder could not be read."
+  },
+  "settingsParts": {
+    "label": "Parts of the settings",
+    "rules": "How shifts work",
+    "team": "What your team gets"
   }
 }

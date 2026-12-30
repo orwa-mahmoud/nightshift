@@ -1,3 +1,4 @@
+import { fileNameOf } from "@core/path-names";
 import { Text } from "@mantine/core";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
@@ -25,7 +26,7 @@ const FileText = ({ projectId, path }: Readonly<RecordFile>) => {
 export const RecordFileProvider = ({ children }: Readonly<{ children: ReactNode }>) => {
   const [file, setFile] = useState<RecordFile | null>(null);
   const entries = useMemo(
-    () => (file === null ? [] : [{ key: file.path, title: file.path.split("/").at(-1) ?? file.path, filePath: file.path, render: () => <FileText {...file} /> }]),
+    () => (file === null ? [] : [{ key: file.path, title: fileNameOf(file.path), filePath: file.path, render: () => <FileText {...file} /> }]),
     [file],
   );
   return (

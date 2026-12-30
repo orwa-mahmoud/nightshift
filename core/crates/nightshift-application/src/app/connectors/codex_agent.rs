@@ -5,16 +5,22 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
+use crate::host::chat_wire::codex::{self, access::Access};
 use nightshift_domain::attachment::Outgoing;
-use nightshift_domain::chat::{Answer, Event};
-use nightshift_infra::chat_wire::codex;
+use nightshift_domain::chat::{Answer, AskReason, Event};
 
 use super::{lock, with_env, Agent, Hooks, Launch, Proc, Spawner, METHOD_NOT_FOUND};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// What waits for the access the person gives Codex now.
+enum Waits {
+    Turn(Outgoing),
+    Ask(Box<codex::Ask>),
+}
+
 enum Asked {
     Initialize,
     Thread,
+    Access(Waits),
     Turn,
     Interrupt,
     Compact,
@@ -28,7 +34,9 @@ struct CodexState {
     turn: Option<String>,
     turn_open: bool,
     queue: VecDeque<Outgoing>,
-    pending: BTreeMap<u64, Option<Asked>>,
+    pending: BTreeMap<u64, Asked>,
+    /// The file that holds this Codex's settings, once it has said where it keeps them.
+    config: Option<String>,
 }
 
 pub(super) struct Codex {
@@ -36,6 +44,9 @@ pub(super) struct Codex {
     state: Arc<Mutex<CodexState>>,
     /// The effort each turn carries.
     effort: Option<String>,
+    cwd: String,
+    /// No one answers this agent, so it keeps the access it started with.
+    unattended: bool,
 }
 
 impl Codex {
@@ -54,6 +65,8 @@ impl Codex {
             proc: Arc::clone(&proc),
             state: Arc::clone(&state),
             effort: l.effort.clone(),
+            cwd: l.cwd.to_string_lossy().into_owned(),
+            unattended: l.unattended.is_some(),
         });
         // The first request is on its way before anything Codex says is read.
         let id = me.next_id(Asked::Initialize);
@@ -72,7 +85,7 @@ impl Codex {
         let mut s = lock(&self.state);
         let id = s.next;
         s.next += 1;
-        s.pending.insert(id, Some(kind));
+        s.pending.insert(id, kind);
         id
     }
 
@@ -85,12 +98,12 @@ impl Codex {
         };
         let id = s.next;
         s.next += 1;
-        s.pending.insert(id, Some(Asked::Interrupt));
+        s.pending.insert(id, Asked::Interrupt);
         Some(codex::interrupt(id, &thread, &turn))
     }
 
     fn flush(&self) {
-        let (id, thread, message) = {
+        let message = {
             let mut s = lock(&self.state);
             if s.turn_open || s.thread.is_none() {
                 return;
@@ -99,13 +112,32 @@ impl Codex {
                 return;
             };
             s.turn_open = true;
-            let id = s.next;
-            s.next += 1;
-            s.pending.insert(id, Some(Asked::Turn));
-            (id, s.thread.clone().unwrap_or_default(), message)
+            message
         };
-        self.proc
-            .write(&codex::turn(id, &thread, &message, self.effort.as_deref()));
+        if self.unattended {
+            self.start_turn(&message, None);
+        } else {
+            self.read_access(Waits::Turn(message));
+        }
+    }
+
+    /// Read what the person lets Codex do now, for what `waits` on it: they may have changed it
+    /// since the conversation began.
+    fn read_access(&self, waits: Waits) {
+        let id = self.next_id(Asked::Access(waits));
+        self.proc.write(&codex::access::read(id, &self.cwd));
+    }
+
+    fn start_turn(&self, message: &Outgoing, access: Option<&Access>) {
+        let id = self.next_id(Asked::Turn);
+        let thread = lock(&self.state).thread.clone().unwrap_or_default();
+        self.proc.write(&codex::turn(
+            id,
+            &thread,
+            message,
+            self.effort.as_deref(),
+            access,
+        ));
     }
 
     fn on_line(self: &Arc<Self>, line: &str, l: &Launch, hooks: &Arc<Hooks>) {
@@ -150,31 +182,72 @@ impl Codex {
         }
     }
 
-    /// Answers what Codex asks leave for: a call to the app's own catalog asks there, the rest here.
+    /// Answers what Codex asks: a call to the app's own catalog asks there, and the rest here, after
+    /// a look at whether the person still wants to be asked.
     fn on_ask(&self, ask: codex::Ask, hooks: &Arc<Hooks>) {
         if ask.own_catalog_call {
             self.proc.write(&ask.reply_for(&Answer::Allow(None)));
             return;
         }
+        if ask.asks_leave() && !self.unattended {
+            self.read_access(Waits::Ask(Box::new(ask)));
+        } else {
+            self.put_to_the_person(Box::new(ask), None, hooks);
+        }
+    }
+
+    fn put_to_the_person(
+        &self,
+        ask: Box<codex::Ask>,
+        reason: Option<AskReason>,
+        hooks: &Arc<Hooks>,
+    ) {
         let (proc, h) = (Arc::clone(&self.proc), Arc::clone(hooks));
         std::thread::spawn(move || {
-            let answer = (h.ask)(ask.tool.clone(), ask.input.clone());
+            let answer = (h.ask)(ask.tool.clone(), ask.input.clone(), reason);
             proc.write(&ask.reply_for(&answer));
         });
+    }
+
+    /// Go on with what waited to know the person's access.
+    fn go_on(&self, waits: Waits, access: &Access, hooks: &Arc<Hooks>) {
+        match waits {
+            Waits::Turn(message) => self.start_turn(&message, Some(access)),
+            Waits::Ask(ask) if access.is_full() => {
+                self.proc.write(&ask.reply_for(&Answer::Allow(None)));
+            }
+            Waits::Ask(ask) => {
+                let config = lock(&self.state).config.clone();
+                self.put_to_the_person(ask, Some(access.reason(config.as_deref())), hooks);
+            }
+        }
     }
 
     fn on_response(
         &self,
         id: u64,
-        outcome: Result<Option<String>, String>,
+        outcome: Result<codex::Replied, String>,
         l: &Launch,
         hooks: &Arc<Hooks>,
     ) {
-        let Some(kind) = lock(&self.state).pending.remove(&id).flatten() else {
+        let Some(kind) = lock(&self.state).pending.remove(&id) else {
             return;
         };
         match (kind, outcome) {
+            (Asked::Access(waits), outcome) => {
+                let access = outcome
+                    .and_then(|said| said.access.ok_or_else(|| "it named no settings".to_owned()))
+                    .unwrap_or_else(|e| {
+                        eprintln!(
+                            "ns ui: Codex did not say what it may do in {}, so it asks: {e}",
+                            self.cwd
+                        );
+                        Access::default()
+                    });
+                self.go_on(waits, &access, hooks);
+            }
             (Asked::Turn, Err(e)) => {
+                eprintln!("ns ui: Codex could not start the turn: {e}");
                 (hooks.event)(Event::Error(e));
                 lock(&self.state).turn_open = false;
                 self.flush();
@@ -197,7 +270,8 @@ impl Codex {
                 (hooks.event)(Event::Error(format!("Codex could not start: {e}")));
                 self.proc.control.terminate();
             }
-            (Asked::Initialize, Ok(_)) => {
+            (Asked::Initialize, Ok(said)) => {
+                lock(&self.state).config = said.config;
                 self.proc.write(&codex::initialized());
                 let tid = self.next_id(Asked::Thread);
                 let cwd = l.cwd.to_string_lossy();
@@ -215,12 +289,18 @@ impl Codex {
                     },
                 ));
             }
-            (Asked::Thread, Ok(Some(thread))) => {
+            (
+                Asked::Thread,
+                Ok(codex::Replied {
+                    thread: Some(thread),
+                    ..
+                }),
+            ) => {
                 lock(&self.state).thread = Some(thread.clone());
                 (hooks.host_session)(thread);
                 self.flush();
             }
-            (Asked::Thread, Ok(None)) => (hooks.event)(Event::Error(
+            (Asked::Thread, Ok(_)) => (hooks.event)(Event::Error(
                 "Codex started a conversation without an id".into(),
             )),
             (Asked::Turn | Asked::Interrupt | Asked::Compact, Ok(_)) => {}
@@ -257,7 +337,7 @@ impl Agent for Codex {
             s.thread.clone().map(|thread| {
                 let id = s.next;
                 s.next += 1;
-                s.pending.insert(id, Some(Asked::Compact));
+                s.pending.insert(id, Asked::Compact);
                 codex::compact(id, &thread)
             })
         };

@@ -3,7 +3,7 @@
 
 use std::process::Command;
 
-use nightshift_infra::process::{signal, Signal};
+use nightshift_application::system::process::{signal, Signal};
 
 use crate::support::{compare_writes, execute, plugin_root, project_args, Fixture};
 
@@ -47,7 +47,7 @@ fn start_watchman_matches_the_shell() {
     );
     let mut sleeper = crate::support::sleeper();
     let pid = sleeper.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
+    let start = nightshift_application::system::process::start_time(&pid);
     // The holder is a process this test starts; its pid is this run's own.
     let held = |t: &str| {
         regex::Regex::new(r"\(pid [0-9]+\)")

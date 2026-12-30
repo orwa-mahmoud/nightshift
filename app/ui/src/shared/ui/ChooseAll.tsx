@@ -1,12 +1,13 @@
 import { Checkbox } from "@mantine/core";
 import { useTranslation } from "react-i18next";
+import { OnPage } from "./OnPage";
 
-/** Chooses every row of a list at once, or none. Nothing for a list of one, whose own tick does it. */
-export const ChooseAll = ({ all, chosen, onChange }: Readonly<{ all: readonly string[]; chosen: readonly string[]; onChange: (chosen: readonly string[]) => void }>) => {
+/** Chooses every row of a list at once, or none. Nothing for a list of one, whose own tick does it. `onPage` gives it a surface of its own, where it stands on the page and not in a window or a panel. */
+export const ChooseAll = ({ all, chosen, onChange, onPage = false }: Readonly<{ all: readonly string[]; chosen: readonly string[]; onChange: (chosen: readonly string[]) => void; onPage?: boolean }>) => {
   const { t } = useTranslation();
   if (all.length < 2) return null;
   const picked = all.filter((key) => chosen.includes(key)).length;
-  return (
+  const box = (
     <Checkbox
       label={t("chooseAll", { count: all.length })}
       checked={picked === all.length}
@@ -14,4 +15,5 @@ export const ChooseAll = ({ all, chosen, onChange }: Readonly<{ all: readonly st
       onChange={(event) => { onChange(event.currentTarget.checked ? all : []); }}
     />
   );
+  return onPage ? <OnPage>{box}</OnPage> : box;
 };

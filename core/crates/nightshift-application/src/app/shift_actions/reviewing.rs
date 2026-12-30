@@ -149,7 +149,13 @@ pub fn choose_candidate(
 ///
 /// # Errors
 /// No plugin, or the verb refused.
-pub fn review(project: &Path, shift: &str, item: &str, action: &[String]) -> Result<(), VerbError> {
+pub fn review(
+    project: &Path,
+    shift: &str,
+    item: &str,
+    action: &[String],
+    by_person: bool,
+) -> Result<Option<String>, VerbError> {
     let path = project.to_string_lossy();
     let mut a = args(&["review"]);
     a.push(action.first().cloned().unwrap_or_default());
@@ -162,5 +168,9 @@ pub fn review(project: &Path, shift: &str, item: &str, action: &[String]) -> Res
         item,
     ]));
     a.extend(action.iter().skip(1).cloned());
-    verbs::run_accepted_on(shift, project, &a, |c| c == 0).map(drop)
+    let env = crate::attestation::app_env(by_person);
+    let ran = verbs::ran_on(shift, project, &a, &env)?;
+    let warning = crate::attestation::warning_in(&ran.stderr);
+    verbs::accepted(project, &a, ran, |c| c == 0)?;
+    Ok(warning)
 }

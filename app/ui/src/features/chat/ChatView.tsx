@@ -14,7 +14,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { refusedAttachments, sendMessage, setAskBefore, stopSession, useSessions } from "@shared/chat/api";
+import { refusedAttachments, sendTyped, setAskBefore, stopSession, useSessions } from "@shared/chat/api";
 import { type ApprovalPolicy } from "@contracts/catalog";
 import type { SkillRef } from "@contracts/skills";
 import { useAsksOf } from "@shared/approval/asks";
@@ -197,7 +197,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     return run(async () => {
       const id = await ensureSession();
       try {
-        await sendMessage(id, text, attachments);
+        await sendTyped(id, text, attachments);
       } catch (cause) {
         // Nothing was sent: each attachment that cannot go is marked where the person sees it.
         const refused = refusedAttachments(cause);

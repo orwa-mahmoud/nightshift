@@ -1,0 +1,20 @@
+/* What is written and how it will read, side by side where there is room. */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.reads {
+  min-inline-size: 0;
+}
+
+.preview {
+  flex: 1;
+  max-block-size: 32rem;
+  overflow: auto;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 1px dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  overflow-wrap: anywhere;
+}

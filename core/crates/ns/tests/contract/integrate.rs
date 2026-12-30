@@ -1,14 +1,15 @@
 //! `ns integrate` merges a Builder's work into the shift repository by repository: only work nobody
 //! touches or reads any more, exactly as its review read it, once, and it says what is left.
 
-use nightshift_infra::paths::shown;
+use nightshift_application::project::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_application::checkout::worktree_contents::Occupants;
+use nightshift_application::checkout::worktree_release::{decide, BuilderWorktree, Decision};
+use nightshift_application::crew::integration;
+use nightshift_application::project::site::Site;
 use nightshift_domain::worktree_keep::{Keep, Pending};
-use nightshift_infra::integration;
-use nightshift_infra::site::Site;
-use nightshift_infra::worktree_release::{decide, BuilderWorktree, Decision};
 
 use crate::reading::{ended, git};
 use crate::support::Fixture;
@@ -258,6 +259,7 @@ fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere_and_ticked() {
                         shift_branch: &r.shift_branch,
                     },
                     &r.standing,
+                    &Occupants::default(),
                 )
             })
             .collect()
@@ -351,7 +353,7 @@ fn the_morning_page_credits_a_builders_commit_to_its_own_item() {
         "a change",
     );
     run(&["integrate", "--item", "aa11"]);
-    let now = nightshift_infra::clock::epoch_now();
+    let now = nightshift_application::system::clock::epoch_now();
     f.file(
         "shifts/night/runtime/usage/marks.tsv",
         &format!(

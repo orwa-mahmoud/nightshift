@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::support::lib_shell;
-use nightshift_infra::receipt_files;
+use nightshift_application::receipt::receipt_files;
 
 fn copy(from: &Path, to: &Path) {
     let dest = if to.is_dir() {

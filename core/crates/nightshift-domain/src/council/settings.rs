@@ -97,7 +97,9 @@ impl Default for Settings {
     }
 }
 
-fn context_key(c: Context) -> &'static str {
+/// The contract's key of a context.
+#[must_use]
+pub fn context_key(c: Context) -> &'static str {
     match c {
         Context::Changes => "changes",
         Context::Transcript => "transcript",

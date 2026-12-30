@@ -1,5 +1,6 @@
 import { HTTP_STATUS } from "@contracts/api";
-import { sessionHeaders, withPass } from "@shared/api/session";
+import { fileAnswer } from "@shared/api/client";
+import { withPass } from "@shared/api/session";
 import { PathText } from "@shared/ui/PathText";
 import { Button, Group, Image, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
@@ -22,15 +23,8 @@ const addressOf = (src: string, attempt: number, version: number | undefined): s
 };
 
 /** Why an image did not show: the server has no such file, or it has one that did not arrive or cannot be drawn. */
-const reasonOf = async (src: string): Promise<ImageState> => {
-  try {
-    const response = await fetch(src, { credentials: "same-origin", headers: sessionHeaders() });
-    return response.status === HTTP_STATUS.notFound ? IMAGE_STATES.missing : IMAGE_STATES.failed;
-  } catch {
-    // The request itself failed, so the file may well be there.
-    return IMAGE_STATES.failed;
-  }
-};
+const reasonOf = async (src: string): Promise<ImageState> =>
+  (await fileAnswer(src))?.status === HTTP_STATUS.notFound ? IMAGE_STATES.missing : IMAGE_STATES.failed;
 
 interface Props {
   readonly src: string;

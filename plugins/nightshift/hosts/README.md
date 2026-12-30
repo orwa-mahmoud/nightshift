@@ -4,7 +4,7 @@ Every hook runs as `hooks/run.sh <host> <hook>` (on native Windows, `runtime/win
 <host> <hook>`), and every watchman as `ns watchman --host <host>`; both run in the Nightshift core.
 The hook programs and the watchman loop are the same for every host. `hosts/<host>.conf` holds the
 data that differs by host, and the core's host adapters
-(`core/crates/nightshift-infra/src/host_adapter.rs`, and the watchman's in
+(`core/crates/nightshift-application/src/host/host_adapter.rs`, and the watchman's in
 `core/crates/nightshift-application/src/watchman/`) hold the behaviour that differs. The core
 compiles every descriptor in and registers it with its adapter, so a watchman whose install was
 removed under it still knows its hosts. Adding a host is one descriptor here, its host and watchman
@@ -40,6 +40,15 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CHAT_COMPACT` | How a conversation with the app is compacted when the person asks: `request` when the host's connector has a request for it, or the message the host reads as that request, such as a slash command. Empty means the host has no way to compact on request. |
 | `NS_HOST_CHAT_FORK` | How the host carries a conversation on from an earlier message: `turn` when its connector forks the conversation through an earlier turn. Empty means a new conversation is started and told what was said up to that point. |
 | `NS_HOST_SKILL_DIRS` | Folders, under the user's home, that the host reads skills from: the person's own and those of its plugins. The app offers the skills in them to import. A folder that is not there is passed over. |
+| `NS_HOST_TOLD_COMPANY`, `NS_HOST_TOLD_PERSON` | The instruction files a company sets for everybody, and the person's own, by full path. In these and in `NS_HOST_MEMORIES`, `@SETTINGS@` stands for the host's settings folder and `@HOME@` for the user's home. Files are separated by `\|`; of the ones joined by ` > `, the host reads the first that is there. A folder stands for the Markdown files in it, and one whose header names `paths` or `globs` is given only once the agent works on such files. |
+| `NS_HOST_TOLD_FOLDER`, `NS_HOST_TOLD_ABOVE` | The instruction files the host reads in the folder a conversation works in, and how far above it it also looks: `all` for every folder above, `repository` up to the repository's top. |
+| `NS_HOST_TOLD_INSTEAD` | The files it reads in those folders when none of `NS_HOST_TOLD_FOLDER` is in any of them. |
+| `NS_HOST_TOLD_IMPORTS` | `1` when a file of these takes in another by `@path`. |
+| `NS_HOST_TOLD_SKILLS` | The folders of a project it reads skills from. |
+| `NS_HOST_SKILLS_SYNCED` | The folders under the home folder where it keeps skills synced from an account, which a sync writes over. |
+| `NS_HOST_MEMORIES`, `NS_HOST_MEMORY_INDEX` | The folders of the memories the agent saves by itself, `*` standing for one folder's name, and the file in each that every conversation is given. |
+| `NS_HOST_MEMORIES_BY_HAND` | `1` when a person may change those files by hand. Empty when the host's guide advises against it. |
+| `NS_HOST_TOKEN_CHARACTERS` | About how many characters of English text one of its tokens holds, to say how much room a text takes. |
 | `NS_HOST_CHAT_IMAGES` | The media types a conversation with the app takes as images, separated by spaces. Empty means it takes no image; one still goes by its path when the host reads paths. |
 | `NS_HOST_CHAT_IMAGE_BYTES` | The largest image the host takes, counted as the base64 text that carries it. A larger one goes by its path. Empty means the host states no limit. |
 | `NS_HOST_CHAT_IMAGE_BY` | How an image goes: `data` inside the message, or `path` for a host that reads the image from its path. A host whose protocol says, when a conversation opens, whether its prompts take images is held to that answer. |
@@ -48,6 +57,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CHAT_EFFORT` | How a conversation with the app takes an effort: `native` when the host's connector passes the level on its own, `model` when the level is part of the model id. Empty means a conversation has no separate effort. |
 | `NS_HOST_PROJECT_ENV` | Variables, in order, that name the project. Then the payload `cwd`, then the working directory. The first is the one a worker the runtime starts is given. |
 | `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
+| `NS_HOST_ACCOUNT_ENV`, `NS_HOST_SETTINGS_DIR` | The variable the host takes its settings folder from, sign-in included, and that folder under the user's home when the variable is not set. Each account a person adds gets a settings folder of its own through it. An empty variable means one sign-in for the whole computer, and the host takes no second account. |
 | `NS_HOST_KEEPS_SIGN_IN_ENV` | Variables that make the host keep its own sign-in over an API key. A launch on a key starts with them empty. |
 | `NS_HOST_LEGACY_DEFAULT` | `1` on the one host that records written before hosts were named belong to. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
@@ -69,7 +79,9 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_IN_CALL`, `NS_HOST_IN_EVENT`, `NS_HOST_IN_OUTPUT`, `NS_HOST_IN_ERROR_OUTPUT`, `NS_HOST_IN_INTERRUPTED`, `NS_HOST_IN_EXIT` | Paths in a post-tool payload: the host's id for the call, the event's name, what the command printed, its error output, whether it was interrupted, and an exit status given as a field. Empty where the host reports none. |
 | `NS_HOST_FAILED_EVENTS`, `NS_HOST_SUCCESS_EVENTS` | The post-tool events that mean the call failed, and that mean it succeeded. A host whose one event fires for any ended command names neither; a command whose result it does not report is recorded as unknown. |
 | `NS_HOST_READ_TOOLS`, `NS_HOST_IN_DURATION` | For the loop guard: the tools that only read, which neither count nor end a streak of identical failures, and the path in a post-tool payload to how long the call took, in milliseconds. Empty where the host reports none; Doctor names what the guard then cannot see. |
-| `NS_HOST_ASK_ARGS` | What the CLI takes to answer one request and exit, with `@PROMPT@` where the request goes. The app tries an agent with it. Empty for a CLI that cannot. |
+| `NS_HOST_ASK_ARGS` | What the CLI takes to answer one request and exit, with `@PROMPT@` where the request goes. The app tries an agent with it, and its first word tells an agent at work from one a person opened. Empty for a CLI that cannot. |
+| `NS_HOST_ASK_ALIASES` | Its other verbs that answer and exit, separated by spaces. Empty or absent when there is none. |
+| `NS_HOST_ASK_READ_ARGS`, `NS_HOST_ASK_JSON_ARGS` | The options that keep such a request to reading, and that print its answer and its tokens as one JSON result. Empty for a CLI without them. |
 | `NS_HOST_PROMPT_LIMIT` | The longest prompt the CLI takes on its standard input, in characters. A longer one is refused before a launch. Empty means the host states no limit. |
 | `NS_HOST_UNTRUSTED_WORDS`, `NS_HOST_TRUST_FLAG` | The words the CLI refuses a launch with in a folder the person has not trusted yet, and the flag that trusts it. The app passes the flag only when the person says so. Empty for a CLI that asks no such thing. |
 | `NS_HOST_TERMINAL_ERRORS`, `NS_HOST_RESULT_ERROR`, `NS_HOST_RESULT_TURNS`, `NS_HOST_RESULT_TOKENS`, `NS_HOST_RESULT_MS` | How a launch of the CLI ended, for moving a shift's coordinator along its fallback: the words in its output that mean an error trying again cannot fix (separated by `\|`), and the paths in its last JSON result line to whether it failed, its turns, its tokens (several paths are added up) and its run time in milliseconds. Empty where the CLI reports none; a figure not reported is unknown, never zero. |
@@ -101,6 +113,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CLI_WORKER` | `1` when a dead IDE session is handed to a CLI worker with a conversation id of its own (`.shift-worker`). |
 | `NS_HOST_ADOPTS_LEASE_FROM` | A host whose hooks also run in this host's conversations; its lease is taken over for the conversation the record names. |
 | `NS_HOST_HOOKS_TRUST` | What the watchman tells the owner when this host has been working and no Nightshift hook has run. |
+| `NS_HOST_HOOK_SECONDS` | Seconds the host waits for a hook. A copy waiting on another copy's claim answers itself before this limit. Left out where the host states none. |
 
 ## Host adapters
 
@@ -122,13 +135,14 @@ does nothing.
 | `install_places` | `ns hosts`, the app, a worker launch | Where the host keeps its Nightshift copies, best first, and whether its record of them could be read. |
 | `hooks` | the app | Whether the host runs a copy's hooks, from the host's own record for that copy. |
 | `list_models` | `ns hosts`, the app | The models the CLI lists for a connection's environment, without spending tokens. The descriptor's `MODELS_ARGS` is the default. |
+| `record_of`, `heard` | the app | The host's own record of a conversation, and what it says the agent was given: its instruction files, its skills and what Nightshift's hooks told it. |
 | `worker_command` | Start, a helper, a revival | The command line of a headless worker at a launch scope. None means the host has no headless launch there. |
 | `limit_reset` | the watchman | When the usage limit a record shows resets. |
 | `permissions` | Start, Doctor | The note on what a headless worker or revival may do. |
 
 What Start and Doctor check per host, what a headless worker or a revival will be allowed to do and
 whether the owner's phone channel can carry a reply back, is in
-`core/crates/nightshift-infra/src/host_checks.rs`.
+`core/crates/nightshift-application/src/host/host_checks.rs`.
 
 ## Watchman adapter
 

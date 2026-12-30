@@ -3,9 +3,10 @@
 //! survive; it starts once a day as the user who registers it, makes up for a missed start once that
 //! user is logged in again, and never starts a second agent beside one still working.
 
-use std::process::Stdio;
+use crate::system::process::Run as _;
+use crate::system::process::Stdio;
 
-use nightshift_infra::process::powershell_literal as literal;
+use crate::system::process::powershell_literal as literal;
 
 /// The folder Task Scheduler keeps the task in: its root, which needs no folder of its own.
 pub const TASK_PATH: &str = "\\";
@@ -134,10 +135,10 @@ impl Task<'_> {
 /// The account a task runs as: the user who generates it, `DOMAIN\user` where Windows names one.
 #[must_use]
 pub fn user() -> String {
-    let name = std::env::var("USERNAME")
-        .or_else(|_| std::env::var("USER"))
+    let name = crate::system::env::var("USERNAME")
+        .or_else(|_| crate::system::env::var("USER"))
         .unwrap_or_default();
-    match std::env::var("USERDOMAIN") {
+    match crate::system::env::var("USERDOMAIN") {
         Ok(domain) if !domain.is_empty() => format!("{domain}\\{name}"),
         _ => name,
     }
@@ -153,7 +154,7 @@ pub fn state(name: &str) -> Option<String> {
         "$s = [Activator]::CreateInstance([type]::GetTypeFromProgID('Schedule.Service')); $s.Connect(); try {{ $t = $s.GetFolder('{TASK_PATH}').GetTask({}) }} catch {{ exit 0 }}; @('Unknown', 'Disabled', 'Queued', 'Ready', 'Running')[$t.State]",
         literal(name)
     );
-    let out = nightshift_infra::process::windows_powershell_command()
+    let out = crate::system::process::windows_powershell_command()
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stderr(Stdio::null())

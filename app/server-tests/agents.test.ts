@@ -74,7 +74,7 @@ describe("agents, their connections and their models", () => {
       NIGHTSHIFT_KEYCHAIN: "memory",
       NIGHTSHIFT_FAKE_AGENT_ARGS: argsFile,
       NIGHTSHIFT_FAKE_AGENT_ENV: envFile,
-      NIGHTSHIFT_FAKE_AGENT_ENV_NAMES: "WORK_TOKEN,ANTHROPIC_API_KEY,CLAUDE_CODE_USE_BEDROCK",
+      NIGHTSHIFT_FAKE_AGENT_ENV_NAMES: "WORK_TOKEN,ANTHROPIC_API_KEY,CLAUDE_CODE_USE_BEDROCK,CLAUDE_CONFIG_DIR",
     };
   });
 
@@ -157,7 +157,7 @@ describe("agents, their connections and their models", () => {
     expect(kept).not.toContain(second);
 
     expect((await converse({ host: "claude", connection: "work", model: "by-hand" })).status).toBe(202);
-    expect(await written<Record<string, string | null>>(envFile)).toEqual({ WORK_TOKEN: second, ANTHROPIC_API_KEY: null, CLAUDE_CODE_USE_BEDROCK: "1" });
+    expect(await written<Record<string, string | null>>(envFile)).toEqual({ WORK_TOKEN: second, ANTHROPIC_API_KEY: null, CLAUDE_CODE_USE_BEDROCK: "1", CLAUDE_CONFIG_DIR: null });
     expect(valueAfter(await written<string[]>(argsFile), "--model")).toBe("by-hand");
 
     const unknown = await converse({ host: "claude", connection: "nowhere" });
@@ -165,6 +165,24 @@ describe("agents, their connections and their models", () => {
     expect(((await unknown.json()) as ErrorBody).detail).toContain("no connection called nowhere");
     const noChat = await converse({ host: "nobody" });
     expect(noChat.status).toBe(400);
+  });
+
+  it("runs an account in a settings folder of its own, without the agent's saved key, and refuses one for an agent with one sign-in", async () => {
+    app = await startServer(env);
+    expect((await api("PUT", AGENT_PATHS.key("claude"), { key: "sk-ant-first-secret" })).status).toBe(200);
+    const saved = await api("PUT", AGENT_PATHS.connection("claude", "work"), { account: true, label: "Work" });
+    expect(saved.status).toBe(200);
+    const folder = join(root, "config", "nightshift", "accounts", "claude", "work");
+    const work = ((await saved.json()) as AgentInfo).connections.find((connection) => connection.id === "work");
+    expect(work).toMatchObject({ label: "Work", kind: "sign-in", account: { signInCommand: expect.stringContaining(folder) as string, plugin: { state: "absent", installable: true } } });
+    expect(((await (await api("GET", AGENT_PATHS.agents)).json()) as AgentsOverview).labels).toEqual({ "claude/work": "Work" });
+
+    expect((await converse({ host: "claude", connection: "work" })).status).toBe(202);
+    expect(await written<Record<string, string | null>>(envFile)).toMatchObject({ CLAUDE_CONFIG_DIR: folder, ANTHROPIC_API_KEY: null });
+
+    const refused = await api("PUT", AGENT_PATHS.connection("cursor", "work"), { account: true, label: "Work" });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { reason?: string }).reason).toBe(AGENT_REFUSALS.oneAccount);
   });
 
   it("keeps a schedule's model and effort through saving, reopening and its launch, and refuses what its agent cannot apply", async () => {

@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
-import { type Decision, DECISION_QUERY, DECISION_STATES } from "../contracts/plans.js";
+import { type Decision, DECIDED_BY, DECISION_HOW, DECISION_QUERY, DECISION_STATES } from "../contracts/plans.js";
 import type { TimelineResponse } from "../contracts/timeline.js";
 import { projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 import { writeList } from "./support/lists.js";
@@ -134,6 +134,30 @@ describe("decisions in every state over HTTP", () => {
     expect(ids(await decisions({ words: "all eight" }))).toEqual(["own1"]);
     expect(ids(await decisions({ kind: "decision", sort: "title", order: "desc" })).slice(0, 2)).toEqual(["ign1", "own1"]);
     const refused = await fetch(`${app.url}/api/projects/${id}/decisions?state=maybe`, { headers: { [AUTH.headerName]: app.key } });
+    expect(refused.status).toBe(400);
+  });
+
+  it("names who decided, leaves an older record without it, and filters the ones an agent made", async () => {
+    const older = (await decisions({ kind: "decision" })).find((decision) => decision.id === "own1");
+    expect(older?.decidedBy ?? null).toBeNull();
+    const dir = join(project, ".nightshift/shifts/audit/inbox/decisions");
+    await writeFile(
+      join(dir, "a-decision-agt1.md"),
+      "---\nkind: decision\nid: agt1\nrun: audit\nitem: aa11\nstatus: open\ndecided-by: agent\nhow: nobody-asked\nrecorded-by: Claude Code (Opus 5.6)\ncreated: 2026-12-04 02:00 (UTC+04:00)\n---\n\n# Which store\n\nDefault: Postgres.\n",
+    );
+    await writeFile(
+      join(dir, "a-decision-per1.md"),
+      "---\nkind: decision\nid: per1\nrun: audit\nitem: aa11\nstatus: answered\ndecided-by: person\nhow: asked\nrecorded-by: Claude Code (Opus 5.6)\nfor: Mina\nby: Mina\ncreated: 2026-12-04 03:00 (UTC+04:00)\nanswered: 2026-12-04 03:00 (UTC+04:00)\n---\n\n# Keep the name\n",
+    );
+    const agent = await decisions({ decidedBy: DECIDED_BY.agent, kind: "decision" });
+    expect(ids(agent)).toEqual(["agt1"]);
+    expect(agent[0]).toMatchObject({
+      decidedBy: DECIDED_BY.agent,
+      how: DECISION_HOW.nobodyAsked,
+      recordedBy: "Claude Code (Opus 5.6)",
+    });
+    expect(ids(await decisions({ decidedBy: DECIDED_BY.person, kind: "decision" }))).toEqual(["per1"]);
+    const refused = await fetch(`${app.url}/api/projects/${id}/decisions?decidedBy=maybe`, { headers: { [AUTH.headerName]: app.key } });
     expect(refused.status).toBe(400);
   });
 

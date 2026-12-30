@@ -69,9 +69,9 @@ brackets.
    wrapped lines are joined, never cut, with the default chosen so work could continue and how to
    roll it back when the entry records them. Answered entries, `Filed:` pointers and runtime
    notices are left out.
-7. **Found but not fixed** (`snags`) — this shift's snag-log entries, dated on or after the day it
-   started, whose disposition is not `fixed`, each with its disposition and reason. An entry with
-   no disposition reads `open`.
+7. **Found but not fixed** (`snags`) — this shift's snags, dated on or after the day it
+   started, whose disposition is not `fixed`, each with its disposition and reason. An open one
+   reads `open`.
 8. **Baseline** (`baseline`) — one line per originating source (the tool, its exact command, and
    its environment) with that source's environment digest and raw-output digest, so a reviewer can
    tell exactly what ran and against what versions.

@@ -140,14 +140,16 @@ fn a_custom_agent_finds_its_project_and_its_shift_for_the_commands_it_is_told_to
         let deadline = Instant::now() + Duration::from_secs(30);
         let read =
             |name: &str| crate::support::read_record(f.project.join(name)).unwrap_or_default();
-        let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
-            .expect("the site opens");
+        let site =
+            nightshift_application::project::site::Site::open(&f.project, Some("night".to_owned()))
+                .expect("the site opens");
         // How it ended is the last thing written of it, after its own ending and the shift's log.
         let ended = || {
-            nightshift_infra::agents::of(&site, "night")
+            nightshift_application::crew::agents::of(&site, "night")
                 .iter()
                 .all(|agent| {
-                    nightshift_infra::agents::worker_result(&site, agent, "exit").is_some()
+                    nightshift_application::crew::agents::worker_result(&site, agent, "exit")
+                        .is_some()
                 })
         };
         while read("asks.sh.done").is_empty() || !ended() {
@@ -184,15 +186,17 @@ fn agents(f: &Fixture) -> Vec<String> {
 /// Every worker record and output under the fixture's runs, and whether each agent reads as
 /// running from this process, for a failure to show.
 fn worker_records(f: &Fixture) -> String {
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
-        .expect("the site opens");
+    let site =
+        nightshift_application::project::site::Site::open(&f.project, Some("night".to_owned()))
+            .expect("the site opens");
     let mut out = String::new();
-    for agent in nightshift_infra::agents::of(&site, "night") {
-        let pid = nightshift_infra::agents::worker_result(&site, &agent, "pid").unwrap_or_default();
+    for agent in nightshift_application::crew::agents::of(&site, "night") {
+        let pid = nightshift_application::crew::agents::worker_result(&site, &agent, "pid")
+            .unwrap_or_default();
         let line = format!(
             "\n{agent}: running {} (pid {pid}: {:?})",
-            nightshift_infra::agents::running(&site, &agent),
-            nightshift_infra::process::pid_alive(&pid)
+            nightshift_application::crew::agents::running(&site, &agent),
+            nightshift_application::system::process::pid_alive(&pid)
         );
         out.push_str(&line);
     }
@@ -441,15 +445,16 @@ fn a_person_chooses_after_a_recommendation_and_parts_of_others_can_be_combined()
     );
     assert_eq!(code, 1, "{err}");
     // The shift is told the person's choice once, with what to do about it.
-    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
-        .expect("the site opens");
-    let told = nightshift_infra::competition::notice(&site);
+    let site =
+        nightshift_application::project::site::Site::open(&f.project, Some("night".to_owned()))
+            .expect("the site opens");
+    let told = nightshift_application::crew::competition::notice(&site);
     assert!(
         told.starts_with("competition: Candidate 3 with parts of 1, 2 was taken, by the person, "),
         "{told}"
     );
     assert!(told.contains("merge that candidate's branch"), "{told}");
-    assert_eq!(nightshift_infra::competition::notice(&site), "");
+    assert_eq!(nightshift_application::crew::competition::notice(&site), "");
 }
 
 #[test]

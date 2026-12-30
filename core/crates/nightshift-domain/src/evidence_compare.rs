@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use crate::json::field;
 use serde_json::Value;
 
 use crate::fits::BASELINE;
@@ -56,10 +57,6 @@ fn text(v: &Value) -> String {
         Value::String(s) => scrub(s),
         other => scrub(&compact(other)),
     }
-}
-
-fn field<'a>(v: &'a Value, key: &str) -> &'a Value {
-    v.get(key).unwrap_or(&Value::Null)
 }
 
 /// One entry of a record's `sources[]`.

@@ -20,17 +20,19 @@ Setup creates a local `.nightshift/` workspace. Each shift keeps one folder in i
 `shifts/<shift>/`, [from planning to the archive](shift-lifecycle.md#one-folder). Its important files are plain
 Markdown:
 
-- `README.md` — the home page, which links the contract and every item in order, with its state and its receipt;
+- `README.md` — the home page, which links the contract and every item in order, with its state and its receipt; a closed item shows **already done** or **not needed**, and one that became a draft shows **moved to drafts**;
 - `contract.md` and `items/` — the punch list: what binds the work, and one file for each item with its box;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
-- `inbox/decisions/` — one file per decision made without blocking the shift; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
-- `inbox/snag-log.md` — problems found and their disposition;
-- `shift-log.md`, in `runtime/` — progress, stalls, recovery, and clock-out.
+- `inbox/decisions/` — one file per decision made without blocking the shift, saying whether the person decided or the agent did; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
+- `inbox/snags/` — one file per finding; `inbox/snag-log.md` is the table of them;
+- `shift-log.md`, in `runtime/` — progress, stalls, recovery, clock-out, and each change of the
+  punch list: what changed, when, and who made it, also while the shift is paused. The timeline
+  shows those changes, and an item that left the list stays there with where it went.
 
 Beside the shifts, the project keeps what they share:
 
 - `plans/` — one folder per plan that waits for Start;
-- `inbox/` — the decisions and findings that filed shifts left open;
+- `inbox/` — the decisions and findings that filed shifts left open, each a file under `inbox/decisions/` or `inbox/snags/`;
 - `staging/drafts/` — one file per draft or idea: known work for a later shift, with
   `staging/drafting-table.md` as the table of them;
 - `staging/work-orders.md` — catalog work composed by Hunt or Quality, created the first time Hunt
@@ -50,8 +52,12 @@ A shift leaves three kinds of things for you, and you turn them into work:
 
 - **A decision** is a question only you can answer. The shift chose a default and went on. You keep the
   default, change it, put it into a plan as a follow-up, or put it off.
-- **A finding** is something a shift saw. A bug is fixed on the spot and the finding says how. One left
-  open waits for you: close it, or keep it as a draft.
+  One you make in a conversation is recorded there too, with your reason and what
+  you turned down.
+- **A finding** is something an agent saw. On a shift a bug is fixed on the spot and the finding says how,
+  unless you turned that off for bugs outside the shift's own work (`shift.fixBugs`). In any other
+  conversation, a bug the agent leaves unfixed is written with the project's findings. One left open waits
+  for you: close it, or keep it as a draft.
 - **A draft** is known work for a later shift, yours to write or to ask for. An **idea** is a draft that
   is not worked out yet. Pick some, and they become the items of a plan.
 
@@ -62,6 +68,17 @@ when to use it, and lists show the most urgent first.
 Records link both ways. Put a decision off, and the decision names the draft and the draft names the
 decision. Put the draft into a plan, and the item names the draft and the draft names the plan. From any
 of them you can follow the work back to the question it came from.
+
+**Decisions made in a conversation.** In a project that uses Nightshift, Claude Code, Codex and Cursor are told
+as a conversation starts how to record what you decide with `ns decide record`, and to write work you put
+off as a draft. They are told once, and again after the conversation was compacted. The agent judges
+what is worth keeping, records only what you decided, and says in one line that it did. The record says
+the person decided, that the agent wrote it down for them, and which conversation it came from. When
+you ask the agent to choose, it records with `--asked-to-choose` and the record says the agent decided.
+It goes to the decisions of the shift the conversation works, and an agent that
+takes that shift over is told to read them. With no shift it goes to the project's own `inbox/decisions/`. `conversations.recordDecisions` set to `false`
+turns it off, in the app under the project's settings or in `rules.json`. Your `AGENTS.md` and `CLAUDE.md`
+are not touched.
 
 **An older drafting table.** Drafts used to be lines of one page, `staging/drafting-table.md`. The page is
 now built from one file per draft. The first `ns draft` command, `ns pages` or a look in the app moves each
@@ -91,7 +108,8 @@ those items takes an explicit Start, which arms a new marker. A list is not a sh
 starts one.
 
 **A paused shift stays whole.** One that stopped with items left, whatever stopped it, keeps its folder,
-contract and receipts, and Start [goes on with it in place](shift-lifecycle.md#pause-and-resume). Archive moves
+contract and receipts, and Start [goes on with it in place](shift-lifecycle.md#pause-and-resume). An open
+item can be marked already done by the owner, and that mark taken back, until the shift is archived. Archive moves
 a finished shift's whole folder, contract included, and a new plan starts from the shipped contract.
 
 When a shift has open items, Start asks nothing but, in a big conversation, whether to work them in a fresh
@@ -139,6 +157,7 @@ Nightshift separates **what the project always forbids**, **what the owner usual
 | `rules.json` | Permanent boundaries: tool denies, commit guards, retention, and the five elevation categories (`sudo`, containers, global-packages, daemons, external-services). The shipped template allows each; set any to `deny`. Containers cover the Docker socket and create-state verbs (`run`, `create`, `compose up`, `start`, `build`); read-only forms such as `docker ps` and `brew list` are not gated. Hardhat is hardening, not a sandbox. |
 | `shift-defaults.json` | Only in a workspace that has not migrated. The same four remembered choices now live in the `shift` block of `rules.json`; `ns shift-policy migrate` moves them, and until it runs they are still read from here. Neither file is ever the source of an effective value. |
 | `shift-policy.json` | Tonight's authoritative snapshot: deadline, verification level, tooling policy, one-shift elevation allowances with provenance, and the shift identity they bind to. Written by composition or Start; guarded while armed. |
+| `settings-in-force.json` | Every setting in force when the shift started, with where each came from. A later project or profile change does not replace it, except a new ban. |
 
 Status and Doctor render **one resolved policy block**: every effective setting, its source file,
 and each elevation category with whether it is allowed permanently, for one shift, or denied.
@@ -149,12 +168,25 @@ Preflight compares punch-list needs against that view before arming.
 before every tick and once at the end, and `custom` on the cadence the punch list names. Owner
 rules remain authoritative.
 
-**Profiles.** A profile is an entry of the profiles catalog. Every section is optional: plan item,
-plan contract, receipt, morning report, permissions, when the checks run, the checks, and what is
-kept from the agent. A section it leaves out stays as the project has it. A plan's profile answers
-first, then the project's profile, then the project's own rules. A plan's or a shift's own setting
-answers over every profile. The shipped profiles are Recommended, No checks, Checks at the end,
-Checks on every item, No push, Own branch only, and No secrets in commits.
+**Profiles.** A profile is an entry of the profiles catalog. Every section is optional: for the
+plan, a plan item, a plan contract, the checks, skills, and the plan room's brainstorming, evidence
+and review; for the shift, a receipt, a morning report, when the checks run, what is kept from the
+agent, and permissions. A section it leaves out stays as the project has it. A plan keeps a copy of
+the profile it was made from; changing or deleting that catalog entry later leaves the plan, its
+shift and the archive as they were. A change reaches new plans, and others only when the owner
+applies it: Review shows what would change in each, and the owner ticks where to apply it. What
+was changed by hand stays. A shift that has ended is never changed. A plan's profile answers first, then the project's profile, then the project's own
+rules. A plan's or a shift's own setting answers over every profile. What a profile holds answers
+before the project's own setting. What it leaves out is the project's. What the project forbids
+is added to, never taken away. When a shift starts, those settings are copied into it. A later
+change of the profile or the project reaches that shift only when the owner applies it, except a
+new ban. When a waiting plan has no profile, the app's Start asks whether
+to choose one; **No profile** lays no profile over the shift, and what the owner set on this plan
+itself stays in force. A plan that has a profile starts
+without that question. A start nobody watches, scheduled or from the command line, never waits
+for the question and goes on with no profile of the plan's own. The shipped profiles are
+Recommended, No checks, Checks at the end, Checks on every item, No push, Own branch only, and No
+secrets in commits.
 
 **Tooling policies** are `existing-tools` (scan with what is already installed),
 `review-missing` (hold the clock until the owner approves a plan for what is missing), and
@@ -191,8 +223,10 @@ Nightshift resolved — facts, warnings, and classified next actions — and nev
 ## Questions, stalls, and deadlines
 
 During a shift, questions are parked with a sensible default instead of silently waiting for the
-owner. An owner watching live can answer immediately; otherwise the decision remains on disk for
-morning review.
+owner. The record says the agent decided with nobody asked, and that the person has not confirmed
+it, and names the agent by its program and model, with its character when the plan gives it one.
+An owner watching live can answer immediately; otherwise the decision remains on disk for
+morning review. Approving that default keeps the agent as who decided and names who confirmed it.
 
 That mechanical policy is explicit in `rules.json`: `toolDeny.AskUserQuestion` controls Claude
 Code, `toolDeny.request_user_input` controls Codex, `toolDeny.AskQuestion` controls Cursor, and
@@ -249,7 +283,7 @@ the command is refused and says why, because a fenced shift could neither work n
 
 **Reminder and limits.** While the room binds a conversation, each message you send carries a
 planning reminder on Claude Code and Codex. The edit tools write only the plan's own folder and the
-drafts, and the decisions and snag log for review answers. The tools and commands on your `planRoom` lists in `rules.json` are blocked, by
+drafts, and the decision files and snag files for review answers. The tools and commands on your `planRoom` lists in `rules.json` are blocked, by
 default `git commit`, `git push` and `git tag`; reading, search, the web, questions and every other
 tool run. A denial tells the agent to tell you that the plan room is open, that nothing was changed,
 and how to leave. The planning conversation may not touch the marker, run `plan-exit` or start a shift.
@@ -511,7 +545,9 @@ ns.ps1 stop-shift --project C:\absolute\task\root
 ```
 
 Add `--shift <name>` when several shifts are present. The command writes the shift's `STOP` marker,
-stands down its verified watchman, and stops its verified agents. A watchman that the host's sandbox
+stands the watchman down, tells the agents, and returns after that. `--now` and an unattended clock-out
+still finish in the same call. The item's time and tokens settle afterwards, however large the conversation. Each agent finishes the command it runs, the guard refuses anything new but
+the wrap-up, and then the agent ends. With `--now`, the agents Nightshift started end at once. A watchman that the host's sandbox
 hides from the command obeys the marker itself within 15 seconds. The gate honors the order at
 the next stop attempt and writes the shift's `.ended` marker. The deadline and punch list stay.
 Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge
@@ -538,13 +574,25 @@ of the records' own inside `.nightshift/`. The second is shared once it has a re
 to yourself. Both behave the same: a start names the rules and plans a pull changed and goes on, a shift a
 teammate started [goes on in any clone](shift-lifecycle.md#go-on-with-a-teammates-shift), each shift's folder
 ends in a code of its own, Doctor names tracked files that should stay private, and `ns share` works in the
-repository that holds the records.
+repository that holds the records. It lists the pages Nightshift draws and the person's own files the team
+gets, except evidence, keep, characters, the provision baseline, the receipts repository, and an image or JSON file in an item's receipt folder; what is not listed as shared stays with the person. When a kind of
+record becomes private, Git still holds what it already committed; taking those files out of Git is
+a conversation with the agent, which finds from the remote whether they were pushed, never
+rewrites a commit that was, and takes a file that is only staged out of the index.
 
 A shared record names nobody's computer. A path in the workspace is written from the workspace root, any
 other path in the home folder from `~`, and a conversation as `ns conversation <label>`; its real id stays in
-`.nightshift/runtime/conversations`, which Git does not share. Records written before sharing began stay as
-they are until you say so: `ns share` and the app's Sharing section list the ones that hold a home path or an
-id, and clean the ones you name. Totals of time and tokens count a label and its id as one conversation.
+`.nightshift/runtime/conversations`, which Git does not share. While a shift whose records are shared runs,
+the same step, at each ticked item and at its end, replaces a password, key or token with `…`. The shift log
+says in which file it did so and of what kind, never the value. While `takeOutSecrets` is true, a pattern of the owner's that cannot be
+read is named, and Nightshift's own list still runs. Nightshift looks for common passwords and
+keys and can miss some, and it can also take out harmless text that looks like one. Checking what goes in
+before a push stays the person's job. A secret already pushed must be changed: taking it out of the file
+does not take it out of Git's history. Records written before sharing began stay as they are until you say
+so: `ns share` and the project's **Settings → What your team gets** in the app list the ones that hold a
+home path or an id, and, while `takeOutSecrets` is true, the ones whose text seems to hold a password, key or token, with the kind and the
+line and never the value, and clean the ones you name. Settings, files with signed lines and a shift's raw
+data are listed and not written again. Totals of time and tokens count a label and its id as one conversation.
 
 The gate blocks every turn that ends with work still open, and the reason it returns is the owner's `clockOutMessage`. With `clockOutReminderMode` set to `changed-only` it sends that message when something actually moved and one short line when nothing did — and anything it cannot be sure about, including a compacted conversation, counts as moved. The block never becomes optional and its reason is never empty.
 
@@ -593,6 +641,13 @@ command: the chat plans because the skill says so. A project
 `.cursor/hooks.json` is a separate source and is not required. One that points at
 Nightshift's own hook scripts runs those hooks a second time, so Setup does not write
 that file. Remove it while the plugin is installed; Doctor names the file.
+Cursor also loads a Nightshift copy installed for Claude Code. When both copies
+fire for one event, the first whose process is still answering does the work.
+The other waits for that reply: it gives the same reply when the reply refuses
+a tool call or a stop, and prints nothing when the reply only adds words. A
+Claude Code copy alone in Cursor still guards the shift: Cursor keeps no
+record that the Cursor copy will run this event, so that copy never steps
+aside on the Cursor copy's mere presence.
 
 Antigravity is a fourth front door (`.antigravity-plugin`, the shared skills, and the plugin-root
 `hooks.json`). Its `PreToolUse` hook runs the hardhat, `ask_question` included; `PostToolUse` runs the

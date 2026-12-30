@@ -27,6 +27,19 @@ pub fn began(text: &str) -> Option<i64> {
         .or_else(|| text.lines().find_map(line_epoch))
 }
 
+/// What the agent of a transcript was first asked, in the transcript's own words.
+#[must_use]
+pub fn first_request(text: &str) -> Option<String> {
+    let line = text.lines().find(|l| message(l))?;
+    let entry: serde_json::Value = serde_json::from_str(line).ok()?;
+    let content = &entry["message"]["content"];
+    let parts = content.as_array().map(|parts| {
+        let texts = parts.iter().filter_map(|part| part["text"].as_str());
+        texts.collect::<Vec<_>>().join("\n")
+    });
+    content.as_str().map(str::to_owned).or(parts)
+}
+
 /// The effort the last reply in `text` was asked for.
 #[must_use]
 pub fn effort(text: &str) -> Option<String> {

@@ -23,9 +23,10 @@ fn is_on_an_earlier_layout(path: &Path) -> bool {
 
 /// The text of the record `path`; a list, written `…/punch-list.md`, as one text however it is kept.
 pub fn read_record(path: impl AsRef<Path>) -> std::io::Result<String> {
+    nightshift_application::connect(nightshift_infra::adapters());
     let first = first_file(path.as_ref());
     if first.ends_with(nightshift_domain::list_files::CONTRACT_FILE) {
-        return nightshift_infra::punch_file::read(&first);
+        return nightshift_application::shift::punch_file::read(&first);
     }
     fs::read_to_string(first)
 }
@@ -33,7 +34,8 @@ pub fn read_record(path: impl AsRef<Path>) -> std::io::Result<String> {
 /// Write `text` as the record `path`; a list, written `…/punch-list.md`, as the files it is kept in. A
 /// text with no `## Items` heading is what is left of a damaged list: the contract alone.
 pub fn write_record(path: impl AsRef<Path>, text: impl AsRef<[u8]>) -> std::io::Result<()> {
-    use nightshift_infra::punch_file;
+    use nightshift_application::shift::punch_file;
+    nightshift_application::connect(nightshift_infra::adapters());
     let (first, text) = (first_file(path.as_ref()), text.as_ref());
     let list = std::str::from_utf8(text)
         .ok()

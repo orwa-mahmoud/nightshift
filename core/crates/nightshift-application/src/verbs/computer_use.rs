@@ -3,12 +3,13 @@
 
 use std::path::PathBuf;
 
-use nightshift_domain::bytes::size;
-use nightshift_infra::computer::Computer;
-use nightshift_infra::computer_use::{self as record, LAST, PROJECT_DISK, VERB};
-use nightshift_infra::project_disk;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
+use crate::checkout::project_disk;
+use crate::crew::helpers;
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
+use crate::receipt::computer_use::{self as record, LAST, PROJECT_DISK, VERB};
+use crate::system::memory::Computer;
+use nightshift_domain::bytes;
 
 use crate::app::computer_use::{self, ComputerUse, ProjectUse, ShiftUse};
 use crate::app::records::RecordError;
@@ -34,7 +35,7 @@ impl Asked {
 
     /// The project's own folder, which holds its records.
     fn workspace(&self) -> Result<PathBuf, String> {
-        let project = nightshift_infra::paths::resolved(&self.project)
+        let project = crate::system::fs::resolved(&self.project)
             .map_err(|_| format!("cannot cd to {}", self.project.display()))?;
         workspace_root(&project).map_err(|e| e.to_string())
     }
@@ -98,7 +99,9 @@ fn read(asked: &Asked) -> Result<ComputerUse, String> {
 
 /// The computer's own size, in the words of a figure read against it.
 fn computer_words(computer: Computer) -> String {
-    let memory = computer.memory.map_or_else(|| "unknown".to_owned(), size);
+    let memory = computer
+        .memory
+        .map_or_else(|| "unknown".to_owned(), bytes::memory);
     let cores = computer
         .cores
         .map_or_else(|| "unknown".to_owned(), |cores| cores.to_string());
@@ -129,6 +132,12 @@ fn lines(used: &ComputerUse) -> Vec<String> {
             .map(|now| format!("now: {}", record::words(now))),
     );
     out.extend(used.highest.map(|highest| format!("highest: {highest}")));
+    out.extend(
+        used.limits
+            .words()
+            .iter()
+            .map(|limit| format!("note: {limit}")),
+    );
     out.push(format!("computer: {}", computer_words(used.computer)));
     out.push(format!(
         "samples: {}, from {} to {}",
@@ -158,7 +167,10 @@ fn shift_line(shift: &ShiftUse) -> String {
     } else {
         told.join("; ")
     };
-    format!("{} ({}): {told}", shift.title, shift.id)
+    let told: Vec<&str> = std::iter::once(told.as_str())
+        .chain(shift.limits.words())
+        .collect();
+    format!("{} ({}): {}", shift.title, shift.id, told.join("; "))
 }
 
 /// The project's figures, then a line for each of its shifts.
@@ -177,6 +189,15 @@ fn project_lines(used: &ProjectUse) -> Vec<String> {
         out.push("shifts: none has recorded anything".to_owned());
     }
     out.extend(used.shifts.iter().map(shift_line));
+    if used.unrecorded > 0 {
+        let since = used
+            .since()
+            .map_or_default(|at| format!("; the recording began at {}", record::time(at)));
+        out.push(format!(
+            "shifts with nothing recorded: {}{since}",
+            used.unrecorded
+        ));
+    }
     out
 }
 
@@ -221,7 +242,7 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 /// `ns computer-use-sample --project DIR --shift NAME [--last | --project-disk]`: takes one sample
-/// of the shift, closes the record of one that ended, or measures the disk of the project.
+/// of the shift and looks for the agents at work beside its own, closes the record of one that ended, or measures the disk of the project.
 pub fn run_sample(args: &[String]) -> u8 {
     let asked = match parse(VERB, args, &[LAST, PROJECT_DISK]) {
         Ok(asked) => asked,
@@ -236,7 +257,10 @@ pub fn run_sample(args: &[String]) -> u8 {
             } else if asked.has(LAST) {
                 record::close(&site)
             } else {
-                record::take(&site)
+                let looked = helpers::look(&site).map_err(|e| {
+                    format!("the agents beside the shift's own were not recorded: {e}")
+                });
+                record::take(&site).and(looked)
             }
         });
     match done {

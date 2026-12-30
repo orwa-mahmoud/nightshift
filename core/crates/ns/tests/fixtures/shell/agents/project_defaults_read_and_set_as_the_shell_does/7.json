@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "agents: name a host, model or effort\n"
+    "text": "agents: name a host, connection, model or effort\n"
   },
   "code": 1,
   "changes": []

@@ -23,6 +23,10 @@
     },
     {
       "root": 0,
+      "dir": ".nightshift/shifts/night/inbox/snags"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/shifts/night/receipts"
     },
     {
@@ -36,7 +40,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/snag-log.md",
       "bytes": {
-        "text": "# Snag Log\n\n- 1. Hold me. · no display in CI · accepted-tradeoff · 2026-12-12\n"
+        "text": "# Snag log\n\nClose a snag in its own file, or with `ns snag close`. A bullet below the line becomes a snag.\n\n| Snag | Status | Item | Found |\n| --- | --- | --- | --- |\n| [1. Hold me.](snags/1-hold-me-ba10.md) | accepted-tradeoff | Item 1 — Hold me. | 2026-12-12 |\n\n---\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/inbox/snags/1-hold-me-ba10.md",
+      "bytes": {
+        "text": "---\nkind: snag\nshift: night\nitem: Item 1 — Hold me.\nstatus: accepted-tradeoff\ncreated: 2026-12-12\nclosed: 2026-12-12\n---\n# 1. Hold me.\n\nno display in CI\n\n**What was done:** accepted-tradeoff\n"
       }
     },
     {

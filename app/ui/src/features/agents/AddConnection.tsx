@@ -10,19 +10,24 @@ import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { InstallSteps } from "./AgentDialog";
+import { AccountForm } from "./AccountForm";
 import { addSubscription } from "./api";
 import { ConnectionForm } from "./ConnectionForm";
 import { Failure, useAgentChange } from "./parts";
 import { TypedForms, useTypedForms } from "./typed-forms";
 
-const WAYS = { subscription: "subscription", apiKey: "api-key" } as const;
+const WAYS = { subscription: "subscription", account: "account", apiKey: "api-key" } as const;
 type Way = (typeof WAYS)[keyof typeof WAYS];
 
-/** The ways an agent can still be connected: its one subscription while it is not there, and as many keys as the person wants. */
-const waysOf = (agent: AgentInfo): readonly Way[] => [
-  ...(agent.connections.some((each) => each.id === CONNECTION_IDS.signIn && isAdded(each)) ? [] : [WAYS.subscription]),
-  ...(agent.takesApiKey ? [WAYS.apiKey] : []),
-];
+/** The ways an agent can still be connected: its subscription while it is not there, then as many other accounts and keys as the person wants. */
+const waysOf = (agent: AgentInfo): readonly Way[] => {
+  const hasSubscription = agent.connections.some((each) => each.id === CONNECTION_IDS.signIn && isAdded(each));
+  return [
+    ...(hasSubscription ? [] : [WAYS.subscription]),
+    ...(hasSubscription && agent.capabilities.accounts ? [WAYS.account] : []),
+    ...(agent.takesApiKey ? [WAYS.apiKey] : []),
+  ];
+};
 
 interface WayProps {
   readonly agent: AgentInfo;
@@ -38,7 +43,8 @@ const PickWay = ({ agent, keychainAvailable, onAdded, onCancel }: Readonly<WayPr
   const change = useAgentChange();
   const [picked, setPicked] = useState<Way | null>(null);
   const ways = waysOf(agent);
-  if (ways.length === 0) return <Text size="sm">{t("add.nothingLeft", { agent: agent.title })}</Text>;
+  const oneAccount = agent.capabilities.accounts ? null : <Text size="sm" c="dimmed">{t("add.oneAccount", { agent: agent.title })}</Text>;
+  if (ways.length === 0) return <Stack gap="xs"><Text size="sm">{t("add.nothingLeft", { agent: agent.title })}</Text>{oneAccount}</Stack>;
   const way = ways.length === 1 ? ways[0] : (ways.find((each) => each === picked) ?? null);
   return (
     <Stack gap="md">
@@ -49,9 +55,11 @@ const PickWay = ({ agent, keychainAvailable, onAdded, onCancel }: Readonly<WayPr
           </Stack>
         </Radio.Group>
       )}
-      {way === WAYS.apiKey ? (
+      {way === WAYS.account && <AccountForm agent={agent} connection={null} onDone={(saved) => { if (saved === undefined) onCancel(); else onAdded(saved); }} />}
+      {way === WAYS.apiKey && (
         <ConnectionForm agent={agent} connection={null} keychainAvailable={keychainAvailable} onDone={(saved) => { if (saved === undefined) onCancel(); else onAdded(saved); }} />
-      ) : (
+      )}
+      {way !== WAYS.apiKey && way !== WAYS.account && (
         <Group justify="flex-end" gap="xs">
           <Button size="xs" variant="default" onClick={onCancel}>{tCommon("actions.cancel")}</Button>
           <Button size="xs" disabled={way === null} loading={change.busy} onClick={() => { change.run(() => addSubscription(agent.host), () => { onAdded(CONNECTION_IDS.signIn); }); }}>
@@ -59,6 +67,7 @@ const PickWay = ({ agent, keychainAvailable, onAdded, onCancel }: Readonly<WayPr
           </Button>
         </Group>
       )}
+      {oneAccount}
       {change.failed !== null && <Failure cause={change.failed} />}
     </Stack>
   );

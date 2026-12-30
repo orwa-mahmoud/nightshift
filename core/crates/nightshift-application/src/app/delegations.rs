@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::system::app_store::{AppStore, Lazy, Records};
 use nightshift_domain::chat::State;
 use nightshift_domain::delegation::{self as domain, ActionKind, Answer, Delegation, Request};
-use nightshift_infra::app_store::{AppStore, Lazy};
 
 use super::catalog::Delegated;
 use super::chat::{Chat, ChatError};
@@ -102,7 +102,7 @@ impl Delegations {
     /// # Errors
     /// A delegation cannot be read.
     pub fn list(&self) -> Result<Vec<Delegation>, DelegationError> {
-        let kept = self.with_store(AppStore::delegations)?;
+        let kept = self.with_store(|store| store.all(Records::Delegations))?;
         let ids = Ids::read();
         let mut all = kept
             .iter()
@@ -117,7 +117,7 @@ impl Delegations {
         all.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
         for d in &mut all {
             if d.revoked_at.is_none() && self.is_over(d) {
-                *d = d.revoked(&nightshift_infra::clock::utc_millis());
+                *d = d.revoked(&crate::system::clock::utc_millis());
                 self.keep(d)?;
             }
         }
@@ -183,7 +183,7 @@ impl Delegations {
 
     fn keep(&self, d: &Delegation) -> Result<(), DelegationError> {
         let text = record(d)?;
-        self.with_store(|store| store.put_delegation(&d.id, &text))
+        self.with_store(|store| store.put(Records::Delegations, &d.id, &text))
     }
 
     /// Grant a delegation from `change`. Only the person's own click reaches this.
@@ -193,15 +193,15 @@ impl Delegations {
     /// project or session that is not there.
     pub fn grant(&self, change: &Value) -> Result<Delegation, DelegationError> {
         let taken: Vec<String> = self.list()?.into_iter().map(|d| d.id).collect();
-        let mut id = nightshift_infra::ids::random_id();
+        let mut id = crate::record::ids::random_id();
         while taken.contains(&id) {
-            id = nightshift_infra::ids::random_id();
+            id = crate::record::ids::random_id();
         }
         let granted = Delegation::grant(
             &id,
-            &nightshift_infra::clock::utc_millis(),
+            &crate::system::clock::utc_millis(),
             change,
-            nightshift_infra::clock::epoch_now(),
+            crate::system::clock::epoch_now(),
         )
         .map_err(DelegationError::Invalid)?;
         self.check(&granted, None)?;
@@ -222,7 +222,7 @@ impl Delegations {
     pub fn change(&self, id: &str, change: &Value) -> Result<Delegation, DelegationError> {
         let before = self.find(id)?;
         let changed = before
-            .changed(change, nightshift_infra::clock::epoch_now())
+            .changed(change, crate::system::clock::epoch_now())
             .map_err(DelegationError::Invalid)?;
         self.check(&changed, Some(&before))?;
         self.keep(&changed)?;
@@ -235,9 +235,7 @@ impl Delegations {
     /// # Errors
     /// No such delegation, or its record cannot be kept.
     pub fn revoke(&self, id: &str) -> Result<Delegation, DelegationError> {
-        let revoked = self
-            .find(id)?
-            .revoked(&nightshift_infra::clock::utc_millis());
+        let revoked = self.find(id)?.revoked(&crate::system::clock::utc_millis());
         self.keep(&revoked)?;
         Ok(revoked)
     }
@@ -273,7 +271,7 @@ impl Delegations {
             request,
             kind,
             answers_decision(&request.action),
-            nightshift_infra::clock::epoch_now(),
+            crate::system::clock::epoch_now(),
         );
         let conversation = request
             .conversation
@@ -291,7 +289,7 @@ impl Delegations {
     /// # Errors
     /// The receipts cannot be read.
     pub fn receipts(&self) -> Result<Vec<Value>, DelegationError> {
-        self.with_store(AppStore::catalog_receipts)?
+        self.with_store(|store| store.all(Records::CatalogReceipts))?
             .iter()
             .map(|(id, text)| {
                 serde_json::from_str(text).map_err(|e| {
@@ -310,7 +308,7 @@ impl Delegated for Delegations {
     fn keep(&self, call_id: &str, record: &Value) -> Result<(), String> {
         let text = serde_json::to_string(record).map_err(|e| e.to_string())?;
         self.store
-            .with(|store| store.put_catalog_receipt(call_id, &text))
+            .with(|store| store.put(Records::CatalogReceipts, call_id, &text))
     }
 }
 

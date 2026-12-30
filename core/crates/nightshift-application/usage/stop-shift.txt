@@ -1,12 +1,24 @@
 ns stop-shift — issue a stop-work order. Hardhat stays until clock-out writes ENDED.
 
-With a conversation in a turn of the shift, that conversation clocks out as its turn ends. With none,
-this command clocks the shift out itself, and says so in a `clocked out` line.
+  ns stop-shift --project DIR [--reason TEXT] [--shift NAME] [--now]
 
-  ns stop-shift --project DIR [--reason TEXT] [--shift NAME]
+A stop is gentle: a command that runs finishes, nothing new starts but the wrap-up (a wip: commit, the
+receipt), and then the agent ends. A `stopping` line names each one that still works, with its command
+and how long it has run. This command does not wait for them: a process in the background ends each
+agent Nightshift started once its command is over, by force when its turn does not end within two
+minutes, and clocks the shift out after the last. Where an agent's hooks tell
+nothing of its tool calls, the processes below it say what it runs; one that runs none is ended at once.
+
+--now ends every agent Nightshift started at once and cuts off what it runs, which may be left half
+done. It can follow a gentle stop. A conversation a person opened is only theirs to interrupt: it
+clocks out as its turn ends, or at their next message there. With nobody at work, this command clocks
+the shift out itself, and says so in a `clocked out` line.
 
 A stopped shift with items left is paused: its folder stays whole, and Start resumes it there.
-Stopping it again changes nothing in its history.
+Stopping it again changes nothing in its history. The command writes the stop-work order, stands the
+watchman down, tells the agents, and returns after that. `--now` and an unattended clock-out still
+finish in the same call. Time and tokens of the item in hand settle afterwards, however large the
+conversation.
 
 --project is required. Does not use the current working directory. In a workspace that keeps
 shifts, the stop-work order goes to the one named with --shift, by NIGHTSHIFT_SHIFT, or the only
@@ -16,9 +28,8 @@ is that reason, or "stopped by owner" when none was given.
 Run inside a host's sandbox that hides the watchman, this command leaves it to the stop-work order,
 which it obeys within 15 seconds.
 
-The name of one of the shift's agents, as `ns status` prints it, stops that agent alone: its
-process is ended the way a shift ends its agents, and this command waits until it is gone. The
-shift log says why an agent still at work left its item: "stuck" when the reason starts with that
+The name of one of the shift's agents, as `ns status` prints it, stops that agent alone, the same
+way. The shift log says why an agent still at work left its item: "stuck" when the reason starts with that
 word, as in --reason "stuck: no commit for an hour", and taken off by the owner otherwise. The
 Coordinator ending an agent whose work is done gives no reason, and the log names none. The
 Coordinator's own process is left to see the stop-work order.

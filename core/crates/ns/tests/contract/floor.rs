@@ -7,9 +7,9 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use nightshift_application::project::site::Site;
+use nightshift_application::system::app_store::{AppStore, Records};
 use nightshift_domain::base64;
-use nightshift_infra::app_store::AppStore;
-use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
 use crate::app_start::CODEX_COPY;
@@ -130,7 +130,7 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
         .expect("the choices");
     let ada = json!({ "id": "k3x9", "createdAt": "2026-12-13T08:00:00.000Z", "name": "Ada" });
     AppStore::open(&home.join(".config/nightshift/app"))
-        .and_then(|store| store.put_character("k3x9", &ada.to_string()))
+        .and_then(|store| store.put(Records::Characters, "k3x9", &ada.to_string()))
         .expect("the character is kept");
 
     ns(&f, &["competition", "start", "--item", "aa11"]);
@@ -183,7 +183,10 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     assert_eq!(named[1]["character"], Value::Null);
 
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-    assert!(nightshift_infra::shift_end::end(&site, "the test is done"));
+    assert!(nightshift_application::shift::shift_end::end(
+        &site,
+        "the test is done"
+    ));
     let archive = ["archive-receipts", "--shift", "night", "--carry-forward"];
     ns(&f, &archive);
     let shifts = nightshift_application::app::shifts::all(&f.project).expect("the shifts");

@@ -1,7 +1,7 @@
 //! `ns experience`: how the person wants to use Nightshift (the app, the plugin only, or decide
 //! later), recorded once in their user folder so Setup never asks twice, and changed any time.
 
-use std::fs;
+use crate::system::fs;
 
 const USAGE: &str = include_str!("../../usage/experience.txt");
 /// The file in the user folder that holds the choice.
@@ -11,7 +11,7 @@ const CHOICES: [&str; 3] = ["app", "plugin", "later"];
 /// The choice on record; `None` when nothing was chosen yet.
 #[must_use]
 pub fn chosen() -> Option<String> {
-    let file = nightshift_infra::paths::user_folder()?.join(FILE);
+    let file = crate::project::paths::user_folder()?.join(FILE);
     let word = fs::read_to_string(file).ok()?.trim().to_owned();
     CHOICES.contains(&word.as_str()).then_some(word)
 }
@@ -42,13 +42,12 @@ pub fn run(args: &[String]) -> u8 {
         println!("experience {}", chosen().as_deref().unwrap_or("unset"));
         return 0;
     };
-    let Some(folder) = nightshift_infra::paths::user_folder() else {
+    let Some(folder) = crate::project::paths::user_folder() else {
         eprintln!("experience: there is no user folder to keep the choice in: set HOME");
         return 2;
     };
-    let written = fs::create_dir_all(&folder).and_then(|()| {
-        nightshift_infra::write::replace(&folder.join(FILE), &format!("{choice}\n"))
-    });
+    let written = fs::create_dir_all(&folder)
+        .and_then(|()| crate::system::write::replace(&folder.join(FILE), &format!("{choice}\n")));
     if let Err(e) = written {
         eprintln!(
             "experience: the choice was not kept in {}: {e}",

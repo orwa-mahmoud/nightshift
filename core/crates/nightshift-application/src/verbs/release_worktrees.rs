@@ -3,10 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::bytes::size;
-use nightshift_infra::site::Site;
-use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
+use crate::checkout::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
+use crate::project::site::Site;
+use crate::project::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/release-worktrees.txt");
 
@@ -38,6 +37,11 @@ impl Opts {
 
     /// The options, once they go together.
     fn checked(self) -> Result<Self, u8> {
+        if self.when == When::Asked && self.worktree.is_some() {
+            return Err(usage_error(
+                "--check looks at every worktree of a shift and does not go with --worktree",
+            ));
+        }
         if self.build && self.worktree.is_none() {
             return Err(usage_error("--build needs --worktree PATH"));
         }
@@ -100,9 +104,9 @@ fn clear_build(workspace: &Path, path: &Path) -> Result<bool, String> {
         }
     };
     println!(
-        "ok cleared {} of build output in {}",
-        size(done.bytes),
-        path.display()
+        "ok cleared the build output in {}, which gave back {}",
+        path.display(),
+        done.freed
     );
     for kept in &done.kept {
         println!("ok kept {kept}");
@@ -125,7 +129,7 @@ fn release(o: Opts) -> Result<bool, String> {
         return Ok(gone);
     }
     let site = Site::choose(&workspace, o.shift)?;
-    let site = nightshift_infra::rule_change::of_shift(&site);
+    let site = crate::rules::rule_change::of_shift(&site);
     let looked = match sweep(&site, o.when)? {
         Swept::Looked(looked) => looked,
         Swept::Busy => {

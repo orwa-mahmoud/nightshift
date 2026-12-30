@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::receipt_ledger::usage_cells;
+use nightshift_application::receipt::receipt_ledger::usage_cells;
 
 fn receipts() -> Vec<PathBuf> {
     crate::support::files_under(&crate::support::sample_states(), &|p| {

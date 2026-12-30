@@ -4,27 +4,43 @@
 //! answer is the answer: the same submission sent again changes nothing, and any other is told who
 //! answered. An answer that comes after a live card's default shipped is recorded as a follow-up,
 //! and an answer to a live card reaches the shift as a message. `wait` returns once the decision
-//! is answered. `dismiss` puts a notice aside, which asks nothing and takes no answer.
+//! is answered. `record` writes a decision the person made in a conversation, answered from the start,
+//! into the project's own decisions. `dismiss` puts a notice aside, which asks nothing and takes no answer.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
+use crate::attestation::{self, Did};
+use crate::filing::archive;
+use crate::filing::filed_shift;
+use crate::host::conversations;
+use crate::host::host_adapter;
+use crate::host::hosts;
+use crate::planning::drafts;
+use crate::planning::plans::start_named;
+use crate::project::paths::relative;
+use crate::project::site::Site;
+use crate::project::workspace::{no_records, records_folder, workspace_root};
+use crate::record::decision_pages;
+use crate::record::ids;
+use crate::record::named_files;
+use crate::record::record_files;
+use crate::record::shared_text::kept;
+use crate::record::trail;
+use crate::rules::labels::{self, PRIORITIES, TAGS};
+use crate::shift::shift_history;
+use crate::shift::shift_records;
+use crate::system::clock::{epoch_now, local_now, Precision};
+use crate::system::lock::{PidLock, LONG_WAIT};
+use crate::system::write;
 use nightshift_domain::ask::{self, Card};
-use nightshift_domain::person::Actor;
-use nightshift_domain::{carry, decision, draft, fits, plan, punch, record};
-use nightshift_infra::clock::{epoch_now, local_now, Precision};
-use nightshift_infra::labels::{self, PRIORITIES, TAGS};
-use nightshift_infra::lock::PidLock;
-use nightshift_infra::paths::relative;
-use nightshift_infra::plans::start_named;
-use nightshift_infra::shared_text::kept;
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
-use nightshift_infra::{
-    archive, decision_pages, drafts, filed_shift, hosts, ids, record_files, shift_history,
-    shift_records, trail, write,
+use nightshift_domain::attestation::{
+    Role, DECISION_ANSWER, DECISION_APPROVE, DECISION_FOLLOW_UP, DECISION_IGNORE, DECISION_LATER,
+    DECISION_RECORD, DECISION_REJECT, DECISION_TARGET,
 };
+use nightshift_domain::person::Actor;
+use nightshift_domain::{decision, draft, fits, plan, punch, record};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -40,12 +56,14 @@ fn refuse(what: &str, repair: &str) -> u8 {
 
 /// The project's lock, held while an answer is written.
 fn hold(site: &Site) -> Result<PidLock, u8> {
-    site.hold(10)
+    site.hold(LONG_WAIT)
         .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns decide again"))
 }
 
 /// The folder of a shift, or of the project, that holds its decisions.
-const DECISIONS: &str = "inbox/decisions";
+const DECISIONS: &str = crate::record::decisions::DECISIONS;
+/// The word that takes the place of an id, for a decision that has no record yet.
+const RECORD: &str = "record";
 /// The exit status of an answer that lost to an earlier one.
 const ANSWERED: u8 = 3;
 /// How long `wait` watches for an answer when no time is named, and how often it looks.
@@ -69,6 +87,12 @@ struct Call {
     seconds: u64,
     priority: Option<String>,
     tags: Option<String>,
+    title: String,
+    decision: String,
+    why: String,
+    rejected: String,
+    conversation: String,
+    asked_to_choose: bool,
 }
 
 fn parse(args: &[String]) -> Result<Call, u8> {
@@ -82,7 +106,8 @@ fn parse(args: &[String]) -> Result<Call, u8> {
         let arg = args[i].as_str();
         match arg {
             "--project" | "--by" | "--note" | "--plan" | "--submission" | "--seconds"
-            | "--priority" | "--tags" => {
+            | "--priority" | "--tags" | "--title" | "--decision" | "--why" | "--rejected"
+            | "--conversation" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(usage_error(&format!("{arg} needs a value")));
                 };
@@ -93,6 +118,11 @@ fn parse(args: &[String]) -> Result<Call, u8> {
                     "--priority" => c.priority = Some(without_breaks(value)),
                     "--tags" => c.tags = Some(without_breaks(value)),
                     "--submission" => value.clone_into(&mut c.submission),
+                    "--title" => value.clone_into(&mut c.title),
+                    "--decision" => value.clone_into(&mut c.decision),
+                    "--why" => value.clone_into(&mut c.why),
+                    "--rejected" => value.clone_into(&mut c.rejected),
+                    "--conversation" => value.clone_into(&mut c.conversation),
                     "--seconds" => match value.parse() {
                         Ok(seconds) => c.seconds = seconds,
                         Err(_) => return Err(usage_error("--seconds takes whole seconds")),
@@ -104,6 +134,11 @@ fn parse(args: &[String]) -> Result<Call, u8> {
             }
             "--draft" => {
                 c.draft = true;
+                i += 1;
+                continue;
+            }
+            "--asked-to-choose" => {
+                c.asked_to_choose = true;
                 i += 1;
                 continue;
             }
@@ -121,7 +156,16 @@ fn parse(args: &[String]) -> Result<Call, u8> {
     for field in [&mut c.id, &mut c.answer, &mut c.plan, &mut c.submission] {
         *field = without_breaks(field);
     }
-    c.note = nightshift_domain::line_ends::one_line(&c.note);
+    for said in [
+        &mut c.note,
+        &mut c.title,
+        &mut c.decision,
+        &mut c.why,
+        &mut c.rejected,
+        &mut c.conversation,
+    ] {
+        *said = nightshift_domain::line_ends::one_line(said);
+    }
     Ok(c)
 }
 
@@ -145,11 +189,27 @@ pub fn run(args: &[String]) -> u8 {
     if c.id.is_empty() {
         return usage_error("an id is required");
     }
+    if c.id == RECORD {
+        return record_made(&c).err().unwrap_or(0);
+    }
+    let of_record = [&c.title, &c.decision, &c.why, &c.rejected];
+    if of_record.iter().any(|said| !said.is_empty()) {
+        return usage_error("--title, --decision, --why and --rejected are for record");
+    }
     match c.answer.as_str() {
         "wait" => wait(&c),
         "label" => label(&c),
         "dismiss" => dismiss(&c),
         _ => give(&c).err().unwrap_or(0),
+    }
+}
+
+/// The answer `status` with the note given beside it, as the question for the yes says it.
+fn in_words(status: &str, note: &str) -> String {
+    if note.is_empty() {
+        status.to_owned()
+    } else {
+        format!("{status}, {note}")
     }
 }
 
@@ -168,7 +228,15 @@ fn give(c: &Call) -> Result<(), u8> {
         .then(|| put_off(&site, &text, &c.id))
         .flatten();
     if let Some(draft) = waiting {
-        return put_off_again((site, &ns, &file), &text, c, (draft, &note), lock);
+        let pending = ready_sign(&site, c, &c.id, ask::PUT_OFF)?;
+        return put_off_again(
+            (site, &ns, &file),
+            &text,
+            c,
+            (draft, &note),
+            lock,
+            pending.as_ref(),
+        );
     }
     let card = Card::of(&text);
     let title = title_of(&text, &c.id);
@@ -177,6 +245,8 @@ fn give(c: &Call) -> Result<(), u8> {
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let placed = c.draft || !c.plan.trim().is_empty();
     check_place(c, finished, placed)?;
+    let outcome = nightshift_domain::attestation::answer_outcome(status, &note);
+    let pending = ready_sign(&site, c, &c.id, &outcome)?;
     let link = taken_up(c, &site, &file, &text, &note, finished)?;
     let given = Given {
         status,
@@ -193,6 +263,8 @@ fn give(c: &Call) -> Result<(), u8> {
         )
     })?;
     drop(lock);
+    finish_sign(&site, pending.as_ref())?;
+    let project = site.clone();
     let pages_site = pages_site(site, &ns, &file);
     // A finished shift has nobody to send the reject to; a running or paused one still hears it.
     let reaches_shift =
@@ -205,6 +277,8 @@ fn give(c: &Call) -> Result<(), u8> {
     let drafted = status == ask::PUT_OFF || (c.answer == "reject" && c.draft && finished);
     list_again(&pages_site, &file, drafted)?;
     println!("ok answer {status} {} by {by}", c.id);
+    let said = in_words(status, &note);
+    ask_yes(&project, pending.as_ref(), &format!("“{title}”: {said}"));
     if c.answer == "reject" && finished && !placed {
         println!(
             "ask where the correction goes: ns decide {} reject --plan <name>, or ns decide {} reject --draft",
@@ -212,6 +286,116 @@ fn give(c: &Call) -> Result<(), u8> {
         );
     }
     Ok(())
+}
+
+/// Writes a decision the person made, answered by them: into the decisions of the shift in hand, or
+/// the project's own with none. The same decision told again changes nothing.
+fn record_made(c: &Call) -> Result<(), u8> {
+    if !c.answer.is_empty() {
+        return Err(usage_error(&format!("unknown argument: {}", c.answer)));
+    }
+    if c.title.is_empty() || c.decision.is_empty() {
+        return Err(usage_error("record needs --title and --decision"));
+    }
+    let (site, ns, by) = answering(c)?;
+    let label = |catalog, said: &Option<String>| {
+        labels::named(&site, catalog, said.as_deref().unwrap_or_default(), &[])
+            .map_err(|(what, repair)| refuse(&format!("label {what}"), &repair))
+    };
+    let priority = label(PRIORITIES, &c.priority)?;
+    if priority.len() > 1 {
+        return Err(usage_error("a decision has one priority"));
+    }
+    let tags = label(TAGS, &c.tags)?;
+    let (host, session) = host_adapter::conversation_here()
+        .unwrap_or_else(|| (hosts::here().unwrap_or_default(), c.conversation.clone()));
+    let own = ns.join(DECISIONS);
+    let in_hand = site.in_hand(&session);
+    let of_shift = in_hand.as_ref().and_then(|shift| shift.path("parked"));
+    let dir = of_shift.unwrap_or_else(|| own.clone());
+    if dir.is_link() {
+        return Err(refuse(
+            &format!("decisions the folder {} is a link", dir.display()),
+            "put a folder in its place, then run this again",
+        ));
+    }
+    // Git says who gets the record, and is asked before the lock.
+    let [title, said, why, rejected] = [&c.title, &c.decision, &c.why, &c.rejected]
+        .map(|text| kept(&site, &dir.join("decision.md"), text));
+    let unwritten = |why: &dyn std::fmt::Display| {
+        refuse(
+            &format!("decision it was not recorded: {why}"),
+            &super::write_again(&site),
+        )
+    };
+    let lock = hold(&site)?;
+    let known = [&dir, &own]
+        .into_iter()
+        .find_map(|dir| made_before(dir, &title, &said));
+    if let Some(id) = known {
+        println!("ok record {id}");
+        return Ok(());
+    }
+    let pending = ready_sign(&site, c, "new", &c.decision)?;
+    let maker = crate::host::who::recorded(
+        in_hand.as_ref().unwrap_or(&site),
+        &by.person,
+        c.asked_to_choose,
+        &session,
+    );
+    let conversation = if session.is_empty() {
+        session
+    } else {
+        conversations::remember(&site, host, &session).map_err(|e| unwritten(&e))?
+    };
+    // What the agent chose is its own answer: the record names the person as who asked for it.
+    let by = maker.answerer().unwrap_or(by);
+    let made = decision::Made {
+        title: &title,
+        why: &why,
+        rejected: &rejected,
+        conversation: &conversation,
+        shift: &in_hand
+            .as_ref()
+            .and_then(super::super::project::site::Site::selected_shift)
+            .unwrap_or_default(),
+        maker,
+    };
+    let created = local_now(Precision::Minute);
+    let text = decision::made(&made, &priority.concat(), &tags.join(", "), &created);
+    let given = Given {
+        status: "answered",
+        by: &by,
+        note: &said,
+        link: "",
+        submission: "",
+        late: false,
+    };
+    let text =
+        answered(&text, &given).ok_or_else(|| unwritten(&"a name or a label holds a line end"))?;
+    fs::create_dir_all(&dir).map_err(|e| unwritten(&e))?;
+    let file = named_files::new_file(&site, &dir, &title).map_err(|e| unwritten(&e))?;
+    write::replace(&file, &text).map_err(|e| unwritten(&e))?;
+    drop(lock);
+    let id = id_of(&file).unwrap_or_default();
+    let pending = pending.map(|(did, mut req)| {
+        req.targets = vec![format!("{DECISION_TARGET}{id}")];
+        (did, req)
+    });
+    finish_sign(&site, pending.as_ref())?;
+    list_again(&pages_site(site.clone(), &ns, &file), &file, false)?;
+    println!("ok record {id} {}", file.display());
+    ask_yes(&site, pending.as_ref(), &format!("“{title}”: {said}"));
+    Ok(())
+}
+
+/// The id of the decision in `dir` with this title and these words, when it was recorded already.
+fn made_before(dir: &Path, title: &str, said: &str) -> Option<String> {
+    files_in(dir).iter().find_map(|file| {
+        let text = record_files::shown(file);
+        let is_same = decision::title(&text) == title && decision::said_in(&text) == said;
+        is_same.then(|| id_of(file)).flatten()
+    })
 }
 
 /// The same answer from a second window, `later` once more: the draft is there, and there is one of
@@ -222,6 +406,7 @@ fn put_off_again(
     c: &Call,
     (draft, note): (drafts::Kept, &str),
     lock: PidLock,
+    pending: Option<&(Did, attestation::ActionRequest)>,
 ) -> Result<(), u8> {
     if add_note_to_draft(&site, draft, note).is_err() {
         return Err(refuse(
@@ -230,10 +415,87 @@ fn put_off_again(
         ));
     }
     drop(lock);
-    list_again(&pages_site(site, ns, file), file, true)?;
+    list_again(&pages_site(site.clone(), ns, file), file, true)?;
+    finish_sign(&site, pending)?;
     let by = decision::answerer(text);
     println!("ok answer {} {} by {by}", ask::PUT_OFF, c.id);
+    ask_yes(
+        &site,
+        pending,
+        &format!("“{}”: {}", title_of(text, &c.id), ask::PUT_OFF),
+    );
     Ok(())
+}
+
+/// The action a decide answer records.
+fn action_of(answer: &str) -> Option<&'static str> {
+    match answer {
+        "approve" => Some(DECISION_APPROVE),
+        "reject" => Some(DECISION_REJECT),
+        "ignore" => Some(DECISION_IGNORE),
+        "answer" => Some(DECISION_ANSWER),
+        "follow-up" => Some(DECISION_FOLLOW_UP),
+        "later" => Some(DECISION_LATER),
+        RECORD => Some(DECISION_RECORD),
+        _ => None,
+    }
+}
+
+/// Who acts, and refuse when the rules require the person's own signature and this call has none.
+fn ready_sign(
+    site: &Site,
+    c: &Call,
+    id: &str,
+    outcome: &str,
+) -> Result<Option<(Did, attestation::ActionRequest)>, u8> {
+    let answer = if c.id == RECORD {
+        RECORD
+    } else {
+        c.answer.as_str()
+    };
+    let Some(action) = action_of(answer) else {
+        return Ok(None);
+    };
+    let role = if matches!(answer, "approve" | RECORD) {
+        Role::Approved
+    } else {
+        Role::Executed
+    };
+    let req = attestation::request(action, &format!("{DECISION_TARGET}{id}"), outcome, role);
+    let did = attestation::did_in(site, &req, c.asked_to_choose, &c.conversation);
+    attestation::before_verb(site, &did, action).map_err(|why| {
+        refuse(
+            &why,
+            "click it in the app, confirm it in a terminal, or answer yes in the chat",
+        )
+    })?;
+    Ok(Some((did, req)))
+}
+
+/// Sign the saved act. A signature that cannot be made is a warning beside it, except when the
+/// rules require it.
+fn finish_sign(site: &Site, pending: Option<&(Did, attestation::ActionRequest)>) -> Result<(), u8> {
+    let Some((did, req)) = pending else {
+        return Ok(());
+    };
+    match attestation::after_verb(site, did.clone(), req.clone()) {
+        Ok(done) => {
+            attestation::tell(&done);
+            Ok(())
+        }
+        Err(why) => Err(refuse(
+            &why,
+            "the act is saved; sign it with your own key, then run ns verify",
+        )),
+    }
+}
+
+/// Prints the question whose yes signs the saved act as the person, once every page is written.
+fn ask_yes(site: &Site, pending: Option<&(Did, attestation::ActionRequest)>, act: &str) {
+    let asked = pending.and_then(|(did, req)| attestation::ask_after(site, did, req, act));
+    if let Some(line) = asked {
+        println!("{line}");
+    }
 }
 
 /// Refuses a reject that is `placed` in a plan or a draft while its shift can still rework it.
@@ -251,7 +513,7 @@ fn check_place(c: &Call, finished: bool, placed: bool) -> Result<(), u8> {
 /// not relay itself, or one that takes the place of an answer its agents may have read.
 fn is_news(site: &Site, text: &str, waits: bool, c: &Call) -> bool {
     let answered = !decision::State::of(&record::get(text, "status")).is_open();
-    let armed = || site.path("armed").is_some_and(|marker| marker.is_file());
+    let armed = || site.path("armed").is_some_and(|marker| marker.holds_file());
     answered && armed() || waits && !relayed(site, c)
 }
 
@@ -287,7 +549,7 @@ fn relayed(site: &Site, c: &Call) -> bool {
 
 /// Sends an answer to the shift, as the owner's message.
 fn tell_shift(site: &Site, message: &str) {
-    use nightshift_infra::messages::{append, Author};
+    use crate::shift::messages::{append, Author};
     if let Err(e) = append(site, Author::Owner, message) {
         eprintln!("decide: the answer is saved, but the shift was not sent it: {e}");
     }
@@ -669,7 +931,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
         refuse(&what, &repair)
     })?;
     let ns = records_folder(&workspace);
-    if !ns.is_dir() || fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
+    if !ns.holds_folder() || ns.is_link() {
         return Err(refuse(
             &format!("workspace {}", no_records(&workspace)),
             "run Setup in the project first",
@@ -693,15 +955,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
 /// end of the file name. None for a notice, and for a file that only says where its decision went.
 fn id_of(file: &Path) -> Option<String> {
-    let text = record_files::shown(file);
-    if decision::is_notice(&text) || carry::is_reference(&text) {
-        return None;
-    }
-    let header = record::get(&text, "id");
-    if !header.is_empty() {
-        return Some(header);
-    }
-    decision::file_id(&file.file_name()?.to_string_lossy())
+    crate::record::decisions::id_of(file)
 }
 
 /// The live notice whose file name ends with `id`.
@@ -730,42 +984,17 @@ fn open_notices(ns: &Path) -> Vec<String> {
 
 /// The Markdown files of the folder `dir`, by name.
 fn files_in(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
-        e.filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| {
-                p.extension().is_some_and(|x| x == "md")
-                    && is_plain_file(p)
-                    && !p
-                        .file_name()
-                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-            })
-            .collect()
-    });
-    files.sort();
-    files
+    crate::record::decisions::files_in(dir)
 }
 
 /// The decision files of live shifts and of the project.
 fn decision_files(ns: &Path) -> Vec<PathBuf> {
-    let mut runs: Vec<PathBuf> = fs::read_dir(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
-        .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
-    runs.sort();
-    runs.iter()
-        .flat_map(|run| files_in(&run.join(DECISIONS)))
-        .chain(files_in(&ns.join(DECISIONS)))
-        .collect()
+    crate::record::decisions::decision_files(ns)
 }
 
 /// The folder of every filed shift.
 fn filed_shifts(site: &Site) -> Vec<PathBuf> {
-    let Some(root) = archive::root(site) else {
-        return Vec::new();
-    };
-    filed_shift::folders(&root).unwrap_or_else(|e| {
-        eprintln!("decide: the decisions of filed shifts were not looked at: {e}");
-        Vec::new()
-    })
+    crate::record::decisions::filed_shifts(site)
 }
 
 /// The folder of the filed shift whose decision is at `file`; `None` for a live decision.
@@ -779,19 +1008,8 @@ fn filed_home(site: &Site, file: &Path) -> Option<PathBuf> {
 }
 
 /// The file of the decision `id`: a live one, else one filed with its shift.
-fn find(site: &Site, ns: &Path, id: &str) -> Option<PathBuf> {
-    let has_it = |file: &PathBuf| {
-        file.file_stem()
-            .is_some_and(|s| s.to_string_lossy().ends_with(id))
-            && id_of(file).as_deref() == Some(id)
-    };
-    let filed = || {
-        filed_shifts(site)
-            .iter()
-            .flat_map(|shift| files_in(&shift.join(DECISIONS)))
-            .find(has_it)
-    };
-    decision_files(ns).into_iter().find(has_it).or_else(filed)
+fn find(site: &Site, _ns: &Path, id: &str) -> Option<PathBuf> {
+    crate::record::decisions::of_id(site, id)
 }
 
 /// Refuse the id that no decision file has. One that an old list of a filed shift holds as an entry
@@ -855,6 +1073,14 @@ struct Given<'a> {
 }
 
 fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
+    let text = fs::read_to_string(file).map_err(|_| ())?;
+    let text = answered(&text, given).ok_or(())?;
+    write::replace(file, &text).map_err(|_| ())
+}
+
+/// The decision file `text` with the answer `given` in its header and under it. `None` when its header
+/// cannot take it.
+fn answered(text: &str, given: &Given<'_>) -> Option<String> {
     let Given {
         status,
         by,
@@ -862,10 +1088,8 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
         link,
         ..
     } = *given;
-    let text = fs::read_to_string(file).map_err(|_| ())?;
-    let mut text = record::set(&text, "status", status)
-        .and_then(|text| decision::with_answerer(&text, by))
-        .ok_or(())?;
+    let mut text =
+        record::set(text, "status", status).and_then(|text| decision::with_answerer(&text, by))?;
     let mut fields = vec![("answered", local_now(Precision::Minute))];
     if !given.submission.is_empty() {
         fields.push((ask::SUBMISSION, given.submission.to_owned()));
@@ -874,7 +1098,10 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
         fields.push((ask::FOLLOW_UP, "after the default was applied".to_owned()));
     }
     for (key, value) in fields {
-        text = record::set(&text, key, &value).ok_or(())?;
+        text = record::set(&text, key, &value)?;
+    }
+    if let Some(maker) = decision::after_person_answer(&text, status, &by.person) {
+        text = decision::with_maker(&text, &maker)?;
     }
     let who = by.to_string();
     for part in ["\n## Answer\n\n", status, " by ", &who, "\n"] {
@@ -890,7 +1117,7 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
             text.push('\n');
         }
     }
-    write::replace(file, &text).map_err(|_| ())
+    Some(text)
 }
 
 /// One open item on the named plan, with the question and its default, the person's note, linked
@@ -908,8 +1135,8 @@ fn follow(
     super::note_new_plan(site, name);
     let started = start_named(site, name)?;
     let plan_file = started.file();
-    let text = nightshift_infra::punch_file::read(plan_file)
-        .map_err(|e| format!("it cannot be read: {e}"))?;
+    let text =
+        crate::shift::punch_file::read(plan_file).map_err(|e| format!("it cannot be read: {e}"))?;
     let taken = punch::item_ids(&text);
     let item = ids::fresh(site, &taken).ok_or("no item id is free")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
@@ -920,9 +1147,9 @@ fn follow(
     }
     let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
     let added = kept(site, plan_file, &added);
-    nightshift_infra::punch_file::change(plan_file, &text, &plan::insert_items(&text, &added))
+    crate::shift::punch_file::change(plan_file, &text, &plan::insert_items(&text, &added))
         .map_err(|e| format!("it cannot be written: {e}"))?;
-    let own = nightshift_infra::punch_file::item_file(plan_file, &item);
+    let own = crate::shift::punch_file::item_file(plan_file, &item);
     let back = relative(&dir(file), &own.display().to_string());
     Ok(if own == plan_file {
         format!("[{name}]({back}#{item})")
@@ -941,7 +1168,7 @@ fn wait(c: &Call) -> u8 {
     let Some(file) = find(&site, &ns, &c.id) else {
         return no_file(&site, &ns, &c.id);
     };
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(c.seconds);
+    let until = crate::system::clock::instant() + std::time::Duration::from_secs(c.seconds);
     loop {
         let text = record_files::shown(&file);
         let status = record::get(&text, "status");
@@ -957,10 +1184,10 @@ fn wait(c: &Call) -> u8 {
             }
             return 0;
         }
-        if std::time::Instant::now() >= until {
+        if crate::system::clock::instant() >= until {
             println!("ok waiting {}", c.id);
             return 0;
         }
-        std::thread::sleep(WAIT_STEP);
+        crate::system::clock::sleep(WAIT_STEP);
     }
 }

@@ -3,6 +3,10 @@
 
 use std::fmt;
 
+use crate::budget;
+use crate::item_closing;
+use crate::line_ends::bare;
+use crate::words::is_space;
 use sha2::{Digest, Sha256};
 
 use crate::fits;
@@ -44,14 +48,6 @@ impl fmt::Display for Item {
         }
         f.write_str(&fits::titled(&self.id, &self.label))
     }
-}
-
-fn is_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
-}
-
-fn strip_cr(line: &str) -> &str {
-    line.strip_suffix('\r').unwrap_or(line)
 }
 
 /// The checkbox at the start of an item line, `- [ ]`, `- [x]`, `- [X]` or `- [-]`.
@@ -101,7 +97,7 @@ pub fn without_id(line: &str) -> &str {
 /// The id an item line carries, or empty.
 #[must_use]
 pub fn item_id(line: &str) -> String {
-    id_comment(strip_cr(line)).map_or_default(|(_, id)| id)
+    id_comment(bare(line)).map_or_default(|(_, id)| id)
 }
 
 /// An item line's state, id and title: the text after its checkbox, without the id comment or
@@ -194,7 +190,7 @@ fn bold_end(text: &str) -> Option<usize> {
 /// a dash.
 #[must_use]
 pub fn item_label(line: &str) -> String {
-    let mut line = strip_cr(line).to_owned();
+    let mut line = bare(line).to_owned();
     if let Some((start, _)) = id_comment(&line) {
         line.truncate(start);
     }
@@ -277,7 +273,7 @@ pub fn with_item_ticked(text: &str, nth: usize) -> String {
     let (mut on, mut seen) = (false, 0);
     for line in text.split_inclusive('\n') {
         // The line as `str::lines` gives it, which is how `items` reads the list.
-        let bare = line.strip_suffix('\n').map_or(line, strip_cr);
+        let bare = line.strip_suffix('\n').map_or(line, bare);
         on = on || opens_items(bare);
         let item = on && is_item(bare);
         if item && seen == nth {
@@ -330,8 +326,44 @@ pub fn no_item(text: &str, said: &str) -> String {
 pub fn no_open_item(text: &str, said: &str) -> String {
     let open = items(text)
         .into_iter()
-        .filter(|i| i.state == ItemState::Open && !i.id.is_empty());
+        .enumerate()
+        .filter(|(nth, i)| !i.id.is_empty() && item_is_open_work(text, *nth, i))
+        .map(|(_, i)| i);
     fits::OPEN_ITEM.refusal(said, open)
+}
+
+/// Whether the item `nth` of [`items`] was closed without being worked.
+#[must_use]
+pub fn item_is_closed(text: &str, nth: usize) -> bool {
+    let lines: Vec<&str> = items_section(text).map(bare).collect();
+    let mut seen = 0;
+    for (at, line) in lines.iter().enumerate() {
+        if !is_item(line) {
+            continue;
+        }
+        if seen == nth {
+            return closed_below(&lines, at);
+        }
+        seen += 1;
+    }
+    false
+}
+
+/// Whether `item`, at place `nth` of [`items`] of `text`, is still work to do: its box is open
+/// and nobody closed it without working it.
+#[must_use]
+pub fn item_is_open_work(text: &str, nth: usize, item: &Item) -> bool {
+    item.state == ItemState::Open && !item_is_closed(text, nth)
+}
+
+/// Whether the item whose line is at `at` in `lines` was closed without being worked.
+fn closed_below(lines: &[&str], at: usize) -> bool {
+    let body: Vec<&str> = lines[at + 1..]
+        .iter()
+        .copied()
+        .take_while(|line| is_inside(line))
+        .collect();
+    item_closing::in_body(&body).is_some()
 }
 
 fn is_items_heading(line: &str) -> bool {
@@ -348,7 +380,7 @@ pub fn item_lines(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut on = false;
     for line in text.lines() {
-        let line = strip_cr(line);
+        let line = bare(line);
         if !on {
             on = is_items_heading(line);
             continue;
@@ -368,7 +400,7 @@ pub fn contract_lines(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip = false;
     for line in text.lines() {
-        let line = strip_cr(line);
+        let line = bare(line);
         let heading_rest = |name: &str| {
             line.strip_prefix("## ")
                 .and_then(|t| t.strip_prefix(name))
@@ -436,6 +468,15 @@ pub fn gates_block(text: &str) -> String {
     out
 }
 
+/// The item numbered `number` among `items`: the one its label numbers so, else the one at that place.
+#[must_use]
+pub fn numbered(items: &[Item], number: usize) -> Option<&Item> {
+    items
+        .iter()
+        .find(|item| item_number(&item.label).parse() == Ok(number))
+        .or_else(|| items.get(number.checked_sub(1)?))
+}
+
 /// The number an item is called by: its leading digits, or a code such as `P03`.
 #[must_use]
 pub fn item_number(label: &str) -> &str {
@@ -462,17 +503,25 @@ pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
     // To the end of the file, as the clock-out gate counts its open items.
     let lines: Vec<&str> = text
         .lines()
-        .map(strip_cr)
+        .map(bare)
         .skip_while(|line| !is_items_heading(line))
         .collect();
-    let wanted = |line: &str| {
+    let wanted = |at: usize, line: &str| {
         checkbox(line).is_some_and(|state| match want {
-            None => state == ItemState::Open && !is_blank_box(line),
+            None => state == ItemState::Open && !is_blank_box(line) && !closed_below(&lines, at),
             Some(want) => names(&item_label(line), &item_id(line), want),
         })
     };
-    let at = lines.iter().position(|line| wanted(line));
-    let at = at.or_else(|| want.is_none().then(|| holds_an_open_box(&lines)).flatten())?;
+    let at = lines
+        .iter()
+        .enumerate()
+        .find_map(|(at, line)| wanted(at, line).then_some(at));
+    let at = at.or_else(|| {
+        want.is_none()
+            .then(|| holds_an_open_box(&lines))
+            .flatten()
+            .filter(|&at| !closed_below(&lines, at) || checkbox(lines[at]).is_none())
+    })?;
     let below = lines[at + 1..].iter().take_while(|line| is_inside(line));
     let block: Vec<&str> = std::iter::once(&lines[at]).chain(below).copied().collect();
     Some(block.join("\n").trim_end_matches('\n').to_owned())
@@ -502,7 +551,7 @@ fn holds_an_open_box(lines: &[&str]) -> Option<usize> {
 #[must_use]
 pub fn item_title_for(text: &str, id: &str) -> Option<String> {
     for line in text.lines() {
-        let line = strip_cr(line);
+        let line = bare(line);
         if checkbox(line).is_none() {
             continue;
         }
@@ -523,18 +572,6 @@ pub fn item_title_for(text: &str, id: &str) -> Option<String> {
     None
 }
 
-/// The SHA-256 of bytes, as 64 lowercase hex characters.
-#[must_use]
-pub fn digest_bytes(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write as _;
-            put!(out, "{byte:02x}");
-            out
-        })
-}
-
 /// The SHA-256 of lines, each ended by a newline, as 64 lowercase hex characters.
 #[must_use]
 pub fn digest(lines: &[String]) -> String {
@@ -543,14 +580,7 @@ pub fn digest(lines: &[String]) -> String {
         hasher.update(line.as_bytes());
         hasher.update(b"\n");
     }
-    hasher
-        .finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write as _;
-            put!(out, "{byte:02x}");
-            out
-        })
+    crate::digest::hex(&hasher.finalize())
 }
 
 /// Whether each item under `## Items` needs an id, in list order: it has none, or it is a copy of
@@ -681,7 +711,7 @@ pub fn titled(text: &str, name: &str) -> String {
 fn first_words(text: &str) -> Option<&str> {
     let mut in_comment = false;
     for line in crate::line_ends::without_mark(text).split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = crate::line_ends::bare(line);
         if in_comment {
             in_comment = !line.contains("-->");
             continue;
@@ -711,7 +741,7 @@ pub fn item_id_for(text: &str, label: &str) -> String {
 /// The budget an item states for itself on an indented `- Budget:` line, or empty.
 #[must_use]
 pub fn item_budget(text: &str, label: &str) -> String {
-    item_field(text, label, "Budget")
+    item_field(text, label, budget::LINE_NAME)
 }
 
 /// What opens and closes a code block.
@@ -789,7 +819,7 @@ pub fn item_field(text: &str, label: &str, name: &str) -> String {
 
 /// The value of a `- <tag>` bullet line, at any indent.
 fn bullet_value(line: &str, tag: &str) -> Option<String> {
-    let plain = line.strip_suffix('\r').unwrap_or(line);
+    let plain = crate::line_ends::bare(line);
     let rest = plain.trim_start().strip_prefix('-')?;
     if !rest.starts_with(|c: char| c.is_whitespace()) {
         return None;
@@ -837,36 +867,68 @@ pub fn is_blank_box(line: &str) -> bool {
 
 /// How many lines of the items section are boxes in a state: `' '` open, `'x'` ticked (either
 /// case), `'-'` stopped. Indented sub-boxes count, as the shell's count does; a blank one is no item.
+/// An item closed without being worked is left out of the open count: its box stays as it was.
 #[must_use]
 pub fn count_boxes(text: &str, state: char) -> usize {
-    items_section(text)
-        .filter(|line| !is_blank_box(line))
-        .filter(|line| {
-            let rest = line.trim_start();
-            let Some(rest) = rest.strip_prefix('-') else {
-                return false;
-            };
-            let rest = rest.trim_start();
-            let mut c = rest.chars();
-            if c.next() != Some('[') {
-                return false;
+    let lines: Vec<&str> = items_section(text).collect();
+    let mut n = 0;
+    let mut at = 0;
+    while at < lines.len() {
+        if is_item(lines[at]) {
+            let closed = closed_below(&lines, at);
+            let end = at
+                + 1
+                + lines[at + 1..]
+                    .iter()
+                    .take_while(|line| is_inside(line))
+                    .count();
+            if !(closed && state == ' ') {
+                n += lines[at..end]
+                    .iter()
+                    .filter(|line| box_in_state(line, state))
+                    .count();
             }
-            let mark = c.next();
-            let close = c.next() == Some(']');
-            close
-                && match state {
-                    ' ' => mark.is_some_and(char::is_whitespace),
-                    'x' => matches!(mark, Some('x' | 'X')),
-                    other => mark == Some(other),
-                }
-        })
-        .count()
+            at = end;
+            continue;
+        }
+        if box_in_state(lines[at], state) {
+            n += 1;
+        }
+        at += 1;
+    }
+    n
+}
+
+/// Whether `line` is a box in `state`: `' '` open, `'x'` ticked, `'-'` stopped. A blank one is no
+/// item.
+fn box_in_state(line: &str, state: char) -> bool {
+    if is_blank_box(line) {
+        return false;
+    }
+    let rest = line.trim_start();
+    let Some(rest) = rest.strip_prefix('-') else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    let mut c = rest.chars();
+    if c.next() != Some('[') {
+        return false;
+    }
+    let mark = c.next();
+    let close = c.next() == Some(']');
+    close
+        && match state {
+            ' ' => mark.is_some_and(char::is_whitespace),
+            'x' => matches!(mark, Some('x' | 'X')),
+            other => mark == Some(other),
+        }
 }
 
 /// The list as the clock-out gate records it, so a later reading can name what moved:
 /// `contract<TAB><digest>`, then `item<TAB><key><TAB><label><TAB><text>` per item. The key is the
 /// item's id, or its label when it has none; the text is the item and its sub-bullets with ticks
-/// flattened, lines joined by a unit separator, without the blank lines that trail it.
+/// flattened, lines joined by a unit separator, without the blank lines that trail it. A line that
+/// closes the item is no part of what it asks for, so it is left out as its box's mark is.
 #[must_use]
 pub fn list_view(text: &str) -> Vec<String> {
     let mut out = vec![format!("contract\t{}", digest(&contract_lines(text)))];
@@ -897,7 +959,10 @@ pub fn list_view(text: &str) -> Vec<String> {
             let key = if id.is_empty() { label.clone() } else { id };
             let body = ID_TAIL.replace(&line, "").replace('\t', " ");
             current = Some((key, label, body));
-        } else if let Some((_, _, body)) = current.as_mut() {
+        } else if let Some((_, _, body)) = current
+            .as_mut()
+            .filter(|_| !item_closing::is_closing(&line))
+        {
             body.push('\u{1f}');
             body.push_str(&line.replace('\t', " "));
         }
@@ -913,11 +978,51 @@ static ID_TAIL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| 
     .expect("the id comment pattern compiles")
 });
 
-/// What moved between two views: `contract`, or `added`, `removed` or `reworded` with the label,
-/// items in the later list's order, then the removed ones. An item is the same item by its key,
-/// or by its label when its id was added or dropped.
+/// One change between two views of a list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListChange {
+    /// `contract`, `added`, `removed`, `reworded` or `moved`.
+    pub kind: String,
+    /// The item's id, or its label when it has none; empty for the contract.
+    pub key: String,
+    /// The item's label; empty for the contract.
+    pub label: String,
+}
+
+/// The items in both views whose place among those the two share is another one now.
+fn moved(
+    items: &[(String, String, String)],
+    after_keys: &[String],
+    seen: &[String],
+) -> Vec<ListChange> {
+    let before_shared: Vec<&String> = items
+        .iter()
+        .map(|(key, _, _)| key)
+        .filter(|key| after_keys.contains(key))
+        .collect();
+    let after_shared: Vec<&String> = after_keys
+        .iter()
+        .filter(|key| items.iter().any(|(was, _, _)| was == *key))
+        .collect();
+    let place = |keys: &[&String], key: &String| keys.iter().position(|k| *k == key);
+    items
+        .iter()
+        .filter(|(key, _, _)| seen.contains(key))
+        .filter(|(key, _, _)| place(&before_shared, key) != place(&after_shared, key))
+        .map(|(key, label, _)| ListChange {
+            kind: "moved".to_owned(),
+            key: key.clone(),
+            label: label.clone(),
+        })
+        .collect()
+}
+
+/// What moved between two views: `contract`, or `added`, `removed`, `reworded` or `moved` with
+/// the item, items in the later list's order, then the removed ones. An item is the same item by
+/// its key, or by its label when its id was added or dropped. A reorder of items whose bodies
+/// stay is `moved`.
 #[must_use]
-pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)> {
+pub fn list_changes(before: &[String], after: &[String]) -> Vec<ListChange> {
     let fields = |l: &str| l.split('\t').map(str::to_owned).collect::<Vec<_>>();
     let mut before_contract = String::new();
     let mut items: Vec<(String, String, String)> = Vec::new();
@@ -930,6 +1035,7 @@ pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)
         }
     }
     let mut seen: Vec<String> = Vec::new();
+    let mut after_keys: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for l in after {
         let f = fields(l);
@@ -937,16 +1043,29 @@ pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)
             Some("contract") => {
                 let now = f.get(1).cloned().unwrap_or_default();
                 if !before_contract.is_empty() && now != before_contract {
-                    out.push(("contract".to_owned(), String::new()));
+                    out.push(ListChange {
+                        kind: "contract".to_owned(),
+                        key: String::new(),
+                        label: String::new(),
+                    });
                 }
             }
-            Some("item") => out.extend(item_change(&items, &mut seen, view_item(&f))),
+            Some("item") => {
+                let (matched, change) = item_change(&items, &mut seen, view_item(&f));
+                after_keys.push(matched);
+                out.extend(change);
+            }
             _ => {}
         }
     }
+    out.extend(moved(&items, &after_keys, &seen));
     for (key, label, _) in &items {
         if !seen.contains(key) {
-            out.push(("removed".to_owned(), label.clone()));
+            out.push(ListChange {
+                kind: "removed".to_owned(),
+                key: key.clone(),
+                label: label.clone(),
+            });
         }
     }
     out
@@ -961,13 +1080,14 @@ fn view_item(f: &[String]) -> (String, String, String) {
     )
 }
 
-/// What moved for one item of the later view against the earlier `items`: added or reworded.
-/// An item whose key the earlier view lacks is matched by label; `seen` gathers the keys found.
+/// The key the later item is, and what moved for it against the earlier `items`: added or
+/// reworded. An item whose key the earlier view lacks is matched by label; `seen` gathers the
+/// keys found.
 fn item_change(
     items: &[(String, String, String)],
     seen: &mut Vec<String>,
     (mut key, label, body): (String, String, String),
-) -> Option<(String, String)> {
+) -> (String, Option<ListChange>) {
     if !items.iter().any(|i| i.0 == key) {
         if let Some(k) = items
             .iter()
@@ -979,10 +1099,22 @@ fn item_change(
         }
     }
     let Some(earlier) = items.iter().rev().find(|i| i.0 == key) else {
-        return Some(("added".to_owned(), label));
+        return (
+            key.clone(),
+            Some(ListChange {
+                kind: "added".to_owned(),
+                key,
+                label,
+            }),
+        );
     };
-    seen.push(key);
-    (earlier.2 != body).then(|| ("reworded".to_owned(), label))
+    seen.push(key.clone());
+    let change = (earlier.2 != body).then(|| ListChange {
+        kind: "reworded".to_owned(),
+        key: key.clone(),
+        label,
+    });
+    (key, change)
 }
 
 /// Whether a line is an open box, `- [ ]`, at any indent.
@@ -1022,16 +1154,33 @@ pub fn unread_items(text: &str) -> Vec<&str> {
 /// open, the words of the first of those. Empty when none is open.
 #[must_use]
 pub fn first_open(text: &str) -> String {
-    let inside = || {
-        items_section(text)
-            .find(|line| open_box(line) && !is_blank_box(line))
-            .and_then(|line| line.split_once(']'))
-            .map_or_default(|(_, words)| without_id(words).trim().to_owned())
-    };
     items(text)
         .into_iter()
-        .find(|i| i.state == ItemState::Open)
-        .map_or_else(inside, |i| i.label)
+        .enumerate()
+        .find(|(nth, i)| item_is_open_work(text, *nth, i))
+        .map_or_else(|| first_open_inside(text), |(_, i)| i.label)
+}
+
+/// The words of the first open box below an item that is not closed, or in no item. Empty when none is
+/// open.
+fn first_open_inside(text: &str) -> String {
+    let lines: Vec<&str> = items_section(text).collect();
+    let mut at = 0;
+    while at < lines.len() {
+        let is_own = is_item(lines[at]);
+        let below = lines[at + 1..].iter().take_while(|line| is_inside(line));
+        let end = at + 1 + if is_own { below.count() } else { 0 };
+        let first = lines[at..end]
+            .iter()
+            .find(|line| open_box(line) && !is_blank_box(line))
+            .filter(|_| !is_own || !closed_below(&lines, at))
+            .and_then(|line| line.split_once(']'));
+        if let Some((_, words)) = first {
+            return without_id(words).trim().to_owned();
+        }
+        at = end;
+    }
+    String::new()
 }
 
 /// The open boxes of a list whose `## Items` heading is missing or written another way, so that none
@@ -1168,5 +1317,51 @@ mod tests {
             digest(&[]),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
+    }
+
+    #[test]
+    fn closing_an_item_or_taking_it_back_is_no_change_of_what_it_asks() {
+        let open = "## Items\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Do it.\n";
+        let closed = format!("{open}  - Closed as already done by the owner on 2026-12-29\n");
+        assert_eq!(list_view(open), list_view(&closed));
+        let reworded = closed.replace("Do it.", "Do it twice.");
+        assert_eq!(
+            list_changes(&list_view(&closed), &list_view(&reworded)).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_closed_item_is_not_open_work() {
+        let text = "## Items\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Closed as already done by the owner on 2026-12-29\n- [ ] **2. Two.** <!-- id: bb22 -->\n";
+        assert!(item_is_closed(text, 0));
+        assert!(!item_is_closed(text, 1));
+        let listed = items(text);
+        assert!(!item_is_open_work(text, 0, &listed[0]));
+        assert!(item_is_open_work(text, 1, &listed[1]));
+        assert_eq!(first_open(text), "2. Two.");
+        assert_eq!(count_boxes(text, ' '), 1);
+        assert!(item_text(text, None).is_some_and(|t| t.contains("2. Two.")));
+        let done = "## Items\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Closed as already done by the owner on 2026-12-29\n";
+        assert_eq!(first_open(done), "");
+        assert_eq!(count_boxes(done, ' '), 0);
+        assert_eq!(item_text(done, None), None);
+    }
+
+    #[test]
+    fn a_reorder_with_the_same_bodies_is_moved() {
+        let first = list_view(
+            "## Items\n- [ ] **1. A.** <!-- id: aa11 -->\n- [ ] **2. B.** <!-- id: bb22 -->\n",
+        );
+        let swapped = list_view(
+            "## Items\n- [ ] **1. B.** <!-- id: bb22 -->\n- [ ] **2. A.** <!-- id: aa11 -->\n",
+        );
+        let moved: Vec<_> = list_changes(&first, &swapped)
+            .into_iter()
+            .filter(|c| c.kind == "moved")
+            .map(|c| c.key)
+            .collect();
+        assert_eq!(moved, ["aa11", "bb22"]);
+        assert_eq!(list_changes(&first, &first), []);
     }
 }

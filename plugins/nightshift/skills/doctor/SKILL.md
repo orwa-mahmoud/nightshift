@@ -77,8 +77,8 @@ The report tags every suggestion:
 - `[blocked]` — Nightshift cannot fix this here (non-resumable Codex id, malformed process lease,
   missing host binary, unverified wedge). Say so. Never guess a session id or print/edit a lease
   capability. For a stuck conversation or a fenced recorded session, name
-  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift --shift <name>` — that pauses immediately without
-  waiting for a Stop event. Do not run it from Doctor.
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift --shift <name>` — a running command finishes first;
+  `--now` cuts it off, which may leave it half done. Do not run it from Doctor.
 
 When the report says a terminal clock-out failed without releasing the shift, say whether the
 recorded conversation can operate or whether a recovery session still holds the lease; never tell

@@ -16,7 +16,9 @@ inputs:
     required: false
     default: host
   restore:
-    description: Restore the newest cache main wrote for this toolchain and lockfile.
+    description: >-
+      Restore the newest cache main wrote for this toolchain and lockfile, or for the toolchain
+      alone, of which Cargo compiles again what the lockfile changed.
     required: false
     default: "true"
 
@@ -45,11 +47,14 @@ runs:
       id: key
       shell: bash
       env:
-        PREFIX: cargo-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-kind }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.lock') }}-
+        TOOLCHAIN: cargo-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-kind }}-${{ hashFiles('rust-toolchain.toml') }}-
+        LOCKFILE: ${{ hashFiles('core/Cargo.lock') }}
         SHA: ${{ github.sha }}
       run: |
         set -eu
+        PREFIX="$TOOLCHAIN$LOCKFILE-"
         {
+          printf 'toolchain=%s\n' "$TOOLCHAIN"
           printf 'prefix=%s\n' "$PREFIX"
           printf 'key=%s%s\n' "$PREFIX" "$SHA"
           printf 'path<<PATHS\n%s\n%s\n%s\n%s\nPATHS\n' \
@@ -62,7 +67,9 @@ runs:
       with:
         path: ${{ steps.key.outputs.path }}
         key: ${{ steps.key.outputs.key }}
-        restore-keys: ${{ steps.key.outputs.prefix }}
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}
+          ${{ steps.key.outputs.toolchain }}
     - name: Keep the crates that have not changed since
       if: steps.cache.outputs.cache-matched-key != ''
       shell: bash

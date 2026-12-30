@@ -1,11 +1,11 @@
-//! The findings a project's snag logs leave open. Every change runs `ns snag`, so the log keeps its
-//! format whoever closes one.
+//! The findings a project's snags leave open. Every change runs `ns snag`, so a snag keeps its form
+//! whoever closes one.
 
 use std::path::Path;
 
-use nightshift_infra::findings::{self, Found};
-use nightshift_infra::process::Processes;
-use nightshift_infra::site::Site;
+use crate::project::site::Site;
+use crate::record::findings::{self, Found};
+use crate::system::process::Processes;
 use serde_json::Value;
 
 use super::plans::{base, line, object, PlansError};
@@ -17,7 +17,7 @@ use super::{contract, verbs};
 pub struct Listed {
     pub found: Found,
     pub shift_id: Option<String>,
-    /// Its log, relative to the project.
+    /// The file that holds it, relative to the project.
     pub path: String,
 }
 
@@ -79,7 +79,7 @@ fn listed(project: &Path, found: Vec<Found>, shifts: &[Shift]) -> Vec<Listed> {
 
 /// Refuse an `id` no finding can have, in words that name the open ones.
 fn check_id(project: &Path, id: &str) -> Result<(), PlansError> {
-    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Ok(());
     }
     let site = Site::open(project, None).map_err(|e| PlansError::Unreadable(format!("{e:?}")))?;

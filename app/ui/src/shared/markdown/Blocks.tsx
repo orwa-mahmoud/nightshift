@@ -21,6 +21,9 @@ export interface BlockContext {
   readonly softBreaks?: boolean;
 }
 
+/** Text wrapped in its source, such as a contract or a catalog entry, with nothing to link or draw. */
+export const PROSE: BlockContext = { softBreaks: true };
+
 /** The language of a code block that describes a diagram. */
 const MERMAID = "mermaid";
 const WEB_ADDRESS = /^https?:\/\//i;

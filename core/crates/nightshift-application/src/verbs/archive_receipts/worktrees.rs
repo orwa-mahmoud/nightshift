@@ -1,16 +1,20 @@
-//! The worktrees a filed shift and its agents worked in, removed once their work is merged.
+//! The worktrees a filed shift and its agents worked in: an agent's is removed once its work is
+//! merged, the shift's own once nothing in it would be lost.
 
-use std::fs;
+use crate::system::fs;
+use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
-use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_folder;
-use nightshift_infra::worktree_cleanup::{
+use crate::checkout::checkouts;
+use crate::checkout::work_target;
+use crate::checkout::worktree_cleanup::{
     enabled, room, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
 };
-use nightshift_infra::worktree_release::{release, Released};
-use nightshift_infra::{checkouts, records, work_target};
+use crate::checkout::worktree_release::{is_chosen_to_stay, release, Of, Released};
+use crate::project::site::Site;
+use crate::project::state_dir::is_plain_folder;
+use crate::record::records;
+use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
 
 use super::VERB;
 
@@ -24,33 +28,39 @@ fn report_release(r: Released, path: Option<&Path>) {
 
 /// Releases the worktree `record` names, and the folder it stood in once none of a workspace's
 /// worktrees is left there.
-fn release_one(workspace: &Path, record: &Path, kind: &str) {
+fn release_one(workspace: &Path, record: &Path, of: Of) {
     let path = records::field(record, "path").map(PathBuf::from);
     let folder = records::field(record, "repository")
         .and_then(|_| path.as_deref()?.parent().map(Path::to_path_buf));
-    let there = path.as_deref().filter(|path| path.is_dir());
-    report_release(release(workspace, record, kind), there);
-    if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+    let there = path.as_deref().filter(|path| path.holds_folder());
+    report_release(release(workspace, record, of), there);
+    if let Some(folder) = folder.filter(|dir| dir.holds_folder()) {
         checkouts::clear_folder(&folder);
     }
 }
 
-/// The shift's own worktree leaves once its branch is in the owner's checkout. A record left by
+/// The shift's own worktree leaves once nothing in it would be lost, unless its owner chose to keep
+/// it: its commits are on a branch, no file is only there, and nothing runs from it. A record left by
 /// an earlier shift is never followed.
 pub(in crate::verbs) fn release_shift_worktree(site: &Site) {
     for (_, record) in checkouts::records(site) {
         let shift = records::field(&record, "shift").unwrap_or_default();
         if work_target::is_current(site, &shift) {
-            release_chosen(site, &record, "shift");
+            if is_chosen_to_stay(&record) {
+                let path = records::field(&record, "path").unwrap_or_default();
+                eprintln!("{VERB}: kept the shift worktree {path}: its owner chose to keep it");
+                continue;
+            }
+            release_chosen(site, &record, Of::Shift, "shift");
         }
     }
 }
 
 /// Releases the worktree `record` names as [`release_one`] does, unless the owner keeps them all.
-fn release_chosen(site: &Site, record: &Path, kind: &str) {
+fn release_chosen(site: &Site, record: &Path, of: Of, kind: &str) {
     let path = || records::field(record, "path").unwrap_or_default();
     match enabled(site) {
-        Ok(true) => release_one(site.workspace(), record, kind),
+        Ok(true) => release_one(site.workspace(), record, of),
         Ok(false) => eprintln!(
             "{VERB}: kept the {kind} worktree {}: shift.{SETTING} is off",
             path()
@@ -125,7 +135,7 @@ fn release_readers(site: &Site, run_dir: &Path) {
         };
         let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
         for record in checkouts::records_in(&runtime) {
-            release_chosen(site, &record, reader);
+            release_chosen(site, &record, Of::Agent(reader), reader);
         }
     }
 }

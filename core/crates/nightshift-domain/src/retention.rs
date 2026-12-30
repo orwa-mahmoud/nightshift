@@ -5,7 +5,6 @@
 use std::fmt::Write as _;
 
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 /// The kinds of history retention governs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -369,16 +368,6 @@ impl Policy {
 /// The file inside an export that lists every file it holds with its SHA-256 digest.
 pub const MANIFEST_FILE: &str = "MANIFEST.sha256";
 
-/// The lowercase hex SHA-256 of `bytes`.
-#[must_use]
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(64);
-    for b in Sha256::digest(bytes) {
-        crate::put!(out, "{b:02x}");
-    }
-    out
-}
-
 /// Whether `rel` may name a file inside an export: relative, every part a plain name, no line
 /// break or other control character.
 #[must_use]
@@ -441,7 +430,7 @@ pub fn fingerprint(files: &[(String, u64, u128)]) -> String {
     for (rel, size, modified) in sorted {
         crate::put!(text, "{rel}\t{size}\t{modified}\n");
     }
-    sha256_hex(text.as_bytes())[..16].to_owned()
+    crate::digest::sha256_hex(text.as_bytes())[..16].to_owned()
 }
 
 /// The file at the top of the archive root that records every expiry, skip, export and restore.
@@ -640,12 +629,12 @@ mod tests {
     #[test]
     fn a_manifest_reads_back_and_refuses_an_unsafe_path() {
         let text = manifest(&[
-            (sha256_hex(b"b"), "archive/b.md".to_owned()),
-            (sha256_hex(b"a"), "archive/a.md".to_owned()),
+            (crate::digest::sha256_hex(b"b"), "archive/b.md".to_owned()),
+            (crate::digest::sha256_hex(b"a"), "archive/a.md".to_owned()),
         ]);
         let read = read_manifest(&text).expect("reads");
         assert_eq!(read[0].1, "archive/a.md");
-        assert!(read_manifest(&format!("{}  ../x\n", sha256_hex(b"x"))).is_err());
+        assert!(read_manifest(&format!("{}  ../x\n", crate::digest::sha256_hex(b"x"))).is_err());
         assert!(read_manifest("abc  archive/a.md\n").is_err());
     }
 

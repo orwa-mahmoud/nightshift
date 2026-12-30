@@ -6,12 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::lease;
+use nightshift_application::shift::progress;
+use nightshift_application::shift::shift_log;
+use nightshift_application::shift::watch;
 use nightshift_domain::repositories::{record_line, Repository};
-use nightshift_infra::lease;
-use nightshift_infra::progress;
-use nightshift_infra::shift_log;
-use nightshift_infra::site::Site;
-use nightshift_infra::watch;
 
 use crate::support::{git_identity, native_hook, Fixture, HookCall};
 

@@ -12,7 +12,9 @@ use nightshift_application::app::contract::{
 };
 use nightshift_application::app::shifts::{RecordError, Shift};
 use nightshift_application::app::verbs::VerbError;
-use nightshift_application::app::{commands, projects, shift_actions, shifts, verbs};
+use nightshift_application::app::{
+    commands, health, projects, shift_actions, shift_edits, shifts, verbs,
+};
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::shift_records::Sender;
@@ -22,7 +24,8 @@ use serde_json::{json, Value};
 use super::{internal, item_state, no_copy, Call};
 use crate::Answer;
 use changes::{
-    answer_change, branch_name, change, file, message, resume, start, stop, waiting_json, watch,
+    already_done, answer_change, branch_name, change, delete_shift, file, message, resume, start,
+    stop, waiting_json, watch,
 };
 use files::{clip, diff, image, record_file};
 use json::{
@@ -163,6 +166,7 @@ fn detail(
     review: &Review,
     attempts: &[shifts::ItemCompetition],
 ) -> Value {
+    let agent_reviews = shifts::agent_reviews(project, shift).unwrap_or_default();
     let mut out = summary(project, shift);
     let sender = |s: Sender| {
         value(
@@ -171,12 +175,58 @@ fn detail(
         )
     };
     let own_parts = shifts::item_parts(project, shift);
+    let punch = shifts::punch_text(project, shift);
+    let listed = punch
+        .as_ref()
+        .map(|text| nightshift_domain::plan_records::plan(&shift.live_name, text, None));
+    let started = shifts::worked(shift)
+        .ok()
+        .and_then(|w| w.started)
+        .map(utc_text);
+    let ids: Vec<String> = shift.items.iter().map(|i| i.id.clone()).collect();
+    let facts = (shift.archive.is_none())
+        .then(|| {
+            nightshift_application::project::site::Site::open(
+                project,
+                Some(shift.live_name.clone()),
+            )
+            .ok()
+            .map(|site| {
+                nightshift_application::shift::list_history::facts(&site, &ids, started.as_deref())
+            })
+        })
+        .flatten()
+        .unwrap_or_default();
+    let priorities = super::drafts::priorities(project);
+    let items: Vec<Value> = shift
+        .items
+        .iter()
+        .map(|i| {
+            let written = listed.as_ref().and_then(|p| {
+                p.items
+                    .iter()
+                    .find(|one| one.id.as_deref() == Some(i.id.as_str()))
+            });
+            let receipt = written.map_or("", |one| one.receipt.as_str());
+            let said = written.map_or("", |one| one.priority.as_str());
+            let priority =
+                (!said.is_empty()).then(|| priorities.key_of(said).unwrap_or(said).to_owned());
+            let revision = punch
+                .as_ref()
+                .and_then(|text| nightshift_domain::plan_edit::item_written(text, &i.id))
+                .map_or_default(|part| nightshift_application::app::plan_edits::revision(&part));
+            let form = super::plans::item_form_json(&i.body, receipt, &json!(priority), &revision);
+            let fact = facts.iter().find(|(id, _)| id == &i.id).map(|(_, f)| f);
+            item_json(i, &own_parts, form, fact)
+        })
+        .collect();
     let more = json!({
-        "items": shift.items.iter().map(|i| item_json(i, &own_parts)).collect::<Vec<_>>(),
+        "items": items,
+        "itemFields": nightshift_application::app::shift_edits::item_fields(project, &shift.dir),
         "receipts": shift.receipts.iter().map(receipt_json).collect::<Vec<_>>(),
         // A record that cannot be read leaves the shift readable: its items then show no review.
         "reviews": shifts::reviews(shift).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
-        "agentReviews": shifts::agent_reviews(project, shift).unwrap_or_default().iter().map(agent_review_json).collect::<Vec<_>>(),
+        "agentReviews": agent_reviews.iter().map(agent_review_json).collect::<Vec<_>>(),
         "competitions": attempts.iter().map(item_competition_json).collect::<Vec<_>>(),
         "evidence": shift.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
@@ -189,6 +239,7 @@ fn detail(
                 "evidence": e.evidence,
                 "disposition": e.disposition,
                 "day": e.day,
+                "path": e.path,
             })).collect::<Vec<_>>(),
             "filed": s.filed.as_ref().map(|(label, path)| json!({ "label": label, "path": path })),
         })),
@@ -206,10 +257,15 @@ fn detail(
     }
     if let Some(punch) = shifts::punch_text(project, shift) {
         out["planned"] = super::plans::planned_json(project, &punch);
+        out["reviewRounds"] = shifts::review_rounds(&agent_reviews, shift, &punch)
+            .iter()
+            .map(json::review_rounds_json)
+            .collect();
     }
     if let Some(at) = shift_actions::deadline(project, shift) {
         out["deadline"] = json!(utc_text(at));
     }
+    out["profile"] = shifts::held_profile(project, shift);
     out
 }
 
@@ -257,44 +313,69 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         Ok(p) => p,
         Err(a) => return a,
     };
-    let read = shifts::one(&project, shift_id).and_then(|(shift, agents)| {
-        let (checks, review) = shifts::insight(&project, &shift, &agents)?;
-        // Attempts that cannot be read leave the shift readable: its items then show no candidates.
-        let attempts = shifts::competitions(&project, &shift).unwrap_or_default();
-        let mut body = detail(&project, &shift, &agents, &checks, &review, &attempts);
-        body["carried"] = shifts::carried(&project, &shift)?
-            .iter()
-            .map(carried_json)
-            .collect();
-        body["checking"] = shifts::checking(&project, &shift)?.unwrap_or(Value::Null);
-        if let Some(history) = shifts::history(&shift)? {
-            body["history"] = history_json(&history, nightshift_infra::clock::epoch_now());
-        }
-        body["waitingChanges"] = if shift.archive.is_none() {
-            shift_actions::waiting_changes(&project, &shift.live_name)
-                .iter()
-                .map(waiting_json)
-                .collect()
-        } else {
-            json!([])
-        };
-        if let Some(branch) = shifts::branch(&shift)? {
-            body["branch"] = json!({
-                "name": branch.name,
-                "namedBy": value("BRANCH_NAMED_BY", branch.named_by.key()),
-                "instruction": branch.instruction,
-            });
-        }
-        if let Some(path) = &shift.punch_list {
-            body["punchList"] = json!(path);
-        }
-        tell_running(&mut body, &project, &shift);
-        Ok(body)
-    });
-    match read {
+    let mut read = shifts::one(&project, shift_id);
+    if read
+        .as_ref()
+        .is_ok_and(|(shift, _)| note_list(&project, shift))
+    {
+        read = shifts::one(&project, shift_id);
+    }
+    match read.and_then(|(shift, agents)| page(&project, &shift, &agents)) {
         Ok(body) => Answer::json(status("ok"), &body),
         Err(e) => record_error("reading a shift", e),
     }
+}
+
+/// Note what changed in the punch list of a live `shift` since it was last noted; whether anything
+/// did.
+fn note_list(project: &Path, shift: &Shift) -> bool {
+    if shift.archive.is_some() || shift.role != shifts::Role::Shift {
+        return false;
+    }
+    shift_edits::note_shift(project, &shift.live_name).unwrap_or_else(|why| {
+        eprintln!("ns ui: the punch list was not noted: {why}");
+        false
+    })
+}
+
+/// Everything the page of `shift` shows.
+fn page(project: &Path, shift: &Shift, agents: &[Shift]) -> Result<Value, RecordError> {
+    let (checks, review) = shifts::insight(project, shift, agents)?;
+    // Attempts that cannot be read leave the shift readable: its items then show no candidates.
+    let attempts = shifts::competitions(project, shift).unwrap_or_default();
+    let mut body = detail(project, shift, agents, &checks, &review, &attempts);
+    body["carried"] = shifts::carried(project, shift)?
+        .iter()
+        .map(carried_json)
+        .collect();
+    body["checking"] = shifts::checking(project, shift)?.unwrap_or(Value::Null);
+    if let Some(history) = shifts::history(shift)? {
+        body["history"] =
+            history_json(&history, nightshift_application::system::clock::epoch_now());
+    }
+    body["waitingChanges"] = if shift.archive.is_none() {
+        shift_actions::waiting_changes(project, &shift.live_name)
+            .iter()
+            .map(waiting_json)
+            .collect()
+    } else {
+        json!([])
+    };
+    if let Some(branch) = shifts::branch(shift)? {
+        body["branch"] = json!({
+            "name": branch.name,
+            "namedBy": value("BRANCH_NAMED_BY", branch.named_by.key()),
+            "instruction": branch.instruction,
+        });
+    }
+    if let Some(path) = &shift.punch_list {
+        body["punchList"] = json!(path);
+    }
+    tell_running(&mut body, project, shift);
+    if let Some(waits) = open_work(project).waits_of(project, shift) {
+        body["waits"] = json!({ "decisions": waits.decisions, "findings": waits.findings });
+    }
+    Ok(body)
 }
 
 fn receipt(project_id: &str, shift_id: &str, receipt_id: &str) -> Answer {
@@ -312,7 +393,13 @@ fn receipt(project_id: &str, shift_id: &str, receipt_id: &str) -> Answer {
 }
 
 /// One review action on the receipt's item: a comment, an acceptance, or sending it back.
-fn review(project_id: &str, shift_id: &str, receipt_id: &str, body: &[u8]) -> Answer {
+fn review(
+    project_id: &str,
+    shift_id: &str,
+    receipt_id: &str,
+    body: &[u8],
+    by_person: bool,
+) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
         Err(a) => return a,
@@ -341,12 +428,15 @@ fn review(project_id: &str, shift_id: &str, receipt_id: &str, body: &[u8]) -> An
     else {
         return Answer::not_found();
     };
-    match shift_actions::review(&project, &shift.live_name, &item, &action) {
-        Ok(()) => match shifts::reviews(&shift) {
-            Ok(all) => Answer::json(
-                status("ok"),
-                &json!({ "review": all.iter().find(|r| r.item_id == item).map(item_review_json) }),
-            ),
+    match shift_actions::review(&project, &shift.live_name, &item, &action, by_person) {
+        Ok(warning) => match shifts::reviews(&shift) {
+            Ok(all) => {
+                let mut body = json!({ "review": all.iter().find(|r| r.item_id == item).map(item_review_json) });
+                if let Some(w) = warning {
+                    body["warning"] = json!(w);
+                }
+                Answer::json(status("ok"), &body)
+            }
             Err(e) => record_error("reading a review", e),
         },
         Err(e) => verb_error(&e),
@@ -432,7 +522,7 @@ pub fn route(call: &Call) -> Option<Answer> {
     if let Some(h) = path_match(value("SHIFT_PATHS", "shifts"), path) {
         return Some(match call.method {
             "GET" => list(&h[0]),
-            "POST" => start(&h[0], call.body),
+            "POST" => start(&h[0], call.body, call.by_person),
             _ => Answer::not_found(),
         });
     }
@@ -440,6 +530,41 @@ pub fn route(call: &Call) -> Option<Answer> {
         "GET" => read_route(call, path),
         "POST" => change_route(call, path),
         _ => None,
+    }
+}
+
+/// What only the shift's own worktrees hold, before it is archived.
+fn worktree_checks(project_id: &str, shift_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let shift = match shifts::one(&project, shift_id) {
+        Ok((shift, _)) => shift,
+        Err(e) => return record_error("finding a shift to archive", e),
+    };
+    match health::worktree_checks(&project, &shift) {
+        Ok(checks) => Answer::json(status("ok"), &checks),
+        Err(why) => internal("looking at a shift's worktrees", &why),
+    }
+}
+
+/// What deleting the shift would take, and what would stay.
+fn delete_preview(project_id: &str, shift_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let shift = match shifts::one(&project, shift_id) {
+        Ok((shift, _)) => shift,
+        Err(e) => return record_error("finding a shift to delete", e),
+    };
+    if shift.archive.is_some() {
+        return Answer::not_found();
+    }
+    match shift_actions::preview(&project, &shift) {
+        Ok(preview) => Answer::json(status("ok"), &shift_actions::preview_json(&preview)),
+        Err(why) => refused(Some(&why)),
     }
 }
 
@@ -460,6 +585,12 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = path_match(text("PROJECT_COMPUTER_USE_PATH"), path) {
         return Some(super::computer_use::project_answer(&h[0]));
+    }
+    if let Some(h) = at("worktreeChecks") {
+        return Some(worktree_checks(&h[0], &h[1]));
+    }
+    if let Some(h) = at("deletePreview") {
+        return Some(delete_preview(&h[0], &h[1]));
     }
     if let Some(h) = at("diff") {
         return Some(diff(&h[0], &h[1]));
@@ -489,10 +620,16 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
 fn change_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("SHIFT_PATHS", key), path);
     if let Some(h) = at("receiptReview") {
-        return Some(review(&h[0], &h[1], &h[2], call.body));
+        return Some(review(&h[0], &h[1], &h[2], call.body, call.by_person));
     }
     if let Some(h) = at("itemCompetition") {
         return Some(choose_candidate(&h[0], &h[1], &h[2], call.body));
+    }
+    if let Some(h) = at("itemAlreadyDone") {
+        return Some(already_done(call, &h[0], &h[1], &h[2]));
+    }
+    if let Some(h) = at("deleteShift") {
+        return Some(delete_shift(call, &h[0], &h[1]));
     }
     if let Some(h) = at("stop") {
         return Some(stop(&h[0], &h[1], call.body));
@@ -501,7 +638,7 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
         return Some(file(&h[0], &h[1], call.body));
     }
     if let Some(h) = at("resume") {
-        return Some(resume(&h[0], &h[1], call.body));
+        return Some(resume(&h[0], &h[1], call.body, call.by_person));
     }
     if let Some(h) = at("extend") {
         let parse = shift_actions::parse_extend;
@@ -517,6 +654,56 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("watchman") {
         return Some(watch(&h[0], &h[1], call.body));
     }
+    if let Some(h) = at("shiftEdit") {
+        return Some(edit_items(&h[0], &h[1], call.body));
+    }
+    if let Some(h) = at("shiftItemToPlan") {
+        return Some(item_to_plan(&h[0], &h[1], call.body));
+    }
     let h = at("message")?;
     Some(message(&h[0], &h[1], call.body))
+}
+
+/// One edit of a running or paused shift's items; the answer is the shift as its page reads it.
+fn edit_items(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(Some(v)) => v,
+        Ok(None) => return invalid_action(),
+        Err(a) => return a,
+    };
+    let (shift, _) = match shifts::one(&project, shift_id) {
+        Ok(found) => found,
+        Err(e) => return record_error("finding a shift to change", e),
+    };
+    let who = nightshift_application::app::shift_edits::who_of(&project, &shift.live_name);
+    match nightshift_application::app::shift_edits::edit(&project, shift_id, &parsed, &who) {
+        Ok(_) => one(project_id, shift_id),
+        Err(e) => super::plans::failed("editing a shift's items", e),
+    }
+}
+
+/// Moves one item of a running or paused shift to a draft, a waiting plan, or a new plan.
+fn item_to_plan(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(Some(v)) => v,
+        Ok(None) => return invalid_action(),
+        Err(a) => return a,
+    };
+    let (shift, _) = match shifts::one(&project, shift_id) {
+        Ok(found) => found,
+        Err(e) => return record_error("finding a shift to change", e),
+    };
+    let who = nightshift_application::app::shift_edits::who_of(&project, &shift.live_name);
+    match nightshift_application::app::shift_edits::send(&project, shift_id, &parsed, &who) {
+        Ok(_) => one(project_id, shift_id),
+        Err(e) => super::plans::failed("moving an item of a shift", e),
+    }
 }

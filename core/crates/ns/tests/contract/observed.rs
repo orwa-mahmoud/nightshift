@@ -6,8 +6,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
+use nightshift_application::project::site::Site;
 use nightshift_domain::shift_choices::gate_runs;
-use nightshift_infra::site::Site;
 
 use crate::support::{execute, set_modified, Fixture};
 
@@ -286,7 +286,7 @@ fn a_check_the_receipt_names_is_not_recorded_as_run() {
             ),
         );
         let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-        let seen = nightshift_infra::events::read(&site).events;
+        let seen = nightshift_application::shift::events::read(&site).events;
         let listed = [PLAIN, QUOTED, WORD].map(str::to_owned);
         let said: Vec<String> = gate_runs(&seen, &listed)
             .into_iter()
@@ -319,7 +319,7 @@ fn the_command_that_closes_an_item_stands_under_that_item() {
         run("t1", "cargo test");
 
         let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-        let receipt = nightshift_infra::receipts::path(&site, LABEL, None);
+        let receipt = nightshift_application::receipt::receipts::path(&site, LABEL, None);
         std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
         let body = format!("# {LABEL}\n\nDone.\n\n<!-- item: {LABEL} -->\n");
         crate::support::write_record(&receipt, body).expect("the receipt is written");
@@ -359,7 +359,7 @@ fn the_command_that_takes_up_another_open_item_stands_under_that_one() {
     run("t1", "cargo test");
 
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-    let receipt = nightshift_infra::receipts::path(&site, "3. Open three.", None);
+    let receipt = nightshift_application::receipt::receipts::path(&site, "3. Open three.", None);
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
     crate::support::write_record(&receipt, "# 3. Open three.\n\nStarted.\n")
         .expect("the receipt is written");
@@ -380,13 +380,13 @@ fn the_page_beside_a_receipt_reads_the_attempts_and_flags_a_contradicted_claim()
     let f = worked("observed-receipt");
     f.file("rules.json", LISTED);
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-    let receipt = nightshift_infra::receipts::path(&site, LABEL, None);
+    let receipt = nightshift_application::receipt::receipts::path(&site, LABEL, None);
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
     let body = format!("# {LABEL}\n\n## Verification\n\n- `cargo test a::one` passes.\n- `API_TOKEN=… cargo test` failed on the last run.\n\n<!-- item: {LABEL} -->\n");
     crate::support::write_record(&receipt, &body).expect("the receipt is written");
     let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_120);
     set_modified(&receipt, written);
-    nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("it is drawn");
+    nightshift_application::host::observed::redraw(&site, &receipt, LABEL).expect("it is drawn");
     let modified = std::fs::metadata(&receipt).and_then(|m| m.modified());
     assert_eq!(
         modified.expect("its time"),
@@ -427,7 +427,8 @@ fn the_page_beside_a_receipt_reads_the_attempts_and_flags_a_contradicted_claim()
     for secret in ["hunter2secret", "sk-abcdefghijklmnopqrstuvwxyz012345"] {
         assert!(!drawn.contains(secret), "the page holds {secret}");
     }
-    nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("it is drawn again");
+    nightshift_application::host::observed::redraw(&site, &receipt, LABEL)
+        .expect("it is drawn again");
     assert_eq!(
         (
             crate::support::read_record(&receipt).expect("it reads"),
@@ -442,14 +443,14 @@ fn the_page_beside_a_receipt_reads_the_attempts_and_flags_a_contradicted_claim()
 fn a_receipt_lists_nothing_that_ran_unless_the_owner_asks() {
     let f = worked("observed-off");
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-    let receipt = nightshift_infra::receipts::path(&site, LABEL, None);
+    let receipt = nightshift_application::receipt::receipts::path(&site, LABEL, None);
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
     let body = format!("# {LABEL}\n\nDone.\n\n<!-- item: {LABEL} -->\n");
     // The list an earlier version wrote into the receipt goes with the next stretch of work.
     let list = "<!-- commands -->\n## What ran\n\n| Command | Stands |\n| --- | --- |\n| `make` | passed |\n<!-- /commands -->\n\n<!-- item:";
     crate::support::write_record(&receipt, body.replace("<!-- item:", list))
         .expect("the receipt is written");
-    nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("it is drawn");
+    nightshift_application::host::observed::redraw(&site, &receipt, LABEL).expect("it is drawn");
     assert_eq!(
         crate::support::read_record(&receipt).expect("it reads"),
         body
@@ -463,13 +464,14 @@ fn a_host_that_reports_no_commands_leaves_the_receipt_as_it_is() {
     let f = Fixture::new("observed-none");
     armed(&f);
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-    let receipt = nightshift_infra::receipts::path(&site, LABEL, None);
+    let receipt = nightshift_application::receipt::receipts::path(&site, LABEL, None);
     std::fs::create_dir_all(receipt.parent().expect("a folder")).expect("the receipts folder");
     let body = format!(
         "# {LABEL}\n\n## Verification\n\n- `cargo test` passes.\n\n<!-- item: {LABEL} -->\n"
     );
     crate::support::write_record(&receipt, &body).expect("the receipt is written");
-    nightshift_infra::observed::redraw(&site, &receipt, LABEL).expect("nothing to draw");
+    nightshift_application::host::observed::redraw(&site, &receipt, LABEL)
+        .expect("nothing to draw");
     // Nothing observed is no verdict: no section, and no claim is called into question.
     assert_eq!(
         crate::support::read_record(&receipt).expect("it reads"),
@@ -492,28 +494,28 @@ fn output_is_read_from_the_session_in_portions_or_is_unavailable() {
         ),
     )
     .expect("a transcript");
-    let first =
-        nightshift_infra::observed::output(&transcript, "t1", 0, 100).expect("the call is there");
+    let first = nightshift_application::host::observed::output(&transcript, "t1", 0, 100)
+        .expect("the call is there");
     assert_eq!(
         (first.text.len(), first.total, first.offset),
         (100, 5_010, 0)
     );
     assert!(first.text.starts_with("start xxx"));
-    let last = nightshift_infra::observed::output(&transcript, "t1", 5_000, 100)
+    let last = nightshift_application::host::observed::output(&transcript, "t1", 5_000, 100)
         .expect("the call is there");
     assert_eq!(last.text, "xxxxxx end");
     assert_eq!(
-        nightshift_infra::observed::output(&transcript, "t9", 0, 100),
+        nightshift_application::host::observed::output(&transcript, "t9", 0, 100),
         None,
         "a call the session does not hold"
     );
     assert_eq!(
-        nightshift_infra::observed::output(&f.project.join("gone.jsonl"), "t1", 0, 100),
+        nightshift_application::host::observed::output(&f.project.join("gone.jsonl"), "t1", 0, 100),
         None,
         "a transcript that is gone"
     );
     assert_eq!(
-        nightshift_infra::observed::output(&transcript, "", 0, 100),
+        nightshift_application::host::observed::output(&transcript, "", 0, 100),
         None
     );
 }
@@ -531,7 +533,7 @@ fn an_agents_commands_stand_under_the_item_it_was_given() {
         "{\"id\":\"command-h1\",\"at\":1700000001,\"kind\":\"command\",\"worker\":\"h1\",\"item\":\"1. Its own.\",\"reason\":\"npm test\",\"data\":{\"tool\":\"Shell\",\"shown\":\"npm test\",\"scope\":\"app\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"h1\",\"bytes\":0}}\n",
     );
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
-    let seen = nightshift_infra::observed::of_item(&site, LABEL);
+    let seen = nightshift_application::host::observed::of_item(&site, LABEL);
     assert_eq!(seen.len(), 8);
     // The agent ran first, and a result its host did not report stays unknown.
     assert_eq!(
@@ -547,7 +549,7 @@ fn an_agents_commands_stand_under_the_item_it_was_given() {
         )
     );
     assert_eq!(
-        nightshift_infra::observed::of_item(&site, "1. Done one.").len(),
+        nightshift_application::host::observed::of_item(&site, "1. Done one.").len(),
         0
     );
 }

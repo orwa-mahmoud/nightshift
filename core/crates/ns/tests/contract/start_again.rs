@@ -5,33 +5,34 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nightshift_infra::clock::epoch_now;
-use nightshift_infra::deadline;
-use nightshift_infra::lease::{claim_initial, Claimant};
-use nightshift_infra::process::{end_group, pid_alive, Alive, Signal};
-use nightshift_infra::shift_records::coordinator_seat;
-use nightshift_infra::site::Site;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::deadline;
+use nightshift_application::shift::lease::{claim_initial, Claimant};
+use nightshift_application::shift::shift_records::coordinator_seat;
+use nightshift_application::system::clock::epoch_now;
+use nightshift_application::system::process::{end_group, pid_alive, Alive, Signal};
 
 use crate::app_start::until;
 use crate::support::{execute, plugin_root, without_worker_marks, Fixture};
 
 const RULES: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
-const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
+pub const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
 const HOUR: i64 = 3_600;
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Run\n\n- Length: 2 hours\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n";
-/// An agent's CLI that names its process and stays at work.
-const AGENT: &str = "#!/bin/sh\necho $$ >> \"$HOME/workers\"\nexec sleep 60\n";
+/// An agent's CLI that names its process and stays at work, soon in one long command that ends once
+/// the file `done` is there. The command has a process group of its own, as real hosts give theirs.
+const AGENT: &str = "#!/bin/sh\necho $$ >> \"$HOME/workers\"\nsleep 7\nperl -e 'setpgrp; exec @ARGV' sh -c 'until [ -f \"$HOME/done\" ] || [ ! -d \"$HOME\" ]; do sleep 0.1; done'\nexec sleep 60\n";
 /// The transcript of the conversation `SESSION`, whose last call read 195478 tokens on
 /// claude-opus-5-5 at high effort: above the template's `shift.freshSessionAboveTokens`.
 const SIZED: &str =
     include_str!("../../../../../tests/fixtures/conversation/claude-conversation.jsonl");
 
 /// A project in Git with the plan `night-work`, and a stand-in agent.
-struct Project(Fixture);
+pub struct Project(pub Fixture);
 
 impl Project {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         let f = Fixture::new(name);
         f.file("state-version", "5\n");
         let home = f.project.join(".home");
@@ -85,7 +86,7 @@ impl Project {
         command
     }
 
-    fn ns(&self, args: &[&str], say: Option<&[u8]>) -> (String, i32) {
+    pub fn ns(&self, args: &[&str], say: Option<&[u8]>) -> (String, i32) {
         let mut command = self.command(args);
         if args[0] != "start-shift" {
             command.env("NIGHTSHIFT_SHIFT", "night-work");
@@ -103,14 +104,14 @@ impl Project {
         (format!("{out}{err}"), code)
     }
 
-    fn start(&self, more: &[&str]) -> (String, i32) {
+    pub fn start(&self, more: &[&str]) -> (String, i32) {
         let mut args = vec!["start-shift", "--shift", "night-work", "--host", "claude"];
         args.extend(more);
         self.ns(&args, None)
     }
 
     /// The plan becomes a shift; nobody works it yet.
-    fn placed(&self) {
+    pub fn placed(&self) {
         let (said, code) = self.ns(
             &["start-shift", "--plan", "night-work", "--host", "claude"],
             None,
@@ -119,7 +120,7 @@ impl Project {
     }
 
     /// A conversation with no process on record arms the shift and makes a tool call.
-    fn converse(&self) {
+    pub fn converse(&self) {
         self.0.file("shifts/night-work/runtime/.shift-armed", "");
         self.0.file(
             "shifts/night-work/runtime/.shift-session",
@@ -130,9 +131,9 @@ impl Project {
 
     /// The same for the open conversation `open`, whose process is on record and whose transcript
     /// ends in `last`.
-    fn converse_in(&self, open: &Open, last: &str) {
+    pub fn converse_in(&self, open: &Open, last: &str) {
         let pid = open.0.id().to_string();
-        let start = nightshift_infra::process::start_time(&pid);
+        let start = nightshift_application::system::process::start_time(&pid);
         let transcript = self.transcript();
         crate::support::write_record(&transcript, format!("{last}\n")).expect("a transcript");
         self.0.file("shifts/night-work/runtime/.shift-armed", "");
@@ -154,7 +155,7 @@ impl Project {
         self.hook("pulse");
     }
 
-    fn transcript(&self) -> PathBuf {
+    pub fn transcript(&self) -> PathBuf {
         self.0.project.join(".home/t.jsonl")
     }
 
@@ -202,7 +203,7 @@ impl Project {
         .to_string()
     }
 
-    fn hook(&self, name: &str) -> String {
+    pub fn hook(&self, name: &str) -> String {
         let say = self.payload();
         let (out, code) = self.ns(&["hook", "claude", name], Some(say.as_bytes()));
         assert_eq!(code, 0, "{out}");
@@ -211,7 +212,8 @@ impl Project {
 
     /// The worker that holds the shift ends its turn: its host runs the stop hook in its name.
     fn worker_ends_its_turn(&self) {
-        let lease = nightshift_infra::lease::load(&self.site()).expect("a worker holds it");
+        let lease =
+            nightshift_application::shift::lease::load(&self.site()).expect("a worker holds it");
         let mut hook = self.command(&["hook", "claude", "clock-out-gate"]);
         hook.env("NIGHTSHIFT_SHIFT", "night-work")
             .env("NIGHTSHIFT_REVIVAL", "1")
@@ -220,34 +222,43 @@ impl Project {
         let (out, err, code) = execute(hook, Some(self.payload().as_bytes()));
         assert_eq!(code, 0, "{out}{err}");
         assert!(
-            nightshift_infra::lease::load(&self.site()).is_none(),
+            nightshift_application::shift::lease::load(&self.site()).is_none(),
             "the shift is let go: {out}{err}"
         );
     }
 
-    fn stop(&self) {
+    /// Waits until the agent in the background runs its long command.
+    pub fn busy(&self) {
+        until("no command of the agent runs", || {
+            nightshift_application::shift::leaving::running(&self.site()).is_some()
+        });
+    }
+
+    pub fn stop(&self) {
         let (out, code) = self.ns(&["stop-shift", "--project", &self.named()], None);
         assert_eq!(code, 0, "{out}");
     }
 
-    fn named(&self) -> String {
+    pub fn named(&self) -> String {
         self.0.project.display().to_string()
     }
 
-    fn site(&self) -> Site {
+    pub fn site(&self) -> Site {
         Site::open(&self.0.project, Some("night-work".to_owned())).expect("the site opens")
     }
 
     fn id(&self) -> String {
-        nightshift_infra::work_target::policy_shift_id(&self.site()).unwrap_or_default()
+        nightshift_application::checkout::work_target::policy_shift_id(&self.site())
+            .unwrap_or_default()
     }
 
     fn worktree(&self) -> PathBuf {
-        nightshift_infra::work_target::shift_worktree_current(&self.site()).expect("its worktree")
+        nightshift_application::checkout::work_target::shift_worktree_current(&self.site())
+            .expect("its worktree")
     }
 
     /// Every process the stand-in agent ran as, and those still alive.
-    fn workers(&self) -> (usize, Vec<String>) {
+    pub fn workers(&self) -> (usize, Vec<String>) {
         let all =
             crate::support::read_record(self.0.project.join(".home/workers")).unwrap_or_default();
         let alive = all
@@ -259,15 +270,15 @@ impl Project {
     }
 
     /// Waits until one agent has named its process, which can take a while on a busy computer.
-    fn one_worker_is_there(&self) {
+    pub fn one_worker_is_there(&self) {
         until("no worker has named its process", || {
             self.workers().1.len() == 1
         });
     }
 
-    fn end_workers(&self) {
+    pub fn end_workers(&self) {
         for pid in self.workers().1 {
-            let parent = nightshift_infra::process::parent(&pid).unwrap_or_default();
+            let parent = nightshift_application::system::process::parent(&pid).unwrap_or_default();
             for pid in [parent, pid].iter().filter_map(|p| p.parse::<u32>().ok()) {
                 if pid > 1 {
                     let _ = end_group(pid, Signal::Kill);
@@ -309,10 +320,10 @@ impl Project {
 }
 
 /// The process of a conversation that stays open, ended when dropped.
-struct Open(std::process::Child);
+pub struct Open(std::process::Child);
 
 impl Open {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self(Command::new("sleep").arg("600").spawn().expect("it runs"))
     }
 }
@@ -329,7 +340,7 @@ impl Drop for Project {
         for pid in self.workers().1 {
             if let Ok(pid) = pid.parse() {
                 let _ = end_group(pid, Signal::Kill);
-                let _ = nightshift_infra::process::signal(pid, Signal::Kill);
+                let _ = nightshift_application::system::process::signal(pid, Signal::Kill);
             }
         }
     }
@@ -367,6 +378,7 @@ fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     let said = p.at_once(4, ["--plan", "night-work"]);
     one_works_it(&p, 0, &said);
 
+    p.busy();
     p.stop();
     // It was told to stop and has not left: nobody joins it.
     let (said, code) = p.start(&["--background"]);
@@ -378,6 +390,37 @@ fn starts_at_the_same_instant_leave_one_agent_and_say_who_it_is() {
     let said = p.at_once(4, ["--shift", "night-work"]);
     one_works_it(&p, 1, &said);
     p.end_workers();
+}
+
+/// What sees a stopped shift off clocks out only a shift nobody starts meanwhile.
+#[test]
+fn a_shift_started_again_as_its_agent_leaves_is_not_clocked_out() {
+    let p = Project::new("again-seen-off");
+    let (said, code) = p.ns(
+        &[
+            "start-shift",
+            "--plan",
+            "night-work",
+            "--host",
+            "claude",
+            "--background",
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{said}");
+    p.busy();
+    p.stop();
+    let site = p.site();
+    let start = nightshift_application::planning::starting::hold(&site);
+    assert!(start.is_ok(), "the test prepares a Start of the shift");
+    p.end_workers();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert!(site.is_live(), "it waits for the Start");
+    std::fs::remove_file(site.path("stop").expect("the order's place"))
+        .expect("the Start lifts it");
+    drop(start);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    assert!(site.is_live(), "the shift that was started goes on");
 }
 
 /// A caller that reads a Start to its end would otherwise wait for the whole shift.
@@ -424,6 +467,7 @@ fn a_worker_that_ended_its_turn_is_gone_before_another_starts() {
         None,
     );
     assert_eq!(code, 0, "{said}");
+    p.busy();
     p.stop();
     p.worker_ends_its_turn();
     assert_eq!(p.workers().1.len(), 1, "its process goes on for a moment");
@@ -576,7 +620,7 @@ fn an_open_conversation_with_no_turn_gives_up_a_stopped_shift() {
         p.converse_in(&open, last);
         if last.is_empty() {
             // With no transcript to read, the stop hook said that the turn ended.
-            nightshift_infra::turn::ended(&p.site(), SESSION).expect("it is recorded");
+            nightshift_application::host::turn::ended(&p.site(), SESSION).expect("it is recorded");
         } else {
             // It was cut off in the middle of a call, whose end no hook tells.
             p.hook("hardhat");
@@ -736,7 +780,7 @@ fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
         assert_eq!(p.git(&top, &["branch", "--list"]), before, "no new branch");
         assert_eq!(p.workers().0, 0);
         assert!(
-            nightshift_infra::shift_history::paused(&p.site()),
+            nightshift_application::shift::shift_history::paused(&p.site()),
             "still paused: {said}"
         );
     };
@@ -950,6 +994,7 @@ fn a_shift_a_live_worker_works_is_offered_no_fresh_session() {
         "{said}"
     );
 
+    p.busy();
     p.stop();
     let (said, code) = p.in_conversation(&PREFLIGHT);
     assert!(

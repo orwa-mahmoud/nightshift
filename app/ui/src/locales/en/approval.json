@@ -15,7 +15,8 @@
     "decisions": "answers and labels of decisions",
     "drafts": "changes to drafts",
     "findings": "changes to findings",
-    "plans": "changes to plans"
+    "plans": "changes to plans",
+    "shifts": "changes to a shift's items"
   },
   "does": {
     "answerDecision": "Answer a decision",
@@ -78,6 +79,9 @@
     "removeItem": "Remove an item from a plan",
     "setGates": "Set the checks a plan runs",
     "setSection": "Write a section of a plan's contract",
+    "setOpening": "Write the opening of a plan's contract",
+    "moveSection": "Move a section of a plan's contract",
+    "removeSection": "Delete a section of a plan's contract",
     "setShift": "Set how a shift works",
     "setTeam": "Choose the Coordinator and Builders",
     "acceptSuggestions": "Use the suggestions on a plan",
@@ -130,6 +134,7 @@
     "importIssues": "Import GitHub issues as drafts",
     "saveSupportFile": "Save a support file",
     "removeWorktree": "Remove a worktree",
+    "shutDownProgram": "Shut down a program",
     "clearBuild": "Clear a worktree's build output",
     "deleteOriginals": "Delete original records",
     "deleteLogs": "Delete logs",
@@ -160,7 +165,12 @@
     "cleanShared": "Take this computer's paths out of shared records",
     "signInAgent": "Sign in to an agent",
     "answerShiftChange": "Answer a change an agent asked for",
-    "acceptItems": "Accept finished items"
+    "acceptItems": "Accept finished items",
+    "addShiftItem": "Add an item to a shift",
+    "changeShiftItem": "Change an item of a shift",
+    "moveShiftItem": "Move an item of a shift",
+    "removeShiftItem": "Remove an item from a shift",
+    "takeShiftItem": "Move an item out of a shift"
   },
   "facts": {
     "trustFolder": "This project's folder",
@@ -186,6 +196,9 @@
     "what": "What to build",
     "verify": "How it is checked",
     "evidence": "What shows it",
+    "shows": "What shows it",
+    "limits": "Budget",
+    "receipt": "Receipt",
     "commit": "Commit",
     "commands": "Commands",
     "heading": "Section",
@@ -214,6 +227,8 @@
     "shareLink": "Shared",
     "recordsFolder": "Storage location",
     "losing": "Would be lost",
+    "program": "Program",
+    "teamCopies": "Copies the team shares that go too",
     "decision": "Decision",
     "draft": "Draft",
     "finding": "Finding",
@@ -234,7 +249,10 @@
     "newPlan": "In a new plan",
     "issues": "GitHub issues",
     "signedAction": "Signed action",
-    "target": "Applies to"
+    "target": "Applies to",
+    "toDraft": "As a draft",
+    "takeOff": "Stop the agent working on it",
+    "newHeading": "New heading"
   },
   "by": {
     "label": "Allowed by",

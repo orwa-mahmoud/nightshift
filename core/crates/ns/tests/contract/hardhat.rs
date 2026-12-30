@@ -8,7 +8,9 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_hook, native_hook, Fixture, HookCall};
+use crate::support::{
+    compare_hook, finish_native_hook, native_hook, start_native_hook, Fixture, HookCall,
+};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -472,4 +474,285 @@ fn a_git_write_is_judged_by_all_that_its_command_stages() {
         let said = answer(&f, refused);
         assert!(said.contains(why), "{refused}: {said}");
     }
+}
+
+fn cursor_shift(f: &Fixture) {
+    f.file("state-version", "5\n");
+    f.file("rules.json", RULES);
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "c-1\n\n\n\ncursor\n");
+}
+
+fn install_copy(f: &Fixture, under: &str) {
+    let root = f.project.join(".home").join(under).join("cache/nightshift");
+    std::fs::create_dir_all(&root).expect("the copy's folder is made");
+}
+
+fn cursor_env(project: &Path) -> Vec<(String, String)> {
+    vec![
+        ("CURSOR_PROJECT_DIR".into(), project.display().to_string()),
+        ("CLAUDE_PROJECT_DIR".into(), project.display().to_string()),
+    ]
+}
+
+fn with_copy(project: &Path, under: &str) -> Vec<(String, String)> {
+    let mut env = cursor_env(project);
+    env.push((
+        "NIGHTSHIFT_PLUGIN_ROOT".into(),
+        project
+            .join(".home")
+            .join(under)
+            .join("cache/nightshift")
+            .display()
+            .to_string(),
+    ));
+    env
+}
+
+fn claude_copy_env(project: &Path) -> Vec<(String, String)> {
+    with_copy(project, ".claude/plugins")
+}
+
+fn cursor_copy_env(project: &Path) -> Vec<(String, String)> {
+    with_copy(project, ".cursor/plugins")
+}
+
+fn cursor_shell(session: &str, command: &str, call: &str) -> String {
+    serde_json::json!({
+        "conversation_id": session,
+        "tool_name": "Shell",
+        "tool_input": {"command": command},
+        "cwd": "<project>",
+        "tool_use_id": call,
+        "workspace_roots": ["<project>"]
+    })
+    .to_string()
+}
+
+fn claude_shell(session: &str, command: &str, call: &str) -> String {
+    serde_json::json!({
+        "session_id": session,
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "cwd": "<project>",
+        "tool_use_id": call
+    })
+    .to_string()
+}
+
+fn guarded(
+    f: &Fixture,
+    host: &str,
+    payload: &str,
+    env: &dyn Fn(&Path) -> Vec<(String, String)>,
+) -> String {
+    native_hook(
+        f,
+        &HookCall {
+            host,
+            hook: "hardhat",
+            payload,
+            env,
+        },
+    )
+    .0
+}
+
+/// A Claude Code copy alone in Cursor still refuses a forbidden command, whether Cursor calls it
+/// as Claude Code or as Cursor.
+#[test]
+fn a_claude_copy_alone_in_cursor_still_guards() {
+    let f = Fixture::new("hh-claude-alone-cursor");
+    cursor_shift(&f);
+    install_copy(&f, ".claude/plugins");
+    let as_claude = claude_shell("c-1", "git push origin main", "t-alone-claude");
+    assert!(
+        !guarded(&f, "claude", &as_claude, &claude_copy_env).is_empty(),
+        "the Claude Code copy called as Claude Code let the command run"
+    );
+    let as_cursor = cursor_shell("c-1", "git push origin main", "t-alone-cursor");
+    assert!(
+        !guarded(&f, "cursor", &as_cursor, &claude_copy_env).is_empty(),
+        "the Claude Code copy called as Cursor let the command run"
+    );
+}
+
+/// When the Cursor copy and the Claude Code copy both fire for one event, both still refuse the
+/// call, and a later different call is still refused.
+#[test]
+fn two_copies_in_cursor_do_one_event_once() {
+    let f = Fixture::new("hh-two-copies-cursor");
+    cursor_shift(&f);
+    install_copy(&f, ".claude/plugins");
+    install_copy(&f, ".cursor/plugins");
+    let claude_first = claude_shell("c-1", "git push origin main", "t-same");
+    assert!(
+        !guarded(&f, "claude", &claude_first, &claude_copy_env).is_empty(),
+        "the Claude Code copy let the command run"
+    );
+    let cursor_same = cursor_shell("c-1", "git push origin main", "t-same");
+    assert!(
+        !guarded(&f, "cursor", &cursor_same, &cursor_copy_env).is_empty(),
+        "the Cursor copy let the same call run"
+    );
+    let later = claude_shell("c-1", "git push origin other", "t-later");
+    assert!(
+        !guarded(&f, "claude", &later, &claude_copy_env).is_empty(),
+        "a later call was not guarded"
+    );
+}
+
+fn hook_at_once(
+    f: &Fixture,
+    host: &str,
+    hook: &str,
+    payload: &str,
+    env: &dyn Fn(&Path) -> Vec<(String, String)>,
+) -> std::process::Child {
+    start_native_hook(
+        f,
+        &HookCall {
+            host,
+            hook,
+            payload,
+            env,
+        },
+    )
+}
+
+/// Two copies answering one call at the same time both refuse it.
+#[test]
+fn two_copies_overlapping_on_one_call_both_refuse() {
+    let f = Fixture::new("hh-two-copies-overlap-call");
+    cursor_shift(&f);
+    install_copy(&f, ".claude/plugins");
+    install_copy(&f, ".cursor/plugins");
+    let claude_payload = claude_shell("c-1", "git push origin main", "t-overlap");
+    let cursor_payload = cursor_shell("c-1", "git push origin main", "t-overlap");
+    let claude = hook_at_once(&f, "claude", "hardhat", &claude_payload, &claude_copy_env);
+    let cursor = hook_at_once(&f, "cursor", "hardhat", &cursor_payload, &cursor_copy_env);
+    let claude_said = finish_native_hook(claude).0;
+    let cursor_said = finish_native_hook(cursor).0;
+    assert!(
+        !claude_said.is_empty(),
+        "the Claude Code copy let the overlapping call run"
+    );
+    assert!(
+        !cursor_said.is_empty(),
+        "the Cursor copy let the overlapping call run"
+    );
+}
+
+fn cursor_stop(session: &str, extra: &str) -> String {
+    if extra.is_empty() {
+        serde_json::json!({
+            "conversation_id": session,
+            "hook_event_name": "stop",
+            "workspace_roots": ["<project>"]
+        })
+        .to_string()
+    } else {
+        serde_json::json!({
+            "conversation_id": session,
+            "hook_event_name": "stop",
+            "status": extra,
+            "workspace_roots": ["<project>"]
+        })
+        .to_string()
+    }
+}
+
+/// Two copies answering one stop at the same time both hold it.
+#[test]
+fn two_copies_overlapping_on_one_stop_both_hold() {
+    let f = Fixture::new("hh-two-copies-overlap-stop");
+    cursor_shift(&f);
+    install_copy(&f, ".claude/plugins");
+    install_copy(&f, ".cursor/plugins");
+    let payload = cursor_stop("c-1", "");
+    let claude = hook_at_once(&f, "cursor", "clock-out-gate", &payload, &claude_copy_env);
+    let cursor = hook_at_once(&f, "cursor", "clock-out-gate", &payload, &cursor_copy_env);
+    let claude_said = finish_native_hook(claude).0;
+    let cursor_said = finish_native_hook(cursor).0;
+    assert!(
+        !claude_said.is_empty(),
+        "the Claude Code copy released the overlapping stop"
+    );
+    assert!(
+        !cursor_said.is_empty(),
+        "the Cursor copy released the overlapping stop"
+    );
+}
+
+/// Two real stops right after each other are both held.
+#[test]
+fn two_stops_right_after_each_other_are_both_held() {
+    let f = Fixture::new("hh-two-stops-held");
+    cursor_shift(&f);
+    install_copy(&f, ".cursor/plugins");
+    let first = cursor_stop("c-1", "");
+    let second = cursor_stop("c-1", "again");
+    let first_said = native_hook(
+        &f,
+        &HookCall {
+            host: "cursor",
+            hook: "clock-out-gate",
+            payload: &first,
+            env: &cursor_copy_env,
+        },
+    )
+    .0;
+    let second_said = native_hook(
+        &f,
+        &HookCall {
+            host: "cursor",
+            hook: "clock-out-gate",
+            payload: &second,
+            env: &cursor_copy_env,
+        },
+    )
+    .0;
+    assert!(!first_said.is_empty(), "the first stop was released");
+    assert!(!second_said.is_empty(), "the second stop was released");
+}
+
+/// A Cursor thought pulse still writes the pulse file after the parent hands it off.
+#[test]
+fn a_cursor_thought_pulse_still_writes() {
+    let f = Fixture::new("hh-cursor-thought-pulse");
+    cursor_shift(&f);
+    install_copy(&f, ".cursor/plugins");
+    let payload = serde_json::json!({
+        "conversation_id": "c-1",
+        "hook_event_name": "afterAgentThought",
+        "workspace_roots": ["<project>"]
+    })
+    .to_string();
+    native_hook(
+        &f,
+        &HookCall {
+            host: "cursor",
+            hook: "pulse",
+            payload: &payload,
+            env: &cursor_copy_env,
+        },
+    );
+    let pulse = f
+        .project
+        .join(".nightshift/shifts/night/runtime/.shift-pulse");
+    let mut written = String::new();
+    for _ in 0..50 {
+        if let Ok(text) = std::fs::read_to_string(&pulse) {
+            if text.contains("c-1") {
+                written = text;
+                break;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        written.contains("c-1"),
+        "the thought pulse was not written: {written}"
+    );
 }

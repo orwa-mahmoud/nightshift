@@ -1,5 +1,6 @@
 //! The app's screens: the compiled UI's files, and its one page for every screen's address.
 
+use nightshift_application::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 
@@ -7,8 +8,8 @@ use crate::{Answer, Shared};
 use nightshift_application::app::contract::status;
 use nightshift_application::app::plugin;
 use nightshift_application::app::updates::{self, Serving};
+use nightshift_application::installed::screens_store::{self, Installed, INDEX};
 use nightshift_domain::screens::{choose, Origin, Pin, Screens};
-use nightshift_infra::screens_store::{self, Installed, INDEX};
 
 /// The environment variable that names the screens' folder over every other place.
 const UI_ROOT_ENV: &str = "NIGHTSHIFT_APP_UI_ROOT";
@@ -66,8 +67,8 @@ struct Survey {
 }
 
 fn survey() -> Survey {
-    let plugin = nightshift_infra::plugin::root();
-    let ns = nightshift_infra::plugin::ns_command(plugin.as_deref());
+    let plugin = nightshift_application::installed::plugin::root();
+    let ns = nightshift_application::installed::plugin::ns_command(plugin.as_deref());
     let store = screens_store::store();
     let (mut sets, mut pinned, mut problems) = (Vec::new(), None, Vec::new());
     if let Some(store) = &store {
@@ -112,7 +113,7 @@ fn named_by_environment(root: PathBuf, asked: Option<&str>) -> Found {
             "--screens {version} is ignored: {UI_ROOT_ENV} names the screens."
         ));
     }
-    if root.join(INDEX).is_file() {
+    if root.join(INDEX).holds_file() {
         lines.extend(mismatch(&root));
     } else {
         lines.push(MISSING_SCREENS.to_owned());
@@ -160,7 +161,9 @@ fn skipped_line(
 /// # Errors
 /// `asked` names a version that is not installed.
 pub fn find(asked: Option<&str>) -> Result<Found, String> {
-    if let Some(root) = std::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty()) {
+    if let Some(root) =
+        nightshift_application::system::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty())
+    {
         return Ok(named_by_environment(PathBuf::from(root), asked));
     }
     installed(asked)
@@ -312,7 +315,7 @@ fn root_now(shared: &Shared) -> Result<PathBuf, &'static str> {
         found.stands(&root).then_some(root)
     };
     if let Some(root) = kept {
-        return if root.join(INDEX).is_file() {
+        return if root.join(INDEX).holds_file() {
             Ok(root)
         } else {
             Err(MISSING_SCREENS)
@@ -372,7 +375,9 @@ pub fn list(asked: Option<&str>) -> Result<Vec<String>, String> {
             None => "No screens are installed beside the core, and no per-user folder is set for a store.".to_owned(),
         });
     }
-    if let Some(root) = std::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty()) {
+    if let Some(root) =
+        nightshift_application::system::env::var_os(UI_ROOT_ENV).filter(|v| !v.is_empty())
+    {
         lines.push(format!(
             "{UI_ROOT_ENV} names the screens served: {}",
             Path::new(&root).display()
@@ -435,9 +440,9 @@ fn file_under(root: &Path, path: &str) -> Option<PathBuf> {
     if rel.is_empty() || rel.split('/').any(|s| s == ".." || s.contains('\\')) {
         return None;
     }
-    let file = nightshift_infra::paths::resolved(root.join(rel)).ok()?;
-    let root = nightshift_infra::paths::resolved(root).ok()?;
-    (file.starts_with(&root) && file.is_file()).then_some(file)
+    let file = nightshift_application::system::fs::resolved(root.join(rel)).ok()?;
+    let root = nightshift_application::system::fs::resolved(root).ok()?;
+    (file.starts_with(&root) && file.holds_file()).then_some(file)
 }
 
 /// The UI's file at `path`, else its page, so the router in the browser picks the screen; a
@@ -467,7 +472,7 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
         None if built => return Answer::not_found(),
         None => root.join(INDEX),
     };
-    match std::fs::read(&file) {
+    match nightshift_application::system::fs::read(&file) {
         Ok(bytes) => Answer::bytes(status("ok"), content_type(&file), bytes)
             .with_header("cache-control", if built { KEPT } else { ASKED_AGAIN }),
         Err(e) => {
@@ -483,7 +488,7 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
 #[must_use]
 pub fn start_lines(screens: &[String]) -> Vec<String> {
     let mut lines = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = nightshift_application::system::env::current_exe() {
         lines.push(format!(
             "Core {} at {}",
             nightshift_application::CORE_VERSION,
@@ -494,7 +499,8 @@ pub fn start_lines(screens: &[String]) -> Vec<String> {
         ("NIGHTSHIFT_PLUGIN_ROOT", "plugin folder"),
         (UI_ROOT_ENV, "screens"),
     ] {
-        if let Some(v) = std::env::var_os(name).filter(|v| !v.is_empty()) {
+        if let Some(v) = nightshift_application::system::env::var_os(name).filter(|v| !v.is_empty())
+        {
             lines.push(format!(
                 "Using the {what} {name} names: {}",
                 Path::new(&v).display()
@@ -524,7 +530,7 @@ const REPLACED_SCREENS: &str = "Nightshift was updated while this app was runnin
 
 /// Open `url` in the person's browser; a browser that cannot be opened is only reported.
 pub fn open_in_browser(url: &str) {
-    if let Err(e) = nightshift_infra::process::open_url(url) {
+    if let Err(e) = nightshift_application::system::process::open_url(url) {
         eprintln!("ns ui: the browser could not be opened: {e}; open the link yourself");
     }
 }

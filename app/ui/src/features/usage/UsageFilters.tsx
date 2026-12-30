@@ -1,4 +1,5 @@
 import { NAMESPACES } from "@core/constants";
+import { dayKey } from "@core/format";
 import { Select, Stack, TextInput } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { activeWhen, type ListFilters } from "@shared/table/active-filters";
@@ -9,7 +10,7 @@ import { InPageBar } from "@shared/ui/PageActions";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { useAddressParams } from "@shared/hooks/use-address-params";
 import { useTranslation } from "react-i18next";
-import { dayValue, defaultRange, PERIODS, type ModelChoice, type Period } from "./usage-filter";
+import { defaultRange, PERIODS, type ModelChoice, type Period } from "./usage-filter";
 
 /** Where the Usage page keeps its filter in the address, so a reload or a shared link keeps it. */
 const PARAMS = { period: "period", from: "from", to: "to", model: "model", project: "project", teammate: "teammate" } as const;
@@ -96,7 +97,7 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
   const { t } = useTranslation(NAMESPACES.usage);
   const clearButton = useClearButtons();
   const { state } = filter;
-  const today = dayValue(new Date());
+  const today = dayKey(new Date());
   const chosen = choices.some((choice) => choice.name === state.model) ? state.model : null;
   const project = projects.find((each) => each.projectId === state.project);
   const teammate = state.teammate !== null && teammates.includes(state.teammate) ? state.teammate : null;

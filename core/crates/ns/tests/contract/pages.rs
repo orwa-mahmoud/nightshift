@@ -197,3 +197,82 @@ fn a_pasted_item_takes_the_shape_of_a_file_and_one_without_a_box_is_named() {
         "Water it daily.\n"
     );
 }
+
+/// A filed shift whose item was closed as already done is shown that way on its home page.
+#[test]
+fn a_filed_home_page_shows_an_item_closed_as_already_done() {
+    filed_closed_shown("pages-filed-closed", false);
+}
+
+/// The same, on a shift filed while the list was one file.
+#[test]
+fn a_filed_one_file_home_page_shows_an_item_closed_as_already_done() {
+    filed_closed_shown("pages-filed-closed-one", true);
+}
+
+fn filed_closed_shown(name: &str, one_file: bool) {
+    let f = Fixture::new(name);
+    let version = if one_file { "4\n" } else { "5\n" };
+    f.file("state-version", version);
+    f.file(
+        "archive/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Closed as already done on 2026-12-12\n",
+    );
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
+    let row = if one_file {
+        "| 1. One. | open |  |"
+    } else {
+        "| [1. One.](items/01-one-aa11.md) | open |  |"
+    };
+    f.file(
+        "archive/night/README.md",
+        &format!(
+            "# night\n\n- Items: 0 done, 1 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n{row}\n"
+        ),
+    );
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["pages", "--project"])
+        .arg(&f.project)
+        .output()
+        .expect("ns runs");
+    assert!(done.status.success(), "{done:?}");
+    let page = std::fs::read_to_string(f.project.join(".nightshift/archive/night/README.md"))
+        .expect("the page");
+    let row = page
+        .lines()
+        .find(|line| line.contains("aa11") || line.contains("1. One"))
+        .unwrap_or_else(|| panic!("the item is on the page:\n{page}"));
+    assert!(row.contains("already done"), "{page}");
+    assert!(!row.contains("| open |"), "{page}");
+}
+
+/// A layout-4 home page keeps a `|` in an item's title when the state is patched.
+#[test]
+fn a_filed_one_file_home_page_keeps_a_pipe_in_an_item_title() {
+    let f = Fixture::new("pages-filed-closed-pipe");
+    f.file("state-version", "4\n");
+    f.file(
+        "archive/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. Parse A | B.** <!-- id: aa11 -->\n  - Closed as already done on 2026-12-12\n",
+    );
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
+    f.file(
+        "archive/night/README.md",
+        "# night\n\n- Items: 0 done, 1 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. Parse A \\| B. | open |  |\n",
+    );
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["pages", "--project"])
+        .arg(&f.project)
+        .output()
+        .expect("ns runs");
+    assert!(done.status.success(), "{done:?}");
+    let page = std::fs::read_to_string(f.project.join(".nightshift/archive/night/README.md"))
+        .expect("the page");
+    let row = page
+        .lines()
+        .find(|line| line.contains("Parse A"))
+        .unwrap_or_else(|| panic!("the item is on the page:\n{page}"));
+    assert!(row.contains("Parse A \\| B"), "{page}");
+    assert!(row.contains("already done"), "{page}");
+    assert!(!row.contains("| open |"), "{page}");
+}

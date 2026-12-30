@@ -6,32 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use nightshift_domain::unfinished_write::part_for;
+
 use crate::open_files::patiently;
-
-/// What ends the name of a file on its way to its place, after the id of the process that writes it.
-const PART: &str = ".part";
-
-/// What stands between the process and the number of its write in the name of such a file.
-const NTH: char = '-';
-
-/// The record and the process that the `.<record>.<pid>` of a file on its way names.
-fn named(name: &str) -> Option<(&str, &str)> {
-    let (record, pid) = name.strip_prefix('.')?.rsplit_once('.')?;
-    let ours = !record.is_empty() && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit());
-    ours.then_some((record, pid))
-}
-
-/// The record and the process of the file called `name` when it is one on its way to its place.
-pub(crate) fn part_of(name: &str) -> Option<(&str, &str)> {
-    let name = name.strip_suffix(PART)?;
-    // An earlier release gave its writes no number.
-    named(name).or_else(|| named(name.rsplit_once(NTH)?.0))
-}
-
-/// As [`part_of`], for the name earlier releases gave such a file.
-pub(crate) fn earlier_part_of(name: &str) -> Option<(&str, &str)> {
-    named(name)
-}
 
 /// The file beside `path` that one write goes to first. The app answers several requests at once, so
 /// two writes of one process never share it.
@@ -40,11 +17,10 @@ fn sibling(path: &Path) -> io::Result<PathBuf> {
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a file name is required"))?;
-    Ok(path.with_file_name(format!(
-        ".{}.{}{NTH}{}{PART}",
-        name.to_string_lossy(),
+    Ok(path.with_file_name(part_for(
+        &name.to_string_lossy(),
         std::process::id(),
-        WRITES.fetch_add(1, Ordering::Relaxed)
+        WRITES.fetch_add(1, Ordering::Relaxed),
     )))
 }
 
@@ -60,51 +36,6 @@ fn refuse_link(path: &Path) -> io::Result<()> {
         ));
     }
     Ok(())
-}
-
-/// The text of `path` for a change of it to start from: none when it is not there.
-///
-/// # Errors
-/// It is there and cannot be read as text, so a change would drop what it holds.
-pub fn text_to_change(path: &Path) -> io::Result<String> {
-    match fs::read_to_string(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-        read => read,
-    }
-}
-
-/// Replace `path` with `text`, atomically. A link at `path` is refused.
-///
-/// # Errors
-/// A link at `path`, or the write or rename failing.
-pub fn replace(path: &Path, text: &str) -> io::Result<()> {
-    replace_bytes(path, text.as_bytes())
-}
-
-/// Add `text` to the end of `path`, making the file when it is not there. The text goes in one
-/// write, so what two processes add at once stands whole, one after the other.
-///
-/// # Errors
-/// The file cannot be opened or written.
-pub fn append(path: &Path, text: &str) -> io::Result<()> {
-    use std::io::Write as _;
-    fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?
-        .write_all(text.as_bytes())
-}
-
-/// Write a marker file: a link planted where it goes is removed first, then the marker is written
-/// beside its place and renamed in.
-///
-/// # Errors
-/// The link cannot be removed, or the write or rename failing.
-pub fn marker(path: &Path, text: &str) -> io::Result<()> {
-    if path.is_symlink() {
-        fs::remove_file(path)?;
-    }
-    replace(path, text)
 }
 
 /// Replace `path` with `bytes`, atomically, whatever they hold. A link at `path` is refused.
@@ -128,14 +59,9 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
     landed(&tmp, copied)
 }
 
-/// Replace `path` with `text`, atomically, readable by its owner alone: a record that names who
-/// holds a shift.
-///
-/// # Errors
-/// A link at `path`, or the write or rename failing.
-pub fn replace_private(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn replace_private_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
     refuse_link(path)?;
-    place(path, text.as_bytes(), true)
+    place(path, bytes, true)
 }
 
 /// Open the new file readable by its owner alone.
@@ -240,6 +166,8 @@ pub fn drop_path(path: &Path) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use nightshift_domain::unfinished_write::part_of;
+
     use super::*;
 
     #[test]
@@ -256,7 +184,7 @@ mod tests {
                 let record = &record;
                 scope.spawn(move || {
                     for _ in 0..40 {
-                        replace(record, text).expect("the record is written");
+                        replace_bytes(record, text.as_bytes()).expect("the record is written");
                     }
                 });
             }

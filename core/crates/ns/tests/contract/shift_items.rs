@@ -1,0 +1,390 @@
+//! Items of a shift that runs or is paused: add, change, move, keep as a draft, delete; a done
+//! item stays; `--to` a started shift is refused; a later reading records a hand edit once.
+
+use std::fs;
+use std::process::Command;
+
+use nightshift_application::app::plans::PlansError;
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::list_history;
+
+use crate::support::{agent_at_work, plugin_root, read_record, run, write_record, Fixture};
+
+const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
+- [x] **Done.** <!-- id: aa11 -->\n\
+- [ ] **Open one.** <!-- id: bb22 -->\n  - Done when: it works.\n\
+- [ ] **Open two.** <!-- id: cc33 -->\n  - After items 1 to 2.\n";
+
+struct Night(Fixture);
+
+impl Night {
+    fn armed(name: &str) -> Self {
+        let n = Self::base(name);
+        n.0.file("shifts/night/runtime/.shift-armed", "");
+        n.settle();
+        n
+    }
+
+    fn paused(name: &str) -> Self {
+        let n = Self::base(name);
+        n.0.file("shifts/night/STOP", "stop\n");
+        n.settle();
+        n
+    }
+
+    fn base(name: &str) -> Self {
+        let f = Fixture::new(name);
+        f.file("state-version", "5\n");
+        f.file("shifts/night/punch-list.md", LIST);
+        f.file(
+            "plans/later/punch-list.md",
+            "# Punch List — Later\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n",
+        );
+        Self(f)
+    }
+
+    fn settle(&self) {
+        let _ = list_history::note(&self.site());
+    }
+
+    fn ns(&self, args: &[&str]) -> (String, String, i32) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .arg("plan-item")
+            .args(args)
+            .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+        run(command, &self.0, Some("night"))
+    }
+
+    fn list(&self) -> String {
+        read_record(
+            self.0
+                .project
+                .join(".nightshift/shifts/night/punch-list.md"),
+        )
+        .unwrap_or_default()
+    }
+
+    fn log(&self) -> String {
+        fs::read_to_string(
+            self.0
+                .project
+                .join(".nightshift/shifts/night/runtime/shift-log.md"),
+        )
+        .unwrap_or_default()
+    }
+
+    fn site(&self) -> Site {
+        Site::open(&self.0.project, Some("night".to_owned())).expect("the site opens")
+    }
+
+    fn items_dir(&self) -> std::path::PathBuf {
+        self.0.project.join(".nightshift/shifts/night/items")
+    }
+}
+
+fn project(n: &Night) -> String {
+    n.0.project.display().to_string()
+}
+
+fn item_id(list: &str, title: &str) -> String {
+    list.lines()
+        .find(|l| l.contains(title))
+        .and_then(|l| l.split("id: ").nth(1))
+        .map_or_else(
+            || panic!("{title} is on the list: {list}"),
+            |s| s.trim_end_matches(" -->").to_owned(),
+        )
+}
+
+fn add_an_item(n: &Night, p: &str) {
+    let (out, err, code) = n.ns(&[
+        "--project",
+        p,
+        "--plan",
+        "night",
+        "--add",
+        "--title",
+        "Added later.",
+        "--place",
+        "2",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let id = out
+        .split_whitespace()
+        .nth(1)
+        .expect("added names the id")
+        .to_owned();
+    let list = n.list();
+    assert_eq!(
+        nightshift_domain::punch::item_ids(&list),
+        ["aa11", id.as_str(), "bb22", "cc33"],
+        "{list}"
+    );
+    assert!(list.contains("After items 1 and 3."), "{list}");
+    let named = fs::read_dir(n.items_dir())
+        .expect("the items folder is there")
+        .filter_map(Result::ok)
+        .any(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("02-") && name.contains(&id)
+        });
+    assert!(named, "the new item's file carries its place and id");
+}
+
+fn change_an_item(n: &Night, p: &str) {
+    let (_, err, code) = n.ns(&[
+        "--project",
+        p,
+        "bb22",
+        "--plan",
+        "night",
+        "--title",
+        "Open one, changed.",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(n.list().contains("Open one, changed."), "{}", n.list());
+}
+
+fn move_an_item(n: &Night, p: &str) {
+    let (_, err, code) = n.ns(&["--project", p, "cc33", "--from", "night", "--to", "later"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!n.list().contains("cc33"), "{}", n.list());
+    let later = read_record(n.0.project.join(".nightshift/plans/later/punch-list.md")).unwrap();
+    assert!(later.contains("cc33"), "{later}");
+}
+
+fn keep_an_item_as_a_draft(n: &Night, p: &str) {
+    let (_, err, code) = n.ns(&["--project", p, "bb22", "--from", "night", "--draft"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!n.list().contains("bb22"), "{}", n.list());
+    let drafts = n.0.project.join(".nightshift/staging/drafts");
+    let kept = fs::read_dir(&drafts)
+        .expect("the drafts folder is there")
+        .filter_map(Result::ok)
+        .any(|e| {
+            fs::read_to_string(e.path())
+                .unwrap_or_default()
+                .contains("Open one, changed")
+        });
+    assert!(kept, "the item is a draft");
+}
+
+fn move_an_item_to_a_new_plan(n: &Night, p: &str) {
+    let (_, err, code) = n.ns(&[
+        "--project",
+        p,
+        "--plan",
+        "night",
+        "--add",
+        "--title",
+        "To a new plan.",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let fresh = item_id(&n.list(), "To a new plan.");
+    let (_, err, code) = n.ns(&[
+        "--project",
+        p,
+        &fresh,
+        "--from",
+        "night",
+        "--to",
+        "Next week",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!n.list().contains(&fresh), "{}", n.list());
+    let plans = n.0.project.join(".nightshift/plans");
+    let landed = fs::read_dir(&plans)
+        .expect("the plans folder is there")
+        .filter_map(Result::ok)
+        .any(|e| {
+            read_record(e.path().join("punch-list.md"))
+                .unwrap_or_default()
+                .contains(&fresh)
+        });
+    assert!(landed, "the item is on the new plan");
+}
+
+fn delete_an_item(n: &Night, p: &str) {
+    let (_, err, code) = n.ns(&[
+        "--project",
+        p,
+        "--plan",
+        "night",
+        "--add",
+        "--title",
+        "To drop.",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let drop = item_id(&n.list(), "To drop.");
+    let body = serde_json::json!({ "op": "remove", "item": drop });
+    nightshift_application::app::shift_edits::edit(&n.0.project, "night", &body, "hand")
+        .expect("the item is removed");
+    assert!(!n.list().contains("To drop."), "{}", n.list());
+}
+
+fn note_the_changes_once(n: &Night) {
+    let log = n.log();
+    assert!(log.contains("punch list changed:"), "{log}");
+    assert!(log.contains(" by "), "{log}");
+    let noted = log.matches("punch list changed:").count();
+    assert!(!list_history::note(&n.site()).expect("the list is noted"));
+    assert_eq!(n.log().matches("punch list changed:").count(), noted);
+}
+
+fn changes(n: &Night) {
+    let p = project(n);
+    add_an_item(n, &p);
+    change_an_item(n, &p);
+    move_an_item(n, &p);
+    keep_an_item_as_a_draft(n, &p);
+    move_an_item_to_a_new_plan(n, &p);
+    delete_an_item(n, &p);
+    note_the_changes_once(n);
+}
+
+#[test]
+fn a_running_shift_takes_add_change_move_draft_and_delete() {
+    changes(&Night::armed("shift-items-armed"));
+}
+
+#[test]
+fn a_paused_shift_takes_the_same_changes() {
+    changes(&Night::paused("shift-items-paused"));
+}
+
+#[test]
+fn a_done_item_is_not_moved_and_a_started_shift_is_not_a_target() {
+    let n = Night::armed("shift-items-refuse");
+    let p = project(&n);
+    let (_, err, code) = n.ns(&["--project", &p, "aa11", "--from", "night", "--to", "later"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(n.list().contains("aa11"), "{}", n.list());
+
+    let (_, err, code) = n.ns(&["--project", &p, "dd44", "--from", "later", "--to", "night"]);
+    assert_eq!(code, 2, "{err}");
+}
+
+#[test]
+fn a_hand_edit_is_recorded_once_and_an_item_added_by_hand_is_later() {
+    let n = Night::paused("shift-items-hand");
+    let path = n.0.project.join(".nightshift/shifts/night/punch-list.md");
+    let mut text = n.list();
+    text.push_str("\n- [ ] **By hand.** <!-- id: hh44 -->\n");
+    write_record(&path, text).expect("the list is written");
+    assert!(list_history::note(&n.site()).expect("the list is noted"));
+    let log = n.log();
+    assert!(log.contains("hh44") || log.contains("By hand."), "{log}");
+    assert!(log.contains(" by hand"), "{log}");
+    let first = log.matches("punch list changed:").count();
+    assert!(!list_history::note(&n.site()).expect("the list is noted"));
+    assert_eq!(n.log().matches("punch list changed:").count(), first);
+    let started = "2026-12-29T19:12:00Z";
+    let facts = list_history::facts(&n.site(), &["hh44".into(), "bb22".into()], Some(started));
+    let added = facts
+        .iter()
+        .find(|(id, _)| id == "hh44")
+        .expect("the new item");
+    assert!(added.1.added_later);
+    let added_at = added.1.modified.as_deref().expect("when it was added");
+    assert!(
+        added_at.contains('T') && added_at.ends_with('Z'),
+        "{added_at}"
+    );
+    assert!(!added_at.contains("UTC"), "{added_at}");
+    let kept = facts
+        .iter()
+        .find(|(id, _)| id == "bb22")
+        .expect("the old item");
+    assert!(!kept.1.added_later);
+    assert_eq!(kept.1.created.as_deref(), Some(started));
+}
+
+#[test]
+fn a_held_item_is_refused_without_take_off() {
+    let n = Night::armed("shift-items-held");
+    let mut sleeper = agent_at_work(&n.0);
+    let body = serde_json::json!({ "op": "remove", "item": "bb22" });
+    let err = nightshift_application::app::shift_edits::edit(&n.0.project, "night", &body, "Ada")
+        .expect_err("the held item stays");
+    assert!(matches!(err, PlansError::Refused(Some(_))), "{err:?}");
+    assert!(n.list().contains("bb22"), "{}", n.list());
+    assert!(sleeper
+        .try_wait()
+        .expect("the sleeper is checked")
+        .is_none());
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
+}
+
+#[test]
+fn take_off_with_a_stale_revision_leaves_the_list_and_the_agent() {
+    let n = Night::armed("shift-items-stale");
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    let mut sleeper = agent_at_work(&n.0);
+    let body = serde_json::json!({
+        "op": "remove",
+        "item": "bb22",
+        "takeOff": true,
+        "revision": "stale",
+    });
+    let err = nightshift_application::app::shift_edits::edit(&n.0.project, "night", &body, "Ada")
+        .expect_err("the stale revision is refused");
+    assert!(matches!(err, PlansError::Changed(_)), "{err:?}");
+    assert!(n.list().contains("bb22"), "{}", n.list());
+    assert!(sleeper
+        .try_wait()
+        .expect("the sleeper is checked")
+        .is_none());
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
+}
+
+#[test]
+fn a_cli_move_of_a_held_item_is_refused() {
+    let n = Night::armed("shift-items-cli-held");
+    let mut sleeper = agent_at_work(&n.0);
+    let p = project(&n);
+    let (_, err, code) = n.ns(&["--project", &p, "bb22", "--from", "night", "--to", "later"]);
+    assert_eq!(code, 2, "{err}");
+    assert!(n.list().contains("bb22"), "{}", n.list());
+    let later = read_record(n.0.project.join(".nightshift/plans/later/punch-list.md")).unwrap();
+    assert!(!later.contains("bb22"), "{later}");
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
+}
+
+#[test]
+fn an_app_change_is_noted_once_with_the_person() {
+    let n = Night::paused("shift-items-who");
+    let body = serde_json::json!({ "op": "add", "title": "From the page." });
+    nightshift_application::app::shift_edits::edit(&n.0.project, "night", &body, "Ada Lovelace")
+        .expect("the item is added");
+    let log = n.log();
+    assert!(log.contains("From the page."), "{log}");
+    assert!(log.contains(" by Ada Lovelace"), "{log}");
+    let noted = log.matches("punch list changed:").count();
+    assert!(!list_history::note(&n.site()).expect("the list is noted"));
+    assert_eq!(n.log().matches("punch list changed:").count(), noted);
+    assert!(!n.log().contains(" by hand"), "{}", n.log());
+}
+
+#[test]
+fn take_off_tells_the_coordinator_and_does_not_stop_the_shift() {
+    let n = Night::armed("shift-items-coordinator");
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
+    let body = serde_json::json!({ "op": "remove", "item": "bb22", "takeOff": true });
+    nightshift_application::app::shift_edits::edit(&n.0.project, "night", &body, "Ada")
+        .expect("the item is removed");
+    assert!(!n.list().contains("bb22"), "{}", n.list());
+    let told =
+        n.0.project
+            .join(".nightshift/shifts/night/runtime/usage/item-taken");
+    let text = fs::read_to_string(&told).unwrap_or_default();
+    assert!(text.contains("bb22"), "{text}");
+    assert!(n
+        .0
+        .project
+        .join(".nightshift/shifts/night/runtime/.shift-armed")
+        .is_file());
+}

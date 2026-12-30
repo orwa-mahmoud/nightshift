@@ -6,6 +6,7 @@ use nightshift_application::app::contract::value;
 use nightshift_application::app::shift_waits::OpenWork;
 use nightshift_application::app::shifts::Shift;
 use nightshift_application::app::{shift_actions, shifts};
+use nightshift_application::shift::list_history::ItemFacts;
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::observed::Observation;
 use nightshift_domain::plan_edit::{self, Part};
@@ -15,14 +16,39 @@ use nightshift_domain::shift_records::{ShiftItem, ShiftState};
 use nightshift_domain::shift_review::{Check, Review};
 use serde_json::{json, Value};
 
+use crate::routes::plans::limits_json;
+
 /// One item of a shift: where it stands, and what it asks for by its sections. `own` are the names
-/// of the parts its template adds.
-pub(super) fn item_json(i: &ShiftItem, own: &[String]) -> Value {
+/// of the parts its template adds. `form` is the same parts a plan item's JSON carries; `facts`
+/// are when it was created and last changed.
+pub(super) fn item_json(
+    i: &ShiftItem,
+    own: &[String],
+    form: Value,
+    facts: Option<&ItemFacts>,
+) -> Value {
     let mut out = json!({
         "number": i.number, "id": i.id, "title": i.title, "state": super::item_state(i.state), "receiptId": i.receipt_id,
         "closing": i.closing.map(shift_actions::closing_word),
+        "ownerMarked": i.owner_marked,
         "criteria": i.criteria, "builder": i.worker.as_ref().map(super::super::plans::seat_json),
     });
+    if let (Value::Object(into), Value::Object(form)) = (&mut out, form) {
+        into.extend(form);
+    }
+    if let Some(facts) = facts {
+        out["addedLater"] = json!(facts.added_later);
+        out["changedLater"] = json!(facts.changed_later);
+        if let Some(created) = &facts.created {
+            out["created"] = json!(created);
+        }
+        if let Some(modified) = &facts.modified {
+            out["modified"] = json!(modified);
+        }
+        if let Some(by) = &facts.modified_by {
+            out["modifiedBy"] = json!(by);
+        }
+    }
     if let Some(path) = &i.path {
         out["path"] = json!(path);
     }
@@ -105,7 +131,7 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
         "number": shift.role.number(),
         "parentId": shift.parent_id,
         "itemId": shift.item_id,
-        "state": shift_state(shift.state),
+        "state": shift_state(shift.standing()),
         "title": shift.title,
         "open": shift.count(ItemState::Open),
         "ticked": shift.count(ItemState::Ticked),
@@ -119,7 +145,7 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
             "output": shift.tokens.output,
             "reasoning": shift.tokens.reasoning,
         },
-        "models": shift.models.iter().map(|(host, model)| json!({ "host": host, "model": model })).collect::<Vec<_>>(),
+        "models": shift.models.iter().map(|m| json!({ "host": m.host, "connection": m.connection, "model": m.model })).collect::<Vec<_>>(),
         "time": { "workingSeconds": shift.working_seconds, "pausedSeconds": shift.paused_seconds },
         "itemTitles": shift.items.iter().map(|i| &i.title).collect::<Vec<_>>(),
         // A pause that cannot be read leaves the shift readable: it then says no reason.
@@ -142,6 +168,17 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
     }
     if let Some(at) = shift.idle_since {
         told["idleSince"] = json!(utc_text(at));
+    }
+    if !shift.stopping.is_empty() {
+        let staying = shift.stopping.iter().map(|one| {
+            json!({
+                "agentId": one.agent,
+                "conversation": one.conversation,
+                "command": one.running.as_ref().map(|r| &r.what),
+                "since": one.running.as_ref().map(|r| utc_text(r.since)),
+            })
+        });
+        told["stopping"] = staying.collect();
     }
     if shift.subagents > 0 {
         told["subagents"] = json!(shift.subagents);
@@ -272,6 +309,23 @@ pub(super) fn item_review_json(r: &shifts::ItemReview) -> Value {
     })
 }
 
+/// How an item's several Reviewers came to their answer, round by round.
+pub(super) fn review_rounds_json(r: &shifts::ReviewRounds) -> Value {
+    json!({
+        "itemId": r.item_id,
+        "reviewers": r.who.numbers.len(),
+        "agreement": r.who.agreement.as_ref().ok().map(|way| way.key()),
+        "limits": r.who.limits.as_ref().ok().filter(|l| l.soft.or(l.hard).is_some()).copied().map(limits_json),
+        "rounds": r.rounds.iter().map(|round| json!({
+            "number": round.number,
+            "approved": round.approved,
+            "returned": round.returned,
+            "missing": round.missing,
+            "passed": round.votes.map(|votes| votes.passed),
+        })).collect::<Vec<_>>(),
+    })
+}
+
 pub(super) fn agent_review_json(r: &shifts::AgentReview) -> Value {
     use nightshift_domain::review_page::{Settled, Verdict};
     json!({
@@ -279,6 +333,8 @@ pub(super) fn agent_review_json(r: &shifts::AgentReview) -> Value {
         "number": r.number,
         "path": r.path,
         "reviewer": r.page.reviewer,
+        "round": r.page.turn_of(r.number).round,
+        "turn": r.page.turn_of(r.number).reviewer,
         "verdict": r.page.verdict.map(|v| value("AGENT_VERDICTS", match v {
             Verdict::Approved => "approved",
             Verdict::ChangesRequested => "changesRequested",

@@ -11,7 +11,7 @@ import type { ChatPlace } from "./chat-place";
 export const useAppLinks = (place: ChatPlace, sessionId: string | null): BlockContext => {
   const panel = useChatPanel();
   const isAppPage = useIsAppPage();
-  const { expanded, toggleExpanded, open } = panel;
+  const { shrink, open } = panel;
   return useMemo(
     () => ({
       link: (href) => {
@@ -21,11 +21,11 @@ export const useAppLinks = (place: ChatPlace, sessionId: string | null): BlockCo
           path: href,
           onFollow: () => {
             if (place === "page" && sessionId !== null) open({ sessionId });
-            if (place === "panel" && expanded) toggleExpanded();
+            if (place === "panel") shrink();
           },
         };
       },
     }),
-    [place, sessionId, expanded, toggleExpanded, open, isAppPage],
+    [place, sessionId, shrink, open, isAppPage],
   );
 };
