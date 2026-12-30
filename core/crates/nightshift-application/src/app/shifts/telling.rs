@@ -67,7 +67,7 @@ fn tell_one(site: &Site, shift: &mut Shift, ids: &BTreeMap<String, String>) {
         (true, true) => {
             shift.gone = agents::gone_why(site, &shift.live_name);
             shift.idle_since = idle_since(&own, shift.gone.is_some());
-            shift.count_in_hand(gate_usage::in_hand(&own));
+            shift.count_in_hand(gate_usage::in_hand(&own), None);
         }
         (true, false) => tell_coordinator(&own, shift),
         (false, false) if shift.is_ticked_off() => {
@@ -87,7 +87,7 @@ fn tell_coordinator(own: &Site, shift: &mut Shift) {
     if !beside.any_helper() && !agent_works(own, &shift.live_name) {
         shift.idle_since = idle_since(own, shift.gone.is_some());
     }
-    shift.count_in_hand(gate_usage::all_in_hand(own));
+    shift.count_in_hand(gate_usage::in_hand(own), gate_usage::agents_in_hand(own));
 }
 
 /// Whether an agent of the shift `name` is at work.

@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::shift::shift_history;
+use crate::system::clock;
 use nightshift_domain::layout::LayoutTable;
 use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::ShiftState;
@@ -92,6 +93,8 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
 pub struct Worked {
     pub started: Option<i64>,
     pub last: Option<i64>,
+    /// The seconds between both in which it was paused.
+    pub paused: i64,
 }
 
 /// When `shift` started and was last worked on; neither for one that never started, and for an
@@ -108,13 +111,15 @@ pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
     if never_started {
         return Ok(Worked::default());
     }
-    let paused = history.open().map_or(i64::MAX, |pause| pause.from);
+    let stopped = history.open().map_or(i64::MAX, |pause| pause.from);
+    let paused = history.seconds(clock::epoch_now());
     Ok(Worked {
         started: history.started.into_iter().chain(shift.first_session).min(),
         last: shift
             .last_work
             .or(history.finished)
-            .map(|at| at.min(paused)),
+            .map(|at| at.min(stopped)),
+        paused: paused.map_or(0, |(_, paused)| paused),
     })
 }
 

@@ -71,6 +71,7 @@ fn helper_json(h: &Helper) -> Value {
         "task": h.task,
         "subagent": h.noticed == Noticed::Subagent,
         "tokens": h.tokens,
+        "agents": h.agents,
     })
 }
 

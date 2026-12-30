@@ -205,7 +205,10 @@ impl Call<'_> {
             from,
             to: None,
             ended: None,
+            agents: 1,
+            working: None,
             tokens: None,
+            usage: None,
             process: None,
         }
     }
@@ -315,8 +318,56 @@ pub fn questioned(site: &Site, question: &Question<'_>) -> io::Result<String> {
             from,
             to: None,
             ended: None,
+            agents: 1,
+            working: None,
             tokens: None,
+            usage: None,
             process: Some((question.pid, start)).filter(|(_, start)| !start.is_empty()),
+        },
+    )?;
+    Ok(key)
+}
+
+/// Agents that a conversation of the shift had at work and tells of once they are over.
+pub struct Told<'a> {
+    pub host: &'a str,
+    pub model: &'a str,
+    pub item: &'a str,
+    pub task: &'a str,
+    pub agents: u64,
+    pub from: i64,
+    pub to: i64,
+    pub working: Option<u64>,
+    pub usage: Option<Tokens>,
+    /// The process that tells of them, which names the record.
+    pub pid: u32,
+}
+
+/// Keeps one record of the agents `told` of, and returns its key.
+///
+/// # Errors
+/// The record cannot be written.
+pub fn told(site: &Site, told: &Told<'_>) -> io::Result<String> {
+    let said = |words: &str| Some(words.to_owned()).filter(|words| !words.is_empty());
+    let key = format!("t-{}-{}", told.from, told.pid);
+    keep(
+        site,
+        &Helper {
+            key: key.clone(),
+            noticed: Noticed::Told,
+            host: told.host.to_owned(),
+            model: said(told.model),
+            name: None,
+            task: task_line(told.task),
+            item: said(told.item).or_else(|| named(told.task, &items(site))),
+            from: told.from,
+            to: Some(told.to),
+            ended: Some(Ended::Finished),
+            agents: told.agents,
+            working: told.working,
+            tokens: told.usage.map(Tokens::whole),
+            usage: told.usage,
+            process: None,
         },
     )?;
     Ok(key)
@@ -524,7 +575,10 @@ fn note_process(
         from,
         to: None,
         ended: None,
+        agents: 1,
+        working: None,
         tokens: None,
+        usage: None,
         process,
     };
     keep(site, &helper)?;
@@ -679,7 +733,8 @@ fn read_subagent(
     let mut cells = read.iter().flat_map(|line| line.split('\t'));
     let spent = cells
         .next()
-        .map(|fields| Tokens::recorded(host, fields).whole());
+        .map(|fields| Tokens::recorded(host, fields))
+        .filter(|spent| spent.whole() > 0);
     let task = said("description");
     let model = said("model").or_else(|| cells.nth(1).map(str::to_owned));
     Some(Helper {
@@ -706,7 +761,10 @@ fn read_subagent(
         } else {
             Ended::Unknown
         }),
-        tokens: spent.filter(|n| *n > 0),
+        agents: 1,
+        working: None,
+        tokens: spent.map(Tokens::whole),
+        usage: spent,
         process: None,
     })
 }

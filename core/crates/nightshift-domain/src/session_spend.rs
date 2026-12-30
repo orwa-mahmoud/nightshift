@@ -114,7 +114,7 @@ impl Spend {
     }
 
     /// Its figures, one it did not report as none.
-    fn tokens(&self) -> Tokens {
+    pub(crate) fn tokens(&self) -> Tokens {
         Tokens {
             input: self.input.unwrap_or(0),
             cache_write: self.cache_write.unwrap_or(0),
@@ -294,7 +294,7 @@ pub fn dedupe(lines: &[&str]) -> Vec<Spend> {
 }
 
 /// The `sessions`, the later of two with one checkpoint, and first those that have none.
-fn newest(sessions: impl Iterator<Item = Spend>) -> Vec<Spend> {
+pub(crate) fn newest(sessions: impl Iterator<Item = Spend>) -> Vec<Spend> {
     let mut plain = Vec::new();
     let mut by_checkpoint: Vec<(String, Spend)> = Vec::new();
     for spend in sessions {

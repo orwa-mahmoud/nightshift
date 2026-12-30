@@ -19,7 +19,8 @@ use crate::project::work_mode::WorkMode;
 use crate::rules::verdicts::Verdicts;
 use crate::shift::gate_usage;
 
-/// Take the reading of what the Claude Code transcript `path` gained since the last one.
+/// Take the reading of what the Claude Code transcript `path` gained since the last one. What it
+/// held before the shift began, or went on, is not the shift's.
 pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
     let id = usage::transcript_id(path);
     let Some(reading) =
@@ -27,6 +28,7 @@ pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
     else {
         return Ok(());
     };
+    let is_new = !usage::holds(site, &id);
     record_line(
         site,
         "claude",
@@ -34,7 +36,14 @@ pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
         &id,
         &reading,
         false,
-    )
+    )?;
+    let before = usage::began(site)
+        .filter(|_| is_new)
+        .and_then(|at| usage::spent_until(path, "transcript", at));
+    match before {
+        Some(before) => usage::count_from(site, &id, Some(&before)),
+        None => Ok(()),
+    }
 }
 
 /// Claude Code.

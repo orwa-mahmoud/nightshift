@@ -135,10 +135,16 @@ fn prefix_reading(path: &Path, kind: &str, lines: usize) -> Option<String> {
 #[must_use]
 pub fn transcript_spent(path: &Path, kind: &str, start: i64, end: i64) -> Option<String> {
     read_kind(kind)?;
-    let until = |moment| of_lines(path, |lines| usage_scan::cut(lines, moment));
-    let later = prefix_reading(path, kind, until(end)?)?;
-    let earlier = prefix_reading(path, kind, until(start)?).unwrap_or_default();
+    let later = spent_until(path, kind, end)?;
+    let earlier = spent_until(path, kind, start).unwrap_or_default();
     Some(domain::sub(&later, &earlier))
+}
+
+/// What a transcript of `kind` records as spent up through `moment`; `None` when it records none.
+#[must_use]
+pub fn spent_until(path: &Path, kind: &str, moment: i64) -> Option<String> {
+    let lines = of_lines(path, |lines| usage_scan::cut(lines, moment))?;
+    prefix_reading(path, kind, lines)
 }
 
 /// The latest stamp a transcript carries.

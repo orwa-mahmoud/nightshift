@@ -110,11 +110,7 @@ fn is_limited(w: &Watch) -> bool {
 fn printed_session(w: &Watch) -> Option<String> {
     let from = w.last_try.borrow().output_from;
     let said = limits::tail_of_lines_from(&w.path("worker-output")?, from, u64::MAX)?;
-    let id = said
-        .lines()
-        .find_map(|l| l.strip_prefix("session id: "))?
-        .trim();
-    (codex_identity_kind(id) == "resumable").then(|| id.to_owned())
+    codex_chat::begun(&said).map(str::to_owned)
 }
 
 /// What Codex said when the last try failed: its own error, else the cause the try is counted under.

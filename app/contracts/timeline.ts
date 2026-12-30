@@ -110,6 +110,8 @@ export interface TimelineHelper {
   readonly subagent: boolean;
   /** Everything it read and wrote; null when its program does not tell. */
   readonly tokens: number | null;
+  /** How many agents the record stands for. Left out by a core that does not send it yet. */
+  readonly agents?: number;
 }
 
 /** What else a shift records about its items and its agents, besides the moments. */

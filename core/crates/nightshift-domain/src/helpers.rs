@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 
 use crate::naming;
 use crate::punch::Item;
+use crate::shift_records::Tokens;
 
 /// How an agent was noticed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -19,10 +20,18 @@ pub enum Noticed {
     Subagent,
     /// Nightshift put one question to it.
     Question,
+    /// The conversation that started it said so once it was over.
+    Told,
 }
 
 impl Noticed {
-    pub const ALL: [Self; 4] = [Self::Process, Self::Command, Self::Subagent, Self::Question];
+    pub const ALL: [Self; 5] = [
+        Self::Process,
+        Self::Command,
+        Self::Subagent,
+        Self::Question,
+        Self::Told,
+    ];
 
     #[must_use]
     pub fn word(self) -> &'static str {
@@ -31,6 +40,7 @@ impl Noticed {
             Self::Command => "command",
             Self::Subagent => "subagent",
             Self::Question => "question",
+            Self::Told => "told",
         }
     }
 
@@ -67,7 +77,7 @@ impl Ended {
     }
 }
 
-/// One agent that was noticed.
+/// One agent that was noticed, or several of one kind that were told of together.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Helper {
     /// Names its record, and nothing else: letters, digits and dashes.
@@ -87,11 +97,22 @@ pub struct Helper {
     /// Epoch seconds it ended; `None` while it works.
     pub to: Option<i64>,
     pub ended: Option<Ended>,
-    /// The tokens it used, where its program says.
+    /// How many agents the record stands for.
+    pub agents: u64,
+    /// The seconds they worked, added up, where that is not the time between both moments.
+    pub working: Option<u64>,
+    /// The tokens it used in all, where its program says.
     pub tokens: Option<u64>,
+    /// Those tokens by their kind, where that is known.
+    pub usage: Option<Tokens>,
     /// The process it is, by its id and its start together.
     pub process: Option<(u32, String)>,
 }
+
+/// The fields that only some records have.
+const AGENTS: &str = "agents";
+const WORKING: &str = "working";
+const USAGE: &str = "usage";
 
 /// The longest a task is kept, in characters.
 const TASK_MAX: usize = 200;
@@ -131,7 +152,12 @@ impl Helper {
         put("from", Some(&self.from.to_string()));
         put("to", self.to.map(|at| at.to_string()).as_deref());
         put("ended", self.ended.map(Ended::word));
+        if self.agents != 1 {
+            put(AGENTS, Some(&self.agents.to_string()));
+        }
+        put(WORKING, self.working.map(|n| n.to_string()).as_deref());
         put("tokens", self.tokens.map(|n| n.to_string()).as_deref());
+        put(USAGE, self.usage.map(Tokens::text).as_deref());
         if let Some((pid, start)) = &self.process {
             put("pid", Some(&pid.to_string()));
             put("started", Some(start));
@@ -160,7 +186,10 @@ impl Helper {
             from: field("from")?.parse().ok()?,
             to: field("to").and_then(|at| at.parse().ok()),
             ended: field("ended").and_then(Ended::parse),
+            agents: field(AGENTS).and_then(|n| n.parse().ok()).unwrap_or(1),
+            working: field(WORKING).and_then(|n| n.parse().ok()),
             tokens: field("tokens").and_then(|n| n.parse().ok()),
+            usage: field(USAGE).and_then(Tokens::read),
             process: field("pid")
                 .and_then(|pid| pid.parse().ok())
                 .zip(own("started")),
@@ -169,6 +198,14 @@ impl Helper {
 }
 
 impl Helper {
+    /// The seconds it worked, one still at work until `now`. For several agents it is what they
+    /// worked added up, `None` when nobody told.
+    #[must_use]
+    pub fn worked(&self, now: i64) -> Option<u64> {
+        let span = u64::try_from(self.to.unwrap_or(now) - self.from).unwrap_or(0);
+        self.working.or((self.agents == 1).then_some(span))
+    }
+
     /// Who it is, what it works at and what it was asked, on one line.
     #[must_use]
     pub fn line(&self) -> String {
@@ -246,7 +283,10 @@ mod tests {
             from: 100,
             to: None,
             ended: None,
+            agents: 1,
+            working: None,
             tokens: None,
+            usage: None,
             process: Some((41, "Tue Dec 30 05:00:00 2026".into())),
         }
     }

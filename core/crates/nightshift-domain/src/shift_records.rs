@@ -284,6 +284,26 @@ impl Tokens {
         t
     }
 
+    /// The figures as the records write them, `input=3,output=5` for one.
+    #[must_use]
+    pub fn text(self) -> String {
+        let figures = self.named().map(|(name, n)| format!("{name}={n}"));
+        figures.join(",")
+    }
+
+    /// The figures `text` names, one it leaves out as none; `None` when a part of it is no figure.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let known = Self::default().named().map(|(name, _)| name);
+        let is_figure = |part: &str| {
+            part.split_once('=')
+                .is_some_and(|(name, n)| known.contains(&name) && n.parse::<u64>().is_ok())
+        };
+        text.split(',')
+            .all(is_figure)
+            .then(|| Self::from_field(text))
+    }
+
     /// What is left of these once `start` is taken off, never below zero.
     #[must_use]
     pub fn spent_since(self, start: Self) -> Self {

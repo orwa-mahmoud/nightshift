@@ -21,7 +21,9 @@ use crate::shift::shift_log;
 use crate::shift::shift_records as records;
 use crate::system::clock::{local_time, Precision};
 
-pub use row::{all_in_hand, handoff_log, in_hand, session_end, session_row, InHand};
+pub use row::{
+    agents_in_hand, all_in_hand, handoff_log, in_hand, session_end, session_row, InHand,
+};
 pub use unhooked::{rebuild_through, rebuild_unhooked};
 
 /// The command that settles a stopped shift's figures after Stop has returned.
@@ -517,10 +519,23 @@ pub fn start(site: &Site, prior_end: Option<i64>) -> std::io::Result<()> {
             flush(site, Some(end))?;
         }
         uncharged_labels(site, true)?;
+        leave_out_pause(site)?;
         usage::mark(site, "", "resume", None, None, None)?;
     }
     fs::write(&reference, "")?;
     usage::set_active(site, Some(&first))
+}
+
+/// Leaves out of the shift what its conversations spent since the last reading, on the way to this
+/// Start: they went on with other work while it was paused.
+fn leave_out_pause(site: &Site) -> std::io::Result<()> {
+    let before = usage::readings(site);
+    for (host, transcript) in usage::conversations(site) {
+        if let Some(adapter) = crate::host::host_adapter::for_host(&host) {
+            adapter.read_usage(site, "", &transcript)?;
+        }
+    }
+    usage::leave_out_since(site, &before)
 }
 
 /// Catch the marks up to the boxes: each newly closed item gets its tick, the item being worked

@@ -26,8 +26,8 @@ pub use paused::{
 pub(crate) use paused::{open_pause, recorded_moments, PAUSE_OPEN};
 pub use ticks::{earliest_tick, late_tick};
 pub use transcripts::{
-    last_epoch, limit_intervals, read_claude, read_codex, read_cursor, read_kind, transcript_id,
-    transcript_spent,
+    last_epoch, limit_intervals, read_claude, read_codex, read_cursor, read_kind, spent_until,
+    transcript_id, transcript_spent,
 };
 
 /// The model a usage reading names, as a person reads it; empty when the reading names none.
@@ -89,6 +89,65 @@ pub fn record(site: &Site, reading: &Reading<'_>) -> io::Result<()> {
     let file = dir.join(SEGMENTS);
     let now = held(&file)?;
     write::replace(&file, &domain::record(&now, reading, epoch_now()))
+}
+
+/// Whether the transcript `id` was read before.
+#[must_use]
+pub fn holds(site: &Site, id: &str) -> bool {
+    segment_cell(site, id, 0).is_some()
+}
+
+/// Counts the segment `id` from where it had spent `before`; from nothing without it.
+///
+/// # Errors
+/// The table could not be written.
+pub fn count_from(site: &Site, id: &str, before: Option<&str>) -> io::Result<()> {
+    change(site, |table| domain::count_from(table, id, before))
+}
+
+/// The readings on record, for [`leave_out_since`] to compare with.
+#[must_use]
+pub fn readings(site: &Site) -> String {
+    table(site).unwrap_or_default()
+}
+
+/// Leaves out what the shift's conversations spent since the readings were `before`.
+///
+/// # Errors
+/// The table could not be written.
+pub fn leave_out_since(site: &Site, before: &str) -> io::Result<()> {
+    change(site, |table| domain::leave_out_since(table, before))
+}
+
+/// Replaces the segment table with what `to` makes of it, when that differs.
+fn change(site: &Site, to: impl FnOnce(&str) -> String) -> io::Result<()> {
+    let file = dir(site).ok_or_else(missing)?.join(SEGMENTS);
+    let now = held(&file)?;
+    let next = to(&now);
+    if next == now {
+        return Ok(());
+    }
+    write::replace(&file, &next)
+}
+
+/// The conversations whose transcripts can be read again, each by its host and its file.
+#[must_use]
+pub fn conversations(site: &Site) -> Vec<(String, String)> {
+    readable(site)
+        .into_iter()
+        .map(|row| (row.host, row.path))
+        .collect()
+}
+
+/// When the run began, or last went on.
+#[must_use]
+pub fn began(site: &Site) -> Option<i64> {
+    let marks = marks_text(site);
+    let mut newest_first = marks.lines().rev().map(|line| line.split('\t'));
+    newest_first.find_map(|mut cells| {
+        let at = digits(cells.next()?)?;
+        matches!(cells.nth(2)?, "arm" | "resume").then_some(at)
+    })
 }
 
 /// The running total across every segment.
