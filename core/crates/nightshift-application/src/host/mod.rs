@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod allowance;
+pub mod asked_agent;
 pub mod chat_wire;
 pub mod codex_chat;
 pub mod conversation_size;

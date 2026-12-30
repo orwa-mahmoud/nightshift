@@ -437,6 +437,49 @@ pub fn commands() -> Option<Vec<(u32, String)>> {
     )
 }
 
+/// The variables `names` among the words of one process's environment.
+fn picked<'a>(
+    pid: u32,
+    words: impl Iterator<Item = &'a str>,
+    names: &[&str],
+) -> Vec<(u32, String, String)> {
+    words
+        .filter_map(|word| word.split_once('='))
+        .filter(|(name, value)| names.contains(name) && !value.is_empty())
+        .map(|(name, value)| {
+            let value = value.split_whitespace().next().unwrap_or_default();
+            (pid, name.to_owned(), value.to_owned())
+        })
+        .collect()
+}
+
+pub fn variables(pids: &[u32], names: &[&str]) -> Vec<(u32, String, String)> {
+    if pids.is_empty() || names.is_empty() {
+        return Vec::new();
+    }
+    if proc_files::ids().is_some() {
+        return pids
+            .iter()
+            .filter_map(|pid| Some((*pid, proc_files::environment(&pid.to_string())?)))
+            .flat_map(|(pid, held)| picked(pid, held.split('\0'), names))
+            .collect();
+    }
+    let ids: Vec<String> = pids.iter().map(u32::to_string).collect();
+    let mut cmd = ps_naming();
+    cmd.args(["eww", "-o", "pid=", "-o", "command=", "-p", &ids.join(",")]);
+    let Some(out) = quiet(cmd) else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (pid, rest) = line.trim_start().split_once(char::is_whitespace)?;
+            Some(picked(pid.parse().ok()?, rest.split_whitespace(), names))
+        })
+        .flatten()
+        .collect()
+}
+
 fn sig(how: Signal) -> &'static str {
     match how {
         Signal::Term => "-TERM",

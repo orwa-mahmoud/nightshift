@@ -211,6 +211,11 @@ pub fn commands() -> Option<Vec<(u32, String)>> {
     cim("").map(|rows| rows.into_iter().map(|r| (r.pid, r.command)).collect())
 }
 
+/// This system tells no program of another's environment.
+pub fn variables(_: &[u32], _: &[&str]) -> Vec<(u32, String, String)> {
+    Vec::new()
+}
+
 fn taskkill(args: &[&str]) -> bool {
     Command::new("taskkill.exe")
         .args(args)

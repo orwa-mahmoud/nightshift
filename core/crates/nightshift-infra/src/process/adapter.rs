@@ -79,6 +79,10 @@ impl Processes for SystemProcesses {
         super::commands()
     }
 
+    fn variables(&self, pids: &[u32], names: &[&str]) -> Vec<(u32, String, String)> {
+        super::variables(pids, names)
+    }
+
     fn ancestor_named(&self, wanted: &[&str], from: u32) -> Option<String> {
         super::ancestor_named(wanted, from)
     }

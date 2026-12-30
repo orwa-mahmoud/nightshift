@@ -26,7 +26,7 @@ use windows as sys;
 pub use adapter::{SystemProcesses, SystemPrograms};
 use find::{invocable, on_path};
 pub(crate) use running::run_bounded;
-use table::{ancestor_named, commands, table};
+use table::{ancestor_named, commands, table, variables};
 
 /// Whether a process with this id is running.
 fn pid_alive(pid: &str) -> Alive {
@@ -237,6 +237,19 @@ mod tests {
             mine.age.is_some_and(|age| (0..3_600).contains(&age)),
             "{mine:?}"
         );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn only_the_variables_asked_for_are_told_of_a_process() {
+        let own = std::process::id();
+        let held = std::env::var("PATH").expect("a PATH");
+        let first = held.split_whitespace().next().unwrap_or_default();
+        assert_eq!(
+            super::variables(&[own], &["PATH", "NO_SUCH_VARIABLE"]),
+            [(own, "PATH".to_owned(), first.to_owned())]
+        );
+        assert_eq!(super::variables(&[own], &[]), []);
     }
 
     #[test]

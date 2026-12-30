@@ -16,6 +16,7 @@ pub mod agent_line;
 pub mod allowance;
 pub mod archive;
 pub mod ask;
+pub mod asked_agent;
 pub mod assignment;
 pub mod assignment_pick;
 pub mod assignment_places;

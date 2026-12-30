@@ -554,7 +554,7 @@ pub fn refusal(missing: &Missing, call: &[String], change: &Change) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::who_typed::{agents, cut_loose, interactive, one_request, started_by_an_agent};
+    use super::who_typed::{cut_loose, interactive, one_request, started_by_an_agent};
     use super::*;
     use crate::system::process::Row;
 
@@ -572,39 +572,22 @@ mod tests {
 
     #[test]
     fn a_cli_started_for_one_request_or_by_another_agent_is_told_from_a_persons() {
-        assert!(one_request("claude --model x -p hi", "-p @PROMPT@"));
-        assert!(one_request("claude --print hi", "-p @PROMPT@"));
-        assert!(one_request(
-            "codex exec hi",
-            "exec --skip-git-repo-check @PROMPT@"
-        ));
-        assert!(!one_request(
-            "claude --input-format stream-json",
-            "-p @PROMPT@"
-        ));
-        let agents = ["claude".to_owned(), "codex".to_owned()];
+        assert!(one_request("claude --model x -p hi", "claude"));
+        assert!(one_request("claude --print hi", "claude"));
+        assert!(one_request("codex exec hi", "codex"));
+        assert!(!one_request("claude --input-format stream-json", "claude"));
         let chain = |names: &[&str]| -> Vec<Row> {
             names.iter().zip(10..).map(|(n, pid)| row(pid, n)).collect()
         };
-        assert!(!started_by_an_agent(
-            &chain(&["claude", "zsh", "login"]),
-            &agents
-        ));
-        assert!(!started_by_an_agent(
-            &chain(&["claude", "claude", "zsh"]),
-            &agents
-        ));
-        assert!(started_by_an_agent(
-            &chain(&["codex", "zsh", "claude"]),
-            &agents
-        ));
+        assert!(!started_by_an_agent(&chain(&["claude", "zsh", "login"])));
+        assert!(!started_by_an_agent(&chain(&["claude", "claude", "zsh"])));
+        assert!(started_by_an_agent(&chain(&["codex", "zsh", "claude"])));
     }
 
     #[test]
     fn an_editor_that_shares_its_name_with_an_agent_is_not_taken_for_one() {
         let chain = [row(1, "claude"), row(2, "zsh"), row(3, "cursor")];
-        assert!(!agents().contains(&"cursor".to_owned()));
-        assert!(!started_by_an_agent(&chain, &agents()));
+        assert!(!started_by_an_agent(&chain));
         assert!(!started_without_a_person(&chain, "claude"));
     }
 

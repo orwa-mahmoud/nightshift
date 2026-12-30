@@ -5,12 +5,9 @@ use std::io::{self, IsTerminal as _};
 use nightshift_domain::owner_request as domain;
 
 use super::{set, CHAT_ENV};
-use crate::host::hosts;
+use crate::host::{asked_agent, hosts};
 use crate::system::process;
 use crate::system::process::Row;
-
-/// The long form of the flag the hosts' CLIs answer one request and exit with.
-const PRINT_FLAG: &str = "--print";
 
 /// The programs that run a command line.
 const SHELLS: [&str; 9] = [
@@ -47,24 +44,14 @@ const SCRIPT_RUNNERS: [&str; 14] = [
 /// The first processes of a system, which take in a program whose parent has gone.
 const FIRST_PROCESSES: [&str; 3] = ["launchd", "systemd", "init"];
 
-/// The programs `host`'s own CLI runs as.
-fn programs(host: &str) -> Vec<String> {
-    ["BIN", "BIN_ALIASES"]
-        .iter()
-        .filter_map(|f| hosts::field(host, f))
-        .flat_map(|names| {
-            names
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .collect()
+/// The names `host`'s own CLI runs under.
+fn programs(host: &str) -> &'static [String] {
+    asked_agent::cli(host).map_or(&[], |cli| &cli.programs)
 }
 
-/// Every host's CLI, by the names its process may carry. A host's own name is not one unless its
-/// CLI has it: an editor of that name runs a person's terminal as well as its agent.
-pub(super) fn agents() -> Vec<String> {
-    hosts::names().into_iter().flat_map(programs).collect()
+/// Whether the process `row` is a host's CLI.
+pub(super) fn is_agent(row: &Row) -> bool {
+    asked_agent::programs().any(|program| program == row.name)
 }
 
 /// This process's parents, nearest first; empty when the system cannot say.
@@ -121,11 +108,11 @@ pub(super) fn started_without_a_person(above: &[Row], host: &str) -> bool {
         return false;
     };
     let line = process::command_line(&above[at].pid.to_string()).unwrap_or_default();
-    one_request(&line, &hosts::field(host, "ASK_ARGS").unwrap_or_default())
-        || started_by_an_agent(&above[at..], &agents())
+    one_request(&line, host)
+        || started_by_an_agent(&above[at..])
         || hosts::names()
             .into_iter()
-            .any(|other| started_by_an_editors_agent(&above[at..], other, &programs(other)))
+            .any(|other| started_by_an_editors_agent(&above[at..], other, programs(other)))
 }
 
 /// Whether the agent of the editor `other`, whose CLI runs as `cli`, stands above this hook. The
@@ -148,23 +135,16 @@ fn marks_its_shells(host: &str) -> bool {
         .any(set)
 }
 
-/// Whether the command line `line` runs a CLI for one request, which `ask` shows how to make.
-pub(super) fn one_request(line: &str, ask: &str) -> bool {
-    let Some(flag) = ask.split_whitespace().next() else {
-        return false;
-    };
-    line.split_whitespace()
-        .skip(1)
-        .any(|word| word == flag || word == PRINT_FLAG)
+/// Whether the command line `line` runs the CLI of `host` for one request.
+pub(super) fn one_request(line: &str, host: &str) -> bool {
+    asked_agent::cli(host)
+        .is_some_and(|cli| asked_agent::one_request(line.split_whitespace().skip(1), &cli.asks))
 }
 
 /// Whether an agent stands above the first of `chain` with another program between them: a host
 /// that starts itself again through its own launcher is one agent.
-pub(super) fn started_by_an_agent(chain: &[Row], agents: &[String]) -> bool {
-    chain
-        .iter()
-        .skip_while(|r| agents.contains(&r.name))
-        .any(|r| agents.contains(&r.name))
+pub(super) fn started_by_an_agent(chain: &[Row]) -> bool {
+    chain.iter().skip_while(|r| is_agent(r)).any(is_agent)
 }
 
 /// Whether the shell that `line` started reads its commands from a person: it was given neither a
@@ -197,11 +177,11 @@ pub(super) fn typed_by_a_person() -> bool {
     if marked || set(CHAT_ENV) || !io::stdin().is_terminal() {
         return false;
     }
-    let (above, agents) = (parents(), agents());
+    let above = parents();
     // A table that cannot be read proves nothing.
     let shell = above
         .first()
         .filter(|r| is_shell(r))
         .and_then(|r| process::command_line(&r.pid.to_string()).filter(|line| interactive(line)));
-    shell.is_some() && !above.iter().any(|r| agents.contains(&r.name)) && !cut_loose(&above)
+    shell.is_some() && !above.iter().any(is_agent) && !cut_loose(&above)
 }

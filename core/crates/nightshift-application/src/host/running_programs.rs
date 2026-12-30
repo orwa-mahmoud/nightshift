@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::host::asked_agent::{is_agents, one_of, RUNNERS};
 use crate::system::process::{self, Alive, Inside, Listener, Row, Signal};
 
 /// What holds a worktree.
@@ -62,17 +63,11 @@ impl Running {
     }
 }
 
-/// The programs that work for an agent under a name of its own.
-const AGENTS: [&str; 5] = ["claude", "codex", "cursor-agent", "cursor", "agent"];
 /// Nightshift's own program, which watches over a shift.
 const NIGHTSHIFT: &str = "ns";
 /// The verb by which it serves its app, as any other server.
 const SERVES: &str = "ui";
 const SHELLS: [&str; 7] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh"];
-/// The programs that run another one, named by what they run.
-const RUNNERS: [&str; 8] = [
-    "node", "python", "ruby", "deno", "bun", "java", "php", "perl",
-];
 /// The part of an application's path on macOS that its own processes share.
 const APPLICATION: &str = ".app/Contents/";
 
@@ -100,13 +95,6 @@ struct Seen {
 fn base(word: &str) -> &str {
     let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
     name.trim_start_matches('-').trim_end_matches(".exe")
-}
-
-/// Whether `name` is one of `known`, whatever version it ends in, as `python3.12` does.
-fn one_of(name: &str, known: &[&str]) -> bool {
-    let name = name.to_lowercase();
-    let plain = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    known.contains(&plain)
 }
 
 impl Seen {
@@ -151,8 +139,8 @@ impl Seen {
         let (first, mut rest) = self.words(pid);
         let second = rest.next().unwrap_or("");
         // An agent's own program may be a script: its runtime is named before it.
-        AGENTS.contains(&first)
-            || one_of(first, &RUNNERS) && AGENTS.contains(&base(second))
+        is_agents(first)
+            || one_of(first, &RUNNERS) && is_agents(base(second))
             || first == NIGHTSHIFT && second != SERVES
     }
 
@@ -183,7 +171,7 @@ impl Seen {
                 return Some((Kind::Agent, one, self.agent_name(one)));
             }
             if let Some(name) = self.application(one) {
-                let agent = AGENTS.contains(&name.to_lowercase().as_str());
+                let agent = is_agents(name);
                 let kind = if agent { Kind::Agent } else { Kind::Other };
                 return Some((kind, one, name.to_owned()));
             }
@@ -199,7 +187,7 @@ impl Seen {
         if first == NIGHTSHIFT {
             return "Nightshift".to_owned();
         }
-        if AGENTS.contains(&first) {
+        if is_agents(first) {
             return first.to_owned();
         }
         base(rest.next().unwrap_or(first)).to_owned()

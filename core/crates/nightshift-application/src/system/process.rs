@@ -172,6 +172,12 @@ pub fn commands() -> Option<Vec<(u32, String)>> {
     system().commands()
 }
 
+/// The variables `names` in the environment of `pids`, where the system says them, and no other.
+#[must_use]
+pub fn variables(pids: &[u32], names: &[&str]) -> Vec<(u32, String, String)> {
+    system().variables(pids, names)
+}
+
 /// The nearest process named `wanted`, starting at `from` and climbing a few parents.
 #[must_use]
 pub fn ancestor(wanted: &str, from: u32) -> Option<String> {

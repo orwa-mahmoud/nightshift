@@ -30,6 +30,11 @@ pub fn commands() -> Option<Vec<(u32, String)>> {
     sys::commands()
 }
 
+/// The variables `names` in the environment of `pids`, where the system says them.
+pub fn variables(pids: &[u32], names: &[&str]) -> Vec<(u32, String, String)> {
+    sys::variables(pids, names)
+}
+
 /// The nearest process with one of the names `wanted`, starting at `from` and climbing at most six
 /// parents: the host process every hook of a conversation descends from. `None` past the first
 /// process, when the system cannot say, or when none of them is named that. The hook before every

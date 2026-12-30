@@ -174,6 +174,10 @@ pub trait Processes: Send + Sync {
     fn table(&self) -> Option<Vec<Row>>;
     /// Every process with its whole command line.
     fn commands(&self) -> Option<Vec<(u32, String)>>;
+    /// The variables `names` in the environment of `pids`, each as the process, the name and the
+    /// value, up to its first blank. A process the system does not say it of has none, and no other
+    /// variable is given.
+    fn variables(&self, pids: &[u32], names: &[&str]) -> Vec<(u32, String, String)>;
     /// The nearest process above `from`, itself included, whose program has one of these names.
     fn ancestor_named(&self, wanted: &[&str], from: u32) -> Option<String>;
     /// Ask one process to end. Whether it was asked.

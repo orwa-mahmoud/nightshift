@@ -65,7 +65,7 @@ pub fn git_calls(line: &str) -> Vec<GitCall> {
 
 /// The words without what is read from a file or a heredoc: `<`, `<<` and `<<<` with what each
 /// names.
-fn without_input(words: Vec<String>) -> Vec<String> {
+pub(crate) fn without_input(words: Vec<String>) -> Vec<String> {
     let mut named = false;
     let input = |w: &String| {
         let skip = std::mem::take(&mut named);

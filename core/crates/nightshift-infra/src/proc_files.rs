@@ -70,6 +70,13 @@ pub(crate) fn command_line(pid: &str) -> Option<String> {
     Some(line.trim_end().to_owned())
 }
 
+/// The environment the process `pid` began with, each variable ended by a NUL, where this user may
+/// read it.
+pub(crate) fn environment(pid: &str) -> Option<String> {
+    let held = fs::read(format!("/proc/{pid}/environ")).ok()?;
+    Some(String::from_utf8_lossy(&held).into_owned())
+}
+
 /// The memory the process `pid` holds, in bytes.
 pub(crate) fn memory(pid: &str) -> Option<u64> {
     let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
