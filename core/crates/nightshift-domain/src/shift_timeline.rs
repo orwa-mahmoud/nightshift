@@ -19,7 +19,7 @@ use sources::{
 
 pub use seats::{seats, Seat};
 pub use sources::decision_counts;
-pub use stamps::format_at;
+pub use stamps::{format_at, instant};
 
 /// What a moment is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
