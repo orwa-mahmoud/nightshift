@@ -8,7 +8,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tiny_http::Request;
@@ -431,16 +431,14 @@ fn project_changes(
 /// longer than [`WATCH_START`], the app opens without waiting, and its screens read everything again
 /// once the folders are watched.
 pub fn watch_projects(shared: Arc<Shared>) {
-    let (watched, waiting) = mpsc::channel::<()>();
-    let began = Instant::now();
+    // With no room in it, the channel takes the word only while the start still waits for it.
+    let (watched, waiting) = mpsc::sync_channel(0);
     std::thread::spawn(move || {
-        let Some(following) = Following::start() else {
-            return;
-        };
-        drop(watched);
-        following.follow(&shared, began.elapsed() >= WATCH_START);
+        if let Some(following) = Following::start() {
+            let missed = watched.send(()).is_err();
+            following.follow(&shared, missed);
+        }
     });
-    // Nothing is sent: the wait ends when the folders are watched, or cannot be.
     if waiting.recv_timeout(WATCH_START) == Err(RecvTimeoutError::Timeout) {
         eprintln!("ns ui: the system is slow to watch the project folders; the screens hear of changes once it does");
     }
