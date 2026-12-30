@@ -1525,6 +1525,17 @@ fn a_paused_shift_takes_the_changed_profile_when_it_is_applied() {
         copy_of(&f, &format!("shifts/{shift}/profile.md")).contains("Checks run: never"),
         "apply writes the shift's copy"
     );
+    let log = crate::support::read_record(
+        f.project
+            .join(format!(".nightshift/shifts/{shift}/runtime/shift-log.md")),
+    )
+    .expect("the shift's log");
+    assert!(
+        log.lines().any(
+            |l| l.contains("profile night applied at the owner's request") && l.contains("→ never")
+        ),
+        "the shift's log says what the profile changed: {log}"
+    );
     resume_after_apply(&f, &shift, &site);
     let current = review_json(&f);
     assert!(

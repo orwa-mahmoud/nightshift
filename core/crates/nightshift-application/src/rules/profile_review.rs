@@ -23,6 +23,7 @@ use crate::rules::rule_change;
 use crate::rules::settings_view;
 use crate::shift::punch_file;
 use crate::shift::shift_history;
+use crate::shift::shift_log;
 use crate::shift::shifts;
 
 /// How many plans and shifts still hold the copy from before the catalog entry changed.
@@ -119,6 +120,13 @@ impl Kind {
             "paused" => Some(Self::Paused),
             _ => None,
         }
+    }
+}
+
+impl ChangeRow {
+    /// The change as a person reads it: `Checks run: never → once, at the end`.
+    fn said(&self) -> String {
+        format!("{}: {} → {}", self.name, self.now, self.after)
     }
 }
 
@@ -344,7 +352,7 @@ pub fn spoken(review: &Review) -> String {
             target.title
         );
         for change in &target.changes {
-            let _ = writeln!(out, "  {}: {} → {}", change.name, change.now, change.after);
+            let _ = writeln!(out, "  {}", change.said());
         }
         if !target.kept.is_empty() {
             let _ = writeln!(out, "  kept: {}", target.kept.join(", "));
@@ -357,7 +365,7 @@ fn apply_one(key: &str, target: &Target) -> Result<(), String> {
     let site = Site::open(&target.project, None).map_err(|e| e.to_string())?;
     match target.kind {
         Kind::Plan => apply_plan(&site, key, &target.id),
-        Kind::Running | Kind::Paused => apply_shift(&site, key, &target.id),
+        Kind::Running | Kind::Paused => apply_shift(&site, key, target),
     }
 }
 
@@ -375,7 +383,8 @@ fn apply_plan(site: &Site, key: &str, plan: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn apply_shift(site: &Site, key: &str, name: &str) -> Result<(), String> {
+fn apply_shift(site: &Site, key: &str, target: &Target) -> Result<(), String> {
+    let name = target.id.as_str();
     let shift = site.for_shift(name);
     if shift_history::finished(&shift) {
         return Err(format!(
@@ -394,6 +403,14 @@ fn apply_shift(site: &Site, key: &str, name: &str) -> Result<(), String> {
     if freeze::held(&shift) {
         freeze::take_profile(&shift)?;
     }
+    let changes: Vec<String> = target.changes.iter().map(ChangeRow::said).collect();
+    shift_log::note(
+        &shift,
+        &format!(
+            "profile {key} applied at the owner's request: {}",
+            changes.join("; ")
+        ),
+    );
     Ok(())
 }
 
