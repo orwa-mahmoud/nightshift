@@ -447,6 +447,29 @@ impl Whole<'_> {
         }
     }
 
+    /// Carries what was written between the last look at the open work and the move, which came along.
+    fn carry_late(&self) -> Vec<Unfiled> {
+        let mut left = Vec::new();
+        if let Err(why) = self.return_late_decisions() {
+            left.push(Unfiled::new(
+                "a decision typed into the parking lot while it was filed",
+                why,
+            ));
+        }
+        let (unfiled, late) = self.carry(&self.filed);
+        left.extend(unfiled);
+        left.extend(late);
+        if let Some(list) = self.in_filed("punch-list").filter(|l| is_plain_file(l)) {
+            if let Err(e) = punch_file::home(&list) {
+                left.push(Unfiled::new(
+                    list.display().to_string(),
+                    format!("its home page was not written: {e}"),
+                ));
+            }
+        }
+        left
+    }
+
     /// What follows the move: the filed pages' links, the receipts index, the day the shift was
     /// archived, and the project's pages and records that name the shift. Doing it again changes
     /// nothing.
@@ -469,32 +492,14 @@ impl Whole<'_> {
                 format!("a record was left half changed: {e}"),
             )];
         }
-        let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
         if let Err(e) = self.filing().relink() {
-            note(
-                &filed,
+            left.push(Unfiled::new(
+                filed.as_str(),
                 format!("the links of its pages could not be updated: {e}"),
-            );
+            ));
         }
-        // What was written between the last look at the open work and the move came along.
         if !self.leftover {
-            if let Err(why) = self.return_late_decisions() {
-                note(
-                    "a decision typed into the parking lot while it was filed",
-                    why,
-                );
-            }
-            let (unfiled, late) = self.carry(&self.filed);
-            left.extend(unfiled);
-            left.extend(late);
-            if let Some(list) = self.in_filed("punch-list").filter(|l| is_plain_file(l)) {
-                if let Err(e) = punch_file::home(&list) {
-                    left.push(Unfiled::new(
-                        list.display().to_string(),
-                        format!("its home page was not written: {e}"),
-                    ));
-                }
-            }
+            left.extend(self.carry_late());
         }
         let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
         if let Err((dir, why)) = self.index_receipts() {

@@ -135,6 +135,20 @@ const GUARDS: [(&str, bool); 4] = [
     ("expectedEmail", false),
 ];
 
+/// What is said of the setting `name`, a list where one text is read.
+fn not_one_text(name: &str) -> String {
+    format!("{name} is not one text in quotes; write several as \"first|second\"")
+}
+
+/// What keeps the owner's own words for a secret in `row` from being used.
+fn secret_problem(row: &Row) -> Option<String> {
+    if row.kind != Kind::String {
+        return Some(not_one_text(&row.p1));
+    }
+    let why = secret_text::pattern_ok(&json_text(&row.value)).err()?;
+    Some(format!("{} {why}", row.p1))
+}
+
 /// What keeps a guard from working with its setting in `rows`: a pattern `grep` does not take, or a
 /// list where one text is read, which would leave the guard off.
 pub(crate) fn pattern_problem(rows: &[Row]) -> Option<String> {
@@ -143,16 +157,7 @@ pub(crate) fn pattern_problem(rows: &[Row]) -> Option<String> {
             && row.p2.is_empty()
             && row.p3.is_empty()
         {
-            if row.kind != Kind::String {
-                return Some(format!(
-                    "{} is not one text in quotes; write several as \"first|second\"",
-                    row.p1
-                ));
-            }
-            let pattern = json_text(&row.value);
-            return secret_text::pattern_ok(&pattern)
-                .err()
-                .map(|why| format!("{} {why}", row.p1));
+            return secret_problem(row);
         }
         let of_a_category = row.p1 == "elevation" && row.p3 == "pattern";
         let guard = GUARDS
@@ -164,9 +169,7 @@ pub(crate) fn pattern_problem(rows: &[Row]) -> Option<String> {
             None => return None,
         };
         if row.kind != Kind::String {
-            return guard.map(|_| {
-                format!("{name} is not one text in quotes; write several as \"first|second\"")
-            });
+            return guard.map(|_| not_one_text(&name));
         }
         let pattern = json_text(&row.value);
         if !is_pattern || pattern.is_empty() || valid_ere(&pattern) {

@@ -195,21 +195,23 @@ impl Places {
             ],
         })
     }
+    /// How far the items of the list in the folder `shift` have come: staged, filed or running.
+    fn stage(&self, shift: &str, filed: bool) -> u8 {
+        if folder_of(shift) == self.plans {
+            0
+        } else if filed {
+            1
+        } else {
+            2
+        }
+    }
 
     fn kind(&self, rel: &str) -> Kind {
         let folder = folder_of(rel);
         let filed = rel
             .strip_prefix(&self.archive)
             .is_some_and(|r| r.starts_with('/'));
-        let stage = |shift: &str| {
-            if folder_of(shift) == self.plans {
-                0
-            } else if filed {
-                1
-            } else {
-                2
-            }
-        };
+        let stage = |shift: &str| self.stage(shift, filed);
         if [CONTRACT_FILE, ONE_FILE_LIST].contains(&name_of(rel)) {
             Kind::List(stage(folder))
         } else if name_of(folder) == ITEMS_FOLDER {

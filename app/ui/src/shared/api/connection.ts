@@ -47,7 +47,8 @@ export const checkConnection = (): void => {
       unanswered = found === CONNECTION.down ? unanswered + 1 : 0;
       const isUnsure = found === CONNECTION.down && state === CONNECTION.up && unanswered < UNANSWERED;
       if (!isUnsure) become(found);
-      asking = found === CONNECTION.up ? undefined : setTimeout(turn, isUnsure ? ASK_SOON_MS : ASK_AGAIN_MS);
+      const wait = isUnsure ? ASK_SOON_MS : ASK_AGAIN_MS;
+      asking = found === CONNECTION.up ? undefined : setTimeout(turn, wait);
     });
   };
   asking = setTimeout(turn, 0);

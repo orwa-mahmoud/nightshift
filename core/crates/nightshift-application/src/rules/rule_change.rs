@@ -527,6 +527,27 @@ pub(crate) fn hold(site: &Site) -> Result<PidLock, String> {
         })
 }
 
+/// What the log of a shift that copied its settings says after a change of the project's.
+const KEEPS_ITS_OWN: &str =
+    "; this shift keeps the settings it started with and every ban added since";
+
+/// What `file` holds; `None` when it is not there.
+fn text_before(file: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{} cannot be read: {e}", file.display())),
+    }
+}
+
+/// Put `text` at `file`, whose folder is made when it is missing.
+fn save(file: &Path, text: &str) -> Result<(), String> {
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;
+    }
+    write::replace(file, text).map_err(|e| format!("{} could not be written: {e}", file.display()))
+}
+
 /// Set the rule `name` to `value`, or with `None` take its value out of the file so the next one
 /// answers. `said` is how the owner asked, for the log of each armed shift the change reaches.
 ///
@@ -547,11 +568,7 @@ pub fn change(
     // A shift that copied its settings answers with its copy, which says nothing of the project's rules.
     let copied = scope == Scope::Project && crate::rules::freeze::held(site);
     let old = stated(site, &rule)?;
-    let before = match fs::read_to_string(&file) {
-        Ok(text) => Some(text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("{} cannot be read: {e}", file.display())),
-    };
+    let before = text_before(&file)?;
     let held = match &before {
         Some(_) => document(&file)?,
         None => Map::new(),
@@ -566,11 +583,7 @@ pub fn change(
     let reached = reached(site, scope);
     tools_kept(site, &file, &held, &doc, &reached)?;
     if !same {
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;
-        }
-        write::replace(&file, &next)
-            .map_err(|e| format!("{} could not be written: {e}", file.display()))?;
+        save(&file, &next)?;
     }
     if !same && rule.name() == profile::RULE && scope == Scope::Shift {
         profile_chosen(site, &file, new.as_ref())?;
@@ -610,14 +623,8 @@ pub fn change(
             let keeps = scope == Scope::Project
                 && crate::rules::freeze::keeps_copy_note(shift, &rule.name(), set.as_ref())
                     .is_some();
-            if keeps {
-                shift_log::note(
-                    shift,
-                    &format!("{line}; this shift keeps the settings it started with and every ban added since"),
-                );
-            } else {
-                shift_log::note(shift, &line);
-            }
+            let kept = if keeps { KEEPS_ITS_OWN } else { "" };
+            shift_log::note(shift, &format!("{line}{kept}"));
         }
     }
     let (old, new) = if copied { (was, set) } else { (old, now) };

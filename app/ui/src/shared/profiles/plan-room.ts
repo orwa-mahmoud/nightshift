@@ -10,8 +10,8 @@ export type WayToBrainstorm = (typeof WAYS_TO_BRAINSTORM)[number];
 /** The ways `said` names: empty for none of them, null while the profile does not answer. */
 export const brainstormOf = (said: string): readonly WayToBrainstorm[] | null => {
   if (said === "") return null;
-  const named = said.split(",").map((word) => word.trim());
-  return WAYS_TO_BRAINSTORM.filter((way) => named.includes(way));
+  const named = new Set(said.split(",").map((word) => word.trim()));
+  return WAYS_TO_BRAINSTORM.filter((way) => named.has(way));
 };
 export const brainstormWords = (ways: readonly string[]): string => (ways.length === 0 ? NONE : WAYS_TO_BRAINSTORM.filter((way) => ways.includes(way)).join(", "));
 

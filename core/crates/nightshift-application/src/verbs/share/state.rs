@@ -598,38 +598,40 @@ fn bag_holds(bags: &[(String, String)], rel: &str) -> bool {
 /// Evidence, keep, characters, the provision baseline and the receipts repository hold files an
 /// agent's cannot be told from the person's, so every file in those folders counts as Nightshift's.
 fn holds(key: &str, rest: &str) -> bool {
-    let (name, nested) = rest
-        .split_once('/')
-        .map_or((rest, false), |(name, _)| (name, true));
     match key {
         "receipts" => receipts_hold(rest),
-        "shift-items" | "plan-items" => !nested && item_file(name),
-        "parked" | "project-decisions" | "decisions" | "plan-threads" | "shift-threads"
-        | "snags" | "project-snags" | "drafts" | "shift-drafts" | "schedules" => {
-            !nested && named_record(name)
-        }
-        "plan-records" => !nested && has_extension(name, "md"),
-        "settings" => !nested && settings_file(name),
-        "events" | "workspace-events" | "roster" => !nested && stream_file(name),
-        "support" => !nested && support_bundle(name),
         "schedule-starts" => schedule_start(rest),
-        "usage" | "usage-shift" => !nested && usage_file(name),
-        "computer-use" => !nested && computer_use_file(name),
-        "helpers" => !nested && helper_file(name),
         "project-disk" => project_disk_hold(rest),
-        "item-sessions" => !nested && item_session(name),
-        "open-calls" => !nested && call_file(name),
-        "resources" => !nested && resource_file(name),
-        "repository-worktrees" | "session-worktrees" => {
-            !nested && nightshift_domain::repositories::is_name(name)
-        }
         "owner-requests" => owner_request(rest),
         "sign-asks" => sign_ask(rest),
-        "moves" => !nested && move_file(name),
         "starting" => starting_hold(rest),
-        "lock" | "lease-lock" | "worktree-cleanup" => !nested && lock_file(name),
         key if catalog_key(key) => catalog_hold(rest),
         "evidence" | "keep" | "characters" | "provision-baseline" | "receipts-repo" => true,
+        _ => !rest.contains('/') && holds_file(key, rest),
+    }
+}
+
+/// Whether the file `name`, right inside the bag of `key`, is one Nightshift writes.
+fn holds_file(key: &str, name: &str) -> bool {
+    match key {
+        "shift-items" | "plan-items" => item_file(name),
+        "parked" | "project-decisions" | "decisions" | "plan-threads" | "shift-threads"
+        | "snags" | "project-snags" | "drafts" | "shift-drafts" | "schedules" => named_record(name),
+        "plan-records" => has_extension(name, "md"),
+        "settings" => settings_file(name),
+        "events" | "workspace-events" | "roster" => stream_file(name),
+        "support" => support_bundle(name),
+        "usage" | "usage-shift" => usage_file(name),
+        "computer-use" => computer_use_file(name),
+        "helpers" => helper_file(name),
+        "item-sessions" => item_session(name),
+        "open-calls" => call_file(name),
+        "resources" => resource_file(name),
+        "repository-worktrees" | "session-worktrees" => {
+            nightshift_domain::repositories::is_name(name)
+        }
+        "moves" => move_file(name),
+        "lock" | "lease-lock" | "worktree-cleanup" => lock_file(name),
         _ => false,
     }
 }

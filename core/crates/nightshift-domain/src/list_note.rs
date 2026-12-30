@@ -71,40 +71,32 @@ fn pieces(rest: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut from = 0;
     let mut at = 0;
-    while at < rest.len() {
-        let Some(c) = rest[at..].chars().next() else {
-            break;
-        };
+    while let Some(c) = rest[at..].chars().next() {
         if c == '"' {
-            at += 1;
-            while at < rest.len() {
-                let Some(inner) = rest[at..].chars().next() else {
-                    break;
-                };
-                if inner == '\\' {
-                    at += inner.len_utf8();
-                    if let Some(next) = rest[at..].chars().next() {
-                        at += next.len_utf8();
-                    }
-                    continue;
-                }
-                at += inner.len_utf8();
-                if inner == '"' {
-                    break;
-                }
-            }
-            continue;
-        }
-        if rest[at..].starts_with(BETWEEN) {
+            at = past_quoted(rest, at);
+        } else if rest[at..].starts_with(BETWEEN) {
             parts.push(&rest[from..at]);
             at += BETWEEN.len();
             from = at;
-            continue;
+        } else {
+            at += c.len_utf8();
         }
-        at += c.len_utf8();
     }
     parts.push(&rest[from..]);
     parts
+}
+
+/// Where the quoted title that opens at `at` in `rest` is over: past its closing quote, or at the end.
+fn past_quoted(rest: &str, at: usize) -> usize {
+    let opens = at + 1;
+    let mut is_escaped = false;
+    for (nth, c) in rest[opens..].char_indices() {
+        if c == '"' && !is_escaped {
+            return opens + nth + 1;
+        }
+        is_escaped = c == '\\' && !is_escaped;
+    }
+    rest.len()
 }
 
 fn part(said: &str) -> Option<Noted> {

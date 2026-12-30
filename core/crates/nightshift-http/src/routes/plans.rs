@@ -643,6 +643,22 @@ fn with(id: &str, work: &dyn Fn(PathBuf) -> Answer) -> Answer {
     }
 }
 
+/// Give the decision `id` the answer the call carries.
+fn decide_answer(call: &Call, project: &Path, id: &str) -> Answer {
+    with_body(call, |b| {
+        plans::answer(project, id, &b, call.by_person).map_or_else(
+            |e| failed("answering a decision", e),
+            |(d, warning)| {
+                let mut body = json!({ "decision": decision_json(&d) });
+                if let Some(w) = warning {
+                    body["warning"] = json!(w);
+                }
+                ok(&body)
+            },
+        )
+    })
+}
+
 fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
     let (get, post) = (call.method == "GET", call.method == "POST");
@@ -664,20 +680,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         return Some(with(&h[0], &|p| decisions_answer(call, &p)));
     }
     if let (true, Some(h)) = (post, at("decision")) {
-        return Some(with(&h[0], &|p| {
-            with_body(call, |b| {
-                plans::answer(&p, &h[1], &b, call.by_person).map_or_else(
-                    |e| failed("answering a decision", e),
-                    |(d, warning)| {
-                        let mut body = json!({ "decision": decision_json(&d) });
-                        if let Some(w) = warning {
-                            body["warning"] = json!(w);
-                        }
-                        ok(&body)
-                    },
-                )
-            })
-        }));
+        return Some(with(&h[0], &|p| decide_answer(call, &p, &h[1])));
     }
     if let (true, Some(h)) = (post, at("decisionLabels")) {
         return Some(with(&h[0], &|p| {

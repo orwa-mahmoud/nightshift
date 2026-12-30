@@ -46,6 +46,19 @@ fn by_person(
     }
 }
 
+/// Change what `project` shares, or say what the change would do.
+fn change(call: &Call, project: &str) -> Answer {
+    let b = body(call);
+    let declines = b.get("declineSigning").and_then(Value::as_bool) == Some(true);
+    if sharing::applies(&b) || declines {
+        by_person(call, "changing a project's sharing", || {
+            sharing::change(project, &b)
+        })
+    } else {
+        answer("previewing a sharing change", sharing::change(project, &b))
+    }
+}
+
 /// The answer when `call` is a sharing or room route; `None` when it is not one.
 #[must_use]
 pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
@@ -56,18 +69,7 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
             .then(|| answer("reading a project's sharing", sharing::state(&p[0])));
     }
     if let Some(p) = at("change") {
-        return (call.method == "POST").then(|| {
-            let b = body(call);
-            if sharing::applies(&b)
-                || b.get("declineSigning").and_then(Value::as_bool) == Some(true)
-            {
-                by_person(call, "changing a project's sharing", || {
-                    sharing::change(&p[0], &b)
-                })
-            } else {
-                answer("previewing a sharing change", sharing::change(&p[0], &b))
-            }
-        });
+        return (call.method == "POST").then(|| change(call, &p[0]));
     }
     if let Some(p) = at("clean") {
         return (call.method == "POST").then(|| {

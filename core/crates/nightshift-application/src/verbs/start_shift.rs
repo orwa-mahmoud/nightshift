@@ -470,6 +470,23 @@ fn opening(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
+/// Refuse the start of the plan `key` when the rules want it signed and this call cannot sign it.
+fn may_sign(site: &Site, key: &str) -> Result<(), u8> {
+    let req = attestation::request(
+        PLAN_STARTED,
+        &format!("plan:{key}"),
+        "started",
+        Role::Executed,
+    );
+    let did = attestation::did_of_call(site, &req, false);
+    attestation::before_verb(site, &did, PLAN_STARTED).map_err(|why| {
+        super::refuse(
+            &why,
+            Some("click it in the app, confirm it in a terminal, or answer yes in the chat"),
+        )
+    })
+}
+
 fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     let site = opening(o)?;
     if o.shift.is_empty() && slug(&o.plan).is_empty() {
@@ -493,19 +510,7 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
         }
     };
     if !plan_record::start_recorded(&site.for_shift(&run), &run) {
-        let req = attestation::request(
-            PLAN_STARTED,
-            &format!("plan:{key}"),
-            "started",
-            Role::Executed,
-        );
-        let did = attestation::did_of_call(&site, &req, false);
-        if let Err(why) = attestation::before_verb(&site, &did, PLAN_STARTED) {
-            return Err(super::refuse(
-                &why,
-                Some("click it in the app, confirm it in a terminal, or answer yes in the chat"),
-            ));
-        }
+        may_sign(&site, &key)?;
     }
     let site = site.for_shift(&run);
     ok(&format!("shift {run}"));

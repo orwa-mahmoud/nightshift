@@ -141,47 +141,35 @@ fn signing_refused(e: PersonError) -> u8 {
 
 /// `ns person`.
 pub fn run(args: &[String]) -> u8 {
-    let a = match parse(args) {
-        Ok(a) => a,
-        Err(code) => return code,
-    };
-    let Some(folder) = paths::user_folder() else {
-        return super::refuse(
+    parse(args).and_then(|a| answer(&a)).err().unwrap_or(0)
+}
+
+/// Make the changes asked for, and print the setting.
+fn answer(a: &Args) -> Result<(), u8> {
+    let nameless = |why: Nameless| super::refuse(&why.what(), Some(why.repair()));
+    let folder = paths::user_folder().ok_or_else(|| {
+        super::refuse(
             "name there is no user folder to keep it in",
             Some("set HOME, or APPDATA on Windows"),
-        );
-    };
+        )
+    })?;
     if a.changes_signing() {
-        if let Err(code) = present() {
-            return code;
-        }
+        present()?;
     }
     if a.name.is_some() || a.computer.is_some() {
-        if let Err(nameless) = person::change(&folder, a.name.as_deref(), a.computer.as_deref()) {
-            return super::refuse(&nameless.what(), Some(nameless.repair()));
-        }
+        person::change(&folder, a.name.as_deref(), a.computer.as_deref()).map_err(nameless)?;
     }
-    let setting = if a.changes_signing() {
-        match app_person::apply_signing(&a.signing, Presence::Confirmed) {
-            Ok((set, made)) => {
-                if made == Some(true) {
-                    println!("key made");
-                }
-                Ok(set)
-            }
-            Err(e) => return signing_refused(e),
+    let set = if a.changes_signing() {
+        let (set, made) =
+            app_person::apply_signing(&a.signing, Presence::Confirmed).map_err(signing_refused)?;
+        if made == Some(true) {
+            println!("key made");
         }
+        set
     } else {
-        person::read(&folder).map_err(Nameless::Failed)
+        person::read(&folder).map_err(|why| nameless(Nameless::Failed(why)))?
     };
-    match setting {
-        Ok(set) => match app_person::fingerprint() {
-            Ok(code) => {
-                print_setting(&set, &git_name(&a.project), code.as_deref().unwrap_or(""));
-                0
-            }
-            Err(e) => signing_refused(e),
-        },
-        Err(nameless) => super::refuse(&nameless.what(), Some(nameless.repair())),
-    }
+    let code = app_person::fingerprint().map_err(signing_refused)?;
+    print_setting(&set, &git_name(&a.project), code.as_deref().unwrap_or(""));
+    Ok(())
 }

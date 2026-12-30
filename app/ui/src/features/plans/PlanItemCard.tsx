@@ -52,7 +52,8 @@ const PartSays = ({ text, markdown }: Readonly<{ text: string; markdown: boolean
 
 /** What a click on a card opens: a part of what the item says, who works it, or its repositories. */
 export type CardPart = ItemPart | AgentPart | "repositories";
-const isAgentPart = (part: CardPart | "item" | null): part is AgentPart => Object.values(AGENT_PARTS).some((each) => each === part);
+const AGENT_LINES: ReadonlySet<CardPart | "item" | null> = new Set(Object.values(AGENT_PARTS));
+const isAgentPart = (part: CardPart | "item" | null): part is AgentPart => AGENT_LINES.has(part);
 
 /**
  * One item: what to build, then a line for each thing it says beside that, who works it among them,

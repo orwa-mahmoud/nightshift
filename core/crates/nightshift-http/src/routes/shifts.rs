@@ -12,7 +12,9 @@ use nightshift_application::app::contract::{
 };
 use nightshift_application::app::shifts::{RecordError, Shift};
 use nightshift_application::app::verbs::VerbError;
-use nightshift_application::app::{commands, health, projects, shift_actions, shifts, verbs};
+use nightshift_application::app::{
+    commands, health, projects, shift_actions, shift_edits, shifts, verbs,
+};
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::shift_records::Sender;
@@ -312,57 +314,64 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         Err(a) => return a,
     };
     if let Ok((shift, _)) = shifts::one(&project, shift_id) {
-        if shift.archive.is_none() && shift.role == nightshift_application::app::shifts::Role::Shift
-        {
-            if let Err(why) =
-                nightshift_application::app::shift_edits::note_shift(&project, &shift.live_name)
-            {
-                eprintln!("ns ui: the punch list was not noted: {why}");
-            }
-        }
+        note_list(&project, &shift);
     }
-    let read = shifts::one(&project, shift_id).and_then(|(shift, agents)| {
-        let (checks, review) = shifts::insight(&project, &shift, &agents)?;
-        // Attempts that cannot be read leave the shift readable: its items then show no candidates.
-        let attempts = shifts::competitions(&project, &shift).unwrap_or_default();
-        let mut body = detail(&project, &shift, &agents, &checks, &review, &attempts);
-        body["carried"] = shifts::carried(&project, &shift)?
-            .iter()
-            .map(carried_json)
-            .collect();
-        body["checking"] = shifts::checking(&project, &shift)?.unwrap_or(Value::Null);
-        if let Some(history) = shifts::history(&shift)? {
-            body["history"] =
-                history_json(&history, nightshift_application::system::clock::epoch_now());
-        }
-        body["waitingChanges"] = if shift.archive.is_none() {
-            shift_actions::waiting_changes(&project, &shift.live_name)
-                .iter()
-                .map(waiting_json)
-                .collect()
-        } else {
-            json!([])
-        };
-        if let Some(branch) = shifts::branch(&shift)? {
-            body["branch"] = json!({
-                "name": branch.name,
-                "namedBy": value("BRANCH_NAMED_BY", branch.named_by.key()),
-                "instruction": branch.instruction,
-            });
-        }
-        if let Some(path) = &shift.punch_list {
-            body["punchList"] = json!(path);
-        }
-        tell_running(&mut body, &project, &shift);
-        if let Some(waits) = open_work(&project).waits_of(&project, &shift) {
-            body["waits"] = json!({ "decisions": waits.decisions, "findings": waits.findings });
-        }
-        Ok(body)
-    });
+    let read =
+        shifts::one(&project, shift_id).and_then(|(shift, agents)| page(&project, &shift, &agents));
     match read {
         Ok(body) => Answer::json(status("ok"), &body),
         Err(e) => record_error("reading a shift", e),
     }
+}
+
+/// Note what changed in the punch list of a live `shift` since it was last noted.
+fn note_list(project: &Path, shift: &Shift) {
+    if shift.archive.is_some() || shift.role != shifts::Role::Shift {
+        return;
+    }
+    if let Err(why) = shift_edits::note_shift(project, &shift.live_name) {
+        eprintln!("ns ui: the punch list was not noted: {why}");
+    }
+}
+
+/// Everything the page of `shift` shows.
+fn page(project: &Path, shift: &Shift, agents: &[Shift]) -> Result<Value, RecordError> {
+    let (checks, review) = shifts::insight(project, shift, agents)?;
+    // Attempts that cannot be read leave the shift readable: its items then show no candidates.
+    let attempts = shifts::competitions(project, shift).unwrap_or_default();
+    let mut body = detail(project, shift, agents, &checks, &review, &attempts);
+    body["carried"] = shifts::carried(project, shift)?
+        .iter()
+        .map(carried_json)
+        .collect();
+    body["checking"] = shifts::checking(project, shift)?.unwrap_or(Value::Null);
+    if let Some(history) = shifts::history(shift)? {
+        body["history"] =
+            history_json(&history, nightshift_application::system::clock::epoch_now());
+    }
+    body["waitingChanges"] = if shift.archive.is_none() {
+        shift_actions::waiting_changes(project, &shift.live_name)
+            .iter()
+            .map(waiting_json)
+            .collect()
+    } else {
+        json!([])
+    };
+    if let Some(branch) = shifts::branch(shift)? {
+        body["branch"] = json!({
+            "name": branch.name,
+            "namedBy": value("BRANCH_NAMED_BY", branch.named_by.key()),
+            "instruction": branch.instruction,
+        });
+    }
+    if let Some(path) = &shift.punch_list {
+        body["punchList"] = json!(path);
+    }
+    tell_running(&mut body, project, shift);
+    if let Some(waits) = open_work(project).waits_of(project, shift) {
+        body["waits"] = json!({ "decisions": waits.decisions, "findings": waits.findings });
+    }
+    Ok(body)
 }
 
 fn receipt(project_id: &str, shift_id: &str, receipt_id: &str) -> Answer {

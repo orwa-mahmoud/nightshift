@@ -550,6 +550,29 @@ pub fn holds(line: &str) -> bool {
     LINES.iter().any(|l| line.starts_with(l.opens))
 }
 
+/// What `said`, the words of the line `name`, gets wrong for what the line sets.
+fn problem(name: &str, sets: Sets, said: &str) -> Option<String> {
+    match sets {
+        Sets::Pick(_) if said.is_empty() => Some(format!("{name} names no entry")),
+        Sets::Kept(_) | Sets::Skills | Sets::Brainstorm | Sets::Evidence | Sets::Review
+            if said.is_empty() =>
+        {
+            Some(format!("{name} names nothing"))
+        }
+        Sets::Checks if Checks::parse(said).is_none() => Some(format!(
+            "{name} must be never, once, at the end, after each item, after every 3 items or every 30 minutes, with any number"
+        )),
+        Sets::Permission if Permission::parse(said).is_none() => {
+            Some(format!("{name} must be allow, deny or {FROM_PROJECT}"))
+        }
+        Sets::Skills => assignment::switches(said).err(),
+        Sets::Brainstorm => brainstorming(said).err(),
+        Sets::Evidence => evidence(said).err(),
+        Sets::Review => review(said).err(),
+        _ => None,
+    }
+}
+
 /// What `lines`, a profile's prose, gets wrong: a line it gives twice or leaves empty, checks that
 /// run at no known time, a permission with a word other than allow, deny or project, skills that
 /// are not a list of switches, or a plan-room answer with words it does not take.
@@ -569,40 +592,7 @@ pub fn problems(lines: &[String]) -> Vec<String> {
         let Some(said) = value(lines, l) else {
             continue;
         };
-        match l.sets {
-            Sets::Pick(_) if said.is_empty() => out.push(format!("{name} names no entry")),
-            Sets::Kept(_) | Sets::Skills | Sets::Brainstorm | Sets::Evidence if said.is_empty() => {
-                out.push(format!("{name} names nothing"));
-            }
-            Sets::Checks if Checks::parse(said).is_none() => out.push(format!(
-                "{name} must be never, once, at the end, after each item, after every 3 items or every 30 minutes, with any number"
-            )),
-            Sets::Permission if Permission::parse(said).is_none() => out.push(format!(
-                "{name} must be allow, deny or {FROM_PROJECT}"
-            )),
-            Sets::Skills => {
-                if let Err(why) = assignment::switches(said) {
-                    out.push(why);
-                }
-            }
-            Sets::Brainstorm => {
-                if let Err(why) = brainstorming(said) {
-                    out.push(why);
-                }
-            }
-            Sets::Evidence => {
-                if let Err(why) = evidence(said) {
-                    out.push(why);
-                }
-            }
-            Sets::Review if said.is_empty() => out.push(format!("{name} names nothing")),
-            Sets::Review => {
-                if let Err(why) = review(said) {
-                    out.push(why);
-                }
-            }
-            _ => {}
-        }
+        out.extend(problem(name, l.sets, said));
     }
     out
 }

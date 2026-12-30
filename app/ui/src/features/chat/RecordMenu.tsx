@@ -12,6 +12,7 @@ import { plainWords } from "@shared/markdown/parse";
 import { usePlans } from "@shared/plans/use-plans";
 import { shiftQuery } from "@shared/records/api";
 import { useReceiptLabel } from "@shared/records/receipt-label";
+import { FIELDSET_RESET } from "@shared/ui/fieldset";
 import { IconFileText } from "@tabler/icons-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -19,9 +20,6 @@ import { useTranslation } from "react-i18next";
 
 /** The tallest the list of records grows before it scrolls. */
 const MENU_HEIGHT = 360;
-
-/** A kind's records are a fieldset for their name, without the box a fieldset draws. */
-const FIELDSET_RESET = { border: 0, margin: 0, padding: 0, minWidth: 0 } as const;
 
 /** One record the menu offers: what it is called, and what attaching it asks for. */
 export interface RecordChoice {

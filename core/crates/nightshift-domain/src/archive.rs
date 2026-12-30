@@ -148,6 +148,19 @@ pub fn links(text: &str, mut repoint: impl FnMut(&str) -> String) -> String {
 /// person or an agent writes holds it.
 const GONE: &str = "\u{0}";
 
+/// `line` with each link that ends in `mark` turned into its own words.
+fn without_marked(line: &str, mark: &str) -> String {
+    let mut line = line.to_owned();
+    while let Some(close) = line.find(mark) {
+        line.replace_range(close..close + mark.len(), "");
+        if let Some(open) = opening(&line[..close]) {
+            let from = open - usize::from(line[..open].ends_with('!'));
+            line.replace_range(from..=open, "");
+        }
+    }
+    line
+}
+
 /// The text with every link whose target is `gone` turned into its own words, and every other one as
 /// written. `None` when it has no such link.
 #[must_use]
@@ -168,19 +181,7 @@ pub fn unlinked(text: &str, mut gone: impl FnMut(&str) -> bool) -> Option<String
         if reference(line).is_some_and(|(_, target, _)| target == GONE) {
             continue;
         }
-        let mut line = line.to_owned();
-        while let Some(close) = line.find(&mark) {
-            line.replace_range(close..close + mark.len(), "");
-            if let Some(open) = opening(&line[..close]) {
-                let from = if line[..open].ends_with('!') {
-                    open - 1
-                } else {
-                    open
-                };
-                line.replace_range(from..=open, "");
-            }
-        }
-        out.push_str(&line);
+        out.push_str(&without_marked(line, &mark));
         out.push('\n');
     }
     if !text.ends_with('\n') {

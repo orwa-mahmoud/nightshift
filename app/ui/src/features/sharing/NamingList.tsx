@@ -2,8 +2,16 @@ import type { NamingRecord } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
 import { Button } from "@mantine/core";
 import type { Where } from "@shared/ui/parts";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { RecordChoice } from "./RecordChoice";
+import { type FoundRecord, RecordChoice } from "./RecordChoice";
+
+/** What can be done with the chosen records. */
+const actionsFor = (label: string, busy: boolean, onClean: (paths: readonly string[]) => void) => (picked: readonly FoundRecord[]): ReactNode => (
+  <Button size="xs" loading={busy} disabled={picked.length === 0} onClick={() => { onClean(picked.map(({ path }) => path)); }}>
+    {label}
+  </Button>
+);
 
 /** What names the person's computer in the records others get, and the person's choice of which to clean. Nothing shows when none does. */
 export const NamingList = ({ naming, where, busy, onClean }: Readonly<{ naming: readonly NamingRecord[]; where: Where; busy: boolean; onClean: (paths: readonly string[]) => void }>) => {
@@ -19,11 +27,7 @@ export const NamingList = ({ naming, where, busy, onClean }: Readonly<{ naming: 
       choose={(path) => t("sharing.naming.choose", { path })}
       where={where}
       testId="sharing-naming"
-      actions={(picked) => (
-        <Button size="xs" loading={busy} disabled={picked.length === 0} onClick={() => { onClean(picked.map(({ path }) => path)); }}>
-          {t("sharing.naming.clean")}
-        </Button>
-      )}
+      actions={actionsFor(t("sharing.naming.clean"), busy, onClean)}
     />
   );
 };

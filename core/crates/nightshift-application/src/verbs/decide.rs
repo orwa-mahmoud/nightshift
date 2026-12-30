@@ -204,6 +204,15 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
+/// The answer `status` with the note given beside it, as the question for the yes says it.
+fn in_words(status: &str, note: &str) -> String {
+    if note.is_empty() {
+        status.to_owned()
+    } else {
+        format!("{status}, {note}")
+    }
+}
+
 /// Give the decision the answer asked for, and tell the shift that waits for it.
 fn give(c: &Call) -> Result<(), u8> {
     let status = asked(c)?;
@@ -268,11 +277,7 @@ fn give(c: &Call) -> Result<(), u8> {
     let drafted = status == ask::PUT_OFF || (c.answer == "reject" && c.draft && finished);
     list_again(&pages_site, &file, drafted)?;
     println!("ok answer {status} {} by {by}", c.id);
-    let said = if note.is_empty() {
-        status.to_owned()
-    } else {
-        format!("{status}, {note}")
-    };
+    let said = in_words(status, &note);
     ask_yes(&project, pending.as_ref(), &format!("“{title}”: {said}"));
     if c.answer == "reject" && finished && !placed {
         println!(

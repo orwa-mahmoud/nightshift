@@ -519,20 +519,19 @@ fn tighten_now(site: &Site, stored: Freeze, write: bool) -> Freeze {
         return stored;
     };
     let next = tighten(&stored, &project);
-    if next == stored {
-        return stored;
+    if next == stored || !write {
+        return next;
     }
-    if write {
-        if let Ok(_held) = hold(site) {
-            if let Some(again) = stored_unlocked(site) {
-                let next = tighten(&again, &project);
-                if next != again {
-                    if let Err(why) = write_freeze_held(site, &next) {
-                        eprintln!("ns: the new ban holds, and was not kept with the shift's settings: {why}");
-                    }
-                }
-                return next;
-            }
+    let Ok(_held) = hold(site) else {
+        return next;
+    };
+    let Some(again) = stored_unlocked(site) else {
+        return next;
+    };
+    let next = tighten(&again, &project);
+    if next != again {
+        if let Err(why) = write_freeze_held(site, &next) {
+            eprintln!("ns: the new ban holds, and was not kept with the shift's settings: {why}");
         }
     }
     next

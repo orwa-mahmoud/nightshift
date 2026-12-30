@@ -480,6 +480,58 @@ fn named_seats<'a>(site: &Site, loose: &[u32], seats: &'a [Seat]) -> BTreeMap<u3
         .collect()
 }
 
+/// Puts the process `one` on record, or adds it to the record of the command that started it. One that is
+/// on record already stays as it is.
+fn note_process(
+    site: &Site,
+    one: &Found<'_>,
+    seat: &Seat,
+    known: &mut Vec<Helper>,
+    items: &[Item],
+    now: i64,
+) -> io::Result<()> {
+    let start = process::start_time(&one.row.pid.to_string());
+    let is_it = |helper: &Helper| {
+        helper
+            .process
+            .as_ref()
+            .is_some_and(|(pid, was)| *pid == one.row.pid && *was == start)
+    };
+    if start.is_empty() || known.iter().any(is_it) {
+        return Ok(());
+    }
+    let from = now - one.row.age.unwrap_or(0);
+    let process = Some((one.row.pid, start.clone()));
+    // The command that started it may be on record already.
+    let asked = known.iter_mut().find(|helper| {
+        helper.noticed == Noticed::Command
+            && helper.process.is_none()
+            && helper.host == one.asked.host
+            && (helper.from - BEFORE..=helper.to.unwrap_or(now) + AFTER).contains(&from)
+    });
+    if let Some(helper) = asked {
+        (helper.process, helper.to, helper.ended) = (process, None, None);
+        return keep(site, helper);
+    }
+    let helper = Helper {
+        key: format!("p-{}-{from}", one.row.pid),
+        noticed: Noticed::Process,
+        host: one.asked.host.clone(),
+        model: one.asked.model.clone(),
+        name: None,
+        task: one.asked.asked.as_deref().and_then(task_line),
+        item: seat.item.clone().or_else(|| named(one.line, items)),
+        from,
+        to: None,
+        ended: None,
+        tokens: None,
+        process,
+    };
+    keep(site, &helper)?;
+    known.push(helper);
+    Ok(())
+}
+
 /// Puts each agent whose process is seen on record, and ends the records of those that are gone.
 fn look_at_processes(site: &Site) -> io::Result<()> {
     let site = &site.listing_processes_once();
@@ -511,46 +563,7 @@ fn look_at_processes(site: &Site) -> io::Result<()> {
     let items = items(site);
     let now = epoch_now();
     for (one, seat) in mine {
-        let start = process::start_time(&one.row.pid.to_string());
-        let is_it = |helper: &Helper| {
-            helper
-                .process
-                .as_ref()
-                .is_some_and(|(pid, was)| *pid == one.row.pid && *was == start)
-        };
-        if start.is_empty() || known.iter().any(is_it) {
-            continue;
-        }
-        let from = now - one.row.age.unwrap_or(0);
-        let process = Some((one.row.pid, start.clone()));
-        // The command that started it may be on record already.
-        let asked = known.iter_mut().find(|helper| {
-            helper.noticed == Noticed::Command
-                && helper.process.is_none()
-                && helper.host == one.asked.host
-                && (helper.from - BEFORE..=helper.to.unwrap_or(now) + AFTER).contains(&from)
-        });
-        if let Some(helper) = asked {
-            (helper.process, helper.to, helper.ended) = (process, None, None);
-            keep(site, helper)?;
-            continue;
-        }
-        let helper = Helper {
-            key: format!("p-{}-{from}", one.row.pid),
-            noticed: Noticed::Process,
-            host: one.asked.host.clone(),
-            model: one.asked.model.clone(),
-            name: None,
-            task: one.asked.asked.as_deref().and_then(task_line),
-            item: seat.item.clone().or_else(|| named(one.line, &items)),
-            from,
-            to: None,
-            ended: None,
-            tokens: None,
-            process,
-        };
-        keep(site, &helper)?;
-        known.push(helper);
+        note_process(site, one, seat, &mut known, &items, now)?;
     }
     for helper in known.iter().filter(|helper| helper.to.is_none()) {
         if is_gone(site, helper) {
@@ -583,38 +596,49 @@ fn look_at_subagents(site: &Site) -> io::Result<()> {
         .collect();
     let items = items(site);
     for seat in seats(site) {
-        let Some(host) = recorded_host(&seat.run) else {
+        note_subagents(site, &seat, since, &known, &items)?;
+    }
+    Ok(())
+}
+
+/// Puts the subagents of the conversation of `seat` on record; `known` are those on record already.
+fn note_subagents(
+    site: &Site,
+    seat: &Seat,
+    since: i64,
+    known: &BTreeMap<String, Helper>,
+    items: &[Item],
+) -> io::Result<()> {
+    let Some(host) = recorded_host(&seat.run) else {
+        return Ok(());
+    };
+    let Some(transcript) = turn::transcript(&seat.run, &seat.session) else {
+        return Ok(());
+    };
+    let told = subagent_work::answered_for(site, &transcript);
+    for file in usage::subagents(&transcript) {
+        let written = fs::written_at(&file).unwrap_or(0);
+        let Some(id) = file.file_stem() else {
             continue;
         };
-        let Some(transcript) = turn::transcript(&seat.run, &seat.session) else {
+        let key = format!("s-{}", plain(&id.to_string_lossy()));
+        let before = known.get(&key);
+        let is_settled = before
+            .and_then(|helper| helper.to)
+            .is_some_and(|to| written <= to);
+        if told.contains_key(&file) {
+            // It was seen before the shift was told whose work it does.
+            if before.is_some() {
+                drop_record(site, &key)?;
+            }
             continue;
-        };
-        let told = subagent_work::answered_for(site, &transcript);
-        for file in usage::subagents(&transcript) {
-            let written = fs::written_at(&file).unwrap_or(0);
-            let Some(id) = file.file_stem() else {
-                continue;
-            };
-            let key = format!("s-{}", plain(&id.to_string_lossy()));
-            let before = known.get(&key);
-            let is_settled = before
-                .and_then(|helper| helper.to)
-                .is_some_and(|to| written <= to);
-            if told.contains_key(&file) {
-                // It was seen before the shift was told whose work it does.
-                if before.is_some() {
-                    drop_record(site, &key)?;
-                }
-                continue;
-            }
-            if written < since || is_settled {
-                continue;
-            }
-            if let Some(helper) = read_subagent(site, &seat, &host, &file, key, &items) {
-                if before != Some(&helper) {
-                    keep(site, &helper)?;
-                }
-            }
+        }
+        if written < since || is_settled {
+            continue;
+        }
+        let read = read_subagent(site, seat, &host, &file, key, items);
+        if let Some(helper) = read.filter(|helper| before != Some(helper)) {
+            keep(site, &helper)?;
         }
     }
     Ok(())

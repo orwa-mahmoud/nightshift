@@ -707,6 +707,40 @@ pub fn without_conversation_ids(command: &mut Command) {
     }
 }
 
+/// Runs the core, with `stdin` when the test gives one.
+fn run_core(command: &mut Command, stdin: Option<&[u8]>) -> crate::recorded::Ran {
+    use std::io::Write as _;
+    // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,
+    // on any machine, unless a test names its own.
+    if !command
+        .get_envs()
+        .any(|(k, _)| k == std::ffi::OsStr::new("TZ"))
+    {
+        command.env("TZ", RECORDED_ZONE);
+    }
+    command
+        .stdin(if stdin.is_some() {
+            std::process::Stdio::piped()
+        } else {
+            std::process::Stdio::null()
+        })
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = command.spawn().expect("the command runs");
+    if let Some(input) = stdin {
+        let written = child.stdin.take().expect("stdin is piped").write_all(input);
+        // A command that refuses before reading its input closes the pipe; that is its answer.
+        if let Err(e) = written {
+            assert!(
+                e.kind() == std::io::ErrorKind::BrokenPipe,
+                "the input is written: {e}"
+            );
+        }
+    }
+    let out = child.wait_with_output().expect("the command ends");
+    crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))
+}
+
 pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
     git_identity();
     without_worker_marks(&mut command);
@@ -719,36 +753,7 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
     });
     let project = command.get_current_dir().map(Path::to_path_buf);
     let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
-        use std::io::Write as _;
-        // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,
-        // on any machine, unless a test names its own.
-        if !command
-            .get_envs()
-            .any(|(k, _)| k == std::ffi::OsStr::new("TZ"))
-        {
-            command.env("TZ", RECORDED_ZONE);
-        }
-        command
-            .stdin(if stdin.is_some() {
-                std::process::Stdio::piped()
-            } else {
-                std::process::Stdio::null()
-            })
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
-        let mut child = command.spawn().expect("the command runs");
-        if let Some(input) = stdin {
-            let written = child.stdin.take().expect("stdin is piped").write_all(input);
-            // A command that refuses before reading its input closes the pipe; that is its answer.
-            if let Err(e) = written {
-                assert!(
-                    e.kind() == std::io::ErrorKind::BrokenPipe,
-                    "the input is written: {e}"
-                );
-            }
-        }
-        let out = child.wait_with_output().expect("the command ends");
-        crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))
+        run_core(&mut command, stdin)
     } else {
         crate::recorded::shell_with_input(&mut command, stdin)
     };

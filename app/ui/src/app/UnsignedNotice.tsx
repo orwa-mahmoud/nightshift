@@ -12,7 +12,7 @@ export const UnsignedNotice = () => {
   const reason = useUnsigned();
   if (reason === null) return null;
   return (
-    <div className={classNames(surfaces.solid, classes.notice)} role="status" data-testid="unsigned-notice">
+    <output className={classNames(surfaces.solid, classes.notice)} data-testid="unsigned-notice">
       <IconSignatureOff size={22} className={classes.icon} aria-hidden />
       <div>
         <Text fw={600} size="sm">
@@ -24,6 +24,6 @@ export const UnsignedNotice = () => {
         </Text>
       </div>
       <CloseButton size="sm" aria-label={t("actions.close")} onClick={forgetUnsigned} />
-    </div>
+    </output>
   );
 };

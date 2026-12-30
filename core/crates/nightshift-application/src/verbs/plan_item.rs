@@ -90,6 +90,11 @@ fn parse(args: &[String]) -> Result<Args, Die> {
         }
         i += 1;
     }
+    checked(a)
+}
+
+/// `a` when it names an item, where it is and where it goes, and nothing that does not fit together.
+fn checked(mut a: Args) -> Result<Args, Die> {
     for (value, flag) in [
         (&a.project, "--project"),
         (&a.id, "an item id"),

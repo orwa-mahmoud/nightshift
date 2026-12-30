@@ -46,42 +46,48 @@ pub(super) fn tell_now(project: &Path, shifts: &mut [Shift], processes: &Process
         }
     };
     for shift in asked {
-        let own = site.for_shift(&shift.live_name);
-        if shift.state != ShiftState::Armed {
-            shift.stopping = leaving::staying(&own);
-            for one in &mut shift.stopping {
-                one.agent = one
-                    .agent
-                    .take()
-                    .map(|name| ids.get(&name).cloned().unwrap_or(name));
-            }
+        tell_one(&site, shift, &ids);
+    }
+}
+
+/// Says it of one `shift`; `ids` names each live shift and agent by its folder.
+fn tell_one(site: &Site, shift: &mut Shift, ids: &BTreeMap<String, String>) {
+    let own = site.for_shift(&shift.live_name);
+    let is_armed = shift.state == ShiftState::Armed;
+    if !is_armed {
+        shift.stopping = leaving::staying(&own);
+        for one in &mut shift.stopping {
+            one.agent = one
+                .agent
+                .take()
+                .map(|name| ids.get(&name).cloned().unwrap_or(name));
         }
-        if let Role::Agent(_) = shift.role {
-            if shift.state != ShiftState::Armed {
-                continue;
-            }
-            shift.gone = agents::gone_why(&site, &shift.live_name);
+    }
+    match (is_armed, matches!(shift.role, Role::Agent(_))) {
+        (true, true) => {
+            shift.gone = agents::gone_why(site, &shift.live_name);
             shift.idle_since = idle_since(&own, shift.gone.is_some());
             shift.count_in_hand(gate_usage::in_hand(&own));
-            continue;
         }
-        if shift.state != ShiftState::Armed {
-            if !shift.is_ticked_off() {
-                continue;
-            }
+        (true, false) => tell_coordinator(&own, shift),
+        (false, false) if shift.is_ticked_off() => {
             let lacking = shift_history::lacking_evidence(&own);
             shift.evidence_missing = lacking.into_iter().map(|item| item.label).collect();
-            continue;
         }
-        shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
-        shift.in_hand = active::at_work(&own);
-        let beside = computer_use::beside_coordinator(&own);
-        shift.subagents = beside.untold();
-        if !beside.any_helper() && !agent_works(&own, &shift.live_name) {
-            shift.idle_since = idle_since(&own, shift.gone.is_some());
-        }
-        shift.count_in_hand(gate_usage::all_in_hand(&own));
+        (false, _) => {}
     }
+}
+
+/// Says of the armed `shift`, whose site is `own`, how its Coordinator stands.
+fn tell_coordinator(own: &Site, shift: &mut Shift) {
+    shift.gone = agents::coordinator_gone(own).then_some(Why::Crashed);
+    shift.in_hand = active::at_work(own);
+    let beside = computer_use::beside_coordinator(own);
+    shift.subagents = beside.untold();
+    if !beside.any_helper() && !agent_works(own, &shift.live_name) {
+        shift.idle_since = idle_since(own, shift.gone.is_some());
+    }
+    shift.count_in_hand(gate_usage::all_in_hand(own));
 }
 
 /// Whether an agent of the shift `name` is at work.

@@ -101,10 +101,16 @@ const coordinatorDesk = (floor: LiveFloor, coordinator: FloorWorker, current: st
   return latest?.itemId ?? LEAD_DESK;
 };
 
+/** The desk of `worker`; null for one that has none. */
+const deskOf = (floor: LiveFloor, worker: FloorWorker, current: string | undefined): string | null => {
+  if (worker.id === COORDINATOR) return coordinatorDesk(floor, worker, current);
+  return worker.itemId ?? (worker.role === HELPER ? LEAD_DESK : null);
+};
+
 /** Everyone with a chair at this moment, a helper whose item is not known at the coordinator's own desk, in the order they choose it, whatever order the records came in. */
 const sittersOf = (floor: LiveFloor, current: string | undefined): readonly Sitter[] => {
   const sitters = [...floor.workers.values()].flatMap((worker): readonly Sitter[] => {
-    const deskId = worker.id === COORDINATOR ? coordinatorDesk(floor, worker, current) : (worker.itemId ?? (worker.role === HELPER ? LEAD_DESK : null));
+    const deskId = deskOf(floor, worker, current);
     return worker.state === WORKER_STATES.away || deskId === null ? [] : [{ workerId: worker.id, deskId, role: worker.role, number: worker.number, gone: false }];
   });
   const gone = [...floor.stations.values()].flatMap(({ left }): readonly Sitter[] =>

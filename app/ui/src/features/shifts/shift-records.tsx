@@ -290,6 +290,9 @@ interface SnagsProps {
   readonly onLayout?: (view: string) => void;
 }
 
+/** The file a snag is written in, to open. */
+const fileCell = (projectId: string) => ({ path }: SnagEntry): ReactNode => <OpenFileLink projectId={projectId} path={path} />;
+
 /** The snags a shift logged, as cards or as a table. */
 export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: Readonly<SnagsProps>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -306,7 +309,7 @@ export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: 
       { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => (entry.disposition === null ? t("findingCard.open") : plainWords(entry.disposition)), 160) },
       shared.created({ at: (entry) => entry.day, cell: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) }),
       { key: "items", header: t("sections.items"), accessor: itemsOf },
-      { key: "file", header: t("listColumns.file"), accessor: (entry) => <OpenFileLink projectId={projectId} path={entry.path} /> },
+      { key: "file", header: t("listColumns.file"), accessor: fileCell(projectId) },
     ],
     [format, links, itemsOf, projectId, shared, t],
   );

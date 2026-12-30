@@ -2,9 +2,23 @@ import type { SecretFind, SecretRecord } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
 import { Button } from "@mantine/core";
 import type { Where } from "@shared/ui/parts";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { RecordChoice } from "./RecordChoice";
+import { type FoundRecord, RecordChoice } from "./RecordChoice";
 import { TakeOutOfGit } from "./TakeOutOfGit";
+
+/** What can be done with the chosen records: only those Nightshift may write again are cleaned. */
+const actionsFor = ({ projectId, label, busy, onClean }: Readonly<{ projectId: string; label: string; busy: boolean; onClean: (paths: readonly string[]) => void }>) => (picked: readonly FoundRecord[]): ReactNode => {
+  const written = picked.filter(({ fixed }) => fixed === null);
+  return (
+    <>
+      <Button size="xs" loading={busy} disabled={written.length === 0} onClick={() => { onClean(written.map(({ path }) => path)); }}>
+        {label}
+      </Button>
+      <TakeOutOfGit projectId={projectId} files={picked.map(({ path }) => path)} />
+    </>
+  );
+};
 
 /** The records others get whose text seems to hold a password, key or token, each find by its kind and line and never its value, with what the person can do about the chosen ones. */
 export const SecretList = ({ projectId, secrets, where, busy, onClean }: Readonly<{ projectId: string; secrets: readonly SecretRecord[]; where: Where; busy: boolean; onClean: (paths: readonly string[]) => void }>) => {
@@ -20,17 +34,7 @@ export const SecretList = ({ projectId, secrets, where, busy, onClean }: Readonl
       choose={(path) => t("sharing.secrets.choose", { path })}
       where={where}
       testId="sharing-secret"
-      actions={(picked) => {
-        const written = picked.filter(({ fixed }) => fixed === null);
-        return (
-          <>
-            <Button size="xs" loading={busy} disabled={written.length === 0} onClick={() => { onClean(written.map(({ path }) => path)); }}>
-              {t("sharing.secrets.clean")}
-            </Button>
-            <TakeOutOfGit projectId={projectId} files={picked.map(({ path }) => path)} />
-          </>
-        );
-      }}
+      actions={actionsFor({ projectId, label: t("sharing.secrets.clean"), busy, onClean })}
     />
   );
 };

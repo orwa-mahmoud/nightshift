@@ -204,6 +204,19 @@ fn worked_by(site: &Site, dir: &Path) -> Result<Held, String> {
     })
 }
 
+/// Reads the layers of a shift that holds no copy of its settings into `held`; `own` is its own file.
+fn read_layers(site: &Site, own: Option<&Path>, held: &mut Held) -> Result<(), String> {
+    let shared = site.path("rules");
+    for file in rules_loader::layers(site)? {
+        if Some(file.as_path()) == own {
+            held.own = rule_change::document(&file)?;
+        } else if Some(&file) != shared.as_ref() {
+            held.between.push(rule_change::document(&file)?);
+        }
+    }
+    Ok(())
+}
+
 /// The rules `place` is read from; `site` is the one [`site_of`] gives for it.
 fn held(site: &Site, place: &Place) -> Result<Held, String> {
     if let Place::Over(dir) = place {
@@ -225,14 +238,7 @@ fn held(site: &Site, place: &Place) -> Result<Held, String> {
             held.project.clone_from(&freeze.rules);
             held.freeze = Some(freeze);
         } else {
-            let shared = site.path("rules");
-            for file in rules_loader::layers(site)? {
-                if Some(&file) == own.as_ref() {
-                    held.own = rule_change::document(&file)?;
-                } else if Some(&file) != shared.as_ref() {
-                    held.between.push(rule_change::document(&file)?);
-                }
-            }
+            read_layers(site, own.as_deref(), &mut held)?;
         }
         held.policy = policy(site.path("shift-policy"));
     }

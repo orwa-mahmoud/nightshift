@@ -145,66 +145,13 @@ impl AcpAgent {
     }
 
     fn handshake(self: &Arc<Self>) {
-        let l = &self.launch;
-        let cwd = self.folder().to_string_lossy();
-        let opened = (|| -> Result<(String, Value), String> {
-            let initialized = self.call("initialize", &acp::initialize_params(self.host))?;
-            self.takes_images
-                .store(acp::takes_images(&initialized), Ordering::SeqCst);
-            let servers = if self.reviewer() {
-                json!([])
-            } else {
-                acp::mcp_servers(&l.server, &l.mcp_url, &l.token)
-            };
-            let params = acp::session_params(
-                self.host,
-                &cwd,
-                &servers,
-                l.resume.as_deref(),
-                &l.instructions,
-            );
-            let reply = self.call(acp::open_method(self.host, l.resume.is_some()), &params)?;
-            let id = match self.host {
-                Host::Cursor => l.resume.clone().or_else(|| acp::session_id(&reply)),
-                Host::Antigravity => acp::session_id(&reply),
-            };
-            let id = id.ok_or_else(|| format!("{} did not name the conversation", self.name()))?;
-            Ok((id, reply))
-        })();
-        match opened {
-            Ok((id, reply)) => {
-                lock(&self.state).session = Some(id.clone());
-                (self.hooks.host_session)(id.clone());
-                if let Some(model) = &l.model {
-                    let value = acp::session_model(&reply, model).unwrap_or_else(|| model.clone());
-                    if let Err(e) = self.call(
-                        "session/set_model",
-                        &json!({ "sessionId": id, "modelId": value }),
-                    ) {
-                        (self.hooks.event)(Event::Error(format!(
-                            "{} kept its current model, not {model}: {e}",
-                            self.name()
-                        )));
-                    }
-                }
-                if self.reviewer() && self.host == Host::Cursor {
-                    if let Err(e) = self.call("session/set_mode", &acp::ask_mode_params(&id)) {
-                        (self.hooks.event)(Event::Error(format!(
-                            "{} could not read only: {e}",
-                            self.name()
-                        )));
-                        self.proc.control.terminate();
-                        return;
-                    }
-                }
-                lock(&self.state).open = true;
-                self.pump();
-            }
+        match self.open_conversation() {
+            Ok((id, reply)) => self.opened(&id, &reply),
             Err(e) if self.held_back() => {
                 eprintln!("ns ui: {} refused to start a turn: {e}", self.name());
                 self.refused_turn();
             }
-            Err(e) if l.resume.is_some() && acp::conversation_gone(self.host, &e) => {
+            Err(e) if self.launch.resume.is_some() && acp::conversation_gone(self.host, &e) => {
                 (self.hooks.gone)();
             }
             Err(e) if !self.proc.has_exited() => {
@@ -219,6 +166,65 @@ impl AcpAgent {
                 eprintln!("ns ui: {} stopped while starting a turn: {e}", self.name());
             }
         }
+    }
+
+    /// Opens the conversation, or goes on with the one named: its id, and what the agent answered.
+    fn open_conversation(&self) -> Result<(String, Value), String> {
+        let l = &self.launch;
+        let cwd = self.folder().to_string_lossy();
+        let initialized = self.call("initialize", &acp::initialize_params(self.host))?;
+        self.takes_images
+            .store(acp::takes_images(&initialized), Ordering::SeqCst);
+        let servers = if self.reviewer() {
+            json!([])
+        } else {
+            acp::mcp_servers(&l.server, &l.mcp_url, &l.token)
+        };
+        let params = acp::session_params(
+            self.host,
+            &cwd,
+            &servers,
+            l.resume.as_deref(),
+            &l.instructions,
+        );
+        let reply = self.call(acp::open_method(self.host, l.resume.is_some()), &params)?;
+        let id = match self.host {
+            Host::Cursor => l.resume.clone().or_else(|| acp::session_id(&reply)),
+            Host::Antigravity => acp::session_id(&reply),
+        };
+        let id = id.ok_or_else(|| format!("{} did not name the conversation", self.name()))?;
+        Ok((id, reply))
+    }
+
+    /// Sets the model and the mode of the conversation `id`, then sends what waits. One that must only
+    /// read and cannot be held to it is ended.
+    fn opened(self: &Arc<Self>, id: &str, reply: &Value) {
+        lock(&self.state).session = Some(id.to_owned());
+        (self.hooks.host_session)(id.to_owned());
+        if let Some(model) = &self.launch.model {
+            let value = acp::session_model(reply, model).unwrap_or_else(|| model.clone());
+            if let Err(e) = self.call(
+                "session/set_model",
+                &json!({ "sessionId": id, "modelId": value }),
+            ) {
+                (self.hooks.event)(Event::Error(format!(
+                    "{} kept its current model, not {model}: {e}",
+                    self.name()
+                )));
+            }
+        }
+        if self.reviewer() && self.host == Host::Cursor {
+            if let Err(e) = self.call("session/set_mode", &acp::ask_mode_params(id)) {
+                (self.hooks.event)(Event::Error(format!(
+                    "{} could not read only: {e}",
+                    self.name()
+                )));
+                self.proc.control.terminate();
+                return;
+            }
+        }
+        lock(&self.state).open = true;
+        self.pump();
     }
 
     /// What an error asks of the person before the agent can go on; `None` for any other error.

@@ -989,6 +989,34 @@ pub struct ListChange {
     pub label: String,
 }
 
+/// The items in both views whose place among those the two share is another one now.
+fn moved(
+    items: &[(String, String, String)],
+    after_keys: &[String],
+    seen: &[String],
+) -> Vec<ListChange> {
+    let before_shared: Vec<&String> = items
+        .iter()
+        .map(|(key, _, _)| key)
+        .filter(|key| after_keys.contains(key))
+        .collect();
+    let after_shared: Vec<&String> = after_keys
+        .iter()
+        .filter(|key| items.iter().any(|(was, _, _)| was == *key))
+        .collect();
+    let place = |keys: &[&String], key: &String| keys.iter().position(|k| *k == key);
+    items
+        .iter()
+        .filter(|(key, _, _)| seen.contains(key))
+        .filter(|(key, _, _)| place(&before_shared, key) != place(&after_shared, key))
+        .map(|(key, label, _)| ListChange {
+            kind: "moved".to_owned(),
+            key: key.clone(),
+            label: label.clone(),
+        })
+        .collect()
+}
+
 /// What moved between two views: `contract`, or `added`, `removed`, `reworded` or `moved` with
 /// the item, items in the later list's order, then the removed ones. An item is the same item by
 /// its key, or by its label when its id was added or dropped. A reorder of items whose bodies
@@ -1030,29 +1058,7 @@ pub fn list_changes(before: &[String], after: &[String]) -> Vec<ListChange> {
             _ => {}
         }
     }
-    let before_shared: Vec<&str> = items
-        .iter()
-        .map(|(key, _, _)| key.as_str())
-        .filter(|key| after_keys.iter().any(|k| k == key))
-        .collect();
-    let after_shared: Vec<&str> = after_keys
-        .iter()
-        .map(String::as_str)
-        .filter(|key| items.iter().any(|i| i.0 == *key))
-        .collect();
-    if before_shared != after_shared {
-        for (key, label, _) in items.iter().filter(|(key, _, _)| seen.contains(key)) {
-            let was = before_shared.iter().position(|k| *k == key);
-            let now = after_shared.iter().position(|k| *k == key);
-            if was != now {
-                out.push(ListChange {
-                    kind: "moved".to_owned(),
-                    key: key.clone(),
-                    label: label.clone(),
-                });
-            }
-        }
-    }
+    out.extend(moved(&items, &after_keys, &seen));
     for (key, label, _) in &items {
         if !seen.contains(key) {
             out.push(ListChange {
@@ -1148,44 +1154,33 @@ pub fn unread_items(text: &str) -> Vec<&str> {
 /// open, the words of the first of those. Empty when none is open.
 #[must_use]
 pub fn first_open(text: &str) -> String {
-    let inside = || {
-        let lines: Vec<&str> = items_section(text).collect();
-        let mut at = 0;
-        while at < lines.len() {
-            if is_item(lines[at]) {
-                let closed = closed_below(&lines, at);
-                let end = at
-                    + 1
-                    + lines[at + 1..]
-                        .iter()
-                        .take_while(|line| is_inside(line))
-                        .count();
-                if !closed {
-                    if let Some((_, words)) = lines[at..end]
-                        .iter()
-                        .find(|line| open_box(line) && !is_blank_box(line))
-                        .and_then(|line| line.split_once(']'))
-                    {
-                        return without_id(words).trim().to_owned();
-                    }
-                }
-                at = end;
-                continue;
-            }
-            if open_box(lines[at]) && !is_blank_box(lines[at]) {
-                return lines[at]
-                    .split_once(']')
-                    .map_or_default(|(_, words)| without_id(words).trim().to_owned());
-            }
-            at += 1;
-        }
-        String::new()
-    };
     items(text)
         .into_iter()
         .enumerate()
         .find(|(nth, i)| item_is_open_work(text, *nth, i))
-        .map_or_else(inside, |(_, i)| i.label)
+        .map_or_else(|| first_open_inside(text), |(_, i)| i.label)
+}
+
+/// The words of the first open box below an item that is not closed, or in no item. Empty when none is
+/// open.
+fn first_open_inside(text: &str) -> String {
+    let lines: Vec<&str> = items_section(text).collect();
+    let mut at = 0;
+    while at < lines.len() {
+        let is_own = is_item(lines[at]);
+        let below = lines[at + 1..].iter().take_while(|line| is_inside(line));
+        let end = at + 1 + if is_own { below.count() } else { 0 };
+        let first = lines[at..end]
+            .iter()
+            .find(|line| open_box(line) && !is_blank_box(line))
+            .filter(|_| !is_own || !closed_below(&lines, at))
+            .and_then(|line| line.split_once(']'));
+        if let Some((_, words)) = first {
+            return without_id(words).trim().to_owned();
+        }
+        at = end;
+    }
+    String::new()
 }
 
 /// The open boxes of a list whose `## Items` heading is missing or written another way, so that none

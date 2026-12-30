@@ -139,6 +139,26 @@ fn offers(site: &Site) {
     profiles(site);
 }
 
+/// The plan room's questions the profile `held` answers already, one line each.
+fn say_answers(held: &nightshift_domain::profile::Profile) {
+    if !held.skills.is_empty() {
+        let words = nightshift_domain::assignment::Assignment {
+            skills: held.skills.clone(),
+            ..nightshift_domain::assignment::Assignment::default()
+        };
+        println!("skills: {words}");
+    }
+    if let Some(said) = &held.brainstorming {
+        println!("brainstorming: {said}");
+    }
+    if let Some(evidence) = &held.evidence {
+        println!("evidence: {}", evidence.words);
+    }
+    if let Some(review) = &held.review {
+        println!("review: {}", review.words);
+    }
+}
+
 /// The profiles a new plan can choose, one line each with the project's marked, when the catalog
 /// holds more than one: with one, there is nothing to ask.
 fn profiles(site: &Site) {
@@ -161,22 +181,7 @@ fn profiles(site: &Site) {
             continue;
         }
         if let Ok((_, held)) = profile::read(site, &entry.key) {
-            if !held.skills.is_empty() {
-                let words = nightshift_domain::assignment::Assignment {
-                    skills: held.skills.clone(),
-                    ..nightshift_domain::assignment::Assignment::default()
-                };
-                println!("skills: {words}");
-            }
-            if let Some(said) = &held.brainstorming {
-                println!("brainstorming: {said}");
-            }
-            if let Some(evidence) = &held.evidence {
-                println!("evidence: {}", evidence.words);
-            }
-            if let Some(review) = &held.review {
-                println!("review: {}", review.words);
-            }
+            say_answers(&held);
         }
     }
 }

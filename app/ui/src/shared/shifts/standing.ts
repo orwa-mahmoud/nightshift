@@ -55,7 +55,8 @@ export const standingOf = (shift: Counted & Pick<ShiftSummary, "gone">): Standin
 /** The words key of a standing: an agent works, ends, is stopped or left for a reason, while a shift runs, pauses or finishes. */
 export const standingKey = (shift: Counted & Pick<ShiftSummary, "gone">): `state.${Standing}` | `agentState.${ShiftState | typeof STOPPING}` | `floor.left.${LeaveReason}` => {
   if (shift.role === AGENT_ROLES.coordinator) return `state.${standingOf(shift)}`;
-  return shift.gone === undefined ? `agentState.${isStopping(shift) ? STOPPING : shift.state}` : `floor.left.${shift.gone}`;
+  if (shift.gone !== undefined) return `floor.left.${shift.gone}`;
+  return `agentState.${isStopping(shift) ? STOPPING : shift.state}`;
 };
 
 export const STANDING_COLOURS: Readonly<Record<Standing, string>> = {

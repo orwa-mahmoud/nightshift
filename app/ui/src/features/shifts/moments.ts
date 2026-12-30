@@ -28,9 +28,9 @@ const KIND_MARKS: Readonly<Record<TimelineKind, Mark>> = {
   [TIMELINE_KINDS.decisionAnswered]: { colour: "grape", icon: IconMessageCheck },
   [TIMELINE_KINDS.clockOut]: { colour: "gray", icon: IconFlag },
 };
-const LIST_CHANGES: readonly TimelineKind[] = [TIMELINE_KINDS.itemAdded, TIMELINE_KINDS.itemChanged, TIMELINE_KINDS.itemMoved, TIMELINE_KINDS.itemRemoved];
+const LIST_CHANGES: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemAdded, TIMELINE_KINDS.itemChanged, TIMELINE_KINDS.itemMoved, TIMELINE_KINDS.itemRemoved]);
 /** Whether a moment is a change of the shift's list, whose own words are who made it. */
-export const isListChange = (kind: TimelineKind): boolean => LIST_CHANGES.includes(kind);
+export const isListChange = (kind: TimelineKind): boolean => LIST_CHANGES.has(kind);
 
 /** An agent that left its item before it was done, by why it left. */
 const LEFT_MARKS: Readonly<Record<LeaveReason, Mark>> = {

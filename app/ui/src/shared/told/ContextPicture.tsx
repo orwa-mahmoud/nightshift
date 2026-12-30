@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import { useFormat } from "@shared/format";
+import { FIELDSET_RESET } from "@shared/ui/fieldset";
 import { Folded } from "@shared/ui/Folded";
 import { useTranslation } from "react-i18next";
 import classes from "./context-picture.module.css";
@@ -85,9 +86,9 @@ export const ContextPicture = ({ entries, onOpen, onKind }: PictureProps) => {
         {Object.values(HOLDS).map((hold) => <HoldLine key={hold} hold={hold} entries={entries.filter((entry) => holdOf(entry) === hold)} />)}
       </div>
       {total > 0 && (
-        <div ref={ref} className={classes.picture} role="group" aria-label={t("picture.label")}>
+        <fieldset ref={ref} className={classes.picture} style={FIELDSET_RESET} aria-label={t("picture.label")}>
           {blocks.map((block) => <Block key={block.key} block={block} total={total} onOpen={onOpen} onKind={onKind} />)}
-        </div>
+        </fieldset>
       )}
       <Group gap="xs" role="group" aria-label={t("picture.kinds")}>
         {kinds.map((kind) => (

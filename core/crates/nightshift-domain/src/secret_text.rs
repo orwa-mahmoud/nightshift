@@ -259,33 +259,12 @@ fn own_list(text: &str, any_run: bool, found: &mut Vec<Found>) {
         let whole = caps.get(0).expect("a match");
         let value = caps.get(2).expect("the value");
         let name = caps.get(1).expect("the name").as_str();
-        if !any_run && !is_a_secret(name, value.as_str()) {
-            continue;
-        }
-        push_span(
-            found,
-            text,
-            assigned_kind(name),
-            value.start(),
-            value.end(),
-            whole.start(),
-        );
+        push_named(found, text, any_run, (name, whole.start()), &value);
     }
     for caps in SECRET_FLAG.captures_iter(text) {
         let flag = caps.get(1).expect("the flag");
         let value = caps.get(3).expect("the value");
-        let name = flag.as_str();
-        if !any_run && !is_a_secret(name, value.as_str()) {
-            continue;
-        }
-        push_span(
-            found,
-            text,
-            assigned_kind(name),
-            value.start(),
-            value.end(),
-            flag.start(),
-        );
+        push_named(found, text, any_run, (flag.as_str(), flag.start()), &value);
     }
     for hit in PREFIX.captures_iter(text).filter_map(|caps| caps.get(1)) {
         push_span(
@@ -364,6 +343,26 @@ fn prefix_kind(value: &str) -> &'static str {
         TOKEN
     } else {
         KEY
+    }
+}
+
+/// Adds `value` when its `name` says that it is a secret; `any_run` takes it without asking.
+fn push_named(
+    found: &mut Vec<Found>,
+    text: &str,
+    any_run: bool,
+    (name, wide_start): (&str, usize),
+    value: &regex::Match<'_>,
+) {
+    if any_run || is_a_secret(name, value.as_str()) {
+        push_span(
+            found,
+            text,
+            assigned_kind(name),
+            value.start(),
+            value.end(),
+            wide_start,
+        );
     }
 }
 

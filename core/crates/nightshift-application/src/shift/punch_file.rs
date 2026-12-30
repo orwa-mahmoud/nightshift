@@ -870,26 +870,19 @@ fn patch_item_states(page: &str, done: usize, total: usize, states: &[&str]) -> 
     let mut in_table = false;
     let mut row = 0;
     for line in page.split_inclusive('\n') {
+        let mut patched = None;
         if line.starts_with("- Items: ") {
             let ending = if line.ends_with('\n') { "\n" } else { "" };
-            let _ = write!(out, "- Items: {done} done, {total} total{ending}");
-            continue;
-        }
-        if line.starts_with("| --- |") {
+            patched = Some(format!("- Items: {done} done, {total} total{ending}"));
+        } else if line.starts_with("| --- |") {
             in_table = true;
-            out.push_str(line);
-            continue;
-        }
-        if in_table && line.starts_with('|') {
-            if let Some(state) = states.get(row) {
-                out.push_str(&state_cell(line, state));
-                row += 1;
-                continue;
-            }
-        } else if in_table && !line.trim().is_empty() {
+        } else if in_table && line.starts_with('|') {
+            patched = states.get(row).map(|state| state_cell(line, state));
+            row += 1;
+        } else if !line.trim().is_empty() {
             in_table = false;
         }
-        out.push_str(line);
+        out.push_str(patched.as_deref().unwrap_or(line));
     }
     out
 }

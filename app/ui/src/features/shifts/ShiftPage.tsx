@@ -1,4 +1,4 @@
-import { SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
+import { SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH, type ShiftDetail } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
@@ -76,6 +76,17 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.settings]: <IconAdjustments size={16} />,
 };
 
+/** What decides which parts the page of a shift has. */
+const standingFacts = (shift: ShiftDetail) => ({
+  /** An agent has the one item its shift gave it, and works under its shift's settings. */
+  ofAgent: shift.parentId !== null,
+  over: isOver(shift),
+  /** What a shift uses of the computer is counted for all its agents together, once one has worked. */
+  worked: shift.parentId === null && !neverWorked(shift),
+  hasEvidence: shift.evidence.length > 0,
+});
+const UNREAD: ReturnType<typeof standingFacts> = { ofAgent: false, over: false, worked: false, hasEvidence: false };
+
 /**
  * One shift: its name and state, then the night at a glance (items done, the time it took, who worked
  * it) and its summary (what failed, what waits, what to read first), then one section at a time: its
@@ -90,14 +101,9 @@ export const ShiftPage = () => {
   const shift = useShift(projectId, shiftId);
   const trail = useShiftTrail(projectId, shift.data?.place);
   const timeline = useTimeline(projectId, shiftId);
-  // An agent has the one item its shift gave it, and works under its shift's settings.
-  const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
-  const over = shift.data !== undefined && isOver(shift.data);
-  // What a shift uses of the computer is counted for all its agents together, once one has worked.
-  const worked = shift.data !== undefined && !ofAgent && !neverWorked(shift.data);
+  const { ofAgent, over, worked, hasEvidence } = shift.data === undefined ? UNREAD : standingFacts(shift.data);
   const computer = useComputerUse(projectId, shiftId, { enabled: worked, live: shift.data?.state === SHIFT_STATES.armed });
   const hasComputer = worked && computer.data !== null;
-  const hasEvidence = shift.data !== undefined && shift.data.evidence.length > 0;
   const sections = useMemo(
     () => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !(ofAgent && each === SECTIONS.settings) && (hasComputer || each !== SECTIONS.computer) && (hasEvidence || each !== SECTIONS.evidence)),
     [ofAgent, hasComputer, hasEvidence],

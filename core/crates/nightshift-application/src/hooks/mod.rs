@@ -203,11 +203,9 @@ pub fn live_or_planning(workspace: &Path) -> bool {
 pub fn run(args: &[String]) -> u8 {
     let host_arg = args.first().map_or("", String::as_str);
     let hook_arg = args.get(1).map_or("", String::as_str);
-    let host = if word_ok(host_arg, b"0123456789-") {
-        hosts::names().into_iter().find(|h| *h == host_arg)
-    } else {
-        None
-    };
+    let host = word_ok(host_arg, b"0123456789-")
+        .then(|| hosts::names().into_iter().find(|h| *h == host_arg))
+        .flatten();
     let (Some(host), Some(adapter)) = (host, host.and_then(host_adapter::for_host)) else {
         eprintln!(
             "nightshift: hooks/run.sh has no host named \"{host_arg}\" (expected a file in hosts/)"

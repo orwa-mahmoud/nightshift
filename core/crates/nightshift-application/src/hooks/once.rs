@@ -226,13 +226,7 @@ fn follow_or_take(path: &Path, hook: &Hook, left: u8) -> io::Result<Turn> {
     loop {
         let text = fs::read_to_string(path).unwrap_or_default();
         if let Some(done) = finished(&text) {
-            let age = fs::written_at(path).map_or(0, |at| {
-                crate::system::clock::epoch_now()
-                    .saturating_sub(at)
-                    .try_into()
-                    .unwrap_or(0)
-            });
-            if age < SAME_EVENT.as_secs() {
+            if is_same_event(path) {
                 return Ok(done);
             }
             return take_over(path, hook, left);
@@ -241,27 +235,30 @@ fn follow_or_take(path: &Path, hook: &Hook, left: u8) -> io::Result<Turn> {
             if pid == crate::system::env::process_id().to_string() {
                 return Ok(Turn::Own);
             }
-            match process::recorded(&pid, &start) {
-                Alive::Yes => {
-                    if wait_would_pass_limit(hook, began) {
-                        return Ok(Turn::Also);
-                    }
-                    crate::system::clock::sleep(WAIT_SLICE);
-                    continue;
-                }
-                Alive::No | Alive::Invalid | Alive::Unknown => {
-                    return take_over(path, hook, left);
-                }
+            if !matches!(process::recorded(&pid, &start), Alive::Yes) {
+                return take_over(path, hook, left);
             }
-        }
-        if !path.holds_file() {
+            if wait_would_pass_limit(hook, began) {
+                return Ok(Turn::Also);
+            }
+        } else if !path.holds_file() {
             return claim(path, hook);
-        }
-        if crate::system::clock::instant() >= whole_by {
+        } else if crate::system::clock::instant() >= whole_by {
             return take_over(path, hook, left);
         }
         crate::system::clock::sleep(WAIT_SLICE);
     }
+}
+
+/// Whether the record at `path` was written so lately that it is of the event at hand.
+fn is_same_event(path: &Path) -> bool {
+    let age = fs::written_at(path).map_or(0, |at| {
+        crate::system::clock::epoch_now()
+            .saturating_sub(at)
+            .try_into()
+            .unwrap_or(0)
+    });
+    age < SAME_EVENT.as_secs()
 }
 
 fn finished(text: &str) -> Option<Turn> {

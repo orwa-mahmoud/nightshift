@@ -492,6 +492,20 @@ fn outcome(ran: &verbs::Ran) -> Result<Value, CatalogsError> {
     }
 }
 
+/// What still uses the version before the one `body` saved. `None` when it saved no profile, or nothing
+/// uses an older one.
+fn uses_old(project: Option<&Path>, name: &str, body: &Value) -> Option<Value> {
+    let action = body.get("action").and_then(Value::as_str);
+    if name != crate::rules::profile::PROFILES || action != Some(value("CATALOG_ACTIONS", "save")) {
+        return None;
+    }
+    let key = body.get("key").and_then(Value::as_str)?;
+    let uses = crate::rules::profile_review::uses_old(key, project, project.is_none())
+        .inspect_err(|why| eprintln!("ns ui: what uses the profile {key} was not read: {why}"))
+        .ok()?;
+    uses.any().then(|| uses.json())
+}
+
 /// Make one change to the catalog `name` through `ns catalog`.
 ///
 /// # Errors
@@ -518,19 +532,8 @@ pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value,
     match ran {
         Ok(ran) => {
             let mut result = outcome(&ran)?;
-            if name == crate::rules::profile::PROFILES
-                && body.get("action").and_then(Value::as_str)
-                    == Some(value("CATALOG_ACTIONS", "save"))
-            {
-                if let Some(key) = body.get("key").and_then(Value::as_str) {
-                    if let Ok(uses) =
-                        crate::rules::profile_review::uses_old(key, project, project.is_none())
-                    {
-                        if uses.any() {
-                            result["usesOld"] = uses.json();
-                        }
-                    }
-                }
+            if let Some(uses) = uses_old(project, name, body) {
+                result["usesOld"] = uses;
             }
             Ok(result)
         }

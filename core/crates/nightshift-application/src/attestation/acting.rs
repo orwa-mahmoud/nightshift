@@ -298,31 +298,35 @@ pub fn after_act(ctx: &Context<'_>, did: Did, mut req: ActionRequest) -> Done<Af
             report(record(ctx, Signer::Person(presence), &req), need)
         }
         Did::Agent { session, host } | Did::ForPerson { session, host } => {
-            if session.is_empty() {
-                let why = "the act is saved unsigned: this call names no conversation to sign as; name it with --conversation where the command takes it";
-                return if need {
-                    Err(AttestError::Refused(why.into()))
-                } else {
-                    Ok(AfterAct {
-                        signed: false,
-                        warning: Some(why.into()),
-                    })
-                };
-            }
-            if let Err(e) = ensure_grant(ctx, &session, &req.action) {
-                return report(Err(e), need);
-            }
             if for_person {
                 req.outcome = nightshift_domain::attestation::for_person(&req.outcome);
             }
-            req.agent = Some(nightshift_domain::attestation::Agent {
-                session_id: session.clone(),
-                host,
-                model: None,
-            });
-            report(record(ctx, Signer::Agent(&session), &req), need)
+            sign_as_agent(ctx, &session, host, req, need)
         }
     }
+}
+
+/// Sign the saved act `req` as the agent of the conversation `session`.
+fn sign_as_agent(
+    ctx: &Context<'_>,
+    session: &str,
+    host: String,
+    mut req: ActionRequest,
+    need: bool,
+) -> Done<AfterAct> {
+    if session.is_empty() {
+        let why = "the act is saved unsigned: this call names no conversation to sign as; name it with --conversation where the command takes it";
+        return report(Err(AttestError::Refused(why.into())), need);
+    }
+    if let Err(e) = ensure_grant(ctx, session, &req.action) {
+        return report(Err(e), need);
+    }
+    req.agent = Some(nightshift_domain::attestation::Agent {
+        session_id: session.to_owned(),
+        host,
+        model: None,
+    });
+    report(record(ctx, Signer::Agent(session), &req), need)
 }
 
 fn with_ctx<T>(site: &Site, work: impl FnOnce(&Context<'_>) -> T) -> Result<T, String> {

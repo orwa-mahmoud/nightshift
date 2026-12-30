@@ -288,8 +288,7 @@ pub fn wait_until_left(site: &Site, agent: &str) -> Result<(), String> {
     let mut idle_since = None;
     let mut ending = false;
     loop {
-        if !agents::running(site, agent) {
-            let _ = control::agent_close(site, agent);
+        if has_left(site, agent) {
             return Ok(());
         }
         let one = site.for_shift(agent);
@@ -302,20 +301,23 @@ pub fn wait_until_left(site: &Site, agent: &str) -> Result<(), String> {
                 let _ = control::end_agent_now(site, agent, control::STOPPED_BY_OWNER);
             }
         }
-        if !agents::running(site, agent) {
-            let _ = control::agent_close(site, agent);
+        if has_left(site, agent) {
             return Ok(());
         }
-        if ending {
-            clock::sleep(LOOKS_EVERY);
-            if !agents::running(site, agent) {
-                let _ = control::agent_close(site, agent);
-                return Ok(());
-            }
+        clock::sleep(LOOKS_EVERY);
+        if ending && !has_left(site, agent) {
             return Err(format!("{} did not leave", agent_line::words(agent)));
         }
-        clock::sleep(LOOKS_EVERY);
     }
+}
+
+/// Whether `agent` is at work no more; its run is closed then.
+fn has_left(site: &Site, agent: &str) -> bool {
+    let is_over = !agents::running(site, agent);
+    if is_over {
+        let _ = control::agent_close(site, agent);
+    }
+    is_over
 }
 
 /// The command that sees the agents of a stopped shift off.
