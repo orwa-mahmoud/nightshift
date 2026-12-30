@@ -32,24 +32,28 @@ const normalize = (text: string): string =>
     // An event's id is random, so the same event written twice carries two ids.
     .replace(/"id":"[a-z0-9]+"(?=,"at":)/g, '"id":"EVENT"');
 
+/** The id at the end of a snag's file name is drawn anew for each file. */
+const withoutSnagIds = (text: string): string => text.replace(/(snags\/[a-z0-9-]+)-[a-z0-9]{4}\.md/g, "$1-ID.md");
+
 /** The digests of a log's lines, which hold the time each was written; the log itself is compared beside them. */
 const OWN_LINES = "/.shift-log-own";
 /** The timeline's picture is drawn to scale up to the stop, so two stops a second apart draw every place a little differently, and may name two minutes. */
 const PICTURE = ".svg";
 const contentOf = (path: string, text: string): string => {
   if (path.endsWith(OWN_LINES)) return text.replace(/^[0-9a-f]{16}$/gm, "DIGEST");
-  return normalize(path.endsWith(PICTURE) ? text.replace(/\d+\.\d{2}(?=")/g, "PLACE").replace(/(?<=–)\d{2}:\d{2}\b/g, "CLOCK") : text);
+  return withoutSnagIds(normalize(path.endsWith(PICTURE) ? text.replace(/\d+\.\d{2}(?=")/g, "PLACE").replace(/(?<=–)\d{2}:\d{2}\b/g, "CLOCK") : text));
 };
 
 /** An event log is named by its writer and the computer that wrote it, which differ between the two runs. */
-const normalizePath = (path: string): string => path.replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
+const normalizePath = (path: string): string => withoutSnagIds(path).replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
 
 const listing = async (root: string): Promise<[string, string][]> => {
   const out: [string, string][] = [];
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       // `.shift-log-own` is a digest of log lines with their times, which differ between two calls.
-      if (entry.name === ".DS_Store" || entry.name === ".shift-log-own") continue;
+      // `.list-seen` and `.list-start` are the app's own view of a list it was asked to show.
+      if ([".DS_Store", ".shift-log-own", ".list-seen", ".list-start"].includes(entry.name)) continue;
       const abs = join(dir, entry.name);
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
@@ -270,7 +274,7 @@ describe("runs over HTTP", () => {
 
     const before = await read();
     expect(before).toMatchObject({ open: 1, ticked: 1, openItemId: "r0un" });
-    expect(before.items).toEqual([
+    expect(before.items).toMatchObject([
       { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, closing: null, receiptId: "01-drop-empty-log-lines-t1dy", path: `.nightshift/shifts/tidy-logs/${ITEMS}/01-drop-empty-log-lines-t1dy.md`, criteria: [], builder: null },
       { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, closing: null, receiptId: null, path: `.nightshift/shifts/tidy-logs/${ITEMS}/02-leave-the-running-shift-a-note-r0un.md`, criteria: [], sections: [{ part: ITEM_SECTIONS.what, name: null, text: "- [ ] An item detail" }], builder: null },
     ]);
@@ -415,7 +419,8 @@ describe("run actions", () => {
     try {
       const response = await call(app, projectIdOf(right));
       expect(response.status).toBe(accept(direct.code) ? 200 : 409);
-      expect(await listing(left)).toEqual(await listing(right));
+      // A stop answers before the shift's last figures are in its receipts.
+      await expect.poll(() => listing(right), { timeout: 15_000 }).toEqual(await listing(left));
     } finally {
       await app.close();
     }

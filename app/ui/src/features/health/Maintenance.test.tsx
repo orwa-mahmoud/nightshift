@@ -134,7 +134,7 @@ describe("Maintenance", () => {
     expect(other.getByText("It holds changes that are not committed.")).toBeInTheDocument();
     expect(other.getByText("src/a.ts")).toBeInTheDocument();
     expect(other.queryByRole("button", { name: "Remove" })).toBeNull();
-    await userEvent.click(within(merged ?? document.body).getByRole("button", { name: "Remove" }));
+    await userEvent.click(await within(merged ?? document.body).findByRole("button", { name: "Remove" }));
     expect(posts).toEqual([]);
     const asked = within(await screen.findByRole("dialog"));
     expect(asked.getByText(".nightshift/worktrees/ab12")).toBeInTheDocument();

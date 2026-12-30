@@ -384,6 +384,7 @@ describe("plans and decisions", () => {
     expect(await readFile(join(project, rules), "utf8")).toBe(await readFile(join(direct, rules), "utf8"));
     const { plan } = (await (await call("GET", `/api/projects/${projectId}/plans/delta`)).json()) as { plan: Plan };
     expect(plan.shift).toEqual({
+      bugs: { value: true, source: "built-in" },
       checks: { value: { kind: "items", count: 3 }, source: "plan" },
       questions: { value: { ask: true, minutes: 15, onTimeout: "defer" }, source: "plan" },
       hours: { value: 5, source: "plan" },
@@ -573,7 +574,7 @@ describe("plans and decisions", () => {
     expect(held?.priority).toBe("high");
     const written = await readList(folder);
     expect(written).toContain("- Verify: stays");
-    expect(written.replace(/  - (Budget|Evidence|Receipt|Priority):[^\n]*\n/g, "")).toBe(before);
+    expect(written.replace(/ {2}- (Budget|Evidence|Receipt|Priority):[^\n]*\n/g, "")).toBe(before);
     expect((await edit({ op: "change", item: "aa11", budget: "soft 30m", limits: { soft: { seconds: 60, tokens: null }, hard: { seconds: null, tokens: null } } })).status).toBe(409);
     expect((await edit({ op: "change", item: "aa11", evidence: "a picture", shows: { kinds: [], words: "a picture" } })).status).toBe(409);
     expect((await edit({ op: "change", item: "aa11", receipt: "no-such-receipt" })).status).toBe(409);

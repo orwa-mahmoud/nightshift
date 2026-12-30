@@ -97,7 +97,7 @@ describe("sharing and the room from the app", () => {
   });
 
   it("lists a receipt that seems to hold a secret, and cleans it only on the person's click", async () => {
-    const key = `sk-${"abcdefghijklmnopqrstuv"}`;
+    const key = ["sk", "abcdefghijklmnopqrstuv"].join("-");
     const password = "not-a-real-password";
     const receipts = join(project, ".nightshift", "shifts", "night", "receipts");
     const receipt = join(receipts, "01-pier.md");
