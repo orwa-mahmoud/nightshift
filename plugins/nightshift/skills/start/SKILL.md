@@ -49,8 +49,8 @@ relay them, do not restate them, and never invent an explanation the command did
 
 **Name the shift from here on.** A scheduled start or a revival already has `NIGHTSHIFT_SHIFT` set. When
 one shift alone has open work, the preflight goes on with it and an `ok shift` line names it. Set
-`NIGHTSHIFT_SHIFT=<name>` on every later command, the ones in this skill included: with two shifts in the
-project, a command without it may mean none or the wrong one. On `refuse shift-selection`, show each
+`NIGHTSHIFT_SHIFT=<name>` on every later command, the ones in this skill included: one without it may
+mean no shift, or the wrong one. On `refuse shift-selection`, show each
 `ok shift` line and ask once which of those shifts to resume, then run the preflight again for it. If
 every listed shift is armed, report that and stop.
 
@@ -72,7 +72,7 @@ then make the offer before anything else, in one message, as the line words it:
 When the line says to `ask the owner for` the model or the effort, ask before the launch, with the offer.
 The line `… works on another host than this conversation's and cannot be started there: … - …`
 is no offer: relay the reason and the repair as printed, ask nothing, and stop. `nothing is open to start here`
-is no offer either: ask which work to do, and the offer comes with that choice. For a Main agent on another
+is no offer either: choose the work as step 2 says, and the offer comes with that choice. For a Main agent on another
 host, `… and start the shift in a fresh session in the background` is no offer either: say so, ask nothing,
 and start it as "In the background" under "Start a plan" says.
 
@@ -130,9 +130,10 @@ one building entry is inconsistent state: keep the earliest one active, mark the
 
 **Only when no shift has open work, offer what is staged.** The `ok staged` verdict counts
 the plans waiting under `$NS/plans/`, the orders in `$NS/staging/work-orders.md` and the drafts
-`ns draft list` prints, most urgent first. Read them (a file that is not there holds nothing), show
-what they hold in one short list, plans first by name with their open items, and ask which to work
-now. When the owner named one already, start it without asking. An idea is not worked out yet: offer it
+`ns draft list` prints, most urgent first. A missing file holds nothing. When the
+owner named one, or one plan waits alone, with no order and no draft, say which in one line and start
+it without asking. Otherwise list them, plans first with their open items, and ask which to work
+now. An idea is not worked out yet: offer it
 to the plan room, never to a shift. With nothing staged, stop and say so: Setup if the project is new,
 Hunt to compose a shift, or Plan to design one.
 
