@@ -386,10 +386,15 @@ fn has_key(host: &str, connection: &Connection, keychain_ok: bool) -> Option<boo
 /// the person's sign-in, so a page that opens often must not ask each time.
 const LISTED_FOR: std::time::Duration = std::time::Duration::from_mins(30);
 
-/// What a model list was asked with: the CLI and the environment, which holds a connection's key.
-type Asked = (std::path::PathBuf, Vec<(String, String)>);
+/// What a model list was asked with: the CLI, the environment, which holds a connection's key,
+/// and the signed-in account, which a sign-in made outside the app can change on its own.
+type Asked = (std::path::PathBuf, Vec<(String, String)>, String);
+/// The CLI and the environment a list was last kept for, whichever account it belonged to.
+type CliEnv = (std::path::PathBuf, Vec<(String, String)>);
 type Listed = HashMap<Asked, (std::time::Instant, Listing)>;
+type LastListed = HashMap<CliEnv, (String, Listing)>;
 static LISTED: LazyLock<Mutex<Listed>> = LazyLock::new(Mutex::default);
+static LAST_LISTED: LazyLock<Mutex<LastListed>> = LazyLock::new(Mutex::default);
 
 /// Drops every model list kept, after a change to an agent that the next reading must show.
 pub fn forget_models() {
@@ -397,16 +402,33 @@ pub fn forget_models() {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clear();
+    LAST_LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+}
+
+/// Whether `now` no longer names a model `was` listed, by its id.
+fn lost_a_model(was: &Listing, now: &Listing) -> bool {
+    was.models
+        .iter()
+        .any(|model| !now.models.iter().any(|listed| listed.id == model.id))
 }
 
 /// The models `adapter` lists at `cli` with `env`, from the last half hour's answer when there is
-/// one. A list that came back empty is asked again.
+/// one. A list that came back empty is asked again. The signed-in account is part of what a list
+/// is kept by. The first list for an account, a list read after the account changed, and a list
+/// that dropped a model the last one named, are asked once more before they are kept: a list read
+/// just after a sign-in can still be the previous account's, and a model is not called gone on
+/// one answer.
 fn listed(
     adapter: &dyn HostAdapter,
     cli: &std::path::Path,
     env: &[(String, String)],
 ) -> Option<Listing> {
-    let asked = (cli.to_path_buf(), env.to_vec());
+    let account = adapter.listed_account(env).unwrap_or_default();
+    let asked = (cli.to_path_buf(), env.to_vec(), account.clone());
+    let cli_env = (cli.to_path_buf(), env.to_vec());
     let kept = LISTED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -416,12 +438,36 @@ fn listed(
     if kept.is_some() {
         return kept;
     }
-    let listing = adapter.list_models(cli, env)?;
+    let seen = LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(&asked);
+    let previous = LAST_LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&cli_env)
+        .cloned();
+    let mut listing = adapter.list_models(cli, env)?;
+    let account_changed = previous.as_ref().is_some_and(|(was, _)| *was != account);
+    let dropped = previous
+        .as_ref()
+        .is_some_and(|(_, was)| lost_a_model(was, &listing));
+    if !seen || account_changed || dropped {
+        if let Some(again) = adapter.list_models(cli, env) {
+            if !again.models.is_empty() {
+                listing = again;
+            }
+        }
+    }
     if !listing.models.is_empty() {
         LISTED
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(asked, (crate::system::clock::instant(), listing.clone()));
+        LAST_LISTED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(cli_env, (account, listing.clone()));
     }
     Some(listing)
 }

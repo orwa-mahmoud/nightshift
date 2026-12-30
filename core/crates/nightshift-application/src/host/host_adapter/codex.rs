@@ -137,6 +137,25 @@ impl HostAdapter for Codex {
         }
     }
 
+    /// The ChatGPT account Codex's auth file names for the settings folder `env` uses.
+    fn listed_account(&self, env: &[(String, String)]) -> Option<String> {
+        if env
+            .iter()
+            .any(|(name, value)| name == "CODEX_API_KEY" && !value.is_empty())
+            || crate::system::env::var_os("CODEX_API_KEY").is_some_and(|key| !key.is_empty())
+        {
+            return None;
+        }
+        let home = env
+            .iter()
+            .find_map(|(name, value)| {
+                (name == "CODEX_HOME" && !value.is_empty()).then(|| PathBuf::from(value))
+            })
+            .unwrap_or_else(|| accounts::settings_folder(self.name()));
+        let text = fs::read_to_string(home.join("auth.json")).ok()?;
+        said::codex_account(&serde_json::from_str(&text).ok()?)
+    }
+
     /// `codex debug models` prints the model catalog as JSON; the models its own picker lists are
     /// the ones kept, in the catalog's order.
     fn list_models(&self, cli: &Path, env: &[(String, String)]) -> Option<Listing> {

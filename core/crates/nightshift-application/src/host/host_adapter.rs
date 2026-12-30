@@ -186,6 +186,12 @@ pub trait HostAdapter {
         HooksState::Unknown
     }
 
+    /// The signed-in account a model list belongs to, from the host's own records for `env`.
+    /// `None` when those records name none, so a list is kept by the CLI and the environment alone.
+    fn listed_account(&self, _env: &[(String, String)]) -> Option<String> {
+        None
+    }
+
     /// The models the CLI at `cli` lists with `env` added to its environment, without spending
     /// tokens; `None` when the host has no list. The descriptor's `MODELS_ARGS` is the list most
     /// hosts have.
