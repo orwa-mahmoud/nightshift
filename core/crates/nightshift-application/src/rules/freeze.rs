@@ -260,7 +260,7 @@ fn tighten_overlaid(
                 rule_change::schema()
                     .ok()
                     .and_then(|schema| {
-                        rule_schema::find(&schema, &name).and_then(|rule| rule.of(&doc))
+                        rule_schema::find(schema, &name).and_then(|rule| rule.of(&doc))
                     })
                     .is_none()
             });
@@ -490,7 +490,7 @@ fn fall_back(setting: &mut FrozenSetting, project: &Map<String, Value>) {
 
 fn value_in(doc: &Map<String, Value>, name: &str) -> Option<Value> {
     let schema = rule_change::schema().ok()?;
-    rule_schema::find(&schema, name)?.of(doc)
+    rule_schema::find(schema, name)?.of(doc)
 }
 
 fn keep_bans(before: &Freeze, freeze: &mut Freeze) {
@@ -644,7 +644,7 @@ pub fn stated(site: &Site, name: &str) -> Option<Value> {
     if let Some(own) = rules_loader::shift_file_path(site).filter(|file| is_plain_file(file)) {
         if let Ok(doc) = rule_change::document(&own) {
             if let Ok(schema) = rule_change::schema() {
-                if let Some(rule) = rule_schema::find(&schema, name) {
+                if let Some(rule) = rule_schema::find(schema, name) {
                     if let Some(value) = rule.of(&doc) {
                         return Some(value);
                     }
@@ -653,7 +653,7 @@ pub fn stated(site: &Site, name: &str) -> Option<Value> {
         }
     }
     let schema = rule_change::schema().ok()?;
-    let rule = rule_schema::find(&schema, name)?;
+    let rule = rule_schema::find(schema, name)?;
     rule.of(&freeze.rules)
 }
 

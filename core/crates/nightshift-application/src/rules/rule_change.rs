@@ -13,6 +13,7 @@
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use nightshift_domain::layout;
 use nightshift_domain::line_ends::without_mark;
@@ -178,7 +179,7 @@ pub fn stated_by(site: &Site, name: &str) -> Result<StatedBy, String> {
 /// It is no rule, or a rules file cannot be read.
 pub fn stating(site: &Site, name: &str) -> Result<Option<PathBuf>, String> {
     let schema = schema()?;
-    let rule = named(&schema, name)?;
+    let rule = named(schema, name)?;
     for file in rules_loader::layers(site)? {
         if rule.of(&document(&file)?).is_some() {
             return Ok(Some(file));
@@ -324,12 +325,15 @@ pub(crate) fn text_of(doc: Map<String, Value>) -> String {
     nightshift_domain::json::pretty(&Value::Object(doc)) + "\n"
 }
 
-/// The rules schema the plugin ships.
+/// The rules schema the plugin ships, read once for the whole process.
 ///
 /// # Errors
 /// It cannot be read.
-pub fn schema() -> Result<Value, String> {
-    serde_json::from_str(SCHEMA).map_err(|e| format!("the rules schema cannot be read: {e}"))
+pub fn schema() -> Result<&'static Value, String> {
+    static READ: LazyLock<Result<Value, String>> = LazyLock::new(|| {
+        serde_json::from_str(SCHEMA).map_err(|e| format!("the rules schema cannot be read: {e}"))
+    });
+    READ.as_ref().map_err(Clone::clone)
 }
 
 /// The rule called `name`.
@@ -352,7 +356,7 @@ pub fn unusable(site: &Site) -> Result<Vec<String>, String> {
     let shared = site.path("rules");
     let mut lines = Vec::new();
     for file in rules_loader::layers(site)? {
-        let found = unusable_in(site, &schema, &document(&file)?);
+        let found = unusable_in(site, schema, &document(&file)?);
         lines.extend(found.into_iter().map(|line| {
             if shared.as_ref() == Some(&file) {
                 line
@@ -464,7 +468,7 @@ pub fn preview(
 ) -> Result<Preview, String> {
     let site = &of_shift(site);
     let schema = schema()?;
-    let (rule, new) = wanted(site, &schema, name, value, scope.at())?;
+    let (rule, new) = wanted(site, schema, name, value, scope.at())?;
     let file = target(site, scope)?;
     let doc = if file.holds_file() {
         document(&file)?
@@ -562,7 +566,7 @@ pub fn change(
 ) -> Result<Changed, String> {
     let site = &of_shift(site);
     let schema = schema()?;
-    let (rule, new) = wanted(site, &schema, name, value, scope.at())?;
+    let (rule, new) = wanted(site, schema, name, value, scope.at())?;
     let file = target(site, scope)?;
     let _held = hold(site)?;
     // A shift that copied its settings answers with its copy, which says nothing of the project's rules.
@@ -601,7 +605,7 @@ pub fn change(
     }
     let now = stated(site, &rule)?;
     let mut notes = notes(site, &rule, set.as_ref(), scope, &reached);
-    notes.extend(unlisted_model(&schema, &rule, new.as_ref(), &|host| {
+    notes.extend(unlisted_model(schema, &rule, new.as_ref(), &|host| {
         stated(site, host)
     })?);
     if !same {

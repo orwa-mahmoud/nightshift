@@ -463,9 +463,9 @@ pub fn view(site: &Site, place: &Place, choosing: Choosing) -> Result<View, Stri
     let preview = choosing.profile.is_some();
     let folder = folder_of(&site, place);
     let chosen = if preview {
-        held.profile(&site, &schema, None)
+        held.profile(&site, schema, None)
     } else {
-        held.profile(&site, &schema, folder.as_deref())
+        held.profile(&site, schema, folder.as_deref())
     };
     let profile_key = held
         .freeze
@@ -478,10 +478,10 @@ pub fn view(site: &Site, place: &Place, choosing: Choosing) -> Result<View, Stri
                 .or_else(|| profile::named_in(&held.own))
                 .or_else(|| profile::named_in(&held.project))
         });
-    let every: Vec<Row> = rule_schema::leaves(&schema, &RECORDS)
+    let every: Vec<Row> = rule_schema::leaves(schema, &RECORDS)
         .into_iter()
         .filter_map(|leaf| {
-            let rule = rule_schema::find(&schema, &leaf.name)?;
+            let rule = rule_schema::find(schema, &leaf.name)?;
             let says = chosen.as_ref().and_then(|p| profile::says(p, &leaf.name));
             row(
                 place,
@@ -604,7 +604,7 @@ pub fn set(
 /// A plan's own value of `name` set to `text`, or taken off with `None`.
 fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result<Changed, String> {
     let schema = rule_change::schema()?;
-    let (rule, value) = rule_change::wanted(site, &schema, name, text, At::Plan)?;
+    let (rule, value) = rule_change::wanted(site, schema, name, text, At::Plan)?;
     let file = plan_file(site, key)?;
     let _held = rule_change::hold(site)?;
     let before = plan_choice::read_rules(&file)?;
@@ -641,7 +641,7 @@ fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result
         Some(_) => Map::new(),
         None => project_rules(site)?,
     };
-    let unlisted = rule_change::unlisted_model(&schema, &rule, value.as_ref(), &|host| {
+    let unlisted = rule_change::unlisted_model(schema, &rule, value.as_ref(), &|host| {
         Ok(host.among(&[&rules, &project]))
     })?;
     Ok(Changed {

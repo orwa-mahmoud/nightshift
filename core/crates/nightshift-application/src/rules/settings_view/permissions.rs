@@ -170,12 +170,12 @@ pub fn permissions(site: &Site, place: &Place, choosing: Choosing) -> Result<Per
     // A profile being looked at before it is chosen is read from the catalog, never from a copy.
     let folder = folder.as_deref().filter(|_| choosing.profile.is_none());
     let read = each_profile(&site, &held, &named, folder);
-    let chosen = held.profile(&site, &schema, folder);
-    let leaves = rule_schema::leaves(&schema, &super::RECORDS);
+    let chosen = held.profile(&site, schema, folder);
+    let leaves = rule_schema::leaves(schema, &super::RECORDS);
     let mut each = Vec::new();
     for category in CATEGORIES {
         let name = format!("elevation.{category}.policy");
-        let known = rule_schema::find(&schema, &name)
+        let known = rule_schema::find(schema, &name)
             .zip(leaves.iter().find(|leaf| leaf.name == name).cloned());
         let Some((rule, leaf)) = known else {
             continue;
