@@ -26,6 +26,19 @@ fn skills_to_read(host: &str) -> Option<String> {
     Some(domain::skills_in(&folder.display().to_string()))
 }
 
+/// Where the agent of a conversation that takes files out of Git finds the page it follows. A copy
+/// removed since is said on stderr, and the agent is told its task without the place.
+fn places_to_read(summary: &Summary) -> Option<String> {
+    if summary.purpose != Purpose::Untrack {
+        return None;
+    }
+    crate::app::sharing::places_for(&summary.host)
+        .map_err(|why| {
+            eprintln!("ns ui: where Nightshift's page on Git is could not be told: {why:?}");
+        })
+        .ok()
+}
+
 impl Chat {
     /// What the agent of the conversation `summary` is told as it starts, before any message.
     pub(super) fn instructions_for(summary: &Summary, is_scheduled: bool) -> String {
@@ -39,11 +52,15 @@ impl Chat {
         } else {
             domain::instructions(summary.purpose, name.as_deref(), server)
         };
-        [Some(purpose), skills_to_read(&summary.host)]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join("\n\n")
+        [
+            Some(purpose),
+            places_to_read(summary),
+            skills_to_read(&summary.host),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n\n")
     }
 
     /// The project a reviewer looks into, to check what the texts say of it.

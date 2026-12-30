@@ -7,9 +7,10 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use super::chat::{Chat, ChatError};
-use super::plugin::NoCopy;
+use super::plugin::{self, NoCopy};
 use super::projects::{self, State, Summary};
 use super::verbs::{self, VerbError};
+use crate::system::fs::OnDisk as _;
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::out_of_git;
 
@@ -201,6 +202,28 @@ fn chat_failed(e: ChatError) -> SharingError {
     }
 }
 
+/// The page on taking files out of Git, in the folder of the plugin.
+const OUT_OF_GIT: &str = "skills/nightshift/references/setup/out-of-git.md";
+
+/// Where an agent on `host` finds the page on taking files out of Git and Nightshift's own command.
+///
+/// # Errors
+/// No copy of the plugin serves the host, or the one that does has no such page.
+pub(super) fn places_for(host: &str) -> Result<String, SharingError> {
+    let root = plugin::found_for(host).map_err(SharingError::NoCopy)?.root;
+    let page = root.join(OUT_OF_GIT);
+    if !page.holds_file() {
+        return Err(SharingError::Invalid(format!(
+            "the Nightshift installed in {} cannot take files out of Git yet: update it, then try again",
+            crate::host_registry::title(host)
+        )));
+    }
+    Ok(out_of_git::places(
+        &page.display().to_string(),
+        &crate::installed::plugin::ns_command(Some(&root)),
+    ))
+}
+
 /// Start the conversation that takes the named files out of Git, and answer its id.
 ///
 /// # Errors
@@ -225,6 +248,7 @@ pub fn take_out(chat: &Chat, id: &str, body: &Value) -> Result<Value, SharingErr
         model: optional_text(body, "model")?,
         effort: optional_text(body, "effort")?,
     };
+    places_for(host)?;
     let title = optional_text(body, "title")?.unwrap_or_else(|| out_of_git::TITLE.to_owned());
     let asked = optional_text(body, "repository")?;
     let repo = crate::checkout::out_of_git::repository(

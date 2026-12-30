@@ -58,8 +58,8 @@ git -C "$REPO" worktree list
 ```
 
 Leave every uncommitted change as it is, including in the named files, and in every worktree of this
-repository. Do not stash, reset or discard. If a rewrite cannot run while a tree is dirty, say so
-and wait: do not put other work aside unless the owner asks.
+repository. Do not stash, reset or discard. The steps below work beside uncommitted changes, so never
+ask the owner to commit or put work aside first.
 
 ## Copy the history before a rewrite
 
@@ -73,37 +73,53 @@ Only when the offer is `rewrite`, and only after the yes:
 file is, and that it still holds the files. It sits outside the repository, so no later push can
 send it. If the copy cannot be written, do not rewrite.
 
-## Copy the files aside before a rewrite
-
-Only for `rewrite`, after the history copy. Copy each named file, with the bytes it has now, to a
-folder outside the repository, beside the history copy. After the rewrite, put back any named file
-that is missing from the disk, from that copy. Then remove those side copies. The history copy
-stays, and still holds the files.
-
 ## Take them out of the local commits
 
-Only for `rewrite`, after the copies. `--all` rewrites every local branch and tag, so a commit shared
+Only for `rewrite`, after the copy. The commits are rewritten in a temporary copy of the repository, and
+every local branch and tag then moves in one step, so no file on the disk is touched. A commit shared
 with another local branch or worktree is rewritten there too. `--tag-name-filter cat` keeps each
 annotated tag an annotated tag.
 
 ```bash
-FILTER_BRANCH_SQUELCH_WARNING=1 git -C "$REPO" filter-branch --force --index-filter \
-  "git rm --cached --ignore-unmatch -r -- PATH..." \
-  --tag-name-filter cat --prune-empty -- --all
+WORK=$(mktemp -d)
+git clone --quiet --mirror "$REPO" "$WORK/copy.git"
+FILTER_BRANCH_SQUELCH_WARNING=1 git -C "$WORK/copy.git" filter-branch --index-filter \
+  "git rm --cached --ignore-unmatch -q -r -- PATH..." \
+  --tag-name-filter cat --prune-empty -- --branches --tags
+git -C "$REPO" fetch --quiet --no-tags --no-write-fetch-head "$WORK/copy.git" \
+  "+refs/heads/*:refs/nightshift-rewrite/heads/*" "+refs/tags/*:refs/nightshift-rewrite/tags/*"
+git -C "$REPO" for-each-ref --format="%(refname) %(objectname)" refs/heads refs/tags |
+  while read -r ref old; do
+    new=$(git -C "$REPO" rev-parse --verify --quiet "refs/nightshift-rewrite/${ref#refs/}") || continue
+    [ "$new" = "$old" ] || echo "update $ref $new $old"
+  done | git -C "$REPO" update-ref --stdin
+git -C "$REPO" for-each-ref --format="delete %(refname)" refs/nightshift-rewrite |
+  git -C "$REPO" update-ref --stdin
 ```
 
-On native Windows, Git for Windows runs that `index-filter` with its own `sh`. Then drop the
-rewrite's backup refs, expire the reflogs that still hold the old commits, and drop objects nothing
-names:
+A branch that moved meanwhile makes the step fail whole, and nothing has changed: begin again. On native
+Windows, run these lines in Git's own `sh`.
+
+Then take the files out of the index, in the repository and in each worktree of it. `--cached` leaves
+them on the disk, and `-f` lets go of a version that is only in the index:
 
 ```bash
-git -C "$REPO" for-each-ref --format="delete %(refname)" refs/original | git -C "$REPO" update-ref --stdin
-git -C "$REPO" reflog expire --expire=now --all
-git -C "$REPO" gc --prune=now
+git -C "$WORKTREE" rm -q -f --cached --ignore-unmatch -r -- PATH...
 ```
 
-Put back any named file that is missing from the disk. The files stay on the disk, untracked. Other
-uncommitted work stays as it was.
+Expire what still names the old commits, `HEAD` in the repository and in each worktree, then each local
+branch, and drop the objects nothing names. Never pass `--all` to `reflog expire`: it drops the owner's
+stashes.
+
+```bash
+git -C "$WORKTREE" reflog expire --expire=now HEAD
+git -C "$REPO" for-each-ref --format="%(refname)" refs/heads |
+  while read -r ref; do git -C "$REPO" reflog expire --expire=now "$ref"; done
+git -C "$REPO" gc --quiet --prune=now
+```
+
+A stash made on an old commit keeps that commit on this computer. Leave it, and say so: a push does not
+send it. Remove the temporary copy in `$WORK`; the copy of the history stays.
 
 ## Take them out of the index
 
