@@ -11,6 +11,7 @@
 ### Bug Fixes
 
 * count each model's own time and tokens on a shift ([385ef87](https://github.com/orwa-mahmoud/nightshift/commit/385ef87b93edd26139cfb6c3b62a03bb7b09430a))
+* keep a script the shell does not run out of the git guard ([5cacd79](https://github.com/orwa-mahmoud/nightshift/commit/5cacd79942bc45f76976c97686fd628b4c714712))
 
 
 ### Performance Improvements
