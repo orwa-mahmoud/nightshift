@@ -222,32 +222,45 @@ fn write_working(path: &Path) -> io::Result<()> {
 
 fn follow_or_take(path: &Path, hook: &Hook, left: u8) -> io::Result<Turn> {
     let began = crate::system::clock::instant();
-    let whole_by = began + RECORD_WHOLE;
     loop {
         let text = fs::read_to_string(path).unwrap_or_default();
-        if let Some(done) = finished(&text) {
-            if is_same_event(path) {
-                return Ok(done);
-            }
-            return take_over(path, hook, left);
-        }
-        if let Some((pid, start)) = working(&text) {
-            if pid == crate::system::env::process_id().to_string() {
-                return Ok(Turn::Own);
-            }
-            if !matches!(process::recorded(&pid, &start), Alive::Yes) {
-                return take_over(path, hook, left);
-            }
-            if wait_would_pass_limit(hook, began) {
-                return Ok(Turn::Also);
-            }
-        } else if !path.holds_file() {
-            return claim(path, hook);
-        } else if crate::system::clock::instant() >= whole_by {
-            return take_over(path, hook, left);
+        if let Some(turn) = turn_by(&text, path, hook, left, began) {
+            return turn;
         }
         crate::system::clock::sleep(WAIT_SLICE);
     }
+}
+
+/// The turn that the record at `path`, whose text is `text`, gives a hook that `began` to look then;
+/// `None` while it has to look again.
+fn turn_by(
+    text: &str,
+    path: &Path,
+    hook: &Hook,
+    left: u8,
+    began: std::time::Instant,
+) -> Option<io::Result<Turn>> {
+    if let Some(done) = finished(text) {
+        return Some(if is_same_event(path) {
+            Ok(done)
+        } else {
+            take_over(path, hook, left)
+        });
+    }
+    let Some((pid, start)) = working(text) else {
+        if !path.holds_file() {
+            return Some(claim(path, hook));
+        }
+        let is_late = crate::system::clock::instant() >= began + RECORD_WHOLE;
+        return is_late.then(|| take_over(path, hook, left));
+    };
+    if pid == crate::system::env::process_id().to_string() {
+        return Some(Ok(Turn::Own));
+    }
+    if !matches!(process::recorded(&pid, &start), Alive::Yes) {
+        return Some(take_over(path, hook, left));
+    }
+    wait_would_pass_limit(hook, began).then_some(Ok(Turn::Also))
 }
 
 /// Whether the record at `path` was written so lately that it is of the event at hand.

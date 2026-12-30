@@ -52,8 +52,10 @@ const PartSays = ({ text, markdown }: Readonly<{ text: string; markdown: boolean
 
 /** What a click on a card opens: a part of what the item says, who works it, or its repositories. */
 export type CardPart = ItemPart | AgentPart | "repositories";
-const AGENT_LINES: ReadonlySet<CardPart | "item" | null> = new Set(Object.values(AGENT_PARTS));
-const isAgentPart = (part: CardPart | "item" | null): part is AgentPart => AGENT_LINES.has(part);
+/** What stands open on a card: one of its parts, the whole item, or nothing. */
+type OpenPart = CardPart | "item" | null;
+const AGENT_LINES: ReadonlySet<OpenPart> = new Set(Object.values(AGENT_PARTS));
+const isAgentPart = (part: OpenPart): part is AgentPart => AGENT_LINES.has(part);
 
 /**
  * One item: what to build, then a line for each thing it says beside that, who works it among them,
@@ -74,7 +76,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
   const labelling = useActionClick(PLAN_ACTIONS.change);
   const blocks = useMemo(() => parseBlocks(item.what ?? ""), [item.what]);
   const links = useMemo(() => recordLinks(projectId, plan.path), [projectId, plan.path]);
-  const [editing, setEditing] = useState<CardPart | "item" | null>(null);
+  const [editing, setEditing] = useState<OpenPart>(null);
   const [removing, setRemoving] = useState(false);
   /** The item on its way to another plan. */
   const [sending, setSending] = useState<"move" | "copy" | null>(null);

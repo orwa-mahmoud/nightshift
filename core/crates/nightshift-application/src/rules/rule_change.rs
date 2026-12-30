@@ -605,27 +605,18 @@ pub fn change(
         stated(site, host)
     })?);
     if !same {
-        let whose = match scope {
-            Scope::Shift => "this shift",
-            Scope::Project => "the project",
-        };
+        let from = if scope == Scope::Shift { &old } else { &was };
         let line = format!(
-            "rule changed at the owner's request: {} {} → {} for {whose}; {said}",
+            "rule changed at the owner's request: {} {} → {} for {}; {said}",
             rule.name(),
-            shown(if scope == Scope::Shift {
-                old.as_ref()
-            } else {
-                was.as_ref()
-            }),
-            shown(new.as_ref())
+            shown(from.as_ref()),
+            shown(new.as_ref()),
+            match scope {
+                Scope::Shift => "this shift",
+                Scope::Project => "the project",
+            },
         );
-        for shift in &reached {
-            let keeps = scope == Scope::Project
-                && crate::rules::freeze::keeps_copy_note(shift, &rule.name(), set.as_ref())
-                    .is_some();
-            let kept = if keeps { KEEPS_ITS_OWN } else { "" };
-            shift_log::note(shift, &format!("{line}{kept}"));
-        }
+        log_change(&reached, &rule, scope, set.as_ref(), &line);
     }
     let (old, new) = if copied { (was, set) } else { (old, now) };
     Ok(Changed {
@@ -635,6 +626,17 @@ pub fn change(
         new,
         same,
     })
+}
+
+/// Write `line`, what was changed, in the log of each shift in `reached`, and whether the shift keeps
+/// its own copy of the rule, which the project now sets to `set`.
+fn log_change(reached: &[Site], rule: &Rule, scope: Scope, set: Option<&Value>, line: &str) {
+    for shift in reached {
+        let keeps = scope == Scope::Project
+            && crate::rules::freeze::keeps_copy_note(shift, &rule.name(), set).is_some();
+        let kept = if keeps { KEEPS_ITS_OWN } else { "" };
+        shift_log::note(shift, &format!("{line}{kept}"));
+    }
 }
 
 /// Keeps the copy of the profile chosen for the shift beside its rules `file`.
