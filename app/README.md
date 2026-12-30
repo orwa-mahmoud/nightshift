@@ -90,6 +90,14 @@ copy for that session on a host that can load one (`NS_HOST_SESSION_LOADER` in
 and one with neither is asked to install the plugin. The app's start says when no agent has the
 plugin installed.
 
+## How an open page stays current
+
+The core watches the records of every listed project and tells the open pages which of them changed.
+A page reads its project again at the first change, then at most every two seconds. While a shift
+only goes on with its work, such as writing its log or its usage, the pages read the shifts, plans,
+usage and history again and leave the rest. A project's health is looked at again at most every 30
+seconds, and a page with nothing new to show asks for nothing.
+
 ## Agents, connections and models
 
 The Agents page lists the person's connections, one entry each: an agent's subscription, or an API key
