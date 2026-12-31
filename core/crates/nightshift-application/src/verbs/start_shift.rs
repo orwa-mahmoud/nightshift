@@ -160,6 +160,12 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         }
     }
     o.plan = o.plan.replace(['\r', '\n'], "");
+    agree(&o)?;
+    Ok(o)
+}
+
+/// Refuses options that say two things at once, or too little.
+fn agree(o: &Opts) -> Result<(), u8> {
     match (o.plan.trim().is_empty(), o.shift.is_empty()) {
         (true, true) => return Err(usage_error("--plan or --shift is required")),
         _ if !o.branch.is_empty() && !o.instruction.trim().is_empty() => {
@@ -174,9 +180,9 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         return Err(usage_error("give --for-later or --no-offer, not both"));
     }
     if !o.host.is_empty() && !hosts::known(&o.host) {
-        return Err(usage_error(&no_coordinator(&o)));
+        return Err(usage_error(&no_coordinator(o)));
     }
-    Ok(o)
+    Ok(())
 }
 
 /// Why the agent `--host` names coordinates no shift of the project, with the agents that can.
