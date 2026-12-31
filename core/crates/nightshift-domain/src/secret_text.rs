@@ -100,6 +100,9 @@ pub struct Found {
     pub wide_start: usize,
 }
 
+/// The line of a find until all of them are known and numbered.
+const UNNUMBERED: usize = 0;
+
 static PRIVATE_KEY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)",
@@ -113,7 +116,7 @@ static HEADER_VALUE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("the header pattern compiles")
 });
 static BEARER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:bearer|basic)\s+([A-Za-z0-9._\-+/=]{6,})")
+    Regex::new(r"(?i)(?-u:\b)(?:bearer|basic)\s+([A-Za-z0-9._\-+/=]{6,})")
         .expect("the bearer pattern compiles")
 });
 static URL_USER: LazyLock<Regex> = LazyLock::new(|| {
@@ -133,18 +136,18 @@ static SECRET_FLAG: LazyLock<Regex> = LazyLock::new(|| {
 });
 static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?:\b|%[0-9A-Fa-f]{2})(sk-[A-Za-z0-9_\-]{8,}|gh[a-z]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[A-Za-z0-9\-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_\-]{20,}|eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9._\-]+)",
+        r"(?:(?-u:\b)|%[0-9A-Fa-f]{2})(sk-[A-Za-z0-9_\-]{8,}|gh[a-z]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[A-Za-z0-9\-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_\-]{20,}|eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9._\-]+)",
     )
     .expect("the key-prefix pattern compiles")
 });
 static TOKEN_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?:\b|%[0-9A-Fa-f]{2})(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})",
+        r"(?:(?-u:\b)|%[0-9A-Fa-f]{2})(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})",
     )
     .expect("the token-shape pattern compiles")
 });
 static TOKEN_RUN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(?:[A-Fa-f0-9]{40,}|[A-Za-z0-9+/_-]{48,}={0,2})")
+    Regex::new(r"(?-u:\b)(?:[A-Fa-f0-9]{40,}|[A-Za-z0-9+/_-]{48,}={0,2})")
         .expect("the token-run pattern compiles")
 });
 static RANDOM_SHAPE: LazyLock<Regex> = LazyLock::new(|| {
@@ -187,7 +190,7 @@ pub fn finds(text: &str, look: &Look) -> Result<Vec<Found>, String> {
                 &mut found,
                 Found {
                     kind: PATTERN,
-                    line: line_of(text, hit.start()),
+                    line: UNNUMBERED,
                     start: hit.start(),
                     end: hit.end(),
                     wide_start: hit.start(),
@@ -206,6 +209,7 @@ pub fn finds(text: &str, look: &Look) -> Result<Vec<Found>, String> {
         });
     }
     found.sort_by_key(|one| one.start);
+    number_lines(text, &mut found);
     Ok(found)
 }
 
@@ -381,7 +385,7 @@ fn push_span(
         found,
         Found {
             kind,
-            line: line_of(text, start),
+            line: UNNUMBERED,
             start,
             end,
             wide_start,
@@ -399,8 +403,17 @@ fn push(found: &mut Vec<Found>, one: Found) {
     found.push(one);
 }
 
-fn line_of(text: &str, at: usize) -> usize {
-    text[..at].bytes().filter(|&b| b == b'\n').count() + 1
+/// Sets the line of each find, in one pass over the text: `found` is in the order of the text.
+fn number_lines(text: &str, found: &mut [Found]) {
+    let (mut line, mut from) = (1, 0);
+    for one in found {
+        line += text[from..one.start]
+            .bytes()
+            .filter(|&b| b == b'\n')
+            .count();
+        from = one.start;
+        one.line = line;
+    }
 }
 
 fn replace(text: &str, found: &[Found], mark: &str, wide: bool) -> String {

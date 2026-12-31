@@ -47,6 +47,8 @@ fn ask(id: &str, verb: &str, rest: &[String]) -> Result<Value, SharingError> {
     let out =
         verbs::run_accepted(Path::new(&p.path), &args, &[], |c| c == 0).map_err(|e| match e {
             VerbError::NoCopy(why) => SharingError::NoCopy(why),
+            // It did not start or ran past its time: nothing in the request was refused.
+            VerbError::Refused { code: None, stderr } => SharingError::Unreadable(stderr),
             VerbError::Refused { stderr, .. } => SharingError::Invalid(
                 stderr
                     .trim()
