@@ -125,9 +125,10 @@ prompt skips the question and writes those same safe defaults, plus whatever the
 Hunt and Quality start the shift themselves rather than printing another command for the owner. Start's
 "Start drafts or an order" says how an order is cut into a shift, and its steps 1 to 6 arm it. Report
 unsupported permission modes before arming, never mid-shift: Claude Code without
-`bypassPermissions` (or an allowlist covering the gates), and Codex without `-a never`. A contract
-that does not commit arms under `-s workspace-write`; one that commits needs the launch command on
-`references/hosts/codex.md`, because under Codex's `workspace-write` sandbox `.git` is protected.
+`bypassPermissions` (or an allowlist covering the gates). A background or scheduled Codex shift
+never asks and runs in the `workspace-write` sandbox with the project's `.git` writable, unless
+the owner's own Codex settings choose a sandbox or `schedule.codexAccess` is `full`; without full
+access the network is blocked, so pushing, opening a pull request and installing packages fail.
 Warn and proceed. The marker is what starts the shift: without it the list is written and nothing holds it.
 
 ## One shift contract

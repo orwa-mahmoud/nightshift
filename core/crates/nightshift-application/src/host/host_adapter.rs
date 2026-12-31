@@ -31,7 +31,7 @@ use crate::shift::shift_records::session_line;
 pub use antigravity::Antigravity;
 pub(crate) use claude::read_transcript;
 pub use claude::{Claude, CLAUDE_STREAM_ARGS};
-pub use codex::{codex_outside_git, Codex, CODEX_READS_INPUT};
+pub use codex::{codex_outside_git, resume_args, unattended_args, Codex, CODEX_READS_INPUT};
 
 /// Hook-time behaviour that differs between hosts. Every method has the behaviour most hosts
 /// share; an adapter overrides only what its host does differently.

@@ -1559,18 +1559,16 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
     );
     let codex = planned("host: codex\nmodel: gpt-listed\neffort: high\n");
     assert_eq!(flag_value(&codex, "-m").as_deref(), Some("gpt-listed"));
-    assert_eq!(
-        flag_value(&codex, "-c").as_deref(),
-        Some("model_reasoning_effort=high")
-    );
+    // Codex carries more than one `-c` (the scheduled agent's own
+    // approval_policy comes first), so look for the effort pair itself.
+    let carries = |args: &[String], value: &str| {
+        args.windows(2)
+            .any(|pair| pair[0] == "-c" && pair[1] == value)
+    };
+    assert!(carries(&codex, "model_reasoning_effort=high"));
     let codex_effort_alone = planned("host: codex\neffort: low\n");
-    assert_eq!(
-        (
-            flag_value(&codex_effort_alone, "-m"),
-            flag_value(&codex_effort_alone, "-c").as_deref()
-        ),
-        (None, Some("model_reasoning_effort=low"))
-    );
+    assert_eq!(flag_value(&codex_effort_alone, "-m"), None);
+    assert!(carries(&codex_effort_alone, "model_reasoning_effort=low"));
     let cursor = planned("host: cursor\nmodel: gpt-5\neffort: high\n");
     assert_eq!(
         flag_value(&cursor, "--model").as_deref(),

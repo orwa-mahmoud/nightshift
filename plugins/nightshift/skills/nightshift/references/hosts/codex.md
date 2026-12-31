@@ -1,15 +1,19 @@
 # Start on Codex
 
 Approvals are per launch, and unattended execution and sandbox scope are two separate choices. A
-shift runs unattended under `-a never`. Codex's `workspace-write` sandbox protects `.git`, so a
-contract that commits runs under it with `--add-dir .git`, which makes the project's git folder
-writable too; anything outside the project, the network included, is refused. Start needs that folder
-as well, to make the shift's branch: a session opened without the flag is refused before the plan
-moves, and the owner opens Codex again with `codex --add-dir .git`. `-s
-danger-full-access` lifts the sandbox. The guards remain the fence either way. A scheduled start
-runs `codex exec -s workspace-write -c approval_policy=never --add-dir .git`, or
-`codex exec -s danger-full-access` with `schedule.codexAccess` set to `full` in rules.json or
-`ns schedule --access full`.
+background or scheduled shift runs `codex exec -s workspace-write -c approval_policy=never
+--add-dir .git`: it never asks, and the work target's git folder is writable so it can commit.
+The project is put on the owner's projects list by Nightshift before the worker starts, so the
+worker's `ns projects add` finds it already listed and writes nothing; the folder holding that
+list, with the rest of Nightshift's user data, is not opened to the worker. Anything else outside
+the project, the network included, is refused, so pushing, opening a pull request and installing packages fail
+without full access. A sandbox the owner chose in their own Codex settings is kept instead, full
+access included, and approvals are still `never`. One setting turns full access on for both:
+`schedule.codexAccess` set to `full` in rules.json (or `ns schedule --access full` for one entry),
+which runs `codex exec -s danger-full-access -c approval_policy=never`. The guards remain the
+fence either way. Start needs the git folder as well, to make the shift's branch: a session opened
+without the flag is refused before the plan moves, and the owner opens Codex again with
+`codex --add-dir .git`.
 
 In a conversation above `shift.freshSessionAboveTokens`, trusted Nightshift hooks show the owner the
 fresh-session offer themselves, in the core's words. A typed `$nightshift:start` is turned back with
@@ -67,9 +71,10 @@ A command inside the sandbox cannot see a process outside it. Status and Doctor 
 watchman cannot be checked, and when it last woke. Stop leaves it to the stop-work order, which it
 obeys within 15 seconds. None of that means that the watchman is gone.
 
-A revived session has the permissions of the owner's Codex settings, not the `--add-dir .git` of the
-session before it. In the `workspace-write` sandbox it commits only when `writable_roots` under
-`[sandbox_workspace_write]` in `~/.codex/config.toml` names the project's git folder.
+A revived session is launched with the same unattended access as a background or scheduled one.
+`codex exec resume` takes no `-s` or `--add-dir`, so the sandbox and the writable git folder go
+as config words instead (`sandbox_mode` and `sandbox_workspace_write.writable_roots`): in the
+`workspace-write` sandbox the git folder stays writable and the revived session can commit.
 
 A resumable id — a UUID or a long hex token — is passed to `codex exec resume`, in the folder that
 conversation was started in. A missing id, and a recorded identity that cannot be resumed (a ChatGPT

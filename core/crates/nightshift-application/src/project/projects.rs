@@ -423,6 +423,7 @@ pub fn keep_records(
             .text()
         };
         let named = records
+            .clone()
             .into_iter()
             .map(|folder| line(false, folder))
             .chain(before.into_iter().map(|folder| line(true, folder)));
@@ -559,7 +560,7 @@ pub fn change(op: Change, raw: &str) -> Result<Changed, String> {
                 if op != Change::Remove {
                     keep.push(project.clone());
                 }
-                project
+                project.clone()
             }
         };
         if op == Change::Remove {
@@ -575,9 +576,12 @@ fn around(project: &str) -> Option<String> {
 }
 
 /// Write the list again as `edit` makes it of its lines, while no other process writes it, and
-/// answer what `edit` says. An `edit` that fails leaves the list as it is.
+/// answer what `edit` says. An `edit` that fails leaves the list as it is. An edit that
+/// changes nothing writes nothing and takes no lock: adding a project already listed is
+/// already done, not a failure, and it succeeds where the list's folder is not writable, as
+/// inside a worker's sandbox.
 fn rewrite<T>(
-    edit: impl FnOnce(Vec<String>) -> Result<(Vec<String>, T), String>,
+    mut edit: impl FnMut(Vec<String>) -> Result<(Vec<String>, T), String>,
 ) -> Result<T, String> {
     let file = list_file().ok_or("projects: no per-user folder for the project list")?;
     if file.is_link() {
@@ -586,16 +590,26 @@ fn rewrite<T>(
     if file.is_there() && !file.holds_file() {
         return Err(format!("projects: {} is not a file", file.display()));
     }
+    let read = |file: &Path| match fs::read_to_string(file) {
+        Ok(text) => Ok(lines_of(&text)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("projects: cannot read {}: {e}", file.display())),
+    };
+    let lines = read(&file)?;
+    let (edited, said) = edit(lines.clone())?;
+    if edited == lines {
+        return Ok(said);
+    }
     let dir = file.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(dir).map_err(|_| format!("projects: cannot create {}", dir.display()))?;
     let _lock = PidLock::acquire(&dir.join(".projects.md.lock.d"), 10);
-    let text = match fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("projects: cannot read {}: {e}", file.display())),
-    };
-    let (lines, said) = edit(lines_of(&text))?;
-    write(&file, &lines).map_err(|_| format!("projects: cannot write {}", file.display()))?;
+    // Read and edit again under the lock: another writer may have made this very change
+    // since the first read, and then there is still nothing to write.
+    let lines = read(&file)?;
+    let (edited, said) = edit(lines.clone())?;
+    if edited != lines {
+        write(&file, &edited).map_err(|_| format!("projects: cannot write {}", file.display()))?;
+    }
     Ok(said)
 }
 
