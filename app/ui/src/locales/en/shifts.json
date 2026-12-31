@@ -1052,13 +1052,13 @@
       "title": "Contract",
       "about": "The rules every item of this shift follows.",
       "read": "Read",
-      "change": "Read or change"
+      "change": "Change"
     },
     "gates": {
       "title": "Gates",
       "about": "The checks this shift runs on its work.",
       "read": "Read",
-      "change": "Read or change",
+      "change": "Change",
       "none": "This shift has no gates."
     },
     "never": "Not changed since the shift began.",

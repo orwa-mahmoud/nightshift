@@ -38,23 +38,39 @@ const show = (shift: ShiftDetail) => {
   renderWithProviders(<MemoryRouter><ContractActions />{Object.values(TERMS).map((terms) => <TermsCard key={terms} terms={terms} projectId="p1" shift={shift} />)}</MemoryRouter>);
   return sent;
 };
-const openTerms = async (terms: "contract" | "gates") => {
+const openTerms = async (terms: "contract" | "gates", way: "Read" | "Change" = "Read") => {
   const card = screen.getAllByTestId("terms-card").find((each) => each.dataset.terms === terms);
   if (card === undefined) throw new Error(`no card for the ${terms}`);
-  await userEvent.click(within(card).getByRole("button"));
+  await userEvent.click(within(card).getByRole("button", { name: new RegExp(`^${way}:`) }));
   return within(await screen.findByTestId("terms"));
 };
 
 describe("the contract and the gates of a shift", () => {
   it("writes a section on the shift, from the text it was read as", async () => {
     const sent = show(night());
-    const dialog = await openTerms("contract");
+    const dialog = await openTerms("contract", "Change");
     await userEvent.click(dialog.getByRole("button", { name: "Change: What done means" }));
     const text = dialog.getByRole("textbox", { name: "Text" });
     await userEvent.clear(text);
     await userEvent.type(text, "It ships.");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/night/items", body: { op: "section", heading: "What done means", text: "It ships.", revision: "s1" } }]); });
+  });
+
+  it("opens the gates ready to be written, and writes them on the shift", async () => {
+    const sent = show(night());
+    const dialog = await openTerms("gates", "Change");
+    const text = dialog.getByRole("textbox");
+    await userEvent.type(text, " and lint");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/night/items", body: { op: "gates", text: "- `npm test` and lint", revision: "g1" } }]); });
+  });
+
+  it("only reads what the eye opens, also while the shift runs", async () => {
+    show(night());
+    const dialog = await openTerms("contract");
+    expect(dialog.getByTestId("plan-section")).toHaveTextContent("It runs.");
+    expect(dialog.queryByRole("button", { name: /Change|Delete|Add a section|Move/ })).toBeNull();
   });
 
   it("keeps the history of each its own, with the old text beside the new", async () => {
@@ -68,8 +84,8 @@ describe("the contract and the gates of a shift", () => {
   it("offers no change once the shift is over, and still shows what changed", async () => {
     show(night({ state: SHIFT_STATES.ended }));
     const dialog = await openTerms("contract");
+    expect(screen.queryByRole("button", { name: /^Change:/ })).toBeNull();
     expect(dialog.getByTestId("plan-section")).toHaveTextContent("It runs.");
-    expect(dialog.queryByRole("button", { name: /Change|Delete|Add a section|Move/ })).toBeNull();
     expect(dialog.getAllByTestId("contract-change")).toHaveLength(1);
   });
 });

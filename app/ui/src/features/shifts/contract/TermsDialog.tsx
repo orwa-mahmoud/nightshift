@@ -21,11 +21,11 @@ import { ContractHistory } from "./ContractHistory";
 export const TERMS = { contract: "contract", gates: "gates" } as const;
 export type Terms = (typeof TERMS)[keyof typeof TERMS];
 
-/** The gates of a shift as they are written, changed where they stand. */
+/** The gates of a shift as they are written; with a list to change them on they open in their form. */
 const Gates = ({ list, gates }: Readonly<{ list: EditedList | null; gates: ShiftContract["gates"] }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(list !== null);
   const editButton = useOpenerFocus(editing);
   const blocks = useMemo(() => parseBlocks(gates.text), [gates.text]);
   if (editing && list !== null) return <SectionForm list={list} part="gates" section={gates} taken={[]} onClose={() => { setEditing(false); }} />;
@@ -43,8 +43,8 @@ const Gates = ({ list, gates }: Readonly<{ list: EditedList | null; gates: Shift
   );
 };
 
-/** The contract of a shift, or its gates: what it says now, with a way to change it while the shift runs or is paused, and under it every change of it. */
-export const TermsDialog = ({ terms, projectId, shiftId, list, opened, onClose }: Readonly<{ terms: Terms; projectId: string; shiftId: string; /** Null once nothing changes any more. */ list: EditedList | null; opened: boolean; onClose: () => void }>) => {
+/** The contract of a shift, or its gates: what it says now, to be read or changed, and under it every change of it. */
+export const TermsDialog = ({ terms, projectId, shiftId, list, opened, onClose }: Readonly<{ terms: Terms; projectId: string; shiftId: string; /** What it is changed on; null to read it. */ list: EditedList | null; opened: boolean; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const contract = useShiftContract(projectId, shiftId, opened);
   const { data } = contract;

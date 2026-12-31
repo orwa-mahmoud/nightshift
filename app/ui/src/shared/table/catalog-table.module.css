@@ -7,10 +7,9 @@
   background: transparent;
   border: none;
   box-shadow: none;
+  /* Its cards stand level with what is above them; a panel brings its own room round a table. */
+  padding: 0 !important;
 }
-
-/* Its cards stand level with what is above them; a panel brings its own room round a table. */
-.root { padding: 0 !important; }
 
 .root :global([data-adapttable-part="toolbar"]) {
   display: none;
