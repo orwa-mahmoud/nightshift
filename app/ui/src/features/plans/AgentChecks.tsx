@@ -15,9 +15,10 @@ import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 import { StateView } from "@shared/ui/StateView";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, usePlanWork } from "./api";
+import { choiceOfSeat } from "@shared/agents/seat-choice";
+import { usePlanWork } from "./api";
 import { usePlanInHand } from "./assignments/context";
-import { seatOfAgent } from "./assignments/use-words";
+import { seatOfAgent } from "@shared/team/use-words";
 
 /** Every agent of a plan's shift, on each of its connections, each with the first seat that names it, as they would work in the end. */
 const seatsOf = (agents: readonly PlanAgent[]): readonly Seat[] =>

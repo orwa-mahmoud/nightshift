@@ -388,3 +388,39 @@ fn take_off_tells_the_coordinator_and_does_not_stop_the_shift() {
         .join(".nightshift/shifts/night/runtime/.shift-armed")
         .is_file());
 }
+
+#[test]
+fn who_works_every_item_changes_while_a_shift_is_paused_and_nothing_does_once_it_is_over() {
+    let n = Night::paused("shift-items-team");
+    let edit = |body: &serde_json::Value| {
+        nightshift_application::app::shift_edits::edit(&n.0.project, "night", body, "Ada")
+    };
+    edit(&serde_json::json!({ "op": "at-once", "atOnce": 3 })).expect("the number is written");
+    let site = n.site();
+    let team = || nightshift_application::app::plan_edits::team_json(&site, &n.list());
+    assert_eq!(team()["builders"]["atOnce"], 3, "{}", team());
+    let one = serde_json::json!({
+        "op": "agent", "item": "bb22", "at": "builder", "to": { "host": "claude" },
+    });
+    let err = edit(&one).expect_err("one item's agent stays as the plan gave it");
+    assert!(matches!(err, PlansError::Refused(Some(_))), "{err:?}");
+
+    let over = n.list().replace("- [ ]", "- [x]");
+    write_record(
+        n.0.project.join(".nightshift/shifts/night/punch-list.md"),
+        over,
+    )
+    .expect("the list is written");
+    fs::remove_file(n.0.project.join(".nightshift/shifts/night/STOP"))
+        .expect("the order is lifted");
+    for body in [
+        serde_json::json!({ "op": "at-once", "atOnce": 5 }),
+        serde_json::json!({ "op": "opening", "text": "New rules." }),
+        serde_json::json!({ "op": "gates", "text": "- `true`" }),
+    ] {
+        let err = edit(&body).expect_err("a shift that is over takes no change");
+        assert!(matches!(err, PlansError::Refused(_)), "{err:?}");
+    }
+    assert!(!n.list().contains("New rules."), "{}", n.list());
+    assert_eq!(team()["builders"]["atOnce"], 3, "{}", team());
+}

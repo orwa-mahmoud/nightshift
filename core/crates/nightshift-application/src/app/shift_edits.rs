@@ -1,4 +1,4 @@
-//! One edit to the items, the contract or the gates of a shift that runs or is paused: the same edits
+//! One edit to the items, the contract, the gates or the agents of a shift that runs or is paused: the same edits
 //! a waiting plan takes, written on the list as it is now. A done item keeps its record.
 
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use nightshift_domain::plan_records::{self, Plan};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::ShiftState;
 
-use super::plan_edits::{self, asked, item_of, needed, refusal, text, unchanged};
+use super::plan_edits::{self, asked, item_of, needed, only_words_there, refusal, text, unchanged};
 use super::plans::{self, PlansError};
 use super::shift_actions::{self, StopOrder};
 use super::shifts::{self, Role, Shift};
@@ -24,7 +24,7 @@ use crate::shift::list_history;
 use crate::system::lock::SHORT_WAIT;
 
 /// The edits a shift takes.
-const OPS: [&str; 9] = [
+const OPS: [&str; 14] = [
     "add",
     "change",
     "move",
@@ -34,9 +34,15 @@ const OPS: [&str; 9] = [
     "move-section",
     "remove-section",
     "gates",
+    "agent",
+    "at-once",
+    "commits",
+    "roles",
+    "team",
 ];
 
-/// Makes the edit `body` names on the items, the contract or the gates of the shift `shift_id`, as `who` made it.
+/// Makes the edit `body` names on the items, the contract, the gates or the agents of the shift
+/// `shift_id`, as `who` made it.
 ///
 /// # Errors
 /// No such shift or item, the request is not one, the item is done, an agent works it and
@@ -51,9 +57,41 @@ pub fn edit(
     let f = plans::object(
         body,
         &[
-            "op", "item", "title", "what", "verify", "evidence", "shows", "commit", "touches",
-            "budget", "limits", "receipt", "priority", "place", "revision", "takeOff", "commands",
-            "heading", "text", "to",
+            "op",
+            "item",
+            "title",
+            "what",
+            "verify",
+            "evidence",
+            "shows",
+            "commit",
+            "touches",
+            "budget",
+            "limits",
+            "receipt",
+            "priority",
+            "place",
+            "revision",
+            "takeOff",
+            "commands",
+            "heading",
+            "text",
+            "to",
+            "at",
+            "entry",
+            "was",
+            "count",
+            "atOnce",
+            "commits",
+            "coordinator",
+            "builders",
+            "onlyDirects",
+            "builder",
+            "review",
+            "reviewing",
+            "reviewRounds",
+            "reviewMessage",
+            "fallback",
         ],
     )?;
     let (shift, agents) = live(project, shift_id)?;
@@ -62,6 +100,12 @@ pub fn edit(
     let op = needed(f, "op")?;
     if !OPS.contains(&op.as_str()) {
         return Err(PlansError::Invalid);
+    }
+    if op == "agent" && f.get("item").is_some_and(|item| !item.is_null()) {
+        return Err(PlansError::Refused(Some(
+            "A shift that has started takes changes to who works every item, not to who works one."
+                .to_owned(),
+        )));
     }
     let taking = op == "remove" || op == "move";
     let take = flag(f, "takeOff");
@@ -72,7 +116,7 @@ pub fn edit(
         assign_ids(&site, &file)?;
         let now = read_list(&file)?;
         let plan = plan_records::plan(&shift.live_name, &now, None);
-        let (edit, part) = asked(project, f, &plan, &now)?;
+        let (edit, part) = asked(project, &site, f, &plan, &now)?;
         if let Some(id) = item_of(&edit) {
             ready(&plan, &id)?;
             unchanged(text(f, "revision")?, part)?;
@@ -89,13 +133,14 @@ pub fn edit(
     assign_ids(&site, &file)?;
     let now = read_list(&file)?;
     let plan = plan_records::plan(&shift.live_name, &now, None);
-    let (edit, part) = asked(project, f, &plan, &now)?;
+    let (edit, part) = asked(project, &site, f, &plan, &now)?;
     if let Some(id) = item_of(&edit) {
         if !matches!(edit, Edit::Add { .. }) {
             ready(&plan, &id)?;
         }
     }
     unchanged(text(f, "revision")?, part)?;
+    only_words_there(body, &now)?;
     let next = plan_edit::apply(&now, &edit).map_err(refusal)?;
     if next != now {
         crate::shift::punch_file::change(&file, &now, &next)

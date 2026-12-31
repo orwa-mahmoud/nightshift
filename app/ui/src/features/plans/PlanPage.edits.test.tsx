@@ -232,7 +232,7 @@ describe("writing a plan on its page", () => {
     const settings = await screen.findByTestId("shift-settings");
     expect(settings).toHaveTextContent("No check runs.");
     expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
-    expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set on this plan.");
+    expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set for this shift.");
     await userEvent.click(await within(settings).findByRole("combobox", { name: "When the checks run" }));
     await userEvent.click(await screen.findByRole("option", { name: "After every so many items" }));
     await waitFor(() => { expect(edits[0]).toEqual({ op: "shift", checks: { kind: "items", count: 3 } }); });
@@ -264,9 +264,9 @@ describe("writing a plan on its page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
     const editor = within(screen.getByTestId("plan-text-editor"));
     await userEvent.type(await field("Heading"), "tides");
-    expect(editor.queryByText(/^The plan already has a section called/)).toBeNull();
+    expect(editor.queryByText(/^There is already a section called/)).toBeNull();
     await userEvent.tab();
-    expect(editor.getByText(/^The plan already has a section called Tides\./)).toBeInTheDocument();
+    expect(editor.getByText(/^There is already a section called Tides\./)).toBeInTheDocument();
     await userEvent.type(await field("Heading"), " and winds");
     expect(editor.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.type(await field("Text"), "Mind them all.");

@@ -22,6 +22,7 @@ import { ManageAgentActions } from "@features/agents/ManageAgentActions";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { FindingActions } from "@features/findings/FindingActions";
+import { ContractActions } from "@features/shifts/contract/ContractActions";
 import { ItemActions } from "@features/shifts/ItemActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
 import { PlanActions } from "@features/plans/PlanActions";
@@ -100,6 +101,7 @@ export const Frame = () => {
       <PlanActions />
       <ManagePlanActions />
       <ItemActions />
+      <ContractActions />
       <AgentActions />
       <ManageAgentActions />
       <DraftActions />

@@ -1,5 +1,6 @@
-import type { Assignment, AssignmentOrigin, Plan, PlanAgent, PlanAgentEdit, PlanItem, ReviewAssignment, ReviewersSaid } from "@contracts/plans";
+import type { Assignment, AssignmentOrigin, PlanAgent, PlanAgentEdit, PlanItem, ReviewAssignment, ReviewersSaid } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
+import type { ListAgents } from "./context";
 import { namedIn } from "./said";
 import { sameValue } from "@core/lists";
 
@@ -14,10 +15,10 @@ export type LineRef =
   | { readonly place: typeof PLAN_PLACES.reviewer | typeof PLAN_PLACES.fallback; readonly item: number | null; readonly entry: number }
   | { readonly place: typeof PLAN_PLACES.candidate | typeof PLAN_PLACES.judge; readonly item: number; readonly entry: number };
 
-const itemOf = (plan: Plan, number: number | null): PlanItem | undefined => plan.items.find((item) => item.number === number);
+const itemOf = (plan: ListAgents, number: number | null): PlanItem | undefined => plan.items.find((item) => item.number === number);
 
 /** Who builds, reviews and takes over by the lines of one item, or of the plan for every item. */
-const rolesAt = (plan: Plan, item: number | null) => (item === null ? plan.roles : itemOf(plan, item));
+const rolesAt = (plan: ListAgents, item: number | null) => (item === null ? plan.roles : itemOf(plan, item));
 
 /** A review line's agent; null when nobody reviews. */
 export const reviewerSaid = (review: ReviewAssignment | null | undefined): Assignment | null => (review === undefined || review === null || review === REVIEW_CHOICES.none ? null : review);
@@ -26,7 +27,7 @@ export const reviewerSaid = (review: ReviewAssignment | null | undefined): Assig
 export const reviewersNamed = (review: ReviewersSaid): readonly Assignment[] => (review === REVIEW_CHOICES.none ? [] : review);
 
 /** Who reviews an item: by its own line, else by the plan's for every item. */
-export const reviewersOf = (plan: Plan, item: number | null): readonly Assignment[] => {
+export const reviewersOf = (plan: ListAgents, item: number | null): readonly Assignment[] => {
   const own = rolesAt(plan, item)?.review ?? [];
   return reviewersNamed(own.length === 0 ? plan.roles.review : own);
 };
@@ -38,7 +39,7 @@ const reviewerAt = (review: ReviewersSaid, entry: number): ReviewAssignment | nu
 };
 
 /** What a line says now; null when it says nothing. */
-export const saidAt = (plan: Plan, ref: LineRef): ReviewAssignment | null => {
+export const saidAt = (plan: ListAgents, ref: LineRef): ReviewAssignment | null => {
   switch (ref.place) {
     case PLAN_PLACES.coordinator:
       return plan.team.coordinator;
@@ -58,7 +59,7 @@ export const saidAt = (plan: Plan, ref: LineRef): ReviewAssignment | null => {
 };
 
 /** The lines a place falls back on, the nearest first, as the core reads them. */
-export const widerThan = (plan: Plan, ref: LineRef): readonly (Assignment | null)[] => {
+export const widerThan = (plan: ListAgents, ref: LineRef): readonly (Assignment | null)[] => {
   switch (ref.place) {
     case PLAN_PLACES.builder:
       return ref.item === null ? [] : [plan.roles.builder];
@@ -73,7 +74,7 @@ export const widerThan = (plan: Plan, ref: LineRef): readonly (Assignment | null
 };
 
 /** How many entries the list of a place holds; null for a place that is no list. */
-const entriesAt = (plan: Plan, ref: LineRef): number | null => {
+const entriesAt = (plan: ListAgents, ref: LineRef): number | null => {
   switch (ref.place) {
     case PLAN_PLACES.anyBuilder:
       return plan.team.builders?.seats.length ?? 0;
@@ -91,7 +92,7 @@ const entriesAt = (plan: Plan, ref: LineRef): number | null => {
 };
 
 /** The edit that has a line say `next`, null for nothing: the line goes, or the entry leaves its list. It names what was read there, so a change made meanwhile is never written over. */
-export const agentEditAt = (plan: Plan, ref: LineRef, next: ReviewAssignment | null): Omit<PlanAgentEdit, "op"> => {
+export const agentEditAt = (plan: ListAgents, ref: LineRef, next: ReviewAssignment | null): Omit<PlanAgentEdit, "op"> => {
   const item = "item" in ref && ref.item !== null ? { item: itemOf(plan, ref.item)?.id ?? ref.item } : {};
   const entries = entriesAt(plan, ref);
   const isNew = "entry" in ref && entries !== null && ref.entry > entries;
@@ -99,7 +100,7 @@ export const agentEditAt = (plan: Plan, ref: LineRef, next: ReviewAssignment | n
 };
 
 /** The line that decides a part of who works a place, from where the part comes. */
-export const lineFrom = (plan: Plan, agent: PlanAgent, from: AssignmentOrigin): LineRef => {
+export const lineFrom = (plan: ListAgents, agent: PlanAgent, from: AssignmentOrigin): LineRef => {
   const { place, item, number } = agent;
   const entry = number ?? 1;
   // A fallback reads its own entry, then the Builder's lines; the plan's own list and the plan's Builder share one origin.

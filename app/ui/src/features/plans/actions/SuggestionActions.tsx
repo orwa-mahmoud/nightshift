@@ -8,11 +8,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { standingOf, useAgents, useCanWork, useModelChoices } from "@shared/agents/use-agents";
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "@shared/agents/offered-models";
 import { ITEM, refOf } from "@shared/items/arguments";
-import { changePlanWork, choiceOfSeat, readPlan, readPlanAgents, readPlanWork } from "../api";
+import { choiceOfSeat } from "@shared/agents/seat-choice";
+import { changePlanWork, readPlan, readPlanAgents, readPlanWork } from "../api";
 import { PLAN_ACTIONS } from "../action-keys";
 import { planPagePath } from "../paths";
-import { seatGiven } from "../assignment-arguments";
-import { type Arguments, PLAN } from "./plan-arguments";
+import { seatGiven } from "@shared/team/assignment-arguments";
+import { PLAN } from "./plan-arguments";
+import type { Arguments } from "@shared/team/role-arguments";
 import { toldOf } from "./told";
 import { usePlanChanged } from "./use-plan-edits";
 

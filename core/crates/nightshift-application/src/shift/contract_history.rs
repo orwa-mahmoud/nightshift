@@ -85,13 +85,14 @@ pub(super) fn is_noted(site: &Site, text: &str) -> bool {
     kept(site).is_none_or(|kept| moved(&kept, text).is_empty())
 }
 
-/// Keep what changed in the list `text` as changed by `who`; the parts that did.
+/// Keep what changed in the list `text` as changed by `who`; the parts that did, or `None` for a
+/// shift without the record.
 ///
 /// # Errors
 /// The record cannot be written.
-pub(super) fn note(site: &Site, text: &str, who: &str) -> io::Result<Vec<Part>> {
+pub(super) fn note(site: &Site, text: &str, who: &str) -> io::Result<Option<Vec<Part>>> {
     let Some(kept) = kept(site) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let moved = moved(&kept, text);
     let parts = moved.iter().map(|(part, _)| *part).collect();
@@ -104,7 +105,7 @@ pub(super) fn note(site: &Site, text: &str, who: &str) -> io::Result<Vec<Part>> 
         })
         .collect();
     add(site, &all)?;
-    Ok(parts)
+    Ok(Some(parts))
 }
 
 /// Keep the parts of the list `text` as they are now, with no change noted: Nightshift itself wrote

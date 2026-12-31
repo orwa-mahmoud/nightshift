@@ -8,15 +8,15 @@ import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Count } from "../SettingRow";
-import { AddAgent } from "./AddAgent";
-import { AssignmentRow } from "./AssignmentRow";
+import { Count } from "@shared/settings/SettingRow";
+import { AddAgent } from "@shared/team/AddAgent";
+import { AssignmentRow } from "@shared/team/AssignmentRow";
 import { usePlanInHand } from "./context";
-import { numbered } from "./Fallbacks";
+import { numbered } from "@shared/team/Fallbacks";
 import { FIRST_CANDIDATES, useCompete } from "./use-compete";
-import { useLine } from "./use-line";
-import { type NamedAgent, useTakeOut } from "./use-take-out";
-import { WaysToDecide } from "./WaysToDecide";
+import { useLine } from "@shared/team/use-line";
+import { type NamedAgent, useTakeOut } from "@shared/team/use-take-out";
+import { WaysToDecide } from "@shared/team/WaysToDecide";
 
 const ONCE = "once";
 const COMPARED = "compared";
@@ -43,8 +43,8 @@ const useHowItEnds = () => {
 /** Who judges the candidates, and how their word finds the winner: two choices, each its own. */
 const Judges = ({ item, competition, change, pending }: Readonly<{ item: number; competition: PlanCompetition; change: (next: CompetitionChange) => void; pending: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { projectId, plan, choices } = usePlanInHand();
-  const { write, pending: writing, problem } = useLine(projectId, plan);
+  const { choices } = usePlanInHand();
+  const { write, pending: writing, problem } = useLine();
   const howItEnds = useHowItEnds();
   const { list, askFocus } = useListFocus(writing || pending);
   const { agents, person, coordinator } = competition.judge;

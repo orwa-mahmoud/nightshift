@@ -1,13 +1,14 @@
 //! One punch-list change as the shift log writes it, and as a later reading takes it back.
 
 use crate::contract_history::Part;
+use crate::own_parts::TEAM_RULE;
 use crate::punch::ListChange;
 
 /// Who a later reading records when nobody wrote the change through a command.
 pub const HAND: &str = "hand";
 
 /// What a change can be of besides an item.
-const PARTS: [&str; 2] = [Part::Contract.key(), Part::Gates.key()];
+const PARTS: [&str; 3] = [Part::Contract.key(), Part::Gates.key(), TEAM_RULE];
 
 /// The mark between two changes on one log line.
 const BETWEEN: &str = "; ";

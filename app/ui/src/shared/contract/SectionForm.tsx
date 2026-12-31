@@ -9,23 +9,23 @@ import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PLAN_ACTIONS } from "../action-keys";
+import type { EditedList, ListActions } from "@shared/plans/edited-list";
 import classes from "./contract.module.css";
 import { isSameHeading } from "./section";
 
 /** A line that opens a section of its own, which the text of another cannot hold. */
 const OWN_HEADING = /^##? /m;
 
-/** What is written: the words above the contract's sections, a section it has, one it gets, or the plan's gates. */
+/** What is written: the words above the contract's sections, a section it has, one it gets, or the gates. */
 export type SectionPart = "opening" | "section" | "new" | "gates";
 
-const ACTION_OF = { opening: PLAN_ACTIONS.opening, section: PLAN_ACTIONS.section, new: PLAN_ACTIONS.section, gates: PLAN_ACTIONS.gates } as const;
+const ACTION_OF = { opening: "opening", section: "section", new: "section", gates: "gates" } as const satisfies Readonly<Record<SectionPart, keyof ListActions>>;
 
 /**
- * Writes one part of a plan's contract, or its gates, with how it will read beside it. A part someone else changed
- * meanwhile shows both, and what the plan could not hold is said beside its field, before it is sent.
+ * Writes one part of a list's contract, or its gates, with how it will read beside it. A part someone else changed
+ * meanwhile shows both, and what the contract could not hold is said beside its field, before it is sent.
  */
-export const SectionForm = ({ projectId, planKey, part, section, taken, onClose }: Readonly<{ projectId: string; planKey: string; part: SectionPart; section: PlanSection; /** The headings the contract has, none of which another section can take. */ taken: readonly string[]; onClose: () => void }>) => {
+export const SectionForm = ({ list, part, section, taken, onClose }: Readonly<{ list: EditedList; part: SectionPart; section: PlanSection; /** The headings the contract has, none of which another section can take. */ taken: readonly string[]; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   /** What the form started from. */
@@ -35,7 +35,7 @@ export const SectionForm = ({ projectId, planKey, part, section, taken, onClose 
   /** The heading is still being typed, and may go on past the name of another. */
   const [isNaming, setNaming] = useState(false);
   const { setTyped, done, close, question } = useUnsaved(onClose);
-  const saving = useActionClick(ACTION_OF[part], done);
+  const saving = useActionClick(list.actions[ACTION_OF[part]], done);
   const read = useDeferredValue(text);
   const blocks = useMemo(() => parseBlocks(read), [read]);
   const isNew = part === "new";
@@ -57,7 +57,7 @@ export const SectionForm = ({ projectId, planKey, part, section, taken, onClose 
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        saving.send({ projectId, planKey, ...said() });
+        saving.send({ ...list.on, ...said() });
       }}
     >
       <Stack gap="sm" data-testid="plan-text-editor">

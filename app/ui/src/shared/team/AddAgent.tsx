@@ -1,6 +1,6 @@
 import type { Assignment } from "@contracts/plans";
 import type { ModelChoice } from "@shared/agents/use-agents";
-import { seatOfChoice } from "../api";
+import { seatOfChoice } from "@shared/agents/seat-choice";
 import { SeatSelect } from "./SeatPick";
 
 /** Adds an agent to a list of them: picking its model adds it, and its character and skills are chosen on its own row. */

@@ -129,7 +129,7 @@ describe("who works on what in a plan", () => {
     const switchOff = async () => {
       await userEvent.click(within(await screen.findByTestId("builders-fields")).getByRole("combobox", { name: "Builders" }));
       await userEvent.click(await screen.findByRole("option", { name: "None: the Coordinator builds" }));
-      return screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
+      return screen.findByRole("dialog", { name: "Take named agents out?" });
     };
     const first = await switchOff();
     expect(first).toHaveTextContent("Builder for any item, 1");

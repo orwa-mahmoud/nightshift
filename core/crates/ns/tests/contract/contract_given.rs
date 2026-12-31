@@ -223,4 +223,18 @@ fn each_change_of_the_contract_and_the_gates_is_kept_with_its_author_time_and_bo
     assert_eq!(gates[0]["by"], "Ada");
     assert_eq!(gates[0]["before"], "- `make all`");
     assert_eq!(gates[0]["after"], "");
+
+    // Who works the shift is no part of either text.
+    let team = json!({ "op": "at-once", "atOnce": 0 });
+    shift_edits::edit(&f.project, "night", &team, "Ada").expect("the edit is made");
+    assert_eq!(read()["history"], now["history"]);
+    let log = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .unwrap();
+    assert!(
+        log.ends_with("punch list changed: the team changed by Ada\n"),
+        "{log}"
+    );
 }

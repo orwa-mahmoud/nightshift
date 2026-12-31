@@ -1,13 +1,15 @@
-import type { Assignment, Plan, PlanAgent, PlanRoles } from "@contracts/plans";
+import type { Assignment, PlanAgent, PlanRoles } from "@contracts/plans";
 import { SEAT_ROLES } from "@contracts/plans";
 import { MODEL_ROLES } from "@contracts/settings";
 import { useModelChoices } from "@shared/agents/use-agents";
-import { choiceOfSeat, useWorkers } from "./api";
-import { reviewersNamed } from "./assignments/lines";
-import { seatOfAgent } from "./assignments/use-words";
+import { choiceOfSeat } from "@shared/agents/seat-choice";
+import { useWorkers } from "@shared/agents/use-workers";
+import type { ListAgents } from "./context";
+import { reviewersNamed } from "./lines";
+import { seatOfAgent } from "./use-words";
 
-/** Every line of a plan that names an agent. */
-const namedIn = (plan: Plan): readonly (Assignment | null)[] => {
+/** Every line of a list that names an agent. */
+const namedIn = (plan: ListAgents): readonly (Assignment | null)[] => {
   const ofRoles = ({ builder, review, fallback }: PlanRoles) => [builder, ...reviewersNamed(review), ...fallback];
   return [
     plan.team.coordinator,
@@ -17,10 +19,10 @@ const namedIn = (plan: Plan): readonly (Assignment | null)[] => {
   ];
 };
 
-/** The agents and models each role of a plan can be given, those a start can use, and the seats a project's default can name. */
-export const usePlanChoices = (projectId: string, plan: Plan | undefined, agents: readonly PlanAgent[] | undefined) => {
+/** The agents and models each role of a list can be given, those a start can use, and the seats a project's default can name. */
+export const useRoleChoices = (projectId: string, plan: ListAgents | undefined, agents: readonly PlanAgent[] | undefined) => {
   const workers = useWorkers(projectId);
-  // Every seat the plan and the project's defaults already name: a model one of them uses stays in its picker.
+  // Every seat the list and the project's defaults already name: a model one of them uses stays in its picker.
   const keep = [
     ...(plan === undefined ? [] : namedIn(plan).map((said) => choiceOfSeat(said))),
     ...(agents ?? []).map((agent) => choiceOfSeat(seatOfAgent(agent))),

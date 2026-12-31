@@ -1,21 +1,21 @@
 import type { PlanItem } from "@contracts/plans";
 import { AGREEMENTS, PLAN_PLACES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Group, Text } from "@mantine/core";
+import { Text } from "@mantine/core";
 import { plainWords } from "@shared/markdown/parse";
 import { useLimitWords } from "@shared/records/use-limit-words";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowsExchange, IconHammer, IconTrophy, IconUserCheck } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { ItemLine } from "@shared/items/ItemLine";
-import { AssignmentRow, AssignmentSummary } from "./AssignmentRow";
+import { Agents, Beside } from "@shared/team/Agents";
+import { AssignmentRow } from "@shared/team/AssignmentRow";
 import { Competition } from "./Competition";
 import { usePlanInHand } from "./context";
-import { Fallbacks, numbered } from "./Fallbacks";
-import type { LineRef } from "./lines";
-import { reviewersOf, saidAt } from "./lines";
-import { Reviewers } from "./Reviewers";
-import { useAgentWords } from "./use-words";
+import { Fallbacks, numbered } from "@shared/team/Fallbacks";
+import type { LineRef } from "@shared/team/lines";
+import { reviewersOf } from "@shared/team/lines";
+import { Reviewers } from "@shared/team/Reviewers";
 
 /** The parts of who works on an item, each a line of its own. */
 export const AGENT_PARTS = { builder: "builder", reviewers: "reviewers", fallback: "fallback" } as const;
@@ -26,28 +26,6 @@ export const agentPartOf = (place: LineRef["place"]): AgentPart => {
   if (place === PLAN_PLACES.reviewer) return AGENT_PARTS.reviewers;
   return place === PLAN_PLACES.fallback ? AGENT_PARTS.fallback : AGENT_PARTS.builder;
 };
-
-/** What a place says when its item is silent: the plan's line for it. */
-const useSaid = () => {
-  const { plan } = usePlanInHand();
-  return (line: LineRef) => saidAt(plan, line) ?? ("item" in line && (line.place === PLAN_PLACES.reviewer || line.place === PLAN_PLACES.builder || line.place === PLAN_PLACES.fallback) ? saidAt(plan, { ...line, item: null }) : null);
-};
-
-/** Several agents one after another, each under its role once there is more than one. */
-export const Agents = ({ lines, bare = false }: Readonly<{ lines: readonly LineRef[]; /** Their roles need no words where the line's own name says them. */ bare?: boolean }>) => {
-  const { projectId } = usePlanInHand();
-  const words = useAgentWords(projectId);
-  const said = useSaid();
-  return lines.map((line) => (
-    <Group key={JSON.stringify(line)} gap={6} align="flex-start" data-place={line.place}>
-      {!bare && lines.length > 1 && <Text size="xs" c="dimmed">{words.role(line, true)}:</Text>}
-      <AssignmentSummary line={line} said={said(line)} />
-    </Group>
-  ));
-};
-
-/** What stands beside the agents of a line: how they agree, how long they go on, where they come from. */
-export const Beside = ({ children }: Readonly<{ children: string }>) => <Text size="xs" c="dimmed">{children}</Text>;
 
 /** Who builds an item: one Builder, or several that compete and who judges them. */
 const BuilderLine = ({ item, opened, onOpen }: Readonly<{ item: PlanItem; opened: boolean; onOpen: (opened: boolean) => void }>) => {

@@ -30,15 +30,16 @@ import parts from "@shared/items/item-parts.module.css";
 import { ItemToPlan } from "@shared/items/ItemToPlan";
 import { ItemSuggestion } from "./ItemSuggestion";
 import { usePlanInHand } from "./assignments/context";
-import { AGENT_PARTS, type AgentPart, Beside, ItemAgents, standInsOf } from "./assignments/ItemAgents";
+import { AGENT_PARTS, type AgentPart, ItemAgents, standInsOf } from "./assignments/ItemAgents";
+import { Beside } from "@shared/team/Agents";
 import { FIRST_CANDIDATES, useCompete } from "./assignments/use-compete";
-import { reviewersOf } from "./assignments/lines";
+import { reviewersOf } from "@shared/team/lines";
 import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { ItemRepositories, unknownRepositories } from "./assignments/ItemRepositories";
-import classes from "./plan-item.module.css";
+import landed from "@shared/ui/fresh.module.css";
 import { PLAN_ACTIONS, planList } from "./action-keys";
 import { numberedTitle } from "@shared/items/item-title";
-import { useFresh } from "./use-fresh";
+import { useFresh } from "@shared/hooks/use-fresh";
 
 /** A long item folds to its first lines, so the plan can be read down. */
 const BODY_FOLD = 150;
@@ -110,7 +111,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
     ...(item.competition !== null || !isOpen ? [] : [{ part: "competition", icon: IconTrophy, label: t("competition.compared"), pending: competing.pending, onAdd: () => { competing.change({ count: FIRST_CANDIDATES }); setEditing(AGENT_PARTS.builder); } }]),
   ];
   return (
-    <Paper p="md" radius="lg" ref={card} className={classNames(surfaces.solid, fresh ? classes.fresh : "")} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
+    <Paper p="md" radius="lg" ref={card} className={classNames(surfaces.solid, fresh ? landed.fresh : "")} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Text fw={600} style={{ overflowWrap: "anywhere" }}>

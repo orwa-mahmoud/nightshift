@@ -170,7 +170,17 @@
     "changeShiftItem": "更改班次的条目",
     "moveShiftItem": "移动班次的条目",
     "removeShiftItem": "从班次移除条目",
-    "takeShiftItem": "将条目移出班次"
+    "takeShiftItem": "将条目移出班次",
+    "setShiftGates": "设置班次运行的检查",
+    "setShiftSection": "编写班次约定中的一部分",
+    "setShiftOpening": "编写班次约定的开头",
+    "moveShiftSection": "移动班次约定中的一部分",
+    "removeShiftSection": "删除班次约定中的一部分",
+    "setShiftTeam": "选择班次的协调者和构建者",
+    "setShiftRoles": "选择谁负责班次的所有条目",
+    "setShiftAgent": "选择班次中的一个智能体",
+    "setShiftAtOnce": "设置班次中同时工作的构建者数量",
+    "setShiftCommits": "选择由谁提交班次构建者的工作"
   },
   "facts": {
     "trustFolder": "这个项目的文件夹",

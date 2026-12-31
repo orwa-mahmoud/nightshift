@@ -627,7 +627,7 @@
       "gatesExample": "- `npm test`\n- Open the page and read it once",
       "receipt": "The form its receipt takes. Empty: the one the project uses."
     },
-    "headingTaken": "The plan already has a section called {{heading}}. Change that one, or write another heading.",
+    "headingTaken": "There is already a section called {{heading}}. Change that one, or write another heading.",
     "ownHeading": "No line can start with \"# \" or \"## \", since that opens another section. Start a heading inside this one with \"### \".",
     "receipt": "Receipt"
   },
@@ -645,7 +645,7 @@
   "shift": {
     "label": "How the shift works",
     "source": {
-      "plan": "Set on this plan.",
+      "plan": "Set for this shift.",
       "project": "The project's setting.",
       "built-in": "The built-in value.",
       "profile": "From the profile."
@@ -2049,8 +2049,8 @@
     "openPlan": "Open the plan"
   },
   "takeOut": {
-    "title": "Take named agents out of the plan?",
-    "body": "With this change the plan has no place for: {{who}}.",
+    "title": "Take named agents out?",
+    "body": "With this change there is no place left for: {{who}}.",
     "go": "Take them out"
   },
   "permissions": {
@@ -2152,7 +2152,8 @@
     "empty": "Nothing is written in this section.",
     "delete": "Delete",
     "deleteTitle": "Delete the section {{heading}}?",
-    "loses": "Its rules no longer bind the shift. The other sections stay as they are."
+    "loses": "Its rules no longer bind the shift. The other sections stay as they are.",
+    "none": "This contract is empty."
   },
   "skills": {
     "label": "Skills",

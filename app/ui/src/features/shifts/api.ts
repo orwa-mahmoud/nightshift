@@ -1,6 +1,7 @@
 import type { ComputerUse } from "@contracts/computer-use";
 import { COMPUTER_USE_PATH } from "@contracts/computer-use";
-import type { ArchiveRequest, DeleteShiftRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDeletePreview, ShiftDetail, ShiftDiffResponse, ShiftEdit, ShiftItemToPlan, StopRequest, WaitingChangeAnswer } from "@contracts/shifts";
+import type { PlanAgentsResponse } from "@contracts/plans";
+import type { ArchiveRequest, DeleteShiftRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDeletePreview, ShiftDetail, ShiftDiffResponse, ShiftEdit, ShiftItemToPlan, StopRequest, WaitingChangeAnswer, ShiftContract } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { type Night, nightOf } from "./night";
@@ -103,7 +104,17 @@ export const useTimelines = (projectId: string, shiftIds: readonly string[]): re
     combine: readTimelines,
   });
 
-/** Makes one change to the items of a shift that runs or is paused, and answers with the shift. */
+/** The contract and the gates of a shift, with every change of them. */
+export const readShiftContract = (projectId: string, shiftId: string, signal?: AbortSignal) => getJson<ShiftContract>(fillPath(SHIFT_PATHS.contract, { projectId, shiftId }), signal);
+
+export const useShiftContract = (projectId: string, shiftId: string, enabled: boolean) =>
+  useQuery({ queryKey: QUERY_KEYS.shiftContract(projectId, shiftId), queryFn: ({ signal }) => readShiftContract(projectId, shiftId, signal), enabled });
+
+/** Who each agent the list of a shift names works as. */
+export const useShiftAgents = (projectId: string, shiftId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.shiftAgents(projectId, shiftId), queryFn: ({ signal }) => getJson<PlanAgentsResponse>(fillPath(SHIFT_PATHS.agents, { projectId, shiftId }), signal) });
+
+/** Makes one change to the list of a shift that runs or is paused, and answers with the shift. */
 export const editShift = (projectId: string, shiftId: string, edit: ShiftEdit) => sendJson<ShiftDetail>(fillPath(SHIFT_PATHS.shiftEdit, { projectId, shiftId }), "POST", edit);
 
 /** Moves an item of a shift to a draft or into a plan, and answers with the shift. */

@@ -4,11 +4,11 @@ import { useFormat } from "@shared/format";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssignedAgents } from "./AssignedAgents";
-import { AssignmentSummary } from "./AssignmentRow";
-import classes from "./assignments.module.css";
+import { AssignmentSummary } from "@shared/team/AssignmentRow";
+import classes from "@shared/team/assignments.module.css";
 import { usePlanInHand } from "./context";
-import { ownLine, saidAt } from "./lines";
-import { useAgentWords } from "./use-words";
+import { ownLine, saidAt } from "@shared/team/lines";
+import { useAgentWords } from "@shared/team/use-words";
 
 /** Who will work the shift, counted by role, and on demand each agent with the model, character and skills it starts with. */
 export const Roster = () => {

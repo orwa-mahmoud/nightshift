@@ -10,6 +10,8 @@ import { useSearchParams } from "react-router";
 import { SETTING_PARAM } from "@shared/project-tabs";
 import type { useComputerUse, useTimeline } from "./api";
 import { Competitions } from "./Competitions";
+import { ContractCards } from "./contract/ContractCards";
+import { ShiftTeam } from "./contract/ShiftTeam";
 import { ComputerUsePanel } from "./ComputerUsePanel";
 import { ITEM_TABS, type OpensItem } from "./item-records";
 import { ItemCards } from "./ItemCards";
@@ -67,6 +69,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
   );
   return (
     <>
+      {section === SECTIONS.items && <ContractCards projectId={projectId} shift={shift} />}
       {section === SECTIONS.items && <ItemCards projectId={projectId} shift={shift} work={work} cast={cast} timeline={timeline.data} pace={pace} {...lists} onOpen={(id) => { onOpenItem(id, ITEM_TABS.plan); }} />}
       {section === SECTIONS.items && <Competitions projectId={projectId} shift={shift} />}
       {section === SECTIONS.timeline && (
@@ -103,6 +106,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
           <ComputerUsePanel projectId={projectId} shift={shift} query={computer} />
         </Section>
       )}
+      {section === SECTIONS.settings && <ShiftTeam projectId={projectId} shift={shift} />}
       {section === SECTIONS.settings && (
         <Section>
           <HeldProfileCopy value={shift.profile ?? null}>

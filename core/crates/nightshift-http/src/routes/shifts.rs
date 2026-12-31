@@ -13,7 +13,8 @@ use nightshift_application::app::contract::{
 use nightshift_application::app::shifts::{RecordError, Shift, Snags};
 use nightshift_application::app::verbs::VerbError;
 use nightshift_application::app::{
-    commands, health, projects, shift_actions, shift_contract, shift_edits, shifts, verbs,
+    commands, health, plan_agents, projects, shift_actions, shift_contract, shift_edits, shifts,
+    verbs,
 };
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
@@ -601,6 +602,22 @@ fn contract(project_id: &str, shift_id: &str) -> Answer {
     }
 }
 
+/// Who each agent of a shift works as, by its own lines and what they fall back on.
+fn who_works(project_id: &str, shift_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let shift = match shifts::one(&project, shift_id) {
+        Ok((shift, _)) => shift,
+        Err(e) => return record_error("finding a shift", e),
+    };
+    match plan_agents::of_shift(&project, &shift) {
+        Ok(who) => Answer::json(status("ok"), &who),
+        Err(e) => super::plans::failed("reading who a shift's agents work as", e),
+    }
+}
+
 /// The answer when `call` reads one of a shift's records; `None` when it is not one.
 fn read_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("SHIFT_PATHS", key), path);
@@ -621,6 +638,9 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("contract") {
         return Some(contract(&h[0], &h[1]));
+    }
+    if let Some(h) = at("agents") {
+        return Some(who_works(&h[0], &h[1]));
     }
     if let Some(h) = at("worktreeChecks") {
         return Some(worktree_checks(&h[0], &h[1]));
@@ -700,7 +720,7 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     Some(message(&h[0], &h[1], call.body))
 }
 
-/// One edit of a running or paused shift's items, contract or gates; the answer is the shift as its page reads it.
+/// One edit of a running or paused shift's items, contract, gates or agents; the answer is the shift as its page reads it.
 fn edit_items(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,

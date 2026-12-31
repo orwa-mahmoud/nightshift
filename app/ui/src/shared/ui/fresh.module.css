@@ -1,4 +1,4 @@
-/* An item that just changed, from this page, a conversation or an editor. */
+/* What just changed, from this page, a conversation or an editor. */
 .fresh {
   animation: landed 1800ms ease-out;
 }

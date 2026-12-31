@@ -6,7 +6,7 @@ import { Section } from "@shared/ui/Section";
 import { IconAlertCircle, IconCircleDashed } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { AgentChecks, useAgentChecks } from "./AgentChecks";
-import { EVERY_PARTS, type EveryPart } from "./every-parts";
+import { EVERY_PARTS, type EveryPart } from "@shared/team/every-parts";
 import type { CardPart } from "./PlanItemCard";
 
 /** Where a click on what is missing leads: an item's part, who works it, or a line that holds for every item. */

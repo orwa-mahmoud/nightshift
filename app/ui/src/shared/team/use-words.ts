@@ -31,6 +31,8 @@ export const useAgentWords = (projectId: string) => {
       if (from === ASSIGNMENT_ORIGINS.coordinator) return t("agents.from.coordinator", { agent: nameOf(seat) });
       if (from === ASSIGNMENT_ORIGINS.character) return t("agents.from.character", { agent: nameOf(seat) });
       if (from === ASSIGNMENT_ORIGINS.builder) return t("agents.from.builder", { agent: nameOf(seat) });
+      // What a shift runs on now is no line of its list.
+      if (from === ASSIGNMENT_ORIGINS.command) return nameOf(seat);
       return from === ASSIGNMENT_ORIGINS.project ? t("agents.from.project", { agent: nameOf(seat) }) : t("fromPlan", { seat: nameOf(seat) });
     },
     problem: (problem: AssignmentProblem): string => {

@@ -1,4 +1,5 @@
 import type { ItemList } from "@shared/items/ItemEditor";
+import type { ListActions } from "@shared/plans/edited-list";
 
 /** The catalog actions on waiting plans, as a click and a conversation name them. */
 export const PLAN_ACTIONS = {
@@ -35,3 +36,6 @@ export const PLAN_ACTIONS = {
 
 /** A waiting plan as the list its item form writes in. */
 export const planList = (projectId: string, planKey: string): ItemList => ({ add: PLAN_ACTIONS.add, change: PLAN_ACTIONS.change, on: { projectId, planKey } });
+
+/** The same, for what stands above its items. */
+export const PLAN_LIST_ACTIONS: ListActions = { ...PLAN_ACTIONS, itemRoles: PLAN_ACTIONS.assign };

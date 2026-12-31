@@ -1046,5 +1046,35 @@
       "unknown": "ended, how is not known"
     },
     "tokensUnknown": "tokens not known"
+  },
+  "terms": {
+    "contract": {
+      "title": "Contract",
+      "about": "The rules every item of this shift follows.",
+      "read": "Read",
+      "change": "Read or change"
+    },
+    "gates": {
+      "title": "Gates",
+      "about": "The checks this shift runs on its work.",
+      "read": "Read",
+      "change": "Read or change",
+      "none": "This shift has no gates."
+    },
+    "never": "Not changed since the shift began.",
+    "changed_one": "Changed {{count}} time",
+    "changed_other": "Changed {{count}} times",
+    "last": "last {{when}}, {{who}}",
+    "changes": "Changes",
+    "before": "Before",
+    "after": "After",
+    "nothing": "Nothing",
+    "unkept": "This shift began before changes were kept, so none are listed.",
+    "reordered": "The sections were put in another order."
+  },
+  "whoWorks": {
+    "title": "Who works",
+    "hint": "These hold for every item. An item that names its own agents keeps them.",
+    "coordinator": "A new Coordinator takes over the next time the shift starts. Until then the one at work goes on."
   }
 }

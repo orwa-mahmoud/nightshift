@@ -1,6 +1,6 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords, WorktreeLoss, WorktreeStays } from "./health.js";
-import type { Agreement, Assignment, BudgetLimits, HeldProfile, ItemEvidence, ItemField, PlanBuilders, PlanCompetition, PlanEdit, PlanItemRef, PlanRoles, PlanSection, ReviewLimits, ShiftChecks, UnreadWords } from "./plans.js";
+import type { Agreement, BudgetLimits, HeldProfile, ItemEvidence, ItemField, PlanCompetition, PlanEdit, PlanItemRef, PlanRoles, PlanSection, PlanTeam, ReviewLimits, ShiftChecks, UnreadWords } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -30,6 +30,8 @@ export const SHIFT_PATHS = {
   file: "/api/projects/:projectId/shifts/:shiftId/file",
   /** GET a `ShiftContract`: the contract and the gates of a shift, with every change of them. */
   contract: "/api/projects/:projectId/shifts/:shiftId/contract",
+  /** GET a `PlanAgentsResponse`: who each agent the shift's list names works as, and what stands in its way. */
+  agents: "/api/projects/:projectId/shifts/:shiftId/agents",
   /** GET a `WorktreeChecks`: what only the shift's own worktrees hold, asked before it is archived. */
   worktreeChecks: "/api/projects/:projectId/shifts/:shiftId/worktree-checks",
   /** POST `{ takeBack?: boolean }`: mark an open item of a paused shift, or of a shift that never armed, as already done by the owner, or take that mark back. The person's own click (`PERSON_CLICK_HEADER`) is required. */
@@ -46,7 +48,7 @@ export const SHIFT_PATHS = {
   waitingChange: "/api/projects/:projectId/shifts/:shiftId/changes/:changeId",
   /** POST a `WatchmanRequest`: arm the watchman of a running shift that has none. */
   watchman: "/api/projects/:projectId/shifts/:shiftId/watchman",
-  /** POST a `ShiftEdit`: one change of the items, the contract or the gates of a shift that runs or is paused. The answer is the shift as its page reads it. */
+  /** POST a `ShiftEdit`: one change of the items, the contract, the gates or the agents of a shift that runs or is paused. The answer is the shift as its page reads it. */
   shiftEdit: "/api/projects/:projectId/shifts/:shiftId/items",
   /** POST a `ShiftItemToPlan`: move one item of a running or paused shift to a draft, a waiting plan, or a new plan. The answer is the shift as its page reads it. */
   shiftItemToPlan: "/api/projects/:projectId/shifts/:shiftId/items/to-plan",
@@ -380,10 +382,8 @@ export interface PlannedItem extends PlanRoles {
   readonly competition: PlanCompetition | null;
 }
 
-/** Who a shift's list plans to work: its Coordinator and Builders, the roles it gives every item, and those each item names itself. */
-export interface PlannedWork {
-  readonly coordinator: Assignment | null;
-  readonly builders: PlanBuilders | null;
+/** Who a shift's list plans to work: its Coordinator and Builders, the roles it gives every item, and those each item names itself. A core from before a shift's agents could be changed leaves out what its Coordinator does and who commits. */
+export interface PlannedWork extends Pick<PlanTeam, "coordinator" | "builders">, Partial<Pick<PlanTeam, "onlyDirects" | "commits">> {
   readonly roles: PlanRoles;
   readonly items: readonly PlannedItem[];
 }
@@ -1197,8 +1197,8 @@ export interface ContractChanges {
   readonly last: { readonly by: string; readonly at: string } | null;
 }
 
-/** One edit of the items, the contract or the gates of a shift that runs or is paused. `takeOff` takes the agent working the item off before a move or a deletion. */
-export type ShiftEdit = Extract<PlanEdit, { op: "add" | "change" | "move" | "remove" | "opening" | "section" | "move-section" | "remove-section" | "gates" }> & {
+/** One edit of the items, the contract, the gates or the agents of a shift that runs or is paused. `takeOff` takes the agent working the item off before a move or a deletion. */
+export type ShiftEdit = Extract<PlanEdit, { op: "add" | "change" | "move" | "remove" | "opening" | "section" | "move-section" | "remove-section" | "gates" | "agent" | "at-once" | "commits" | "roles" | "team" }> & {
   readonly takeOff?: boolean;
 };
 

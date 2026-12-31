@@ -1028,5 +1028,34 @@
       "unknown": "已结束，方式未知"
     },
     "tokensUnknown": "词元数未知"
+  },
+  "terms": {
+    "contract": {
+      "title": "约定",
+      "about": "此班次的每个条目都遵守的规则。",
+      "read": "阅读",
+      "change": "阅读或更改"
+    },
+    "gates": {
+      "title": "门禁",
+      "about": "此班次对其工作运行的检查。",
+      "read": "阅读",
+      "change": "阅读或更改",
+      "none": "此班次没有门禁。"
+    },
+    "never": "班次开始后没有更改。",
+    "changed_other": "更改了 {{count}} 次",
+    "last": "上次 {{when}}，{{who}}",
+    "changes": "更改记录",
+    "before": "更改前",
+    "after": "更改后",
+    "nothing": "无",
+    "unkept": "此班次开始时还没有保存更改记录，因此没有列表。",
+    "reordered": "各部分的顺序有变动。"
+  },
+  "whoWorks": {
+    "title": "谁来工作",
+    "hint": "这些适用于所有条目。已指定自己智能体的条目保持不变。",
+    "coordinator": "新的协调者会在班次下次启动时接手。在此之前，当前的协调者继续工作。"
   }
 }

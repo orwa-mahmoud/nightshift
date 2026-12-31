@@ -7,11 +7,10 @@ import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
 import { useClearButton } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
-import { PLAN_ACTIONS } from "../action-keys";
-import { Count, SettingRow } from "../SettingRow";
+import { Count, SettingRow } from "@shared/settings/SettingRow";
 import { AddAgent } from "./AddAgent";
 import { AssignmentRow } from "./AssignmentRow";
-import { usePlanInHand } from "./context";
+import { useListInHand } from "./context";
 import { numbered } from "./Fallbacks";
 import { useLine } from "./use-line";
 import { useTakeOut } from "./use-take-out";
@@ -32,13 +31,13 @@ const helpChosen = (builders: PlanBuilders | null): (typeof HELP)[keyof typeof H
 /** How many Builders may work at once, who they are, and what the Coordinator does beside them. Each is written on the plan as it is chosen. */
 export const BuildersFields = () => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { projectId, plan, choices } = usePlanInHand();
-  const atOnce = useActionClick(PLAN_ACTIONS.atOnce);
-  const counting = useActionClick(PLAN_ACTIONS.agent);
-  const committing = useActionClick(PLAN_ACTIONS.commits);
-  const directing = useActionClick(PLAN_ACTIONS.team);
-  const { write, pending, problem } = useLine(projectId, plan);
-  const { list, askFocus } = useListFocus(pending);
+  const { projectId, list, plan, choices } = useListInHand();
+  const atOnce = useActionClick(list.actions.atOnce);
+  const counting = useActionClick(list.actions.agent);
+  const committing = useActionClick(list.actions.commits);
+  const directing = useActionClick(list.actions.team);
+  const { write, pending, problem } = useLine();
+  const { list: seatList, askFocus } = useListFocus(pending);
   const clearBuilders = useClearButton({ "aria-label": t("team.builders.label") });
   const { builders, commits, onlyDirects } = plan.team;
   const help = helpChosen(builders);
@@ -47,7 +46,7 @@ export const BuildersFields = () => {
   const seats = builders?.seats ?? [];
   const hasBuilders = builders !== null && builders.atOnce > 0;
   const { askFirst, question } = useTakeOut(projectId);
-  const setAtOnce = (next: number | null) => { atOnce.send({ projectId, planKey: plan.key, atOnce: next }); };
+  const setAtOnce = (next: number | null) => { atOnce.send({ ...list.on, atOnce: next }); };
   const pickHelp = (picked: string | null) => {
     if (picked === HELP.some) {
       setAtOnce(Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS));
@@ -85,7 +84,7 @@ export const BuildersFields = () => {
         {hasBuilders && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} saving={busy} onSave={setAtOnce} />}
       </SettingRow>
       {hasBuilders && (
-        <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("team.models.label")} data-testid="builder-seats">
+        <Stack gap="xs" ref={seatList} tabIndex={-1} role="group" aria-label={t("team.models.label")} data-testid="builder-seats">
           <Text size="sm" fw={500}>{t("team.models.label")}</Text>
           {numbered(seats.map(({ seat }) => seat)).map(({ key, entry }) => {
             const line = { place: PLAN_PLACES.anyBuilder, entry } as const;
@@ -97,7 +96,7 @@ export const BuildersFields = () => {
                   value={count}
                   unit="×"
                   saving={busy}
-                  onSave={(next) => { const said = seats[entry - 1]?.seat ?? null; counting.send({ projectId, planKey: plan.key, at: line.place, entry, was: said, to: said, count: next }); }}
+                  onSave={(next) => { const said = seats[entry - 1]?.seat ?? null; counting.send({ ...list.on, at: line.place, entry, was: said, to: said, count: next }); }}
                 />
               </AssignmentRow>
             );
@@ -108,12 +107,12 @@ export const BuildersFields = () => {
       )}
       {(hasBuilders || onlyDirects) && (
         <SettingRow label={t("team.directs.label")} choice={{ value: onlyDirects, source: onlyDirects ? FROM_PLAN : BUILT_IN }} says={t(`team.directs.says.${onlyDirects ? "only" : "both"}`)}>
-          <Select aria-label={t("team.directs.label")} size="xs" w={280} data={Object.values(DIRECTS).map((way) => ({ value: way, label: t(`team.directs.${way}`) }))} value={onlyDirects ? DIRECTS.only : DIRECTS.both} onChange={(way) => { directing.send({ projectId, planKey: plan.key, onlyDirects: way === DIRECTS.only }); }} allowDeselect={false} disabled={directing.pending} />
+          <Select aria-label={t("team.directs.label")} size="xs" w={280} data={Object.values(DIRECTS).map((way) => ({ value: way, label: t(`team.directs.${way}`) }))} value={onlyDirects ? DIRECTS.only : DIRECTS.both} onChange={(way) => { directing.send({ ...list.on, onlyDirects: way === DIRECTS.only }); }} allowDeselect={false} disabled={directing.pending} />
         </SettingRow>
       )}
       {commitsMatter && (
         <SettingRow label={t("team.commits.label")} choice={commits} says={t(`team.commits.says.${commits.value}`)}>
-          <Select aria-label={t("team.commits.label")} size="xs" w={280} data={Object.values(COMMIT_POLICIES).map((who) => ({ value: who, label: t(`team.commits.${who}`) }))} value={commits.value} onChange={(value) => { const who = Object.values(COMMIT_POLICIES).find((each) => each === value); if (who !== undefined) committing.send({ projectId, planKey: plan.key, commits: who }); }} allowDeselect={false} disabled={committing.pending} />
+          <Select aria-label={t("team.commits.label")} size="xs" w={280} data={Object.values(COMMIT_POLICIES).map((who) => ({ value: who, label: t(`team.commits.${who}`) }))} value={commits.value} onChange={(value) => { const who = Object.values(COMMIT_POLICIES).find((each) => each === value); if (who !== undefined) committing.send({ ...list.on, commits: who }); }} allowDeselect={false} disabled={committing.pending} />
         </SettingRow>
       )}
       {failed !== null && <StateView state={{ kind: "failed", message: failed }} />}

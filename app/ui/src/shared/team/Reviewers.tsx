@@ -8,7 +8,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { AddAgent } from "./AddAgent";
 import { AssignmentRow, AssignmentSummary } from "./AssignmentRow";
-import { usePlanInHand } from "./context";
+import { useListInHand } from "./context";
 import { numbered } from "./Fallbacks";
 import { reviewersNamed, reviewersOf } from "./lines";
 import { RoundLimits } from "./RoundLimits";
@@ -20,7 +20,7 @@ import { WaysToDecide } from "./WaysToDecide";
 /** How the several Reviewers of an item, or of every item, agree. */
 const HowTheyAgree = ({ item }: Readonly<{ item: number | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { plan } = usePlanInHand();
+  const { plan } = useListInHand();
   const { ofItem, action, target } = useRolesOf(item);
   const { send, pending, problem } = useActionClick(action);
   const said = ofItem?.reviewing ?? plan.roles.reviewing ?? AGREEMENTS.coordinator;
@@ -47,8 +47,8 @@ const HowTheyAgree = ({ item }: Readonly<{ item: number | null }>) => {
  */
 export const Reviewers = ({ item, openAsk }: Readonly<{ item: number | null; openAsk?: number | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { projectId, plan, choices } = usePlanInHand();
-  const { write, pending, problem } = useLine(projectId, plan);
+  const { projectId, plan, choices } = useListInHand();
+  const { write, pending, problem } = useLine();
   const { list, askFocus } = useListFocus(pending);
   const words = useAgentWords(projectId);
   const ofItem = plan.items.find(({ number }) => number === item);

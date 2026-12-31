@@ -18,7 +18,7 @@ import { useClearButton } from "@shared/ui/use-clear-button";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { atEffort, choiceOfSeat, seatOfChoice } from "../api";
+import { atEffort, choiceOfSeat, seatOfChoice } from "@shared/agents/seat-choice";
 import { reviewerSaid } from "./lines";
 import { actingAs, characterSaid, namedIn, onSeat, type SaidLines, seatSaid, type ShownSkill, skillsShown, switching } from "./said";
 import { EffortField, SeatSelect, useKeptEffort } from "./SeatPick";

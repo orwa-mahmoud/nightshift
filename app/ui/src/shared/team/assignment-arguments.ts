@@ -3,8 +3,8 @@ import type { Assignment, NamedCharacter, Seat } from "@contracts/plans";
 import { NO_CHARACTER } from "@contracts/plans";
 import { getJson } from "@shared/api/client";
 import { isRecord, noneNamed, titled } from "@shared/catalog/arguments";
-import { onSeat, seatSaid } from "./assignments/said";
-import { sameSeat, seatOfChoice } from "./api";
+import { onSeat, seatSaid } from "./said";
+import { sameSeat, seatOfChoice } from "@shared/agents/seat-choice";
 
 // What a call says of an agent of a plan, read the same way by every action that names one.
 

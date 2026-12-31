@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { characterOf } from "../../../../test/characters";
+import { characterOf } from "../../../test/characters";
 import { actingAs, onSeat, type SaidLines, skillsShown, switching } from "./said";
 
 const ADA = { id: "k3x9", name: "Ada" };

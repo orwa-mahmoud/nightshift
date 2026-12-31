@@ -1,4 +1,4 @@
-//! Who each agent of a waiting plan would work as, for a person to read before Start: the host,
+//! Who each agent of a waiting plan or of a shift would work as, for a person to read: the host,
 //! the model, the character and the skills of every place the plan assigns, each with where it
 //! comes from, and what stands in its way. The answer is the launch's own, from [`casting`].
 
@@ -13,11 +13,14 @@ use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Effective, Found, Origin, Problem};
 use nightshift_domain::shift_choices;
 use nightshift_domain::skill::SkillRef;
+use nightshift_domain::team::Team;
 
 use super::contract::{self, value};
 use super::council::{NsPlans, PlanFiles};
 use super::plans::PlansError;
+use super::shifts::{self, Shift};
 use crate::casting::{self, Seen};
+use crate::verbs::start_shift::goes_on_with;
 
 fn origin(from: Origin) -> &'static str {
     value(
@@ -189,9 +192,36 @@ pub fn of(project: &Path, key: &str, asked: Option<&Seat>) -> Result<Value, Plan
     let site = Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?
         .of_project();
-    let (seen, misread) =
-        casting::all(&site, Some(key), &text, asked).map_err(PlansError::Unreadable)?;
-    let of_shift = shift_choices::unread(&text)
+    agents_of(&site, Some(key), &text, asked)
+}
+
+/// As [`of`], for the shift `shift` as it runs, is paused or ended. Its Coordinator is the one the
+/// shift goes on with the next time it starts, which its list may name anew while another works it.
+///
+/// # Errors
+/// The shift has no list, or the person's characters cannot be read.
+pub fn of_shift(project: &Path, shift: &Shift) -> Result<Value, PlansError> {
+    let text = shifts::punch_text(project, shift).ok_or(PlansError::NotFound)?;
+    let site = Site::open(project, Some(shift.live_name.clone()))
+        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?;
+    let said = Team::of(&text).coordinator.and_then(|line| line.seat);
+    let next = said.and_then(|said| {
+        goes_on_with(
+            Some(said),
+            crate::shift::shift_records::coordinator_seat(&site),
+        )
+    });
+    agents_of(&site, None, &text, next.as_ref())
+}
+
+fn agents_of(
+    site: &Site,
+    plan: Option<&str>,
+    text: &str,
+    asked: Option<&Seat>,
+) -> Result<Value, PlansError> {
+    let (seen, misread) = casting::all(site, plan, text, asked).map_err(PlansError::Unreadable)?;
+    let of_shift = shift_choices::unread(text)
         .into_iter()
         .map(|(line, words)| {
             json!({

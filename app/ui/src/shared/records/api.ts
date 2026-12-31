@@ -16,9 +16,12 @@ const STOPPING_EVERY_MS = 3 * SECOND_MS;
 
 const whileStopping = (shifts: readonly ShiftSummary[]): number | false => (shifts.some(isStopping) ? STOPPING_EVERY_MS : false);
 
+/** A shift as it stands now. */
+export const readShift = (projectId: string, shiftId: string, signal?: AbortSignal) => getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId }), signal);
+
 /** One shift with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
 export const shiftQuery = (projectId: string, shiftId: string) =>
-  queryOptions({ queryKey: QUERY_KEYS.shift(projectId, shiftId), queryFn: ({ signal }) => getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId }), signal), refetchInterval: ({ state }) => whileStopping(state.data === undefined ? [] : [state.data]) });
+  queryOptions({ queryKey: QUERY_KEYS.shift(projectId, shiftId), queryFn: ({ signal }) => readShift(projectId, shiftId, signal), refetchInterval: ({ state }) => whileStopping(state.data === undefined ? [] : [state.data]) });
 
 /** One file of a shift's receipts folder: an item's receipt, the morning page, or another of the shift's pages. */
 export const useReceipt = (projectId: string, shiftId: string, receiptId: string | null) =>

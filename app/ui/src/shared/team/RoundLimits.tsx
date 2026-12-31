@@ -6,7 +6,7 @@ import { isWholeWithin } from "@shared/hooks/use-saved-number";
 import { TypedField } from "@shared/settings/fields/TypedField";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { usePlanInHand } from "./context";
+import { useListInHand } from "./context";
 import { useRolesOf } from "./use-roles-of";
 
 /** The fewest rounds a limit can allow. */
@@ -18,7 +18,7 @@ const roundsOf = (typed: string): number | null => (typed === "" ? null : Number
 /** The most rounds of review of an item, or of every item, and what a Reviewer is told once they run out. */
 export const RoundLimits = ({ item }: Readonly<{ item: number | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { plan } = usePlanInHand();
+  const { plan } = useListInHand();
   const { ofItem, action, target } = useRolesOf(item);
   const { send, pending, problem } = useActionClick(action);
   const said = ofItem?.reviewRounds ?? plan.roles.reviewRounds ?? NO_LIMITS;

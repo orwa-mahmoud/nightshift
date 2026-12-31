@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 
 use crate::crew::cast;
 use crate::planning::plan_choice;
+use crate::project::site::Site;
 use crate::rules::rules_loader;
 use nightshift_domain::agent_edit::{self, Line};
 use nightshift_domain::ask::{Mode, OnTimeout};
@@ -37,7 +38,7 @@ use super::plans::{self, PlansError};
 use super::verbs;
 
 /// The site of the waiting plan `key`, whose own rules name its helpers.
-fn of_plan(project: &Path, key: &str) -> Result<crate::project::site::Site, PlansError> {
+fn of_plan(project: &Path, key: &str) -> Result<Site, PlansError> {
     let site = site(project)?;
     let waiting = crate::planning::plans::named(&site, key).map_err(|_| PlansError::NotFound)?;
     Ok(site.for_waiting(&waiting.key, &waiting.dir))
@@ -235,7 +236,7 @@ pub(crate) fn catalog_parts(
 }
 
 /// That the catalog `name` holds `key`.
-fn hold_key(site: &crate::project::site::Site, name: &str, key: &str) -> Result<(), PlansError> {
+fn hold_key(site: &Site, name: &str, key: &str) -> Result<(), PlansError> {
     if crate::rules::catalog::entry_in_force(site, name, key).is_some() {
         return Ok(());
     }
@@ -465,8 +466,7 @@ fn agent_line(f: &Map<String, Value>, plan: &Plan) -> Result<Line, PlansError> {
 /// another one was added or taken out meanwhile, is found where it is now; one that says something
 /// else by now is refused with what it says.
 fn still_there(
-    project: &Path,
-    key: &str,
+    whose: &Site,
     f: &Map<String, Value>,
     line: Line,
     now: &str,
@@ -474,8 +474,7 @@ fn still_there(
     let Some(was) = f.get("was") else {
         return Ok(line);
     };
-    let site = of_plan(project, key)?;
-    let known = |name: &str| cast::known(&site, name);
+    let known = |name: &str| cast::known(whose, name);
     let takes_over = matches!(
         line,
         Line::Entry {
@@ -524,12 +523,12 @@ fn still_there(
 
 /// The edit that writes one agent of the plan, as the request says it.
 fn agent_edit_of(
-    project: &Path,
+    whose: &Site,
     f: &Map<String, Value>,
     plan: &Plan,
     now: &str,
 ) -> Result<Edit, PlansError> {
-    let line = still_there(project, &plan.key, f, agent_line(f, plan)?, now)?;
+    let line = still_there(whose, f, agent_line(f, plan)?, now)?;
     let none = super::contract::value("REVIEW_CHOICES", "none");
     let is_review = matches!(
         line,
@@ -596,14 +595,14 @@ fn repositories_edit(
 
 /// The edit `op` about who works the plan and who commits.
 fn who_edit(
-    project: &Path,
+    whose: &Site,
     f: &Map<String, Value>,
     plan: &Plan,
     now: &str,
     op: &str,
 ) -> Result<Edit, PlansError> {
     Ok(match op {
-        "agent" => agent_edit_of(project, f, plan, now)?,
+        "agent" => agent_edit_of(whose, f, plan, now)?,
         "commits" => {
             let to = match text(f, "commits")? {
                 None => None,
@@ -658,8 +657,10 @@ fn section_edit(
 }
 
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
+/// `whose` is the waiting plan or the shift the list is of, whose own rules name its helpers.
 pub(super) fn asked(
     project: &Path,
+    whose: &Site,
     f: &Map<String, Value>,
     plan: &Plan,
     now: &str,
@@ -738,7 +739,7 @@ pub(super) fn asked(
             let now = found.and_then(|i| i.competition.as_ref());
             (competition_edit(f, id, now)?, part)
         }
-        op => (who_edit(project, f, plan, now, op)?, None),
+        op => (who_edit(whose, f, plan, now, op)?, None),
     })
 }
 
@@ -746,9 +747,7 @@ pub(super) fn asked(
 /// rules beside it, or the lines a plan written earlier says it in), the project's rules or the
 /// default every shift starts with.
 fn shift_json(project: &Path, key: &str, text: &str) -> Value {
-    let site = crate::project::site::Site::open(project, None)
-        .ok()
-        .map(|site| site.of_project());
+    let site = Site::open(project, None).ok().map(|site| site.of_project());
     let kept = site.as_ref().and_then(|site| {
         let folder = crate::planning::plans::find(site, key)?;
         plan_choice::settings(site, &folder.key)
@@ -849,6 +848,7 @@ pub(super) fn item_of(edit: &Edit) -> Option<String> {
         | Edit::Repositories { id, .. }
         | Edit::Competition { id, .. }
         | Edit::NoCompetition { id }
+        | Edit::Remove { id }
         | Edit::Agent {
             line: Line::Candidate { item: id, .. } | Line::Judge { item: id, .. },
             ..
@@ -862,7 +862,7 @@ pub(super) fn item_of(edit: &Edit) -> Option<String> {
 }
 
 /// Refuses words nobody can read that are not in the plan already: they are only ever kept.
-fn only_words_there(v: &Value, now: &str) -> Result<(), PlansError> {
+pub(super) fn only_words_there(v: &Value, now: &str) -> Result<(), PlansError> {
     match v {
         Value::Object(f) => {
             if let Some(words) = f.get("unread").and_then(|u| u["words"].as_str()) {
@@ -936,15 +936,16 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
     if f.get("op").and_then(Value::as_str) == Some("shift") {
         keep_shift(project, key, &shift_choices(f)?)?;
     }
+    let whose = of_plan(project, key)?;
     for _ in 0..TRIES {
         // An item still without an id gets one the way Start gives it, so it can be named.
         let plan = plans::assign_ids(project, key)?;
         let now = read(project, key)?;
-        let (edit, part) = asked(project, f, &plan, &now.text)?;
+        let (edit, part) = asked(project, &whose, f, &plan, &now.text)?;
         unchanged(text(f, "revision")?, part)?;
         only_words_there(body, &now.text)?;
         let next = plan_edit::apply(&now.text, &edit).map_err(refusal)?;
-        let item = item_of(&edit);
+        let item = item_of(&edit).filter(|_| !matches!(edit, Edit::Remove { .. }));
         if next != now.text {
             super::plugin::found().map_err(PlansError::NoCopy)?;
             match NsPlans
@@ -983,10 +984,11 @@ pub fn lacks_json(text: &str) -> Value {
         .collect()
 }
 
-/// Who works the plan's shift and who commits what Builders make, each line as written.
-fn team_json(project: &Path, key: &str, text: &str) -> Result<Value, PlansError> {
-    let site = of_plan(project, key)?;
-    let known = |name: &str| cast::known(&site, name);
+/// Who works the shift of the list `text` and who commits what Builders make, each line as written.
+/// `whose` is the waiting plan or the shift it is of.
+#[must_use]
+pub fn team_json(whose: &Site, text: &str) -> Value {
+    let known = |name: &str| cast::known(whose, name);
     let commits = Commits::said(text);
     let source = if commits.is_some() {
         "plan"
@@ -995,7 +997,7 @@ fn team_json(project: &Path, key: &str, text: &str) -> Result<Value, PlansError>
     };
     let mut out = team::as_written(text, &known, &name_ok);
     out["commits"] = json!({ "value": commits.unwrap_or_default().key(), "source": source });
-    Ok(out)
+    out
 }
 
 /// The contract and the gates of a list, each part with what it is at.
@@ -1051,7 +1053,7 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
         words: Words::of(&now.text),
         lacks: lacks_json(&now.text),
         shift: shift_json(project, key, &now.text),
-        team: team_json(project, key, &now.text)?,
+        team: team_json(&of_plan(project, key)?, &now.text),
         item_fields: item_fields(project, key)?,
         text: now.text,
     })

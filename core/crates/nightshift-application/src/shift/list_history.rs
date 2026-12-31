@@ -13,6 +13,7 @@ use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::list_files::{CONTRACT_FILE, ITEMS_FOLDER, ONE_FILE_LIST};
 use nightshift_domain::list_note::{self, WentTo, HAND};
 use nightshift_domain::own_parts::GATES_FILE;
+use nightshift_domain::own_parts::TEAM_RULE;
 use nightshift_domain::punch::{list_changes, list_view, view_rewritten, ListChange};
 use nightshift_domain::scheduled::parse_stamp;
 
@@ -253,7 +254,18 @@ fn note_held(site: &Site, who: &str, gone: &[(String, WentTo)]) -> Result<bool, 
         return Ok(false);
     };
     let mut changes = list_changes(&before, &now);
-    if parts.contains(&Part::Gates) {
+    // What stands above the items and is neither the contract's text nor the gates is who works them.
+    if parts
+        .as_ref()
+        .is_some_and(|parts| !parts.contains(&Part::Contract))
+    {
+        for change in &mut changes {
+            if change.kind == Part::Contract.key() {
+                TEAM_RULE.clone_into(&mut change.kind);
+            }
+        }
+    }
+    if parts.is_some_and(|parts| parts.contains(&Part::Gates)) {
         changes.push(ListChange {
             kind: Part::Gates.key().to_owned(),
             key: String::new(),
@@ -276,7 +288,7 @@ fn note_held(site: &Site, who: &str, gone: &[(String, WentTo)]) -> Result<bool, 
 
 fn line_of(change: &ListChange, who: &str, gone: &[(String, WentTo)]) -> Option<String> {
     match change.kind.as_str() {
-        "contract" | "gates" | "added" | "removed" | "reworded" | "moved" => {
+        "contract" | "gates" | TEAM_RULE | "added" | "removed" | "reworded" | "moved" => {
             let dest = gone
                 .iter()
                 .find(|(key, _)| *key == change.key)

@@ -1,3 +1,28 @@
+/* The parts of a contract one under another, a line between them. */
+.contract {
+  display: flex;
+  flex-direction: column;
+}
+
+.section {
+  padding-block: var(--mantine-spacing-md);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.section:first-child {
+  padding-block-start: 0;
+}
+
+.section:last-child {
+  padding-block-end: 0;
+}
+
+.section + .section {
+  border-block-start: 1px solid var(--mantine-color-default-border);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
 /* What is written and how it will read, side by side where there is room. */
 .sides {
   display: grid;

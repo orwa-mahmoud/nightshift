@@ -26,12 +26,12 @@ import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 
-import { PlanInHandProvider } from "./assignments/context";
+import { planEdited, PlanInHandProvider } from "./assignments/context";
 import { agentPartOf } from "./assignments/ItemAgents";
 import { PlanProblems, type ProblemPlace, usePlanProblems } from "./assignments/PlanProblems";
 import { planSeatOf } from "./assignments/start-seat";
-import { ContractEditor } from "./contract/ContractEditor";
-import { EVERY_PARTS, everyPartOf } from "./every-parts";
+import { ContractEditor } from "@shared/contract/ContractEditor";
+import { EVERY_PARTS, everyPartOf } from "@shared/team/every-parts";
 import { EveryItem } from "./EveryItem";
 import { ManagePlan } from "./ManagePlan";
 import { PlanGone } from "./PlanGone";
@@ -40,7 +40,7 @@ import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { StartDialog } from "./StartDialog";
 import { PlanSettings } from "./PlanSettings";
 import { useSetDefaultAction } from "./use-default-seat";
-import { usePlanChoices } from "./use-plan-choices";
+import { useRoleChoices } from "@shared/team/use-role-choices";
 import { usePlanStart } from "./use-plan-start";
 import { StartedUnwatched } from "./StartedUnwatched";
 import { TalkItThrough } from "./TalkItThrough";
@@ -92,7 +92,7 @@ const OnePlan = () => {
   const [fullView, setFullView] = useState(false);
   const shown = plan.data?.plan;
   const planSeat = planSeatOf(shown, assigned.data?.agents);
-  const { roleChoices, startChoices, defaultSeats } = usePlanChoices(projectId, shown, assigned.data?.agents);
+  const { roleChoices, startChoices, defaultSeats } = useRoleChoices(projectId, shown, assigned.data?.agents);
   // The same until the plan or its agents change, so opening a form on the page leaves its items as they are drawn.
   const inHand = useSteady(shown === undefined ? null : { projectId, plan: shown, agents: assigned.data?.agents, choices: roleChoices });
   const start = usePlanStart({ projectId, planKey, plan: shown, planSeat, startSeats: startChoices.map((choice) => choice.value) });
@@ -190,7 +190,7 @@ const OnePlan = () => {
           </Part>
           <Part shown={view === VIEWS.contract}>
             <Section title={t("contract")}>
-              <ContractEditor projectId={projectId} plan={plan.data.plan} />
+              <ContractEditor list={planEdited(projectId, planKey)} opening={plan.data.plan.opening} sections={plan.data.plan.sections} />
             </Section>
           </Part>
           <Part shown={view === VIEWS.council}>

@@ -9,7 +9,7 @@ import { IconAlertCircle, IconX } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssignmentFields } from "./AssignmentFields";
-import { modelRoleOf, useAgentAt, usePlanInHand } from "./context";
+import { modelRoleOf, useAgentAt, useListInHand } from "./context";
 import classes from "./assignments.module.css";
 import { type LineRef, reviewerSaid, saidAt, widerThan } from "./lines";
 import { characterSaid, namedIn, seatSaid } from "./said";
@@ -18,7 +18,7 @@ import { seatOfAgent, useAgentWords } from "./use-words";
 
 /** The candidate an item's own Builder makes, which says who that Builder is in a competition. */
 const useUnnamedCandidate = (line: LineRef) => {
-  const { plan, agents = [] } = usePlanInHand();
+  const { plan, agents = [] } = useListInHand();
   if (line.place !== PLAN_PLACES.builder || line.item === null) return undefined;
   const candidates = plan.items.find((item) => item.number === line.item)?.competition?.candidates ?? [];
   const open = candidates.indexOf(null) + 1;
@@ -48,7 +48,7 @@ export const UnreadLine = ({ unread }: Readonly<{ unread: UnreadWords }>) => {
 /** Who works at a line in the end, in one line: the agent and model, the character, and how many skills it has. */
 export const AssignmentSummary = ({ line, said }: Readonly<{ line: LineRef; said: ReviewAssignment | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { projectId, plan } = usePlanInHand();
+  const { projectId, plan } = useListInHand();
   const placed = useAgentAt(line);
   const unnamedCandidate = useUnnamedCandidate(line);
   const agent = placed ?? unnamedCandidate;
@@ -109,10 +109,10 @@ export const AssignmentRow = ({ line, label, onRemove, keptBecause, needsAgent =
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
-  const { projectId, plan, choices } = usePlanInHand();
+  const { projectId, plan, choices } = useListInHand();
   const words = useAgentWords(projectId);
   const agent = useAgentAt(line);
-  const { write, pending, problem } = useLine(projectId, plan);
+  const { write, pending, problem } = useLine();
   const [opened, setOpened] = useState(false);
   const [answered, setAnswered] = useState<number | undefined>(undefined);
   if (openAsk !== answered) {
