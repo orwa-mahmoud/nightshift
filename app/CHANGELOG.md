@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.13.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.12.0...app-v0.13.0) (2026-12-31)
+
+
+### Features
+
+* keep a list's tools in one place, and name an item as its receipt does ([57cc14e](https://github.com/orwa-mahmoud/nightshift/commit/57cc14e5f389b56ff1c7158d61305d2b3e84a347))
+* keep every action with the thing it was clicked on ([ea52506](https://github.com/orwa-mahmoud/nightshift/commit/ea52506b368a45ebc2546f9e9e5ba11908e7a430))
+* keep the shift's cards short however many models worked it ([af671ba](https://github.com/orwa-mahmoud/nightshift/commit/af671bad4c84e0a1fc15fab810e1d5c9be533f76))
+* name only asked checks on the Morning review ([cfe1d22](https://github.com/orwa-mahmoud/nightshift/commit/cfe1d225c18d62d4b4e53a933516eaf0197c834f))
+* one card and one window for a finding, and lists that keep their layout ([6c71f89](https://github.com/orwa-mahmoud/nightshift/commit/6c71f8979d3b503418f8762eb356fde92de4ffa7))
+* read the settings by subject, each value beside its name ([c2b1e9e](https://github.com/orwa-mahmoud/nightshift/commit/c2b1e9ea174395cb66c3db106cd31efc4f4e477a))
+* say the tokens of the whole shift, and line its models up ([f925476](https://github.com/orwa-mahmoud/nightshift/commit/f925476d81d289d03b61e9802125a9788006b7ba))
+* show an item its own findings, whatever its receipt says ([7588ad8](https://github.com/orwa-mahmoud/nightshift/commit/7588ad8f248d72d6f2fd65348150705ba8cbbea0))
+
+
+### Bug Fixes
+
+* run the real Cursor CLI and honour a plan's own helper ([2cdbfe8](https://github.com/orwa-mahmoud/nightshift/commit/2cdbfe870d495b13bfdb1a279df5a8fda5073de0))
+
 ## [0.12.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.11.0...app-v0.12.0) (2026-12-30)
 
 
