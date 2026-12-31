@@ -102,7 +102,7 @@ hard-checked (`block`), only reported (`report`) or not checked (`off`); and whe
 item gets a review before it is ticked, and if so by whom (another host or model, or the same model in
 a separate session) and whether after the evidence or without it. The default is none of them.
 When a choice names a host or a model — who reviews, who builds, what it falls back to — run
-`ns hosts` first and offer only what it shows. A host that reads `not installed` is not offered.
+`ns hosts` first and offer only what it shows as installed.
 Offer a model only when that host lists it, and none where its only line is `model default`: the CLI keeps
 its own. Sign-in `unknown` means the CLI cannot say; tell the owner. For a new plan, the same question asks what it
 starts from: `plan-enter` prints a `profile:`, `plan contract:` or `plan item template:` line for each
@@ -119,13 +119,12 @@ picked, and `--skills "with SOURCE/KEY"` only for skills the owner chose on top 
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>" --contract <key> --item-template <key>
 ```
 
-It makes `$NS/plans/<key>/` with a lasting identity, writes that contract's sections, as shipped one named "What done means", into its
-`contract.md` under `# Punch List — <name>`, and leaves the checks for `gates.md` beside it; a plan that already has that name
+It makes `$NS/plans/<key>/` with a lasting identity and writes that contract's sections, as shipped one named
+"What done means", into its `contract.md` under `# Punch List — <name>`; a plan that already has that name
 is kept. Use the keys the app chose when it started this conversation. Change the title line when the
 name settles: leaving the room renames each folder to its title, and Start moves the whole folder into
 the shift. Write this plan's own
-contract there from the planning conversation, such as its branch and what it may commit or push,
-and the checks it runs in `gates.md`. The last shift's contract is not this plan's. `ns plan rename|duplicate|delete` and `ns plan-item`, which moves an item to
+contract there from the planning conversation, and its checks in `gates.md` beside it. The last shift's contract is not this plan's. `ns plan rename|duplicate|delete` and `ns plan-item`, which moves an item to
 another plan or keeps it as a draft, are the only ways to rearrange plans. `--from` may name a shift
 that runs or is paused. A draft the plan takes up goes in with
 `ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
@@ -141,7 +140,7 @@ agent gets stuck, errors or runs out of usage. On a yes, set it for every item o
   --review "<the same shape, or none>" --fallback "<entry>; <entry>"
 ```
 
-leaving model and effort off when they named none. On a no, set nothing.
+leaving model and effort off when they named none.
 An item's own lines, later, only when the owner asks for them on that item.
 
 **Characters.** When the owner wants an agent to act as one of their characters, or with or without a
@@ -184,7 +183,8 @@ With none, never raise these options again for that plan; the owner may still as
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/menu.md` and apply only those, as the work
 takes shape: evidence and edge-case lines on each item as it is drafted, research when an open
 question needs it, the ordering and risk check once there are several items, and the pre-mortem when
-the item list is nearly complete. The owner keeps, edits or drops every line they propose. Write a `Review:` line only when the owner asks for a review; one agent or model for everyone, or a default under `agents.reviewer`, is no such request. A review the owner picks becomes the plan's `--review`, with a contract sentence when they
+the item list is nearly complete. The owner keeps, edits or drops every line they propose. Set a review only when the owner asks for one; one agent or model for everyone, or a default under
+`agents.reviewer`, is no such request. It becomes the plan's `--review`, with a contract sentence when they
 want evidence before it, for example "Review each finished item with Codex, after its
 evidence, before ticking it".
 
@@ -253,9 +253,8 @@ its ending. Read one in full only when the owner might take it. On a yes, paste 
 `items/`, and write into `gates.md` what the entry says to. A closing item is pasted last.
 
 Keep the plan's notes in a `## Plan` section at the end of `contract.md`, written with its first item and
-kept current as the plan grows. Keep the contract above it and the gates as the planning
-conversation settled them, and never touch another plan's file. The contract is the owner's own rules: write
-there what they said, in their words, and never how a shift works anyway. The branch catches up with its base
+kept current as the plan grows, and never touch another plan's file. The contract above it is the owner's own
+rules: write there what they said, in their words, and never how a shift works anyway. The branch catches up with its base
 by a merge; write a line for a rebase only when the owner asks for one:
 
 ```text
@@ -285,8 +284,8 @@ An item's file, `items/01-<title>.md`:
 - Receipt: <only when this item's receipt takes another shape: a key of the receipts catalog>
 ```
 
-An item takes the parts the plan item template in use lists: the shipped one is the title and what to build. The checks every item must pass go in the plan's `gates.md`:
-one on a line, a command in backticks, or plain words for a check no command makes. No heading in
+An item takes the parts the plan item template in use lists: the shipped one is the title and what to build.
+The checks every item must pass go in `gates.md`, one on a line: a command in backticks, or plain words for a check no command makes. No heading in
 `contract.md` is read as gates or settings; a section there is only text the agent follows.
 
 How this plan's shift works is its settings, never words in the plan. Set only those the owner
@@ -315,8 +314,7 @@ In a workspace of several repositories, an item names the ones it works in, `- R
 the names `ns status` shows; without the line it may touch them all. A check of one repository goes in
 `gates.md` as `- web: ` with its command in backticks, and runs when an item changed that repository.
 
-The catalogs are one set for every project: shipped entries and the owner's own, with any a
-project's team keeps. A plan takes from them per item: `Evidence:` lines from the evidence kinds,
+A plan takes from the catalogs per item: `Evidence:` lines from the evidence kinds,
 the gates from the gate stacks, and a `Receipt:` key from the receipt templates when an
 item's receipt takes another shape.
 

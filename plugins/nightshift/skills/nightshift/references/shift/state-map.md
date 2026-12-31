@@ -3,7 +3,8 @@
 What each file under `.nightshift/` holds, who writes it, and where it goes. `ns path <key>` prints where
 one is, and `ns path --list` names every key.
 
-- `shifts/<shift>/contract.md`, `gates.md` and `items/` → the punch list: owner-approved work active in this shift.
+- `shifts/<shift>/contract.md`, `shifts/<shift>/gates.md` and `shifts/<shift>/items/` → the punch list:
+  owner-approved work active in this shift.
 - `staging/drafts/<slug>-<id>.md` → one draft or idea: known work for a later shift.
 - `staging/drafting-table.md` → the table of the drafts and ideas still open.
 - `shifts/<shift>/inbox/parking-lot.md` → unresolved owner decisions, as a table of the decision files, plus the default chosen so work continues.
