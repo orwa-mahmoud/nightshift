@@ -301,6 +301,27 @@ fn a_hand_edit_is_recorded_once_and_an_item_added_by_hand_is_later() {
 }
 
 #[test]
+fn an_item_given_its_id_after_the_start_is_not_later() {
+    let n = Night::paused("shift-items-late-id");
+    let path = n.0.project.join(".nightshift/shifts/night/punch-list.md");
+    let site = n.site();
+    let start = site.path("list-start").expect("the start has a place");
+    let seen = site.path("list-seen").expect("the view has a place");
+    for view in [&start, &seen] {
+        let _ = fs::remove_file(view);
+    }
+    let text = n.list();
+    let unnamed = text.replace(" <!-- id: bb22 -->", "");
+    assert_ne!(unnamed, text);
+    write_record(&path, unnamed).expect("the list is written");
+    list_history::note(&site).expect("the start is recorded");
+    write_record(&path, text).expect("the item is given its id");
+    list_history::note(&site).expect("the list is noted");
+    let facts = list_history::facts(&site, &["bb22".into()], Some("2026-12-29T19:12:00Z"));
+    assert!(!facts[0].1.added_later, "{facts:?}");
+}
+
+#[test]
 fn a_held_item_is_refused_without_take_off() {
     let n = Night::armed("shift-items-held");
     let mut sleeper = agent_at_work(&n.0);

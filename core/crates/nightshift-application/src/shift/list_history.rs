@@ -299,18 +299,38 @@ fn line_of(change: &ListChange, who: &str, gone: &[(String, WentTo)]) -> Option<
     }
 }
 
-/// The ids `list-start` holds; empty when the shift has none.
-#[must_use]
-pub fn start_ids(site: &Site) -> Vec<String> {
-    site.path("list-start")
+/// The key and the title of each item in the view at `path`; empty when there is none.
+fn items_of(site: &Site, path: &str) -> Vec<(String, String)> {
+    site.path(path)
         .and_then(|p| view_of(&p))
         .unwrap_or_default()
         .into_iter()
         .filter_map(|line| {
-            let mut f = line.split('\t');
-            (f.next() == Some("item")).then(|| f.next().unwrap_or("").to_owned())
+            let mut fields = line.split('\t');
+            (fields.next() == Some("item")).then(|| {
+                let mut next = || fields.next().unwrap_or("").to_owned();
+                (next(), next())
+            })
         })
-        .filter(|id| !id.is_empty())
+        .filter(|(key, _)| !key.is_empty())
+        .collect()
+}
+
+/// The ids `list-start` holds; empty when the shift has none. An item that had no id yet when the
+/// shift started is there by its title, and answers here with the id it was given since.
+#[must_use]
+pub fn start_ids(site: &Site) -> Vec<String> {
+    let seen = items_of(site, "list-seen");
+    items_of(site, "list-start")
+        .into_iter()
+        .map(|(key, title)| {
+            if key != title {
+                return key;
+            }
+            seen.iter()
+                .find(|(_, now)| *now == title)
+                .map_or(key, |(id, _)| id.clone())
+        })
         .collect()
 }
 
