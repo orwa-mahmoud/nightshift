@@ -3,6 +3,25 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.74.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.73.0...v0.74.0) (2026-12-31)
+
+
+### Features
+
+* a new contract holds only the person's own rules ([2003f5a](https://github.com/orwa-mahmoud/nightshift/commit/2003f5a2546ba14459aebb23f99c0abb0e9cd67b))
+* give the agent the contract and the gates itself ([afb7420](https://github.com/orwa-mahmoud/nightshift/commit/afb74206823da0c15ef0e7e05e4f56b38f2a692d))
+* keep a plan's gates and who works it outside its contract ([d9bb555](https://github.com/orwa-mahmoud/nightshift/commit/d9bb555416d4dc05ea0ad491005dae75f436e18a))
+* keep every change of a shift's contract and gates ([1664e32](https://github.com/orwa-mahmoud/nightshift/commit/1664e321f48ddebe07e3f15834739ed155f42d05))
+* read and change the contract and gates on a shift's page ([71b7109](https://github.com/orwa-mahmoud/nightshift/commit/71b710923114848611747488bccd1ced13c3389a))
+* run core 0.14.0 ([#538](https://github.com/orwa-mahmoud/nightshift/issues/538)) ([bb42751](https://github.com/orwa-mahmoud/nightshift/commit/bb4275179ee9ff81326ab9811c2aad51170892e0))
+* show a plan's order and recommendations above its items ([e61d119](https://github.com/orwa-mahmoud/nightshift/commit/e61d119ba70e0bd7bd6b348975d071762e76f99f))
+* warn about missing gates and evidence only when asked to ([5d877d1](https://github.com/orwa-mahmoud/nightshift/commit/5d877d1257816476a18550c08ae8b14b242d9368))
+
+
+### Bug Fixes
+
+* **codex:** give background shifts the scheduled sandbox ([#528](https://github.com/orwa-mahmoud/nightshift/issues/528)) ([d16b3ca](https://github.com/orwa-mahmoud/nightshift/commit/d16b3ca73119d54d84d0496a12911cf532d6b8ae))
+
 ## [0.73.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.72.0...v0.73.0) (2026-12-31)
 
 
