@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use nightshift_domain::inbox;
 use nightshift_domain::layout::LAYOUT_VERSION;
-use nightshift_domain::migrate::{offer, Offer, Record};
+use nightshift_domain::migrate::{offer, InPlace, Offer, Record};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::StateKind;

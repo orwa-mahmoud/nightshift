@@ -2,8 +2,8 @@
 //! the deadline, and a stop-work order.
 
 use super::{
-    command, fs, offer, policy_view, stop_command, Act, Offer, Origin, Record, Report, Seen,
-    ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
+    command, fs, offer, policy_view, stop_command, Act, InPlace, Offer, Origin, Record, Report,
+    Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
 use super::{Listed, Said, Value, Words};
 use crate::record::said::{said, Moment};
@@ -196,15 +196,15 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
             ));
         }
     }
-    let Some(Offer { text, only_entries }) = offer(plan, &command("migrate-state"), LAYOUT_VERSION)
+    let Some(Offer { text, in_place }) = offer(plan, &command("migrate-state"), LAYOUT_VERSION)
     else {
         return;
     };
     // The page says what to do in a line of its own; the text report lists each move.
-    let key = if only_entries {
-        "entriesOffer"
-    } else {
-        "migrateOffer"
+    let key = match in_place {
+        Some(InPlace::Entries) => "entriesOffer",
+        Some(InPlace::Contracts) => "contractsOffer",
+        None => "migrateOffer",
     };
     let offered = Said {
         text,
@@ -220,8 +220,8 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
         Record::Refuse(why) => Some(why),
         _ => None,
     });
-    if only_entries {
-        // The lists read well as they are, so nothing is said while the change cannot be made.
+    if in_place.is_some() {
+        // The files read well as they are, so nothing is said while the change cannot be made.
         if refused.is_none() {
             r.act(Act::Confirm, offered);
         }

@@ -14,7 +14,7 @@ use crate::system::fs::OnDisk as _;
 use crate::system::write;
 
 /// The name of that file.
-const FILE: &str = "rules.json";
+pub(crate) const FILE: &str = "rules.json";
 
 /// The rules file beside the contract at `contract`, whether or not it is there.
 #[must_use]

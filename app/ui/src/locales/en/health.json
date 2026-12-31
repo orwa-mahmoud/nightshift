@@ -375,6 +375,7 @@
       "stateMalformed": "Look at {{path}} and replace it with one whole number while no shift is armed. Never guess.",
       "migrateOffer": "Move the records into layout {{version}}: preview it with {{command}}, then run it again with --apply.",
       "entriesOffer": "Some decisions or snags are still entries of one list. To give each a file of its own, preview it with {{command}}, then run it again with --apply.",
+      "contractsOffer": "Some plans or shifts still keep their gates and agents inside the contract. To give each a place of its own, preview it with {{command}}, then run it again with --apply.",
       "earlierLayoutWaits": "Once that is settled, preview the move with `ns migrate-state`, then run it again with --apply. No file is deleted or overwritten.",
       "moveBlocked": "Ask your agent to keep both copies of each file in conflict, as its old-records guide says, then preview the move with {{command}}.",
       "deadlineDiffers": "Make the deadline file and the policy agree before the shift is armed again. Doctor changes neither.",

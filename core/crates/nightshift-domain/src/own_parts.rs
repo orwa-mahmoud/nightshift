@@ -28,7 +28,7 @@ const GATES_TITLE: &str = "# Gates";
 /// The gates, and who works the list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OwnParts {
-    /// Each line's name and its words, in order.
+    /// Each line's name and its words.
     pub team: Vec<(String, String)>,
     /// The gates as they are written; empty for none.
     pub gates: String,
@@ -250,7 +250,16 @@ pub fn put_together(words: &str, own: &OwnParts) -> String {
     out.push('\n');
     if !own.team.is_empty() {
         put!(out, "\n## {HEADING}\n\n");
-        for (name, words) in &own.team {
+        // The rules keep no order of their lines, so they are always written in this one.
+        let mut team: Vec<_> = own.team.iter().collect();
+        team.sort_by_key(|(name, _)| {
+            let mut names = team::LINES.iter().chain(&shift_choices::LINES);
+            (
+                names.position(|known| known == name).unwrap_or(usize::MAX),
+                name,
+            )
+        });
+        for (name, words) in team {
             put!(out, "- {name}: {words}\n");
         }
     }

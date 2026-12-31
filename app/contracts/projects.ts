@@ -197,6 +197,8 @@ export interface MigrateResponse {
   readonly moves: number;
   /** The punch lists kept in one file that become a contract and a file for each item. */
   readonly lists: number;
+  /** The contracts of an earlier version that keep only the person's own words. */
+  readonly contracts: number;
   readonly settings: number;
   readonly links: number;
   /** The decisions in the lists of filed shifts that get files of their own. */

@@ -10,7 +10,7 @@ use std::path::Path;
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::list_note::{self, WentTo, HAND};
-use nightshift_domain::punch::{list_changes, list_view, ListChange};
+use nightshift_domain::punch::{list_changes, list_view, view_rewritten, ListChange};
 use nightshift_domain::scheduled::parse_stamp;
 
 use crate::project::site::Site;
@@ -25,7 +25,12 @@ fn record(seen: &Path, view: &[String]) -> io::Result<()> {
     if let Some(dir) = seen.parent() {
         fs::create_dir_all(dir)?;
     }
-    write::replace(seen, &view.iter().fold(String::new(), |o, l| o + l + "\n"))
+    write::replace(seen, &text_of(view))
+}
+
+/// The text of a file that holds `view`.
+fn text_of(view: &[String]) -> String {
+    view.iter().fold(String::new(), |o, l| o + l + "\n")
 }
 
 /// The view a file holds, when it is there.
@@ -61,6 +66,14 @@ fn page_time(text: &str) -> String {
     utc_epoch(text)
         .or_else(|| parse_stamp(text))
         .map_or_else(|| text.to_owned(), utc_text)
+}
+
+/// What the view at `seen` is to say once Nightshift wrote the list `was` as `is`; `None` when there is no
+/// view, or it is of another contract than `was`, a change that is still to be noted.
+#[must_use]
+pub fn rewritten(seen: &Path, was: &str, is: &str) -> Option<String> {
+    let view = view_rewritten(&view_of(seen)?, was, is)?;
+    Some(text_of(&view))
 }
 
 /// Record the list as it is now, once Nightshift itself wrote its paths another way: that is no

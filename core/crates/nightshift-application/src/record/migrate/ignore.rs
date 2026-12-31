@@ -10,6 +10,7 @@ use nightshift_domain::layout::{
 };
 use nightshift_domain::list_files::{CONTRACT_FILE, ITEMS_FOLDER, ONE_FILE_LIST};
 use nightshift_domain::migrate::{carried, Record};
+use nightshift_domain::own_parts::GATES_FILE;
 use nightshift_domain::sharing::{literal, BEGIN, END};
 
 use super::moves::Moves;
@@ -105,13 +106,14 @@ pub(super) fn swapped(text: &str, swaps: &[Swap], add: &[String]) -> String {
         let ending = &whole[line.len()..];
         block |= line == BEGIN;
         let of_line: Vec<&Swap> = swaps.iter().filter(|s| s.old == line).collect();
-        let goes = of_line.iter().any(|s| !s.keep);
+        let stays = of_line.iter().any(|s| s.new == s.old);
+        let goes = !stays && of_line.iter().any(|s| !s.keep);
         let news: Vec<&str> = of_line
             .iter()
             .map(|s| s.new.as_str())
             .filter(|new| goes || !have.contains(new))
             .collect();
-        if block && !goes && !news.is_empty() {
+        if block && !goes && !stays && !news.is_empty() {
             left.push(line);
         } else if !goes {
             push_line(&mut out, line, ending);
@@ -180,7 +182,8 @@ impl Plan<'_> {
             add.extend(self.shared_plan_lines(&was, &now));
             add.extend(self.runtime_line(&now));
         }
-        if kept && swaps.iter().any(|s| s.keep && list_lines(&s.old).is_none()) {
+        let is_of_a_list = |s: &Swap| list_lines(&s.old).is_some() || gates_line(&s.old).is_some();
+        if kept && swaps.iter().any(|s| s.keep && !is_of_a_list(s)) {
             add.push(CARRIED.to_owned());
         }
         let changes = !(map.is_empty() && new.is_empty());
@@ -196,7 +199,12 @@ impl Plan<'_> {
             ))),
             Err(why) => return Err(why),
         }
-        out.extend(swaps.iter().map(|s| s.record(&file)));
+        out.extend(
+            swaps
+                .iter()
+                .filter(|s| s.new != s.old)
+                .map(|s| s.record(&file)),
+        );
         out.extend(add.iter().map(|l| Record::Ignore(file.clone(), l.clone())));
         Ok((!swaps.is_empty() || !add.is_empty()).then_some(Step::Ignore { file, swaps, add }))
     }
@@ -419,9 +427,9 @@ impl Plan<'_> {
     }
 }
 
-/// The two lines, for the contract and for the items, that say of a list's files what `line` says of the
+/// The lines, for the contract, the gates and the items, that say of a list's files what `line` says of the
 /// one file it was; `None` for a line, or a choice of Nightshift's sharing block, that names no such file.
-fn list_lines(line: &str) -> Option<[String; 2]> {
+fn list_lines(line: &str) -> Option<[String; 3]> {
     let choice = line.strip_prefix(CHOICE).and_then(|r| r.rsplit_once(' '));
     let folder = |path: &str| {
         path.strip_suffix(ONE_FILE_LIST)?
@@ -430,13 +438,30 @@ fn list_lines(line: &str) -> Option<[String; 2]> {
     };
     if let Some((path, word)) = choice {
         let folder = folder(path)?;
-        return Some([CONTRACT_FILE, ITEMS_FOLDER].map(|n| format!("{CHOICE}{folder}/{n} {word}")));
+        return Some(
+            [CONTRACT_FILE, GATES_FILE, ITEMS_FOLDER]
+                .map(|n| format!("{CHOICE}{folder}/{n} {word}")),
+        );
     }
     let folder = folder(line).filter(|_| !line.starts_with('#'))?;
     Some([
         format!("{folder}/{CONTRACT_FILE}"),
+        format!("{folder}/{GATES_FILE}"),
         format!("{folder}/{ITEMS_FOLDER}/"),
     ])
+}
+
+/// The line that says of a list's gates what `line` says of its contract; `None` for a line, or a choice
+/// of Nightshift's sharing block, that names no contract.
+fn gates_line(line: &str) -> Option<String> {
+    let of = |path: &str| {
+        let folder = path.strip_suffix(CONTRACT_FILE)?.strip_suffix('/')?;
+        Some(format!("{folder}/{GATES_FILE}"))
+    };
+    if let Some((path, word)) = line.strip_prefix(CHOICE).and_then(|r| r.rsplit_once(' ')) {
+        return Some(format!("{CHOICE}{} {word}", of(path)?));
+    }
+    of(line).filter(|_| !line.starts_with('#'))
 }
 
 /// `swaps` of the lines of `text`, with each line that comes to name a list's one file written for the
@@ -449,6 +474,16 @@ fn by_list_files(
 ) -> Vec<Swap> {
     let have: BTreeSet<&str> = text.lines().collect();
     for line in text.lines() {
+        if let Some(gates) = gates_line(line).filter(|g| !have.contains(g.as_str())) {
+            for (new, keep) in [(line.to_owned(), false), (gates, true)] {
+                swaps.push(Swap {
+                    old: line.to_owned(),
+                    new,
+                    keep,
+                });
+            }
+            continue;
+        }
         let at = swaps.iter().position(|s| s.old == line);
         let Some(lines) = list_lines(at.map_or(line, |at| &swaps[at].new)) else {
             continue;

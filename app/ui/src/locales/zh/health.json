@@ -374,6 +374,7 @@
       "stateMalformed": "在没有已启动班次时查看 {{path}}，并将其替换为一个整数。切勿猜测。",
       "migrateOffer": "把记录迁移到布局 {{version}}：先用 {{command}} 预览，再加上 --apply 运行一次。",
       "entriesOffer": "有些决定或发现仍写在同一个列表里。要让每一条有自己的文件，先用 {{command}} 预览，再加上 --apply 运行一次。",
+      "contractsOffer": "有些计划或班次的检查和智能体仍写在约定里。要让它们各有自己的位置，先用 {{command}} 预览，再加上 --apply 运行一次。",
       "earlierLayoutWaits": "解决之后，用 `ns migrate-state` 预览迁移，再加上 --apply 运行一次。不会删除或覆盖任何文件。",
       "moveBlocked": "让你的智能体按照旧记录指南为每个冲突文件保留两份，然后用 {{command}} 预览迁移。",
       "deadlineDiffers": "在再次启动班次之前，让截止时间文件与策略一致。Doctor 两者都不会改。",
