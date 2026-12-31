@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.14.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.13.0...app-v0.14.0) (2026-12-31)
+
+
+### Features
+
+* **app:** show a shift's items, time and agents in three even cards ([589d54b](https://github.com/orwa-mahmoud/nightshift/commit/589d54b31eff425444d426c6e82521480a23271c))
+* **app:** turn all models of a connection on or off at once ([1ead4d6](https://github.com/orwa-mahmoud/nightshift/commit/1ead4d67fa195b167922a54ae24d90bf10206296))
+* keep a plan's gates and who works it outside its contract ([d9bb555](https://github.com/orwa-mahmoud/nightshift/commit/d9bb555416d4dc05ea0ad491005dae75f436e18a))
+* keep every change of a shift's contract and gates ([1664e32](https://github.com/orwa-mahmoud/nightshift/commit/1664e321f48ddebe07e3f15834739ed155f42d05))
+* move old contracts to the new shape ([b858864](https://github.com/orwa-mahmoud/nightshift/commit/b8588642fe0092f264b2a05d6b9fd7c583302179))
+* read and change the contract and gates on a shift's page ([71b7109](https://github.com/orwa-mahmoud/nightshift/commit/71b710923114848611747488bccd1ced13c3389a))
+* show a plan's order and recommendations above its items ([e61d119](https://github.com/orwa-mahmoud/nightshift/commit/e61d119ba70e0bd7bd6b348975d071762e76f99f))
+* warn about missing gates and evidence only when asked to ([5d877d1](https://github.com/orwa-mahmoud/nightshift/commit/5d877d1257816476a18550c08ae8b14b242d9368))
+
+
+### Bug Fixes
+
+* **app:** keep shift figures and table headings whole in every language ([516a93f](https://github.com/orwa-mahmoud/nightshift/commit/516a93f9617290e61b894259054dbcb1ebb86158))
+* **app:** keep the important part of every page in view ([ae6e1b7](https://github.com/orwa-mahmoud/nightshift/commit/ae6e1b74956d6fa8af6859047d4ff909efbd93f8))
+* **app:** list a running program once and line up switches and sign-in ([40979c7](https://github.com/orwa-mahmoud/nightshift/commit/40979c7cecac35dc097fe33fbd94987c1abd02d5))
+* **app:** offer the records migration on the Health page ([8f34f2e](https://github.com/orwa-mahmoud/nightshift/commit/8f34f2ed9b4feea64dc65fa541f404917c5512ef))
+* **app:** type in the schedule form without delay ([9652a42](https://github.com/orwa-mahmoud/nightshift/commit/9652a42c34a36cb6020566efcca94b1e7ea13dab))
+
 ## [0.13.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.12.0...app-v0.13.0) (2026-12-31)
 
 
