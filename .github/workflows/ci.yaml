@@ -26,7 +26,7 @@ permissions:
 #
 # tests/ci-paths.sh sorts the changed paths into classes, and each job runs for its own:
 #
-#   suite     core, linux, macos, windows-native, remote-ssh, devcontainer
+#   suite     core, core-macos-build, core-macos, linux, macos, windows-native, remote-ssh, devcontainer
 #   lint      shellcheck (shell lint, and the core's format and lint)
 #   validate  validate
 #   docs      linux, for the docs contract alone
@@ -36,7 +36,8 @@ permissions:
 #
 # The core is built with the dev profile throughout. Every Linux job that only runs the core
 # shares one static musl build, the kind a release ships (build-core); the jobs that test the core
-# compile it with its tests, once per runner. Release-profile and cross-target builds belong to the
+# compile it with its tests, once per runner, except on Macs: one compiles the tests and hands the
+# programs to the Macs that run them. Release-profile and cross-target builds belong to the
 # release workflow.
 #
 # Caches are read-only on a pull request. .github/workflows/ci-cache.yaml writes them from main,
@@ -173,12 +174,13 @@ jobs:
       retention-days: 1
 
   # The core's own tests, dealt out to machines that each take about as long (tests/core-tests.py).
-  # Starting a program costs most on Windows, so Windows has the most machines.
+  # Starting a program costs most on Windows, so Windows has the most machines. The Macs have jobs of
+  # their own below.
   core:
     needs: changes
     if: needs.changes.outputs.suite == 'true'
     name: core (${{ matrix.system }} ${{ matrix.share }})
-    runs-on: ${{ matrix.system == 'macos' && needs.changes.outputs.mac || format('{0}-latest', matrix.system) }}
+    runs-on: ${{ matrix.system }}-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -186,10 +188,6 @@ jobs:
         include:
           - { system: ubuntu, share: 1/2 }
           - { system: ubuntu, share: 2/2 }
-          - { system: macos, share: 1/4 }
-          - { system: macos, share: 2/4 }
-          - { system: macos, share: 3/4 }
-          - { system: macos, share: 4/4 }
           - { system: windows, share: 1/6 }
           - { system: windows, share: 2/6 }
           - { system: windows, share: 3/6 }
@@ -244,6 +242,60 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.timings.outputs.name }}
+          path: ${{ runner.temp }}/core-timings.tsv
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Compiling the tests takes a Mac about as long as running a share of them, so one Mac compiles and
+  # the others run.
+  core-macos-build:
+    needs: changes
+    if: needs.changes.outputs.suite == 'true'
+    name: core (macos build)
+    runs-on: ${{ needs.changes.outputs.mac }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
+      - name: Compile the core and its tests
+        run: python3 tests/core-tests.py --pack "$RUNNER_TEMP/core-tests.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-tests-macos
+          path: ${{ runner.temp }}/core-tests.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  core-macos:
+    needs: [changes, core-macos-build]
+    name: core (macos ${{ matrix.share }}/4)
+    runs-on: ${{ needs.changes.outputs.mac }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the compiled tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-tests-macos
+          path: ${{ runner.temp }}
+      - name: Test the core
+        env:
+          SHARE: ${{ matrix.share }}/4
+        run: python3 tests/core-tests.py "$SHARE" --packed "$RUNNER_TEMP/core-tests.tar.gz" --record "$RUNNER_TEMP/core-timings.tsv"
+      - name: Keep how long each test took
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-timings-macos-${{ matrix.share }}-of-4
           path: ${{ runner.temp }}/core-timings.tsv
           if-no-files-found: ignore
           retention-days: 7
@@ -548,7 +600,7 @@ jobs:
           if-no-files-found: ignore
 
   all-checks:
-    needs: [changes, privacy, shellcheck, validate, build-core, core, linux, macos, windows-native, app, app-ui, app-server, packed-install, remote-ssh, devcontainer]
+    needs: [changes, privacy, shellcheck, validate, build-core, core, core-macos-build, core-macos, linux, macos, windows-native, app, app-ui, app-server, packed-install, remote-ssh, devcontainer]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

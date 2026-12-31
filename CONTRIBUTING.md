@@ -105,7 +105,7 @@ The commands below cover broader verification when the change needs it.
 | Command | What it checks |
 | --- | --- |
 | `cargo test --workspace --locked` in `core/` | The core's unit tests and the contract suite. |
-| `tests/core-tests.py` | The same tests several at once, the longest first; `tests/core-tests.py 2/4` runs the second of four shares, as CI deals them out to its machines. `--record` writes the timings the shares are dealt by. |
+| `tests/core-tests.py` | The same tests several at once, the longest first; `tests/core-tests.py 2/4` runs the second of four shares, as CI deals them out to its machines. `--record` writes the timings the shares are dealt by. `--pack FILE` compiles the tests into an archive and `--packed FILE` runs them from it. |
 | `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` in `core/` | Format and lint for the core, as CI runs them. |
 | `tests/run-parallel.sh` | The Bats suite (documentation, skills, manifests, the installer, hook manifests, CI tooling) in parallel, 6 shards by default. It drives the built core, so build it first with `cargo build --manifest-path core/Cargo.toml`. |
 | `tests/run-shard.sh 1 1` | The Bats suite as CI runs it. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |
@@ -172,8 +172,8 @@ A test of behaviour the core implements once for every platform belongs in the c
 Bats and the PowerShell scripts under `tests/windows/` hold what needs a real process, file
 system, shell, hook manifest, package or host: add to them only for that.
 
-Every job builds the core with the dev profile; the Linux jobs that only run it share one static
-build. Pull requests read caches and never write them: [`ci-cache`](.github/workflows/ci-cache.yaml)
+Every job builds the core with the dev profile. The Linux jobs that only run it share one static
+build, and one Mac compiles the core's tests for the Macs that run them. Pull requests read caches and never write them: [`ci-cache`](.github/workflows/ci-cache.yaml)
 writes them from `main`. Release builds run in the release workflow alone.
 [CI workflow](.github/workflows/ci.yaml)
 
