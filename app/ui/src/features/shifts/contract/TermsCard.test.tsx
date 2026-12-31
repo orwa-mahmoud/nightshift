@@ -8,7 +8,8 @@ import { stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { emptyShift } from "../../../../test/shift";
 import { ContractActions } from "./ContractActions";
-import { ContractCards } from "./ContractCards";
+import { TermsCard } from "./TermsCard";
+import { TERMS } from "./TermsDialog";
 
 const CONTRACT: ShiftContract = {
   path: ".nightshift/shifts/night/contract.md",
@@ -34,7 +35,7 @@ const show = (shift: ShiftDetail) => {
     }
     return url.endsWith("/contract") ? Response.json(CONTRACT) : new Response(null, { status: HTTP_STATUS.notFound });
   });
-  renderWithProviders(<MemoryRouter><ContractActions /><ContractCards projectId="p1" shift={shift} /></MemoryRouter>);
+  renderWithProviders(<MemoryRouter><ContractActions />{Object.values(TERMS).map((terms) => <TermsCard key={terms} terms={terms} projectId="p1" shift={shift} />)}</MemoryRouter>);
   return sent;
 };
 const openTerms = async (terms: "contract" | "gates") => {

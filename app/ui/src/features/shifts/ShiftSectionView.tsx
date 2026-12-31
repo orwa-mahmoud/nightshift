@@ -10,7 +10,8 @@ import { useSearchParams } from "react-router";
 import { SETTING_PARAM } from "@shared/project-tabs";
 import type { useComputerUse, useTimeline } from "./api";
 import { Competitions } from "./Competitions";
-import { ContractCards } from "./contract/ContractCards";
+import { TermsCard } from "./contract/TermsCard";
+import { TERMS } from "./contract/TermsDialog";
 import { ShiftTeam } from "./contract/ShiftTeam";
 import { ComputerUsePanel } from "./ComputerUsePanel";
 import { ITEM_TABS, type OpensItem } from "./item-records";
@@ -69,7 +70,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
   );
   return (
     <>
-      {section === SECTIONS.items && <ContractCards projectId={projectId} shift={shift} />}
+      {section === SECTIONS.items && <TermsCard terms={TERMS.contract} projectId={projectId} shift={shift} />}
       {/* A choice that waits for the person is not left below the items. */}
       {section === SECTIONS.items && <Competitions projectId={projectId} shift={shift} waiting />}
       {section === SECTIONS.items && <ItemCards projectId={projectId} shift={shift} work={work} cast={cast} timeline={timeline.data} pace={pace} {...lists} onOpen={(id) => { onOpenItem(id, ITEM_TABS.plan); }} />}
@@ -92,6 +93,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
       )}
       {section === SECTIONS.receipts && <ReceiptList shift={shift} projectId={projectId} work={work} cast={cast} pace={pace} {...lists} onOpen={onOpenReceipt} />}
       {section === SECTIONS.evidence && <ShiftEvidence projectId={projectId} shift={shift} onOpenItem={(id) => { onOpenItem(id, ITEM_TABS.evidence); }} />}
+      {section === SECTIONS.gates && <TermsCard terms={TERMS.gates} projectId={projectId} shift={shift} />}
       {section === SECTIONS.gates && (
         <Section>
           {shift.checking && <CheckingLine checking={shift.checking} live={shift.state === SHIFT_STATES.armed && shift.open > 0} />}

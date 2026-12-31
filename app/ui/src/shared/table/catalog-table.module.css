@@ -7,15 +7,14 @@
   background: transparent;
   border: none;
   box-shadow: none;
-  padding: 0;
 }
+
+/* Its cards stand level with what is above them; a panel brings its own room round a table. */
+.root { padding: 0 !important; }
 
 .root :global([data-adapttable-part="toolbar"]) {
   display: none;
 }
-
-/* The table and its title stand on one panel, which brings the room round them. */
-.panel .root { padding: 0 !important; }
 
 /* In a section of a page or in a window the table stands on what it is in. */
 :is([data-panel], [role="dialog"]) .panel {
