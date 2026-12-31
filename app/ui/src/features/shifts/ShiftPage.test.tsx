@@ -292,7 +292,7 @@ describe("the shift page", () => {
 
   it("opens an item's receipt without the blocks kept for tools", async () => {
     start();
-    await userEvent.click(await screen.findByText("Drop empty log lines."));
+    await userEvent.click(await screen.findByText("1. Drop empty log lines."));
     await userEvent.click(await screen.findByRole("button", { name: "Receipt" }));
     expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
     expect(screen.queryByText(/session-data/)).toBeNull();
