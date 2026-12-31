@@ -968,26 +968,35 @@ fn section_end(text: &str) -> usize {
 /// # Errors
 /// A file could not be read or written.
 pub fn home(path: &Path) -> io::Result<()> {
-    let page = path.with_file_name(HOME_FILE);
-    if page.is_there() && !is_plain_file(&page) {
-        return Ok(());
-    }
     // Two that finish items at once each write it; the last one reads what both did.
     for _ in 0..ATTEMPTS {
-        let old = fs::read_to_string(&page).unwrap_or_default();
-        let text = if let Some(now) = overview(path)? {
-            now.over(&old)
-        } else if path.holds_file() && is_plain_file(&page) {
-            one_file_home(path, &old)?
-        } else {
+        let Some(text) = home_due(path)? else {
             return Ok(());
         };
-        if text == old {
-            return Ok(());
-        }
-        write::replace(&page, &text)?;
+        write::replace(&path.with_file_name(HOME_FILE), &text)?;
     }
     Ok(())
+}
+
+/// What the home page of the list at `path` is to read; `None` while it reads so already, or is no
+/// page to write.
+///
+/// # Errors
+/// A file could not be read.
+pub fn home_due(path: &Path) -> io::Result<Option<String>> {
+    let page = path.with_file_name(HOME_FILE);
+    if page.is_there() && !is_plain_file(&page) {
+        return Ok(None);
+    }
+    let old = fs::read_to_string(&page).unwrap_or_default();
+    let text = if let Some(now) = overview(path)? {
+        now.over(&old)
+    } else if path.holds_file() && is_plain_file(&page) {
+        one_file_home(path, &old)?
+    } else {
+        return Ok(None);
+    };
+    Ok((text != old).then_some(text))
 }
 
 /// The home page of a list kept in one file, with each item's state as the list has it now.

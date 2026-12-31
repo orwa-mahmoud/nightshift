@@ -241,7 +241,9 @@ pub(super) fn take(disk: &Disk<'_>, contract: &str) -> io::Result<()> {
     if now != text {
         disk.write(contract, &now)?;
     }
-    if time(&path)? == time(&gates)? {
+    // Files written one after the other can have the same time, so the page that is written last says
+    // whether this was done.
+    if time(&path)? == time(&gates)? && punch_file::home_due(&path)?.is_none() {
         return Ok(());
     }
     disk.change(|| {

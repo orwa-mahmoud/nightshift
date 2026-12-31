@@ -1196,6 +1196,21 @@ fn an_earlier_contract_keeps_the_persons_words_gates_and_agents() {
     for at in 0..changes {
         let p = made();
         assert!(!p.apply(at), "it ends at change {at}");
+        // Two files written one after the other have the same time where a file system counts in
+        // milliseconds.
+        let written = std::time::SystemTime::now();
+        for folder in folders {
+            let folder = p.state().join(folder);
+            for file in ["contract.md", "gates.md"].map(|name| folder.join(name)) {
+                if file.is_file() {
+                    fs::File::options()
+                        .write(true)
+                        .open(&file)
+                        .and_then(|file| file.set_modified(written))
+                        .expect("the time is set");
+                }
+            }
+        }
         assert!(p.apply(usize::MAX), "it is finished from change {at}");
         // Each project names its own folder.
         let tree = p.tree();
