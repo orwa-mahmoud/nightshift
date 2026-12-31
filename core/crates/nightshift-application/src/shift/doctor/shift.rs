@@ -14,6 +14,9 @@ use crate::shift::status;
 use crate::system::fs::OnDisk as _;
 use nightshift_domain::migrate::OLD_RECORDS_GUIDE;
 
+/// The command that makes the change the records are offered.
+const MIGRATE: [&str; 2] = ["migrate-state", "--apply"];
+
 /// The runtime markers as read, reported after the state version.
 pub(super) struct Markers {
     session_end: bool,
@@ -200,7 +203,7 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
     else {
         return;
     };
-    // The page says what to do in a line of its own; the text report lists each move.
+    // The page says what changes in its own words; the text report lists each move.
     let key = match in_place {
         Some(InPlace::Entries) => "entriesOffer",
         Some(InPlace::Contracts) => "contractsOffer",
@@ -210,10 +213,7 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
         text,
         words: Words {
             key: key.to_owned(),
-            values: vec![
-                ("version", Value::Text(LAYOUT_VERSION.to_string())),
-                ("command", Value::Text(command("migrate-state"))),
-            ],
+            values: vec![("version", Value::Text(LAYOUT_VERSION.to_string()))],
         },
     };
     let refused = plan.iter().find_map(|p| match p {
@@ -223,7 +223,7 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
     if in_place.is_some() {
         // The files read well as they are, so nothing is said while the change cannot be made.
         if refused.is_none() {
-            r.act(Act::Confirm, offered);
+            r.offer(offered, &MIGRATE);
         }
         return;
     }
@@ -233,7 +233,7 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
     }
     let conflicts = conflicts_of(plan);
     if conflicts.is_empty() {
-        r.act(Act::Confirm, offered);
+        r.offer(offered, &MIGRATE);
     } else {
         r.warn(said!(
             "moveBlocked",
@@ -262,14 +262,14 @@ fn copies_offer(r: &mut Report, site: &Site) {
         Ok(held) => {
             let count = held.iter().filter(|l| l.goes()).count();
             if count > 0 {
-                r.act(
-                    Act::Confirm,
+                r.offer(
                     said!(
                         "copiesOffer",
                         "catalog copies and settings in this project that every project can share: {count}; preview the change with {command}, then run it again with --apply",
                         count = count,
                         command = command("migrate-state")
                     ),
+                    &MIGRATE,
                 );
             }
         }

@@ -3,19 +3,21 @@ import { HEALTH_LEVELS, REPAIR_OUTCOMES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Code, Group, Paper, Spoiler, Stack, Text } from "@mantine/core";
+import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
 import { AskAgentToFix, CommandDetails } from "@shared/chat/AskAgentToFix";
 import { ReportProblem } from "@shared/chat/ReportProblem";
 import type { PlacedFinding } from "./health";
-import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, LEVEL_ORDER, ownFindings } from "./health";
+import { commandOf, computerFindings, countsOf, findingsOf, LEVEL_COLOURS, LEVEL_ORDER, offersMigration, ownFindings } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
 import { Fold } from "@shared/ui/parts";
 import { useFailureText, saidBy } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
+import { MigrateRecords } from "@shared/projects/MigrateRecords";
 import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
 import { Difference } from "@shared/templates/Difference";
 import { CopyLine } from "@shared/ui/CopyLine";
@@ -28,8 +30,15 @@ const LONG_TEXT_HEIGHT = 66;
 /** The command that notes the person has compared a template with the built-in one: it repairs nothing, so its button says what it is. */
 const COMPARED_VERB = "templates";
 
+/** The button that changes how the project's records are kept; afterwards everything read from them is read again. */
+const MigrateOffer = ({ project }: Readonly<{ project: { readonly id: string; readonly name: string } }>) => {
+  const client = useQueryClient();
+  const refresh = useCallback(() => client.invalidateQueries(), [client]);
+  return <Group><MigrateRecords project={project} description={`Bring the records of the project ${project.name} to the way Nightshift keeps them now. Refused while a shift is at work in it: that shift has to be stopped first.`} onDone={refresh} /></Group>;
+};
+
 /** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
-const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: string; placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
+const FindingRow = ({ projectId, name, placed, onFix, fixing }: Readonly<{ projectId: string; name: string; placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
   const { t, i18n } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
   const { finding, shifts } = placed;
@@ -39,7 +48,7 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
   const found = foundText(wording, finding);
   /** A command the person runs themselves, on a line of its own that copies it. */
   const toRun = finding.words.values.command;
-  const command = finding.fix === null || finding.fix[0] === RESET_VERB ? null : commandOf(finding.fix);
+  const command = finding.fix === null || finding.fix[0] === RESET_VERB || offersMigration(finding) ? null : commandOf(finding.fix);
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
       <Stack gap={6}>
@@ -74,6 +83,7 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
         )}
         {finding.choices.length > 0 && <OwnerChoice projectId={projectId} finding={finding} onFix={onFix} fixing={fixing} />}
         {finding.fix !== null && finding.fix[0] === RESET_VERB && <ResetShift projectId={projectId} shift={finding.fix.at(-1) ?? ""} />}
+        {offersMigration(finding) && <MigrateOffer project={{ id: projectId, name }} />}
         {command !== null && (
           <Group gap="xs" wrap="wrap" align="center">
             <Button size="compact-sm" loading={fixing} onClick={() => { if (finding.fix !== null) onFix(finding.fix); }}>
@@ -126,7 +136,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
     repair.mutate(fix);
   };
   const row = (placed: PlacedFinding, index: number) => (
-    <FindingRow key={`${placed.shifts.join(" ")}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { runFix(placed, fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
+    <FindingRow key={`${placed.shifts.join(" ")}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} name={health.name} placed={placed} onFix={(fix) => { runFix(placed, fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
   );
   const calm = counts.broken === 0 && counts.attention === 0;
   const findingSaid = ran === null ? "" : foundText(wording, ran.finding);

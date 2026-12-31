@@ -300,7 +300,11 @@
       "templateChanged": "{{what}}：你的副本 {{path}} 基于版本 {{version}} 创建，此后内置版本已有变化。你的副本仍按原样使用。",
       "templateGone": "{{what}}：Nightshift 已不再包含你的副本 {{path}} 所基于的内置文件。你的副本仍按原样使用。",
       "templateMissing": "{{what}}：{{setting}} 指定了 {{path}}，但在此项目中无法读取。",
-      "copiesUnread": "无法读取此项目是否保留了目录的副本：{{why}}"
+      "copiesUnread": "无法读取此项目是否保留了目录的副本：{{why}}",
+      "migrateOffer": "项目的记录可以迁移到布局 {{version}}。",
+      "entriesOffer": "有些决定或发现仍写在同一个列表里。每一条都可以有自己的文件。",
+      "contractsOffer": "有些计划或班次的门禁和智能体仍写在约定里。它们可以各有自己的位置。",
+      "copiesOffer": "此项目保留了 {{count}} 个可由你所有项目共用的目录副本或设置。"
     },
     "advice": {
       "notSetUp": "在你想修改的项目中运行 Nightshift 的设置。",
@@ -372,9 +376,6 @@
       "runsWithoutWatchman": "在班次页面或用 {{command}} 启动它的看守。班次的其他部分不会改变。",
       "stateNewer": "更新 Nightshift。切勿改写或降低更新的布局版本。",
       "stateMalformed": "在没有已启动班次时查看 {{path}}，并将其替换为一个整数。切勿猜测。",
-      "migrateOffer": "把记录迁移到布局 {{version}}：先用 {{command}} 预览，再加上 --apply 运行一次。",
-      "entriesOffer": "有些决定或发现仍写在同一个列表里。要让每一条有自己的文件，先用 {{command}} 预览，再加上 --apply 运行一次。",
-      "contractsOffer": "有些计划或班次的检查和智能体仍写在约定里。要让它们各有自己的位置，先用 {{command}} 预览，再加上 --apply 运行一次。",
       "earlierLayoutWaits": "解决之后，用 `ns migrate-state` 预览迁移，再加上 --apply 运行一次。不会删除或覆盖任何文件。",
       "moveBlocked": "让你的智能体按照旧记录指南为每个冲突文件保留两份，然后用 {{command}} 预览迁移。",
       "deadlineDiffers": "在再次启动班次之前，让截止时间文件与策略一致。Doctor 两者都不会改。",
@@ -397,8 +398,7 @@
       "targetAmbiguous": "运行 Setup，选择一个仓库作为工作目标，或选择包含所需仓库的工作区模式。Doctor 不会替你选择。",
       "templateCompare": "把内置版本中你想要的内容写入 {{path}}，然后用 {{command}} 说明你已比较过。",
       "templateGone": "让 {{path}} 保持原样，或从内置文件重新创建一份副本。去掉第一行后就不再比较。",
-      "templateMissing": "把文件放回原处，或用 {{command}} 重新使用内置版本。",
-      "copiesOffer": "此项目保留了 {{count}} 个可由你所有项目共用的目录副本或设置。先用 {{command}} 预览，再加上 --apply 运行一次。"
+      "templateMissing": "把文件放回原处，或用 {{command}} 重新使用内置版本。"
     },
     "phrase": {
       "keptLaunchd": "launchd 代理 {{path}}",

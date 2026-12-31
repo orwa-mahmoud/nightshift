@@ -211,6 +211,13 @@ impl Report {
             last.advice = Some(said.words);
         }
     }
+    /// A change the records can have, and the `ns` command that makes it once the owner agrees. It is a
+    /// finding of its own, whatever was warned about before it.
+    fn offer(&mut self, said: Said, command: &[&str]) {
+        self.actions.push(format!("[confirm] {}", said.text));
+        self.found(Level::Attention, said.map_text(&in_short));
+        self.fix(command);
+    }
     /// How a page words the last warning and what to do about it; the text report keeps its own.
     fn say(&mut self, said: Said, action: Option<Said>) {
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {

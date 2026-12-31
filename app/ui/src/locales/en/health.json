@@ -301,7 +301,11 @@
       "templateChanged": "{{what}}: the built-in version has changed since your copy {{path}} was made from version {{version}}. Your copy is used as it is.",
       "templateGone": "{{what}}: Nightshift no longer has the built-in file your copy {{path}} was made from. Your copy is used as it is.",
       "templateMissing": "{{what}}: {{setting}} names {{path}}, which cannot be read in this project.",
-      "copiesUnread": "Whether this project keeps copies from the catalogs could not be read: {{why}}"
+      "copiesUnread": "Whether this project keeps copies from the catalogs could not be read: {{why}}",
+      "migrateOffer": "The project's records can move into layout {{version}}.",
+      "entriesOffer": "Some decisions or snags are still entries of one list. Each can have a file of its own.",
+      "contractsOffer": "Some plans or shifts still keep their gates and agents inside the contract. Each can have a place of its own.",
+      "copiesOffer": "Catalog copies and settings in this project that all your projects can share: {{count}}."
     },
     "advice": {
       "notSetUp": "Run Nightshift's setup from the project you want to change.",
@@ -373,9 +377,6 @@
       "runsWithoutWatchman": "Start its watchman on the shift's page, or with {{command}}. Nothing else about the shift changes.",
       "stateNewer": "Update Nightshift. Never rewrite or lower a newer layout version.",
       "stateMalformed": "Look at {{path}} and replace it with one whole number while no shift is armed. Never guess.",
-      "migrateOffer": "Move the records into layout {{version}}: preview it with {{command}}, then run it again with --apply.",
-      "entriesOffer": "Some decisions or snags are still entries of one list. To give each a file of its own, preview it with {{command}}, then run it again with --apply.",
-      "contractsOffer": "Some plans or shifts still keep their gates and agents inside the contract. To give each a place of its own, preview it with {{command}}, then run it again with --apply.",
       "earlierLayoutWaits": "Once that is settled, preview the move with `ns migrate-state`, then run it again with --apply. No file is deleted or overwritten.",
       "moveBlocked": "Ask your agent to keep both copies of each file in conflict, as its old-records guide says, then preview the move with {{command}}.",
       "deadlineDiffers": "Make the deadline file and the policy agree before the shift is armed again. Doctor changes neither.",
@@ -398,8 +399,7 @@
       "targetAmbiguous": "Run Setup and choose one repository as the work target, or the workspace mode with the ones to work on. Doctor does not choose.",
       "templateCompare": "Put what you want from the built-in version into {{path}}, then say you have compared them with {{command}}.",
       "templateGone": "Keep {{path}} as it is, or start a new copy from a built-in file. Without its first line it is no longer compared.",
-      "templateMissing": "Put the file back, or use the built-in version again with {{command}}.",
-      "copiesOffer": "Catalog copies and settings in this project that all your projects can share: {{count}}. Preview the change with {{command}}, then run it again with --apply."
+      "templateMissing": "Put the file back, or use the built-in version again with {{command}}."
     },
     "phrase": {
       "keptLaunchd": "The launchd agent {{path}}",
