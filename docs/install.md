@@ -64,6 +64,10 @@ hardhat, the pulse, the clock-out gate and the plan-room exit, and the watchman 
 `agy --conversation <id> -p`. A headless revival answers no permission prompt, so allow the commands
 a shift needs in Antigravity's own settings. Native Windows has no Antigravity support.
 
+Seen on macOS with Antigravity's CLI 1.5.20 and Nightshift 0.72.0: a shift whose worker was killed in the middle
+of an item went on in the same conversation and finished with its work kept, and a stopped shift stayed stopped.
+A shift in a conversation of the Antigravity app has not been tried.
+
 ## The skills-only edition for ChatGPT
 
 The [OpenAI Plugin Directory](https://chatgpt.com/plugins/plugins_6a7c58f65d708191b3a705a8625baffe)
@@ -85,6 +89,40 @@ npx skills add https://github.com/orwa-mahmoud/nightshift --skill install-nights
 
 This adds one small skill that installs the full plugin into Claude Code, Codex, Cursor, or
 Antigravity.
+
+## In the terminal of any editor
+
+Your editor need not be one of the agents above. Claude Code, Codex, Cursor's CLI and Antigravity's CLI run in
+the terminal of any editor, with the same shifts, guards and receipts as in a terminal of its own. This is the
+agent in a terminal, not a plugin of that editor: the editor's own AI chat knows nothing of Nightshift.
+
+These are the steps with Claude Code. First run `npx nightshift-agents@latest` once and
+[add Nightshift to Claude Code](#claude-code). Then open the editor's terminal and make a project. A shift
+works on a branch of its own, so the repository needs a first commit:
+
+```bash
+mkdir lamp-notes && cd lamp-notes
+git init
+git commit --allow-empty -m "Start"
+```
+
+Set the project up, write a plan, and start it by its name:
+
+```bash
+claude -p "/nightshift:setup Use every default"
+claude -p "/nightshift:plan Make a plan named Hello with one item: create hello.txt with the line hello, and commit it. Ask nothing, save the plan and leave the plan room"
+claude -p "/nightshift:start Hello"
+```
+
+With `-p` nobody answers a permission prompt, so allow the commands the work needs in Claude Code's settings.
+To answer prompts and questions yourself, run `claude` and type each `/nightshift:` line there.
+
+The item's receipt is in `.nightshift/shifts/hello/receipts/`, and its commit is on the shift's own branch, which
+the end of the run names. A second shift in the same project, started by its own name from another terminal,
+has its own folder and branch, and neither touches the other.
+
+Tried on macOS with Claude Code 2.1.358 and Nightshift 0.72.0, in the terminal of Visual Studio Code 1.149.0 and
+in a plain shell.
 
 ## Requirements
 
