@@ -140,7 +140,7 @@ impl Plan<'_> {
     }
 
     /// What sorting the contract at `contract`, now in the file `rel`, does, and what to say of an approval
-    /// it leaves behind; `None` for a list that has its parts in places of their own, or has no work left.
+    /// it leaves behind; `None` for a list that has its parts in places of their own, has no work left, or is empty.
     fn own_words_of(
         &self,
         contract: &str,
@@ -153,13 +153,17 @@ impl Plan<'_> {
         }
         let folder = folder_of(contract).unwrap_or_default();
         let text = punch_file::read(&list).map_err(|e| e.to_string())?;
+        let whole = split_whole(&text);
+        if whole.items.is_empty() && whole.contract.trim().is_empty() {
+            return Ok(None);
+        }
         let is_shift = folder.starts_with(SHIFTS_FOLDER);
         if is_shift && shift_records::work_left(&shift_records::items(Some(&text))) == Some(false) {
             return Ok(None);
         }
         let record = fs::read_to_string(list.with_file_name(PLAN_RECORD)).unwrap_or_default();
         let was = plan_record::revision(&text);
-        let sorted = sorted(&split_whole(&text).contract, &self.ns.to_string_lossy());
+        let sorted = sorted(&whole.contract, &self.ns.to_string_lossy());
         let words = said(&sorted);
         let is = plan_record::revision(&composed(&own_files(&text, sorted)));
         let again = (was != is && plan_record::is_approved(&record, &was)).then(|| {
