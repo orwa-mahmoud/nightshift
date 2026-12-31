@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.14.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.13.0...core-v0.14.0) (2026-12-31)
+
+
+### Features
+
+* a new contract holds only the person's own rules ([2003f5a](https://github.com/orwa-mahmoud/nightshift/commit/2003f5a2546ba14459aebb23f99c0abb0e9cd67b))
+* give the agent the contract and the gates itself ([afb7420](https://github.com/orwa-mahmoud/nightshift/commit/afb74206823da0c15ef0e7e05e4f56b38f2a692d))
+* keep a plan's gates and who works it outside its contract ([d9bb555](https://github.com/orwa-mahmoud/nightshift/commit/d9bb555416d4dc05ea0ad491005dae75f436e18a))
+* keep every change of a shift's contract and gates ([1664e32](https://github.com/orwa-mahmoud/nightshift/commit/1664e321f48ddebe07e3f15834739ed155f42d05))
+* move old contracts to the new shape ([b858864](https://github.com/orwa-mahmoud/nightshift/commit/b8588642fe0092f264b2a05d6b9fd7c583302179))
+* read and change the contract and gates on a shift's page ([71b7109](https://github.com/orwa-mahmoud/nightshift/commit/71b710923114848611747488bccd1ced13c3389a))
+* show a plan's order and recommendations above its items ([e61d119](https://github.com/orwa-mahmoud/nightshift/commit/e61d119ba70e0bd7bd6b348975d071762e76f99f))
+* warn about missing gates and evidence only when asked to ([5d877d1](https://github.com/orwa-mahmoud/nightshift/commit/5d877d1257816476a18550c08ae8b14b242d9368))
+
+
+### Bug Fixes
+
+* **app:** offer the records migration on the Health page ([8f34f2e](https://github.com/orwa-mahmoud/nightshift/commit/8f34f2ed9b4feea64dc65fa541f404917c5512ef))
+* **codex:** give background shifts the scheduled sandbox ([#528](https://github.com/orwa-mahmoud/nightshift/issues/528)) ([d16b3ca](https://github.com/orwa-mahmoud/nightshift/commit/d16b3ca73119d54d84d0496a12911cf532d6b8ae))
+* **core:** look for secrets in large records in a fraction of the time ([c45bb05](https://github.com/orwa-mahmoud/nightshift/commit/c45bb05c4722ea97d898d2a40b252576716ef8bc))
+* keep a shift's notices for the conversation that works it ([492ea2d](https://github.com/orwa-mahmoud/nightshift/commit/492ea2db779701111b3b6f144d7402bd7259a288))
+* mark only items added after the start as added later ([2837806](https://github.com/orwa-mahmoud/nightshift/commit/2837806f336efcc35958f3c2b2dfe92054ac3142))
+
 ## [0.13.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.12.0...core-v0.13.0) (2026-12-31)
 
 
