@@ -324,22 +324,24 @@ describe("archiving shifts from the Shifts tab", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("Archive day?");
   });
 
-  it("stops at the first refusal and shows it", async () => {
+  it("shows a refusal on the card of its own shift, and still archives the others, one after another", async () => {
     const sent = archiving(() => refused("the Reviewer still works"), listed);
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive all finished" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Keep open in the project" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("the Reviewer still works");
-    expect(within(alert).getByRole("button", { name: "Ask an agent to fix it" })).toBeInTheDocument();
-    await within(alert).findByRole("link", { name: "Report this problem" });
-    // The second finished shift is not tried once the first was refused.
-    expect(sent.filter((url) => url.endsWith("/file"))).toHaveLength(1);
+    await vi.waitFor(() => { expect(sent.filter((url) => url.endsWith("/file"))).toHaveLength(2); });
+    // Each was refused, and each card says so about its own shift.
+    await vi.waitFor(() => { expect(screen.getAllByRole("alert")).toHaveLength(2); });
+    for (const alert of screen.getAllByRole("alert")) {
+      const title = alert.closest("[data-testid='shift-card']")?.querySelector("button")?.textContent ?? "";
+      expect(alert).toHaveTextContent("the Reviewer still works");
+      expect(alert).toHaveTextContent(`Still in its old place: ${title}`);
+    }
   });
 
-  it("says which shifts reached the Archive and which are still in their old place when filing stops part way", async () => {
+  it("archives the first and says on the second one's card why it is still in its old place", async () => {
     const posted: { url: string; body: unknown }[] = [];
     let filed = 0;
     stubFetch(({ url, method, body }) => {
@@ -365,12 +367,12 @@ describe("archiving shifts from the Shifts tab", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Keep open in the project" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
+    const alert = await screen.findByRole("alert");
     const files = posted.filter(({ url }) => url.endsWith("/file")).map(({ url }) => url.split("/").at(-2) ?? "");
     expect(files).toHaveLength(2);
-    const [first, second] = files;
-    const alert = await screen.findByRole("alert");
+    const second = files[1];
+    expect(alert.closest("[data-shift]")).toHaveAttribute("data-shift", second);
     expect(alert).toHaveTextContent("the Reviewer still works");
-    expect(alert).toHaveTextContent(`Already in the Archive: ${first ?? ""}`);
     expect(alert).toHaveTextContent(`Still in its old place: ${second ?? ""}`);
     await userEvent.click(within(alert).getByRole("button", { name: "Ask an agent to fix it" }));
     await vi.waitFor(() => {

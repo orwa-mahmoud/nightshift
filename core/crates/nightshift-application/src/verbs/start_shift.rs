@@ -67,6 +67,8 @@ struct Opts {
     background: bool,
     /// Go on here, however big the conversation is, without offering a fresh session.
     no_offer: bool,
+    /// Prepare the shift for a later start, with no offer: Schedule's own flag.
+    for_later: bool,
     host: String,
     /// The provider connection of that host; empty for its default one.
     connection: String,
@@ -88,6 +90,12 @@ fn usage_error(message: &str) -> u8 {
     2
 }
 
+/// The value written after the option at `at`.
+fn value_of(args: &[String], at: usize) -> Result<&String, u8> {
+    args.get(at + 1)
+        .ok_or_else(|| usage_error(&format!("{} needs a value", args[at])))
+}
+
 fn parse(args: &[String]) -> Result<Opts, u8> {
     let mut o = Opts {
         project: super::host_project(),
@@ -107,33 +115,22 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             _ => None,
         };
         if let Some(slot) = slot {
-            let Some(v) = args.get(i + 1) else {
-                return Err(usage_error(&format!("{a} needs a value")));
-            };
-            v.clone_into(slot);
+            value_of(args, i)?.clone_into(slot);
             i += 2;
             continue;
         }
         match a {
             "--host" => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(usage_error("--host needs a value"));
-                };
-                super::take_place(v, &mut o.host, &mut o.connection);
+                super::take_place(value_of(args, i)?, &mut o.host, &mut o.connection);
                 i += 2;
             }
             "--project" => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(usage_error("--project needs a value"));
-                };
-                o.project = PathBuf::from(v);
+                o.project = PathBuf::from(value_of(args, i)?);
                 i += 2;
             }
             "--hours" | "--until" => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(usage_error(&format!("{a} needs a value")));
-                };
-                let length = super::extend::length_of(a, v).map_err(|e| usage_error(&e))?;
+                let length =
+                    super::extend::length_of(a, value_of(args, i)?).map_err(|e| usage_error(&e))?;
                 if o.length.replace(length).is_some() {
                     return Err(usage_error("give --hours or --until, once"));
                 }
@@ -145,6 +142,10 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             }
             "--no-offer" => {
                 o.no_offer = true;
+                i += 1;
+            }
+            "--for-later" => {
+                o.for_later = true;
                 i += 1;
             }
             "--" => {
@@ -159,6 +160,12 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         }
     }
     o.plan = o.plan.replace(['\r', '\n'], "");
+    agree(&o)?;
+    Ok(o)
+}
+
+/// Refuses options that say two things at once, or too little.
+fn agree(o: &Opts) -> Result<(), u8> {
     match (o.plan.trim().is_empty(), o.shift.is_empty()) {
         (true, true) => return Err(usage_error("--plan or --shift is required")),
         _ if !o.branch.is_empty() && !o.instruction.trim().is_empty() => {
@@ -169,10 +176,13 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         (false, false) => return Err(usage_error("pass --plan or --shift, not both")),
         _ => {}
     }
-    if !o.host.is_empty() && !hosts::known(&o.host) {
-        return Err(usage_error(&no_coordinator(&o)));
+    if o.for_later && o.no_offer {
+        return Err(usage_error("give --for-later or --no-offer, not both"));
     }
-    Ok(o)
+    if !o.host.is_empty() && !hosts::known(&o.host) {
+        return Err(usage_error(&no_coordinator(o)));
+    }
+    Ok(())
 }
 
 /// Why the agent `--host` names coordinates no shift of the project, with the agents that can.
@@ -551,7 +561,7 @@ fn start(o: &Opts, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     background(&r)
 }
 
-/// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--no-offer] [--settings NAME]
+/// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--no-offer] [--for-later] [--settings NAME]
 /// [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
     let (o, agent) = match parse(args).and_then(chosen) {

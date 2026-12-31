@@ -5,10 +5,10 @@ import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { Draft, DraftsResponse, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { toggled } from "@core/lists";
+import { toggled, without } from "@core/lists";
 import type { ColumnInput } from "@adapttable/mantine";
-import { Alert, Checkbox, Stack } from "@mantine/core";
-import { useActionClick } from "@shared/catalog/use-action-click";
+import { Checkbox, Stack } from "@mantine/core";
+import { useClicksOn } from "@shared/catalog/use-clicks-on";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useProjectSession } from "@shared/chat/use-project-session";
@@ -66,11 +66,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("workOut.needsAgent"));
-  const reopening = useActionClick(DRAFT_ACTIONS.move, (draft) => { left("open", [draft as Draft]); });
-  const ranking = useActionClick(DRAFT_ACTIONS.save);
-  const { send: sendRank } = ranking;
+  const { click, of } = useClicksOn(`drafts:${projectId}`);
   /** Changes a waiting draft's priority where it is listed or read. */
-  const rankOf = useCallback((draft: Draft) => (draft.state === DRAFT_STATES.open ? (priority: string) => { sendRank({ projectId, draftId: draft.id, priority }); } : undefined), [projectId, sendRank]);
+  const rankOf = useCallback((draft: Draft) => (draft.state === DRAFT_STATES.open ? (priority: string) => { void click(draft.id, DRAFT_ACTIONS.save, { projectId, draftId: draft.id, priority }); } : undefined), [projectId, click]);
 
   const letGo = useNamedRecord((kind, id, next) => {
     if (kind !== DESTINATION_KINDS.draft) return NAMED.unread;
@@ -110,11 +108,11 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <DraftTools
         draft={draft}
         workOut={{ blocked: start.isPending, busy: start.isPending && start.variables === workOutMessage(draft), run: () => { start.mutate(workOutMessage(draft)); } }}
-        reopen={{ blocked: false, busy: reopening.pending && reopening.sent?.draftId === draft.id, run: () => { reopening.send({ projectId, draftId: draft.id, move: "reopen" }); } }}
+        reopen={{ blocked: false, busy: of(draft.id).busy === DRAFT_ACTIONS.move, run: () => { void click(draft.id, DRAFT_ACTIONS.move, { projectId, draftId: draft.id, move: "reopen" }).then((ran) => { if (ran) left("open", [draft]); }); } }}
         onOver={setOver}
       />
     ),
-    [projectId, reopening, start, workOutMessage],
+    [projectId, click, of, start, workOutMessage],
   );
 
   const pick = useCallback(
@@ -124,10 +122,19 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       ),
     [choose, chosen, t],
   );
-  const card = useCallback(
-    (draft: Draft) => <DraftCard draft={draft} drafts={every} labels={labels} onPriority={rankOf(draft)} pick={pick(draft)} actions={actionsOf(draft)} />,
-    [actionsOf, every, labels, pick, rankOf],
+  /** Why the last thing pressed for a draft did not go through; said on its card and in its reader, which covers the page. */
+  const problemsOf = useCallback(
+    (draft: Draft): readonly string[] =>
+      [start.variables === workOutMessage(draft) ? failure : null, of(draft.id).error].filter((problem) => problem !== null),
+    [failure, of, start.variables, workOutMessage],
   );
+
+  const card = useCallback(
+    (draft: Draft) => <DraftCard draft={draft} drafts={every} labels={labels} onPriority={rankOf(draft)} pick={pick(draft)} actions={<>{actionsOf(draft)}<Problems messages={problemsOf(draft)} /></>} />,
+    [actionsOf, every, labels, pick, problemsOf, rankOf],
+  );
+
+  const actionsCell = useCallback((draft: Draft) => <Stack gap={4}>{actionsOf(draft)}<Problems messages={problemsOf(draft)} /></Stack>, [actionsOf, problemsOf]);
 
   const shared = useListColumns();
   const columns = useMemo<ColumnInput<Draft>[]>(
@@ -138,17 +145,11 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       { key: "after", header: t("columns.after"), sortable: true, sortValue: (draft) => format.names(waitsFor(draft, every).map((other) => other.title)) || null, accessor: nameCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
       shared.created({ at: (draft) => draft.created }),
       shared.updated({ at: (draft) => draft.updated }),
-      { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
+      { key: "actions", header: tCommon("columns.actions"), accessor: actionsCell },
     ],
-    [actionsOf, every, format, labels, pick, rankOf, shared, t, tCommon],
+    [actionsCell, every, format, labels, pick, rankOf, shared, t, tCommon],
   );
 
-  /** Why the last thing pressed for a draft did not go through; said in its reader too, which covers the page. */
-  const problemsOf = useCallback(
-    (draft: Draft): readonly string[] =>
-      [start.variables === workOutMessage(draft) ? failure : null, reopening.sent?.draftId === draft.id ? reopening.problem : null, ranking.sent?.draftId === draft.id ? ranking.problem : null].filter((problem) => problem !== null),
-    [failure, ranking.problem, ranking.sent, reopening.problem, reopening.sent, start.variables, workOutMessage],
-  );
   const entries = useMemo<readonly RecordEntry[]>(
     () => shown.map((draft) => ({
       key: draft.id,
@@ -163,7 +164,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const left = (to: Leaving["to"], drafts: readonly Draft[]) => {
     const moved = drafts.map((draft) => draft.id);
     setOpenKey((now) => (now !== null && moved.includes(now) ? null : now));
-    setChosen((now) => now.filter((id) => !moved.includes(id)));
+    setChosen((now) => without(now, moved));
     setLeaving({ to, drafts: moved });
   };
   /** Shows the list the drafts that just moved are in now; null while it is shown already. */
@@ -209,11 +210,6 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           onClose={() => { setLeaving(null); }}
         />
       )}
-      {[failure, reopening.problem, ranking.problem].filter((problem) => problem !== null).map((problem) => (
-        <Alert key={problem} color="red" variant="light" role="alert">
-          {problem}
-        </Alert>
-      ))}
       <QueryState isPending={drafts.isPending} error={drafts.error} hasData={drafts.data !== undefined} onRetry={() => void drafts.refetch()}>
         {shown.length === 0 ? (
           <StateView state={nothing()} />

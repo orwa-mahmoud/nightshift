@@ -374,6 +374,8 @@ impl SignInEntry {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HostNote {
     pub sign_in: Option<SignInEntry>,
+    /// The full path of its CLI, for a person who names it; else it is looked up.
+    pub program: Option<String>,
     /// The connection a seat that names none runs on.
     pub default_connection: Option<String>,
     /// By connection id, in the order written.
@@ -663,6 +665,7 @@ impl HostNote {
         }
         Ok(Self {
             sign_in: SignInEntry::from_json(host, o.get("signIn"))?,
+            program: short_text(o.get("program"), "the path of a host's CLI")?,
             default_connection,
             connections,
         })
@@ -716,6 +719,9 @@ impl Config {
                 let mut o = Map::new();
                 if let Some(entry) = note.sign_in {
                     o.insert("signIn".into(), json!(entry.key()));
+                }
+                if let Some(path) = &note.program {
+                    o.insert("program".into(), json!(path));
                 }
                 if let Some(c) = &note.default_connection {
                     o.insert("defaultConnection".into(), json!(c));

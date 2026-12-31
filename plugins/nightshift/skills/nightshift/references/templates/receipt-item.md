@@ -33,5 +33,3 @@
      steps. No list of changed files. -->
 
 ## Outputs
-
-## Parked decisions and snags

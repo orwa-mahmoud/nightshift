@@ -1245,16 +1245,16 @@ mod tests {
     }
 
     #[test]
-    fn moving_an_item_moves_its_whole_block_keeps_every_line_and_flags_what_it_now_breaks() {
+    fn moving_an_item_moves_its_whole_block_numbers_it_by_its_place_and_flags_what_it_now_breaks() {
         let plan = "# Punch List — n\n\n## Items\n\n- [ ] **1. Fetch.** <!-- id: f111 -->\n  - Worker: codex\n\n- [ ] **2. Build.** <!-- id: b222 -->\n  - After item 1.\n\n- [x] **3. Done.** <!-- id: d333 -->\n\n- [ ] **4. Ship.** <!-- id: s444 -->\n  - After item 2.\n\n## Notes\n\nkept\n";
         assert_eq!(sequence(plan).unmet, []);
         let moved = move_item(plan, "b222", 0).expect("moved");
-        assert_eq!(moved, "# Punch List — n\n\n## Items\n\n- [ ] **2. Build.** <!-- id: b222 -->\n  - After item 1.\n\n- [ ] **1. Fetch.** <!-- id: f111 -->\n  - Worker: codex\n\n- [x] **3. Done.** <!-- id: d333 -->\n\n- [ ] **4. Ship.** <!-- id: s444 -->\n  - After item 2.\n\n## Notes\n\nkept\n");
+        assert_eq!(moved, "# Punch List — n\n\n## Items\n\n- [ ] **1. Build.** <!-- id: b222 -->\n  - After item 2.\n\n- [ ] **2. Fetch.** <!-- id: f111 -->\n  - Worker: codex\n\n- [x] **3. Done.** <!-- id: d333 -->\n\n- [ ] **4. Ship.** <!-- id: s444 -->\n  - After item 1.\n\n## Notes\n\nkept\n");
         let s = sequence(&moved);
-        assert_eq!(unmet_of(&s), [(2, 1, true)]);
+        assert_eq!(unmet_of(&s), [(1, 2, true)]);
         assert_eq!(
             order_of(&s),
-            [("f111", vec![]), ("b222", vec![1]), ("s444", vec![2])]
+            [("f111", vec![]), ("b222", vec![2]), ("s444", vec![1])]
         );
         let last = move_item(plan, "f111", 2).expect("moved last");
         assert_eq!(

@@ -204,6 +204,11 @@ pub fn command(site: &Site, ask: &Ask) -> Result<Launch, Refused> {
     let adapter =
         crate::host::hosts::adapter(host).ok_or_else(|| Refused::NoCommand(String::new()))?;
     let (mut argv, session) = adapter.worker_command(site, ask)?;
+    if argv.first().is_none_or(String::is_empty) && !plan {
+        return Err(Refused::NoCommand(
+            crate::host::cli::missing(host).unwrap_or_default(),
+        ));
+    }
     if !plan {
         load_plugin(host, account, &mut argv)?;
     }
@@ -377,8 +382,11 @@ pub fn unready(site: &Site, seat: &Seat, plugin: Option<&Path>) -> Option<Unread
         Ok(program) => program,
         Err(why) => return Some(Unready::NoLaunch(why)),
     };
-    if crate::system::process::on_path(&program).is_none() {
-        return Some(Unready::NotInstalled(program));
+    if program.is_empty() || crate::system::process::on_path(&program).is_none() {
+        return Some(Unready::NotInstalled(
+            crate::host::cli::missing(host)
+                .unwrap_or_else(|| format!("{program} is not installed or not on PATH")),
+        ));
     }
     let connection = seat.connection.as_deref();
     if let Some(Err(why)) = connection.map(|id| crate::app::agents::has_connection(host, id)) {

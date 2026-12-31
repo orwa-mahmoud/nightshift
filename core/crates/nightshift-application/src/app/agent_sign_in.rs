@@ -44,8 +44,9 @@ fn note(on: &(String, String), standing: Option<Standing>) {
 
 /// The CLI of `host` and the arguments that sign it in; `None` for a CLI with no such command.
 fn command_of(host: &str) -> Option<(String, String)> {
-    let set = |name| hosts::field(host, name).filter(|v| !v.is_empty());
-    Some((set("BIN")?, set("LOGIN_ARGS")?))
+    let args = hosts::field(host, "LOGIN_ARGS").filter(|v| !v.is_empty())?;
+    let cli = crate::host::cli::of(host);
+    (!cli.is_empty()).then_some((cli, args))
 }
 
 /// Whether a sign-in of `host`, started from the app, is still open.

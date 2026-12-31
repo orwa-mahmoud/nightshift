@@ -9,6 +9,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { lineCell, momentCell, nameCell } from "@shared/table/cells";
+import { numberedTitle } from "@shared/records/receipt-label";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -63,18 +64,15 @@ const ItemCard = ({ projectId, shift, at, row }: Readonly<{ projectId: string; s
   return (
     <Stack gap={6} data-testid="shift-item" className={classes.itemCard} data-ribbon={laterKind(item) !== null} style={{ borderInlineStart: `3px solid var(--mantine-color-${standingColour({ item, draft, working })}-6)`, paddingInlineStart: 8 }}>
       <LaterRibbon item={item} />
-      <Group justify="space-between" wrap="nowrap">
-        <Text size="xs" c="dimmed">
-          {item.number}
-        </Text>
-        <Group gap={4} wrap="nowrap">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <CardTitle size="sm" fw={500}>
+          <InlineText text={numberedTitle(item)} />
+        </CardTitle>
+        <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
           <ItemStanding projectId={projectId} item={item} draft={draft} working={working} started={started} />
           <ItemMenu projectId={projectId} shift={shift} item={item} work={at} />
         </Group>
       </Group>
-      <CardTitle size="sm" fw={500}>
-        <InlineText text={item.title} />
-      </CardTitle>
       {chips.length > 0 && (
         <Group gap={6} wrap="wrap">
           {chips.map(({ key, label, colour: chipColour }) => (

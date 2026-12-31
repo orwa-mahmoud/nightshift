@@ -11,6 +11,7 @@ use std::time::Duration;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Kind};
 
 use crate::crew::tool_selection;
+use crate::host::cli;
 use crate::host::prompt::{self, Prompt};
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
@@ -135,6 +136,24 @@ fn worker_output(site: &Site) -> Result<(Stdio, Stdio), String> {
 /// How often a revival's process is looked at while it runs.
 pub const LOOK: Duration = Duration::from_secs(60);
 
+/// The command of a revival with the flags its worker takes. A host's own CLI is the program that
+/// was found and checked for it.
+fn command(site: &Site, r: &Revival<'_>, flags: Vec<String>) -> Result<Vec<String>, String> {
+    let mut argv = r.argv.clone();
+    argv.extend(flags);
+    argv.extend(tool_flags(site, r.host, &r.argv));
+    if r.is_owners {
+        argv.push(r.prompt.shown());
+        return Ok(argv);
+    }
+    let own = cli::found(r.host);
+    match (own.path, argv.first_mut()) {
+        (Some(path), Some(program)) => *program = path.display().to_string(),
+        _ => return Err(own.warning.unwrap_or_default()),
+    }
+    Ok(argv)
+}
+
 /// Run a revival child to its end and report how it ended. Every [`LOOK`] until then `attend` is
 /// given its process.
 #[must_use]
@@ -142,15 +161,15 @@ pub fn run_child(site: &Site, r: &Revival<'_>, attend: &mut dyn FnMut(u32)) -> C
     let not_started =
         |why: &str| Child::NotStarted(format!("the {} CLI could not be started: {why}", r.host));
     let (flags, model, effort) = revival_choice(site, r.host, &r.argv);
-    let mut argv = r.argv.clone();
-    argv.extend(flags);
-    argv.extend(tool_flags(site, r.host, &r.argv));
+    let argv = match command(site, r, flags) {
+        Ok(argv) => argv,
+        Err(why) => return not_started(&why),
+    };
     let whole = r.prompt.whole();
     if let Some(why) = prompt::refused(r.host, &whole) {
         return not_started(&format!("it cannot be given this prompt, which {why}"));
     }
     let input = if r.is_owners {
-        argv.push(r.prompt.shown());
         Stdio::null()
     } else {
         match prompt::input(site, &whole) {

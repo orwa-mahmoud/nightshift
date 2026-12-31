@@ -25,6 +25,7 @@ use crate::record::revise::{revise, Revised};
 use crate::record::trail;
 use crate::shift::punch_file;
 use crate::system::clock;
+use crate::system::lock::FILING_WAIT;
 use crate::system::open_files::{self, HeldOpen};
 use nightshift_domain::bytes::size;
 use nightshift_domain::item_closing::Closing;
@@ -275,7 +276,7 @@ impl Whole<'_> {
     /// archive folder's name and nothing filed is carried twice.
     fn carry_and_move(&self) -> Vec<Unfiled> {
         let whole = |why: String| vec![Unfiled::new(self.live.display().to_string(), why)];
-        let _held = match drafts::hold(self.site) {
+        let _held = match drafts::hold_for(self.site, FILING_WAIT) {
             Ok(held) => held,
             Err(why) => return whole(why),
         };
@@ -482,7 +483,7 @@ impl Whole<'_> {
                 "neither this folder nor the live one is there; look for the shift's records by hand",
             )];
         }
-        let _held = match drafts::hold(self.site) {
+        let _held = match drafts::hold_for(self.site, FILING_WAIT) {
             Ok(held) => held,
             Err(why) => return vec![Unfiled::new(filed, why)],
         };

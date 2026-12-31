@@ -6,7 +6,7 @@
 //! for command lines, `taskkill` and PowerShell.
 
 mod adapter;
-mod find;
+pub(crate) mod find;
 pub(crate) mod own_memory;
 mod running;
 mod table;

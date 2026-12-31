@@ -174,6 +174,12 @@ pub trait HostAdapter {
         None
     }
 
+    /// Whether this host's hooks show the owner the fresh-session offer themselves, in the core's
+    /// words, instead of leaving that to the model.
+    fn shows_offer_itself(&self) -> bool {
+        false
+    }
+
     /// Where this host keeps the Nightshift copies it installed with the settings `at`, best first, and whether those places could be looked at. A host that says nothing
     /// cannot be inspected.
     fn install_places(&self, _at: &Settings) -> Places {
@@ -184,6 +190,12 @@ pub trait HostAdapter {
     /// that copy; another host's copy and a cache the host no longer uses say nothing.
     fn hooks(&self, _at: &Settings, _root: &Path) -> HooksState {
         HooksState::Unknown
+    }
+
+    /// The signed-in account a model list belongs to, from the host's own records for `env`.
+    /// `None` when those records name none, so a list is kept by the CLI and the environment alone.
+    fn listed_account(&self, _env: &[(String, String)]) -> Option<String> {
+        None
     }
 
     /// The models the CLI at `cli` lists with `env` added to its environment, without spending
@@ -258,6 +270,14 @@ pub trait HostAdapter {
     /// its record gives no reading.
     fn conversation_size(&self) -> Option<ConversationSize> {
         None
+    }
+
+    /// How big the conversation `id` has grown, by this host's own record of it. `None` when the
+    /// host keeps no such record, or it gives no reading.
+    fn conversation_size_of(&self, id: &str) -> Option<ConversationSize> {
+        (self.conversation().as_deref() == Some(id))
+            .then(|| self.conversation_size())
+            .flatten()
     }
 
     /// The host's own record of the conversation `id`, kept by the settings `at`. `None` when there is
@@ -345,9 +365,9 @@ impl HooksState {
     }
 }
 
-/// The CLI a host's descriptor names, as the first word of a command line.
+/// The CLI a host runs, as the first word of a command line: its full path when it was found.
 fn cli(host: &str) -> String {
-    crate::host::hosts::field(host, "BIN").unwrap_or_default()
+    crate::host::cli::of(host)
 }
 
 /// The plugin id a host's own records file Nightshift under, before the marketplace.

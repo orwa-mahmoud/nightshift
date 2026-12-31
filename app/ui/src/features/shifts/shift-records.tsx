@@ -1,36 +1,31 @@
 import { folderOf } from "@core/path-names";
-import { useListColumns } from "@shared/table/list-columns";
 import type { ColumnInput } from "@adapttable/mantine";
-import type { ReceiptLink, ShiftDetail, ShiftItem, SnagEntry } from "@contracts/shifts";
+import type { ReceiptLink, ShiftDetail } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { ITEM_STATES, RECEIPT_KINDS, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Box, Group, Paper, Stack, Text } from "@mantine/core";
+import { Group, Stack, Text } from "@mantine/core";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
-import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
-import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
 import { useReceiptLabel } from "@shared/records/receipt-label";
-import { linkedPath, MARKDOWN_FILE, recordLinks } from "@shared/records/paths";
+import { linkedPath, MARKDOWN_FILE } from "@shared/records/paths";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { RecordEntry } from "@shared/records/RecordReader";
-import { OpenFileLink, RecordReader } from "@shared/records/RecordReader";
+import { RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { lineCell, momentCell, NAME_WIDTH, nameCell, wordsCell } from "@shared/table/cells";
-import { withKeys } from "@shared/ui/keys";
 import { QueryState } from "@shared/ui/QueryState";
-import { Section } from "@shared/ui/Section";
-import { memo, type ReactNode, useMemo } from "react";
+import { StateView } from "@shared/ui/StateView";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtWork } from "./at-work";
 import type { Cast } from "./floor/cast";
-import { itemsNamed } from "./item-records";
 import { useChips, useReceiptAgent, workedSince, workOn } from "./item-facts";
 import { ItemStanding } from "./ItemStanding";
 import type { ListView } from "./list-view";
@@ -172,23 +167,20 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
     ],
     [format, labelOf, missing, receiptAgent, rows, shift, t, figures, evidence],
   );
+  if (rows.length === 0) return <StateView state={{ kind: "empty", message: t("none") }} />;
   return (
-    <Section>
-      {rows.length === 0 ? <Text c="dimmed">{t("none")}</Text> : (
-        <CatalogTable<ReceiptLink>
-          tableId={`shift-receipts-${shift.id}`}
-          label={t("sections.receipts")}
-          rows={rows}
-          rowKey={(receipt) => receipt.id}
-          onRowClick={(receipt) => { onOpen(receipt.id); }}
-          columns={columns}
-          card={receiptCard(projectId, shift, evidence)}
-          toolsIn="list"
-          layout={layout}
-          onLayout={onLayout}
-        />
-      )}
-    </Section>
+    <CatalogTable<ReceiptLink>
+      tableId={`shift-receipts-${shift.id}`}
+      label={t("sections.receipts")}
+      rows={rows}
+      rowKey={(receipt) => receipt.id}
+      onRowClick={(receipt) => { onOpen(receipt.id); }}
+      columns={columns}
+      card={receiptCard(projectId, shift, evidence)}
+      toolsIn="list"
+      layout={layout}
+      onLayout={onLayout}
+    />
   );
 };
 
@@ -223,138 +215,16 @@ export const ReceiptRecord = ({ projectId, shift, receiptId, onOpen }: Readonly<
   );
 };
 
-/** The shift's logs a reader opens: its snag log and its shift log. */
-export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
+/** The log of the shift a reader opens. */
+export const LOG_RECORDS = { shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
-/** One finding as a card: what was found, the evidence, how it was settled or that it is open, its date and the items it names. A long night logs hundreds, and only one that changed is read and drawn again. */
-const SnagCard = memo(function SnagCard({ projectId, entry, links, itemsOf }: Readonly<{ projectId: string; entry: SnagEntry; links: BlockContext; /** The way to each item it names; none where the list stands in that item's own window. */ itemsOf: (entry: SnagEntry) => ReactNode }>) {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  const format = useFormat();
-  const { title, evidence, disposition, day } = entry;
-  return (
-    <Stack gap="xs" data-testid="snag-card">
-      <CardTitle fw={600} lineClamp={4} opens={false}>
-        <InlineText text={title} />
-      </CardTitle>
-      {evidence !== "" && <Blocks blocks={parseBlocks(evidence)} context={links} />}
-      <Text size="xs" c="dimmed">{disposition === null ? t("findingCard.open") : <InlineText text={disposition} context={links} />}</Text>
-      {day !== "" && <Text size="xs" c="dimmed">{t("findingCard.found", { when: format.calendarDate(day) })}</Text>}
-      {itemsOf(entry)}
-      <OpenFileLink projectId={projectId} path={entry.path} />
-    </Stack>
-  );
-});
-
-/** The items a finding names, each opening its own window. */
-const ItemsNamed = ({ entry, items, onOpenItem }: Readonly<{ entry: SnagEntry; items: readonly ShiftItem[]; onOpenItem: (itemId: string) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  const named = itemsNamed(entry, items);
-  if (named.length === 0) return null;
-  return (
-    <Group gap="sm">
-      {named.map(({ id, number }) => (
-        <Anchor key={id} component="button" type="button" size="xs" onClick={() => { onOpenItem(id); }}>
-          {t("floor.item", { number })}
-        </Anchor>
-      ))}
-    </Group>
-  );
-};
-
-/** The items a finding of the list names. */
-const itemsCell = (items: readonly ShiftItem[], onOpenItem: (itemId: string) => void) => (entry: SnagEntry): ReactNode => <ItemsNamed entry={entry} items={items} onOpenItem={onOpenItem} />;
-
-/** A finding of the list as a card. */
-const snagCard = (projectId: string, links: BlockContext, itemsOf: (entry: SnagEntry) => ReactNode) => (entry: SnagEntry): ReactNode => <SnagCard projectId={projectId} entry={entry} links={links} itemsOf={itemsOf} />;
-
-const NO_ITEMS = (): ReactNode => null;
-
-/** A finding's evidence in the table. */
-const evidenceCell = (links: BlockContext) => ({ evidence }: SnagEntry): ReactNode =>
-  evidence === "" ? "" : (
-    <Box miw={320}>
-      <Blocks blocks={parseBlocks(evidence)} context={links} />
-    </Box>
-  );
-
-const NO_ENTRIES: readonly SnagEntry[] = [];
-
-interface SnagsProps {
-  readonly projectId: string;
-  readonly shift: ShiftDetail;
-  /** The findings to show; every one the shift logged when left out. */
-  readonly only?: readonly SnagEntry[];
-  readonly onOpenItem?: ((itemId: string) => void) | undefined;
-  readonly layout?: ListView;
-  readonly onLayout?: (view: string) => void;
-}
-
-/** The file a snag is written in, to open. */
-const fileCell = (projectId: string) => ({ path }: SnagEntry): ReactNode => <OpenFileLink projectId={projectId} path={path} />;
-
-/** The snags a shift logged, as cards or as a table. */
-export const Snags = ({ projectId, shift, only, onOpenItem, layout, onLayout }: Readonly<SnagsProps>) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
-  const format = useFormat();
-  const entries = only ?? shift.snags?.entries ?? NO_ENTRIES;
-  const itemsOf = useMemo(() => (onOpenItem === undefined ? NO_ITEMS : itemsCell(shift.items, onOpenItem)), [shift.items, onOpenItem]);
-  const path = shift.snags?.path ?? null;
-  const links = useMemo(() => recordLinks(projectId, path), [projectId, path]);
-  const shared = useListColumns();
-  const columns = useMemo<ColumnInput<SnagEntry>[]>(
-    () => [
-      { key: "finding", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: nameCell((entry: SnagEntry) => entry.title) },
-      { key: "evidence", header: t("listColumns.evidence"), sortable: true, sortValue: (entry) => entry.evidence || null, accessor: evidenceCell(links) },
-      { key: "settled", header: t("listColumns.settled"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => (entry.disposition === null ? t("findingCard.open") : plainWords(entry.disposition)), 160) },
-      shared.created({ at: (entry) => entry.day, cell: lineCell((entry: SnagEntry) => (entry.day === "" ? "" : format.calendarDate(entry.day))) }),
-      { key: "items", header: t("sections.items"), accessor: itemsOf },
-      { key: "file", header: t("listColumns.file"), accessor: fileCell(projectId) },
-    ],
-    [format, links, itemsOf, projectId, shared, t],
-  );
-  // Two entries can read the same, so a row's key is not its text alone.
-  const keys = useMemo(() => new Map(withKeys(entries, (entry) => entry.text).map(({ key, item }) => [item, key])), [entries]);
-  if (entries.length === 0) {
-    return <Text c="dimmed">{t("none")}</Text>;
-  }
-  if (layout === undefined) {
-    return (
-      <Stack gap="xs" data-testid="shift-snags">
-        {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
-          <Paper key={key} withBorder radius="md" p="sm">
-            <SnagCard projectId={projectId} entry={entry} links={links} itemsOf={itemsOf} />
-          </Paper>
-        ))}
-      </Stack>
-    );
-  }
-  return (
-    <div data-testid="shift-snags">
-      <CatalogTable<SnagEntry>
-        tableId={`shift-findings-${shift.id}`}
-        label={t("sections.snags")}
-        rows={entries}
-        rowKey={(entry) => keys.get(entry) ?? entry.text}
-        columns={columns}
-        card={snagCard(projectId, links, itemsOf)}
-        toolsIn="list"
-        layout={layout}
-        {...(onLayout === undefined ? {} : { onLayout })}
-      />
-    </div>
-  );
-};
-
-/** The shift's findings or its shift log, filling the screen; each is read on its own, so neither leads to the other. */
+/** The shift's log, filling the screen. */
 export const LogReader = ({ projectId, shift, open, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; open: LogRecord | null; onOpen: (record: LogRecord | null) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const entries = useMemo<readonly RecordEntry[]>(
-    () => [
-      ...(shift.snags === null ? [] : [{ key: LOG_RECORDS.snags, title: t("sections.snags"), filePath: shift.snags.path, render: () => <Snags projectId={projectId} shift={shift} /> }]),
-      ...(shift.shiftLog === null ? [] : [{ key: LOG_RECORDS.shiftLog, title: t("sections.log"), filePath: shift.shiftLog.path, render: () => <ShiftLogView lines={shift.shiftLog?.lines ?? []} /> }]),
-    ],
+    () => (shift.shiftLog === null ? [] : [{ key: LOG_RECORDS.shiftLog, title: t("sections.log"), filePath: shift.shiftLog.path, render: () => <ShiftLogView lines={shift.shiftLog?.lines ?? []} /> }]),
     [shift, t],
   );
-  return <RecordReader projectId={projectId} entries={entries.filter((entry) => entry.key === open)} place="" openKey={open} onOpen={(key) => { onOpen(key === null ? null : (key as LogRecord)); }} />;
+  return <RecordReader projectId={projectId} entries={entries} place="" openKey={open} onOpen={(key) => { onOpen(key === null ? null : (key as LogRecord)); }} />;
 };

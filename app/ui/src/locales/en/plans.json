@@ -1994,7 +1994,20 @@
       "shift": "Changed for this shift"
     },
     "first": "Changed most often",
-    "rest": "Everything else, by subject",
+    "subjects": "Subjects of the settings",
+    "asking": {
+      "name": "Questions while a shift runs",
+      "hint": "Whether an agent may stop its work to ask you something in its conversation.",
+      "may": "It may ask you",
+      "mayNot": "It may not ask",
+      "waits": "It stops and waits for your answer.",
+      "goesOn": "It picks a sensible default, writes the decision down for you and goes on.",
+      "ownAnswer": "It is told what is written below, and goes on.",
+      "apart": "Choose for each agent",
+      "together": "One choice for every agent",
+      "told": "What the agent is told",
+      "toldTo": "What the agent is told: {{agents}}"
+    },
     "changed_one": "{{count}} changed",
     "changed_other": "{{count}} changed"
   },

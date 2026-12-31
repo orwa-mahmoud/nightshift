@@ -5,7 +5,7 @@ import { Alert, Button, Code, Divider, Group, Stack, Text } from "@mantine/core"
 import { IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useClick } from "../catalog/use-click";
+import { useClicksOn } from "../catalog/use-clicks-on";
 import { useFormat } from "../format";
 import { pathInProject } from "../projects/path-in-project";
 import { projectById, useProjects } from "../projects/use-projects";
@@ -66,7 +66,7 @@ export const WhatWouldGo = ({ projectId, worktree }: Readonly<{ projectId: strin
 };
 
 /** One worktree: the shift it was made for, what runs from it, why it stays, and its Remove when it can go. */
-const Worktree = ({ projectId, worktree, running, looking, removing, onRemove }: Readonly<{ projectId: string; worktree: LeftWorktree; running: readonly Running[]; /** What runs is not read yet. */ looking: boolean; removing: boolean; onRemove: () => void }>) => {
+const Worktree = ({ projectId, worktree, running, looking, removing, error, onRemove }: Readonly<{ projectId: string; worktree: LeftWorktree; running: readonly Running[]; /** What runs is not read yet. */ looking: boolean; removing: boolean; /** Why removing it did not work. */ error: string | null; onRemove: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   const more = worktree.files.length - NAMED;
@@ -86,6 +86,7 @@ const Worktree = ({ projectId, worktree, running, looking, removing, onRemove }:
           </Button>
         )}
       </Group>
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       {/* An agent of a shift that is not archived may still use it. */}
       {running.length > 0 && (
         <Stack gap="xs" mt={6}>
@@ -119,7 +120,7 @@ const HowItEnded = ({ projectId, ended }: Readonly<{ projectId: string; ended: E
 /** Worktrees with why each stays, the room it takes and its Remove, which first names what would be lost. */
 export const WorktreeList = ({ projectId, worktrees }: Readonly<{ projectId: string; worktrees: readonly LeftWorktree[] }>) => {
   const { t } = useTranslation(NAMESPACES.health);
-  const { click, busy, error } = useClick();
+  const { click, of } = useClicksOn(`worktrees:${projectId}`, `worktrees:${projectId}`);
   const { data, isLoading: looking } = useRunning(projectId, worktrees.length > 0);
   const running = data?.running ?? [];
   const { ended, forget } = useRemoveWorktree(projectId, worktrees);
@@ -128,10 +129,9 @@ export const WorktreeList = ({ projectId, worktrees }: Readonly<{ projectId: str
   const [asking, setAsking] = useState(false);
   return (
     <>
-      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       {ended !== null && <HowItEnded projectId={projectId} ended={ended} />}
       {worktrees.map((worktree) => (
-        <Worktree key={worktree.path} projectId={projectId} worktree={worktree} running={running.filter((one) => one.worktree === worktree.path)} looking={looking} removing={busy !== null && asked?.path === worktree.path} onRemove={() => { setAsked(worktree); setAsking(true); }} />
+        <Worktree key={worktree.path} projectId={projectId} worktree={worktree} running={running.filter((one) => one.worktree === worktree.path)} looking={looking} removing={of(worktree.path).busy === REMOVE_WORKTREE_KEY} error={of(worktree.path).error} onRemove={() => { setAsked(worktree); setAsking(true); }} />
       ))}
       <ConfirmDialog
         opened={asking}
@@ -139,7 +139,7 @@ export const WorktreeList = ({ projectId, worktrees }: Readonly<{ projectId: str
         body={asked !== null && <WhatWouldGo projectId={projectId} worktree={asked} />}
         action={t("worktrees.remove")}
         onClose={() => { setAsking(false); }}
-        onConfirm={() => { if (asked !== null) { forget(); void click(REMOVE_WORKTREE_KEY, removalOf(projectId, asked)); } }}
+        onConfirm={() => { if (asked !== null) { forget(); void click(asked.path, REMOVE_WORKTREE_KEY, removalOf(projectId, asked)); } }}
       />
     </>
   );

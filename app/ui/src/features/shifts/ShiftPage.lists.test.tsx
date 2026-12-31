@@ -32,7 +32,7 @@ const finished: ShiftDetail = emptyShift("export-notes", {
   }],
   snags: {
     path: ".nightshift/shifts/export-notes/inbox/snag-log.md",
-    entries: [{ text: "The lamp flickers · seen twice · fixed in abc1234 · 2026-12-10", title: "The lamp flickers", evidence: "seen twice", disposition: "fixed in abc1234", day: "2026-12-10", path: ".nightshift/shifts/night/inbox/snags/the-lamp-flickers-ab12.md" }],
+    entries: [{ id: "ab12", itemId: null, text: "The lamp flickers · seen twice · fixed in abc1234 · 2026-12-10", title: "The lamp flickers", evidence: "seen twice", disposition: "fixed in abc1234", day: "2026-12-10", path: ".nightshift/shifts/night/inbox/snags/the-lamp-flickers-ab12.md" }],
     filed: null,
   },
 });
@@ -224,7 +224,7 @@ describe("a shift's lists as cards and as a table", () => {
   it("opens what each Reviewer found of an item, and what became of it", async () => {
     start("/projects/p1/shifts/asked");
     const page = await screen.findByTestId("shift-page");
-    await userEvent.click(await within(page).findByRole("button", { name: /^Write it for Harbor export/ }));
+    await userEvent.click(await within(page).findByRole("button", { name: /^1\. Write it for Harbor export/ }));
     const reader = await screen.findByRole("dialog");
     await userEvent.click(within(reader).getByRole("button", { name: /^Review/ }));
     const [second, first] = within(reader).getAllByRole("region", { name: /^Review \d/ });
@@ -239,7 +239,7 @@ describe("a shift's lists as cards and as a table", () => {
   it("shows the vote of several Reviewers, round by round, with who said what", async () => {
     start("/projects/p1/shifts/voted");
     const page = await screen.findByTestId("shift-page");
-    await userEvent.click(await within(page).findByRole("button", { name: /^Write it for Harbor export/ }));
+    await userEvent.click(await within(page).findByRole("button", { name: /^1\. Write it for Harbor export/ }));
     const reader = await screen.findByRole("dialog");
     await userEvent.click(within(reader).getByRole("button", { name: /^Review/ }));
     const [now, before] = within(reader).getAllByTestId("review-round");
@@ -262,7 +262,7 @@ describe("a shift's lists as cards and as a table", () => {
 
   it("opens an item as its list asks for it, each section under its own name, and goes on to its receipt and back", async () => {
     start("/projects/p1/shifts/asked");
-    await userEvent.click(await screen.findByRole("button", { name: "Write it for Harbor export." }));
+    await userEvent.click(await screen.findByRole("button", { name: "1. Write it for Harbor export." }));
     const item = await screen.findByTestId("item-view");
     for (const fact of ["Done", "Dec 25, 2026", "2 min", "18.2M tokens"]) expect(item).toHaveTextContent(fact);
     const parts = within(within(item).getByRole("navigation", { name: "Parts of the plan" }));
@@ -286,10 +286,10 @@ describe("a shift's lists as cards and as a table", () => {
   it("shows who the plan has build, take over, judge and review an item, and which line is the shift's own", async () => {
     start("/projects/p1/shifts/asked");
     const roles = async () => (await within(await screen.findByTestId("item-view")).findAllByTestId("planned-role")).map((role) => role.parentElement?.parentElement?.textContent);
-    await userEvent.click(await screen.findByRole("button", { name: "Write it for Harbor export." }));
+    await userEvent.click(await screen.findByRole("button", { name: "1. Write it for Harbor export." }));
     expect(await roles()).toEqual(["Buildercursor · grok", "Stand-insclaudecodex", "ReviewercodexFor every item of the shift"]);
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(await screen.findByRole("button", { name: "Name its file." }));
+    await userEvent.click(await screen.findByRole("button", { name: "2. Name its file." }));
     expect(await roles()).toEqual(["Candidatesclaudecursorclaude3, all at once", "JudgescodexYouMajority vote", "ReviewerNo review"]);
   });
 
@@ -297,7 +297,7 @@ describe("a shift's lists as cards and as a table", () => {
     start("/projects/p1/shifts/asked");
     const [, waiting] = await screen.findAllByTestId("shift-item");
     expect(waiting).toHaveTextContent("Not started");
-    await userEvent.click(screen.getByRole("button", { name: "Name its file." }));
+    await userEvent.click(screen.getByRole("button", { name: "2. Name its file." }));
     const item = await screen.findByTestId("item-view");
     expect(item).toHaveTextContent("Not started");
     expect(item).toHaveTextContent("Use the shift's name.");
@@ -359,7 +359,7 @@ describe("a shift's lists as cards and as a table", () => {
   it("shows each finding as a card with its evidence, how it was settled and its date, and as a table of the same", async () => {
     start("/projects/p1/shifts/export-notes?section=findings");
     const page = await screen.findByTestId("shift-page");
-    const card = await within(page).findByTestId("snag-card");
+    const card = await within(page).findByTestId("finding-card");
     expect(card).toHaveTextContent("The lamp flickers");
     expect(card).toHaveTextContent("seen twice");
     expect(card).toHaveTextContent("fixed in abc1234");
@@ -367,8 +367,6 @@ describe("a shift's lists as cards and as a table", () => {
     await userEvent.click(within(page).getByRole("radio", { name: "Table" }));
     const table = await within(page).findByRole("table");
     expect(table).toHaveTextContent("Name");
-    expect(table).toHaveTextContent("Evidence");
-    expect(table).toHaveTextContent("Settled");
     expect(table).toHaveTextContent("Created");
     expect(table).toHaveTextContent("The lamp flickers");
     expect(table).toHaveTextContent("fixed in abc1234");

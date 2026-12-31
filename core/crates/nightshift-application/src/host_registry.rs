@@ -386,44 +386,142 @@ fn has_key(host: &str, connection: &Connection, keychain_ok: bool) -> Option<boo
 /// the person's sign-in, so a page that opens often must not ask each time.
 const LISTED_FOR: std::time::Duration = std::time::Duration::from_mins(30);
 
-/// What a model list was asked with: the CLI and the environment, which holds a connection's key.
-type Asked = (std::path::PathBuf, Vec<(String, String)>);
+/// What a model list was asked with: the CLI, the environment, which holds a connection's key,
+/// and the signed-in account, which a sign-in made outside the app can change on its own.
+type Asked = (std::path::PathBuf, Vec<(String, String)>, String);
 type Listed = HashMap<Asked, (std::time::Instant, Listing)>;
+type Confirmed = HashMap<(Asked, String), std::time::Instant>;
 static LISTED: LazyLock<Mutex<Listed>> = LazyLock::new(Mutex::default);
+static CONFIRMED: LazyLock<Mutex<Confirmed>> = LazyLock::new(Mutex::default);
 
-/// Drops every model list kept, after a change to an agent that the next reading must show.
+/// Drops every model list kept, and every confirmation that a missing model was asked for again,
+/// after a change to an agent that the next reading must show.
 pub fn forget_models() {
     LISTED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clear();
+    CONFIRMED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+}
+
+/// The key a list is kept by: the CLI, the environment, and the signed-in account.
+fn asked_of(adapter: &dyn HostAdapter, cli: &std::path::Path, env: &[(String, String)]) -> Asked {
+    (
+        cli.to_path_buf(),
+        env.to_vec(),
+        adapter.listed_account(env).unwrap_or_default(),
+    )
+}
+
+/// The list kept for `asked` while it is younger than [`LISTED_FOR`].
+fn kept_listing(asked: &Asked) -> Option<Listing> {
+    LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(asked)
+        .filter(|(at, _)| crate::system::clock::since(*at) < LISTED_FOR)
+        .map(|(_, listing)| listing.clone())
+}
+
+/// Keep `listing` for `asked`. A list that came back empty is not kept, so the next reading asks
+/// again.
+fn keep_listing(asked: Asked, listing: &Listing) {
+    if listing.models.is_empty() {
+        return;
+    }
+    LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(asked, (crate::system::clock::instant(), listing.clone()));
+}
+
+/// Whether `listing` names `model`, by its id or by the full name behind a short id.
+fn names_model(listing: &Listing, model: &str) -> bool {
+    listing
+        .models
+        .iter()
+        .any(|listed| listed.id == model || listed.full_name.as_deref() == Some(model))
+}
+
+/// The CLI and environment [`report`] lists `connection` of `host` with. `None` when that
+/// connection is not asked for a list: the CLI is missing, the connection is unknown, or a
+/// connection other than the sign-in has no settings and no key of its own.
+fn listing_cli_env(
+    host: &str,
+    connection: &str,
+    config: &Config,
+    keys: bool,
+) -> Option<(std::path::PathBuf, Vec<(String, String)>)> {
+    let keychain_ok = keys && keychain::available().is_ok();
+    let found = connections(host, config)
+        .into_iter()
+        .find(|c| c.id == connection)?;
+    let env = environment_of(host, &found, config, keychain_ok);
+    if found.id != SIGN_IN && env.is_empty() {
+        return None;
+    }
+    let cli = crate::host::cli::found(host).path?;
+    Some((cli, env))
 }
 
 /// The models `adapter` lists at `cli` with `env`, from the last half hour's answer when there is
-/// one. A list that came back empty is asked again.
+/// one. A list that came back empty is asked again. The signed-in account is part of what a list
+/// is kept by, so a sign-in made outside the app asks the CLI again. The CLI is asked once.
 fn listed(
     adapter: &dyn HostAdapter,
     cli: &std::path::Path,
     env: &[(String, String)],
 ) -> Option<Listing> {
-    let asked = (cli.to_path_buf(), env.to_vec());
-    let kept = LISTED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&asked)
-        .filter(|(at, _)| crate::system::clock::since(*at) < LISTED_FOR)
-        .map(|(_, listing)| listing.clone());
-    if kept.is_some() {
-        return kept;
+    let asked = asked_of(adapter, cli, env);
+    if let Some(kept) = kept_listing(&asked) {
+        return Some(kept);
     }
     let listing = adapter.list_models(cli, env)?;
-    if !listing.models.is_empty() {
-        LISTED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(asked, (crate::system::clock::instant(), listing.clone()));
-    }
+    keep_listing(asked, &listing);
     Some(listing)
+}
+
+/// When the kept list for `connection` of `host` does not name `model`, by id or by full name,
+/// ask the CLI once more past that list, keep the new list, and remember that this list and model
+/// were confirmed. While that confirmation is younger than [`LISTED_FOR`], the same list and model
+/// are not asked again. A list that came back empty changes nothing. When the kept list already
+/// names the model, nothing is asked. The next [`report`] gives the new list and writes
+/// `agent-models/<host>.json`.
+pub fn confirm_model(host: &str, connection: &str, model: &str) {
+    let Some(adapter) = hosts::adapter(host) else {
+        return;
+    };
+    let config = agents_config::read_or_empty();
+    let Some((cli, env)) = listing_cli_env(host, connection, &config, true) else {
+        return;
+    };
+    let asked = asked_of(adapter, &cli, &env);
+    if kept_listing(&asked).is_some_and(|listing| names_model(&listing, model)) {
+        return;
+    }
+    let confirmed = (asked.clone(), model.to_owned());
+    let recent = CONFIRMED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&confirmed)
+        .is_some_and(|at| crate::system::clock::since(*at) < LISTED_FOR);
+    if recent {
+        return;
+    }
+    let Some(listing) = adapter.list_models(&cli, &env) else {
+        return;
+    };
+    if listing.models.is_empty() {
+        return;
+    }
+    keep_listing(asked, &listing);
+    CONFIRMED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(confirmed, crate::system::clock::instant());
 }
 
 fn offers_json(host: &str) -> Value {
@@ -481,12 +579,8 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         let listing = match (&facts.path, connection.id == SIGN_IN) {
             (Some(_), true) => facts.listing.clone(),
             // A connection with settings or a key of its own may list other models.
-            (Some(cli), false) => {
-                let env = environment(connection);
-                (!env.is_empty())
-                    .then(|| listed(adapter, cli, &env))
-                    .flatten()
-            }
+            (Some(_), false) => listing_cli_env(host, &connection.id, config, keys)
+                .and_then(|(cli, env)| listed(adapter, &cli, &env)),
             (None, _) => None,
         };
         let listing = listing.unwrap_or_default();
@@ -533,6 +627,12 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         "title": facts.title,
         "cli": facts.cli,
         "path": facts.path.as_ref().map(|p| p.display().to_string()),
+        "instead": facts.instead.as_ref().map(|p| p.display().to_string()),
+        "warning": facts.warning.as_ref().map(|why| match facts.path {
+            Some(_) => format!("{why}."),
+            None => format!("{why}. {}", crate::host::cli::what_to_do(host)),
+        }),
+        "program": config.host(host).and_then(|note| note.program.clone()),
         "installed": facts.path.is_some(),
         "version": facts.version,
         "signedIn": facts.signed_in,

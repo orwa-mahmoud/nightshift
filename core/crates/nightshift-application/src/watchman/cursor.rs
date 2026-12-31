@@ -95,7 +95,8 @@ impl Cursor {
                 .unwrap_or_else(|_| "minted-cli-worker".into());
             return true;
         }
-        let Ok(minted) = crate::crew::worker::mint_cursor_chat("agent") else {
+        let program = crate::host::cli::of("cursor");
+        let Ok(minted) = crate::crew::worker::mint_cursor_chat(&program) else {
             w.did_not_start("Cursor opened no CLI conversation for it");
             if self.mint_failed.is_link() {
                 if let Err(e) = crate::system::fs::remove_file(&self.mint_failed) {
@@ -158,7 +159,7 @@ impl Cursor {
             w.tell("watchman: launch options that could not be read use the CLI default");
         }
         let mut argv = vec![
-            "agent".to_owned(),
+            crate::host::cli::of("cursor"),
             format!("--resume={}", self.worker),
             "-p".into(),
             "--workspace".into(),

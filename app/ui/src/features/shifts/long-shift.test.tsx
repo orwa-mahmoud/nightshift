@@ -15,7 +15,7 @@ import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import type { ShiftDecisions } from "./shift-decisions";
 import { ShiftMoments } from "./ShiftMoments";
-import { Snags } from "./shift-records";
+import { ShiftFindings } from "./shift-findings";
 
 vi.mock("@shared/markdown/parse", { spy: true });
 
@@ -24,7 +24,7 @@ const EVENTS = Array.from({ length: COUNT }, (_, index): TimelineEvent => ({
   id: `e${String(index)}`, kind: TIMELINE_KINDS.itemStarted, at: new Date(Date.UTC(2026, 11, 20, 1, index)).toISOString(), itemId: "a1aa", decisionId: null, title: `Moment ${String(index)}`, role: null, number: null, failed: false, left: null, said: null,
 }));
 const LINES = Array.from({ length: COUNT }, (_, index) => `- 2026-12-20 01:00 (UTC+04:00) · step ${String(index)}`);
-const SNAGS = { path: ".nightshift/shifts/s/inbox/snag-log.md", entries: Array.from({ length: COUNT }, (_, index) => ({ text: `Snag ${String(index)}`, title: `Snag ${String(index)}`, evidence: "", disposition: null, day: "", path: `.nightshift/shifts/s/inbox/snags/snag-${String(index)}.md` })), filed: null };
+const SNAGS = { path: ".nightshift/shifts/s/inbox/snag-log.md", entries: Array.from({ length: COUNT }, (_, index) => ({ id: `s${String(index)}`, itemId: null, text: `Snag ${String(index)}`, title: `Snag ${String(index)}`, evidence: "", disposition: null, day: "", path: `.nightshift/shifts/s/inbox/snags/snag-${String(index)}.md` })), filed: null };
 const SHIFT = emptyShift("s", { items: [{ number: 1, id: "a1aa", title: "Write it", state: ITEM_STATES.ticked, closing: null, ownerMarked: false, receiptId: "r1", criteria: [], builder: null }], snags: SNAGS });
 const NONE: ShiftDecisions = { decisions: [], missing: [], moved: new Map(), isPending: false, error: null, hasData: true, refetch: () => undefined };
 
@@ -62,7 +62,7 @@ describe("the records of a long shift that still runs", () => {
 
   it.each([
     ["the log", (): ReactNode => <ShiftLogView lines={LINES} />],
-    ["the findings", (shift: ShiftDetail): ReactNode => <Snags projectId="p1" shift={shift} />],
+    ["the findings", (shift: ShiftDetail): ReactNode => <ShiftFindings projectId="p1" shift={shift} />],
   ])("leaves %s as it stands while nothing is added to it", (_, part) => {
     const write = live(part);
     vi.clearAllMocks();

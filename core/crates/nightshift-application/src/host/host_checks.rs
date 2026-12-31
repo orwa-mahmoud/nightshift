@@ -55,7 +55,17 @@ pub fn claude_repo_root(dir: &Path) -> Option<String> {
 /// The file Claude Code keeps its own state in, with the account it is signed in to.
 #[must_use]
 pub fn claude_state() -> Option<Value> {
-    let base = accounts::carried(CLAUDE)
+    claude_state_for(&[])
+}
+
+/// [`claude_state`] for the settings folder `env` names, else the one this process uses.
+#[must_use]
+pub fn claude_state_for(env: &[(String, String)]) -> Option<Value> {
+    let named = env.iter().find_map(|(name, value)| {
+        (name == "CLAUDE_CONFIG_DIR" && !value.is_empty()).then(|| PathBuf::from(value))
+    });
+    let base = named
+        .or_else(|| accounts::carried(CLAUDE))
         .unwrap_or_else(|| crate::project::paths::home().unwrap_or_default());
     serde_json::from_str(&fs::read_to_string(base.join(".claude.json")).ok()?).ok()
 }

@@ -446,10 +446,10 @@ fn receipt_sections(site: &Site, label: &str) -> String {
     }
     match (template.is_empty(), folder.is_empty()) {
         (true, true) => {
-            out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.");
+            out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs.");
             return out;
         }
-        (true, false) => out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags"),
+        (true, false) => out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs"),
         (false, true) => {
             nightshift_domain::put!(out, "follow {whose} at {template}");
             return out;

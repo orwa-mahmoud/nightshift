@@ -233,6 +233,7 @@ describe("the schedules screen", () => {
     stubFetch(({ url, method, body }) => {
       if (method !== "POST") return readOf(url, { ...SCHEDULES, schedules: [summary({ id: "iqm2", name: "Tidy twice a week", host: "codex", model: "gpt-4" })] });
       if (url === "/api/schedules/starts") return json({ starts: [] });
+      if (url === "/api/agents/codex/confirm-model") return json(CODEX);
       posts.push({ url, body });
       return json({ schedules: SCHEDULES.schedules });
     });

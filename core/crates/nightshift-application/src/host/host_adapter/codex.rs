@@ -47,6 +47,10 @@ impl HostAdapter for Codex {
         "codex"
     }
 
+    fn shows_offer_itself(&self) -> bool {
+        true
+    }
+
     /// A command an agent of Codex runs carries the conversation's thread id, which names its
     /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
     /// also make it the session a command is bound to (`hosts::bound_session`).
@@ -59,8 +63,12 @@ impl HostAdapter for Codex {
     }
 
     fn conversation_size(&self) -> Option<ConversationSize> {
+        self.conversation_size_of(&self.conversation()?)
+    }
+
+    fn conversation_size_of(&self, id: &str) -> Option<ConversationSize> {
         let home = accounts::settings_folder(self.name());
-        crate::host::conversation_size::codex(&home, &self.conversation()?)
+        crate::host::conversation_size::codex(&home, id)
     }
 
     fn record_of(&self, at: &Settings, id: &str) -> Option<PathBuf> {
@@ -129,6 +137,25 @@ impl HostAdapter for Codex {
             Ok(_) => HooksState::Held,
             Err(_) => HooksState::Unknown,
         }
+    }
+
+    /// The `ChatGPT` account Codex's auth file names for the settings folder `env` uses.
+    fn listed_account(&self, env: &[(String, String)]) -> Option<String> {
+        if env
+            .iter()
+            .any(|(name, value)| name == "CODEX_API_KEY" && !value.is_empty())
+            || crate::system::env::var_os("CODEX_API_KEY").is_some_and(|key| !key.is_empty())
+        {
+            return None;
+        }
+        let home = env
+            .iter()
+            .find_map(|(name, value)| {
+                (name == "CODEX_HOME" && !value.is_empty()).then(|| PathBuf::from(value))
+            })
+            .unwrap_or_else(|| accounts::settings_folder(self.name()));
+        let text = fs::read_to_string(home.join("auth.json")).ok()?;
+        said::codex_account(&serde_json::from_str(&text).ok()?)
     }
 
     /// `codex debug models` prints the model catalog as JSON; the models its own picker lists are

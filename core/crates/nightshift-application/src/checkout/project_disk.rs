@@ -47,8 +47,10 @@ const LOGS: &str = "logs";
 const RECORDS: &str = "records";
 const TREES: &str = "trees";
 const GIVES: &str = "gives";
-/// The field that says something was removed since, so the figure is due whatever its age.
+/// The field that says when something was removed since, so the figure is due whatever its age.
 const OUTDATED: &str = "outdated";
+/// How often a measurement begins again because something was removed while it ran.
+const TRIES: usize = 3;
 
 /// The four parts a figure is made of. They add up to the total.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -166,7 +168,7 @@ pub fn measure(site: &Site) -> Result<(), String> {
     if let Err(why) = session_worktrees::keep_unclaimed(site) {
         eprintln!("nightshift: the worktrees that sessions made were not looked for: {why}");
     }
-    let measured = figure(site);
+    let measured = settled_figure(site, &folder);
     let text = match &measured {
         Ok(figure) => kept(figure),
         Err(why) => {
@@ -185,6 +187,26 @@ pub fn measure(site: &Site) -> Result<(), String> {
     measured
         .map(drop)
         .map_err(|why| format!("the project's disk could not be measured: {why}"))
+}
+
+/// The figure of a project nothing was removed from while it was measured. One that began before a
+/// removal holds what is gone, so it is made again.
+fn settled_figure(site: &Site, folder: &Path) -> Result<Figure, String> {
+    let removed_since = |began: i64| {
+        records::field(&folder.join(MEASURED), OUTDATED)
+            .and_then(|at| at.parse::<i64>().ok())
+            .is_some_and(|at| at >= began)
+    };
+    let mut began = clock::epoch_millis();
+    let mut made = figure(site)?;
+    for _ in 1..TRIES {
+        if !removed_since(began) {
+            break;
+        }
+        began = clock::epoch_millis();
+        made = figure(site)?;
+    }
+    Ok(made)
 }
 
 /// The folder the figure is kept in; `None` when the project has no records or an older layout.
@@ -213,9 +235,44 @@ pub fn outdate(site: &Site) -> io::Result<()> {
         return Ok(());
     };
     if is_plain_file(&file) {
-        records::set(&file, OUTDATED, "1")?;
+        records::set(&file, OUTDATED, &clock::epoch_millis().to_string())?;
     }
     Ok(())
+}
+
+/// Keep what the build output of the worktree at `path` takes now that it was cleared, so nobody is
+/// told the size it had. The whole project is measured again after it.
+///
+/// # Errors
+/// The worktree cannot be looked through, or the figure's file cannot be written.
+pub fn build_cleared(site: &Site, tree: &Place) -> Result<(), String> {
+    let Some(folder) = place(site) else {
+        return Ok(());
+    };
+    let file = folder.join(MEASURED);
+    let told = |name: &str| records::field(&file, name);
+    if let Some(parts) = parts_of(&told) {
+        let builds = builds_of(std::slice::from_ref(tree));
+        let (mut bytes, mut build) = (0, 0);
+        disk_use::walk(std::slice::from_ref(&tree.path), |path, room| {
+            bytes += room;
+            if part_of(path, std::slice::from_ref(tree), &[], &builds) == Part::Build {
+                build += room;
+            }
+        })
+        .map_err(|e| e.to_string())?;
+        let figure = Figure {
+            parts,
+            trees: trees_of(&told),
+            gives: gives_of(&told),
+        }
+        .with_build(&tree.shown, bytes, build);
+        let at = told(AT).unwrap_or_default();
+        let text = kept_at(&figure, &at);
+        write::replace(&file, &text)
+            .map_err(|e| format!("{} could not be kept: {e}", file.display()))?;
+    }
+    outdate(site).map_err(|e| format!("the project's size could not be marked out of date: {e}"))
 }
 
 fn known(folder: &Path) -> Known {
@@ -313,9 +370,14 @@ pub fn tree_now(path: &Path) -> io::Result<(u64, Gives)> {
 }
 
 fn kept(figure: &Figure) -> String {
+    kept_at(figure, &clock::epoch_millis().to_string())
+}
+
+/// `figure` as it is kept, measured at `at`.
+fn kept_at(figure: &Figure, at: &str) -> String {
     let parts = figure.parts;
     let mut lines = vec![
-        format!("{AT}={}", clock::epoch_millis()),
+        format!("{AT}={at}"),
         format!("{BYTES}={}", parts.total()),
         format!("{WORKTREES}={}", parts.worktrees),
         format!("{BUILD}={}", parts.build),
@@ -354,6 +416,35 @@ struct Figure {
     parts: Parts,
     trees: Vec<Tree>,
     gives: Vec<Gives>,
+}
+
+impl Figure {
+    /// The same figure once the worktree at `path` takes `bytes`, `build` of them build output.
+    fn with_build(mut self, path: &Path, bytes: u64, build: u64) -> Self {
+        let Some(tree) = self.trees.iter_mut().find(|tree| tree.path == path) else {
+            return self;
+        };
+        let moved = |part: u64, was: u64, is: u64| (part + is).saturating_sub(was);
+        self.parts.build = moved(self.parts.build, tree.build, build);
+        self.parts.worktrees = moved(self.parts.worktrees, tree.bytes - tree.build, bytes - build);
+        (tree.bytes, tree.build) = (bytes, build);
+        let gone = Piece {
+            path: path.to_path_buf(),
+            build: true,
+        };
+        // What it held with others comes back with the last of those.
+        for gives in &mut self.gives {
+            gives.pieces.retain(|piece| *piece != gone);
+        }
+        self.gives.retain(|gives| !gives.pieces.is_empty());
+        if build > 0 {
+            self.gives.push(Gives {
+                pieces: vec![gone],
+                freed: Freed::up_to(build),
+            });
+        }
+        self
+    }
 }
 
 /// One walk of the records folder and every worktree, each counted path put in one part.
@@ -788,8 +879,28 @@ mod tests {
             .expect("it is found")
             .expect("nothing is in it");
         assert!(is_about(cleared.freed.most, 1), "{cleared:?}");
+        assert!(cleared.removed > 0, "{cleared:?}");
+        says_it_is_cleared(&site, &project, &worktree);
         assert!(worktree.join("own").exists() && !worktree.join("node_modules").exists());
         write::drop_path(&root).expect("the folder is removed");
+    }
+
+    /// The figure leaves out the build output that went, before it is measured again, and a second clear
+    /// says that it found nothing.
+    fn says_it_is_cleared(site: &Site, project: &Path, worktree: &Path) {
+        let Known::Measured {
+            trees, gives, due, ..
+        } = ask_nobody(site)
+        else {
+            panic!("nothing is measured");
+        };
+        assert!(due && trees.iter().all(|tree| tree.build == 0), "{trees:?}");
+        let mut pieces = gives.iter().flat_map(|one| &one.pieces);
+        assert!(pieces.all(|piece| !piece.build), "{gives:?}");
+        let again = crate::left_worktrees::clear_build(project, worktree)
+            .expect("it is found")
+            .expect("nothing is in it");
+        assert_eq!((again.removed, again.freed), (0, Freed::default()));
     }
 
     /// What [`ask`] answers, with nothing started beside it.

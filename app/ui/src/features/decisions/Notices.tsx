@@ -7,7 +7,7 @@ import { useFailureText } from "@shared/api/failure";
 import { reportError } from "@shared/api/report-error";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
-import { useActionClick } from "@shared/catalog/use-action-click";
+import { useClicksOn } from "@shared/catalog/use-clicks-on";
 import { IconChevronDown, IconInfoCircle } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -52,12 +52,8 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
   const { t: tCommon } = useTranslation(NAMESPACES.common);
   const [opened, setOpened] = useState(false);
   const [all, setAll] = useState(false);
-  const dismissing = useActionClick(NOTICE_DISMISS);
+  const { click, of } = useClicksOn("notices");
   const dismissingAll = useDismissAll();
-  const busy = dismissing.pending || dismissingAll.pending;
-  /** The notice on its way out, whose button shows it. */
-  const going = dismissing.pending ? dismissing.sent?.noticeIds : undefined;
-  const problem = dismissing.problem ?? dismissingAll.problem;
   const newest = useMemo(() => [...notices].sort((left, right) => right.created.localeCompare(left.created)), [notices]);
   const shown = all ? newest : newest.slice(0, FIRST_SHOWN);
   return (
@@ -79,20 +75,24 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
       </UnstyledButton>
       <Collapse expanded={opened}>
         <Stack gap={0} className={classes.list}>
-          {shown.map((notice) => (
+          {shown.map((notice) => {
+            const { busy, error } = of(decisionKey(notice));
+            return (
             <div key={decisionKey(notice)} className={classes.row}>
               <NoticeLine
                 notice={notice}
                 where={[showProject ? notice.projectName : "", notice.shift]}
                 action={
-                  <Button variant="subtle" size="compact-xs" style={{ flex: "none" }} loading={Array.isArray(going) && going.includes(notice.id)} disabled={busy} onClick={() => { dismissing.send({ projectId: notice.projectId, noticeIds: [notice.id] }); }}>
+                  <Button variant="subtle" size="compact-xs" style={{ flex: "none" }} loading={busy !== null} disabled={dismissingAll.pending} onClick={() => { void click(decisionKey(notice), NOTICE_DISMISS, { projectId: notice.projectId, noticeIds: [notice.id] }); }}>
                     {t("noticeDismiss")}
                   </Button>
                 }
               />
+              {error !== null && <Text size="xs" c="red" role="alert">{error}</Text>}
             </div>
-          ))}
-          {problem !== null && <Text size="xs" c="red" role="alert" px="md">{problem}</Text>}
+            );
+          })}
+          {dismissingAll.problem !== null && <Text size="xs" c="red" role="alert" px="md">{dismissingAll.problem}</Text>}
           <Group justify="center" p="xs">
             {newest.length > FIRST_SHOWN && (
               <Button variant="subtle" size="xs" onClick={() => { setAll(!all); }}>
@@ -100,7 +100,7 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
               </Button>
             )}
             {newest.length > 1 && (
-              <Button variant="subtle" size="xs" loading={dismissingAll.pending} disabled={busy} onClick={() => { dismissingAll.send(newest); }}>
+              <Button variant="subtle" size="xs" loading={dismissingAll.pending} onClick={() => { dismissingAll.send(newest); }}>
                 {t("noticesDismissAll")}
               </Button>
             )}

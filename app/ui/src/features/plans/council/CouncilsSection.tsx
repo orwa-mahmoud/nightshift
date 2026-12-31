@@ -2,13 +2,13 @@ import { useShown } from "@shared/hooks/use-shown";
 import type { CouncilSettings, CouncilSettingsChange, CouncilSummary, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { toggled } from "@core/lists";
+import { toggled, without } from "@core/lists";
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { useAction } from "@shared/catalog/context";
-import { useClick } from "@shared/catalog/use-click";
+import { type ClickState, useClicksOn } from "@shared/catalog/use-clicks-on";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
@@ -133,10 +133,12 @@ const StartCouncilDialog = ({ projectId, defaults, opened, onClose, onStart }: R
 };
 
 /** One council of the plan: its page, when it was started, and choosing or deleting it, which waits while a round goes on in it. */
-const CouncilRow = ({ projectId, planKey, council, isChosen, onChoose, onRemove }: Readonly<{
+const CouncilRow = ({ projectId, planKey, council, deleting, isChosen, onChoose, onRemove }: Readonly<{
   projectId: string;
   planKey: string;
   council: CouncilSummary;
+  /** How deleting this one stands. */
+  deleting: ClickState;
   isChosen: boolean;
   onChoose: (on: boolean) => void;
   onRemove: () => void;
@@ -157,7 +159,7 @@ const CouncilRow = ({ projectId, planKey, council, isChosen, onChoose, onRemove 
           <Text size="xs" c="dimmed">
             {format.dateTime(council.createdAt)}
           </Text>
-          <ActionIcon variant="subtle" color="red" size="sm" aria-label={t("council.delete.one", { title: council.title })} disabled={council.busy} onClick={onRemove}>
+          <ActionIcon variant="subtle" color="red" size="sm" aria-label={t("council.delete.one", { title: council.title })} disabled={council.busy} loading={deleting.busy !== null} onClick={onRemove}>
             <IconTrash size={14} />
           </ActionIcon>
         </Group>
@@ -167,6 +169,7 @@ const CouncilRow = ({ projectId, planKey, council, isChosen, onChoose, onRemove 
           {t("council.delete.stopFirst")}
         </Text>
       )}
+      {deleting.error !== null && <StateView state={{ kind: "failed", message: deleting.error }} />}
     </Stack>
   );
 };
@@ -222,7 +225,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
 
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [removing, setRemoving] = useState<readonly string[]>([]);
-  const deleting = useClick();
+  const { click, of } = useClicksOn(`councils:${projectId}`);
   const queryClient = useQueryClient();
   const idle = new Set(ours.filter((council) => !council.busy).map((council) => council.id));
   const picked = chosen.filter((id) => idle.has(id));
@@ -247,7 +250,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
         try {
           for (const id of wanted) await deleteCouncil(id);
         } finally {
-          setChosen([]);
+          setChosen((now) => without(now, wanted));
           await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(projectId) });
         }
         return { deleted: wanted.length };
@@ -279,6 +282,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
                   projectId={projectId}
                   planKey={planKey}
                   council={council}
+                  deleting={of(council.id)}
                   isChosen={chosen.includes(council.id)}
                   onChoose={(on) => { setChosen((now) => toggled(now, council.id, on)); }}
                   onRemove={() => { setRemoving([council.id]); }}
@@ -288,11 +292,10 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
           )}
         </QueryState>
         {picked.length > 0 && (
-          <Button size="compact-sm" variant="light" color="red" style={{ alignSelf: "flex-end" }} leftSection={<IconTrash size={14} />} loading={deleting.busy !== null} onClick={() => { setRemoving(picked); }}>
+          <Button size="compact-sm" variant="light" color="red" style={{ alignSelf: "flex-end" }} leftSection={<IconTrash size={14} />} onClick={() => { setRemoving(picked); }}>
             {t("council.delete.chosen", { number: picked.length })}
           </Button>
         )}
-        {deleting.error !== null && <StateView state={{ kind: "failed", message: deleting.error }} />}
       </Stack>
       <ConfirmDialog
         opened={removed.length > 0}
@@ -300,7 +303,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
         body={t("council.delete.body")}
         action={t("council.delete.label")}
         onClose={() => { setRemoving([]); }}
-        onConfirm={() => { deleting.call(DELETE_KEY, { councilIds: removed.map((council) => council.id) }); }}
+        onConfirm={() => { for (const { id } of removed) void click(id, DELETE_KEY, { councilIds: [id] }); }}
       />
       {/* Kept while it is closed, so opening it again shows the seats as they were filled in. */}
       <StartCouncilDialog projectId={projectId} defaults={councils.data?.defaults} opened={starting} onClose={() => { setStarting(false); }} onStart={start} />

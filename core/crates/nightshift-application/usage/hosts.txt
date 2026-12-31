@@ -1,9 +1,12 @@
 ns hosts — which host CLIs are installed, how each reaches a provider, and the models they offer.
 
   ns hosts [--json] [<agent>]
+  ns hosts <agent> --program <full path>
 
-One block per supported host, or only the named host's block. installed is yes or
+One block per supported host, or only the named host's block. path is the full
+path of the CLI that was checked, empty when none was found. installed is yes or
 "not installed". signed-in is yes, no, or unknown where the CLI cannot say. A
+warning says when the program found is not the expected one, and what to do. A
 connection line is one way the host reaches a provider: its id, its kind (sign-in,
 api-key or custom), and default on the one a launch that names none uses. plugin is
 what the host has of Nightshift: installed, skills-only, unusable, absent or unknown.
@@ -18,5 +21,7 @@ named alone: custom <name>, the program its command starts, and whether that is
 installed. --json prints one of them only when it is named.
 The probes are a version, a sign-in status, and a model list. No prompt is passed.
 The models a host lists are kept, so a command that is given another one says so.
+--program keeps the full path of the host's CLI, for every project of yours, for a
+CLI that PATH does not find. An empty path has it looked up on PATH again.
 
-Exit: 0 printed · 1 usage
+Exit: 0 printed · 1 usage, or a path that is no program of that host

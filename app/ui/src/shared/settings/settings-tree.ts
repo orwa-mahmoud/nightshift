@@ -1,4 +1,5 @@
 import type { RuleSetting, RuleSettingNeed } from "@contracts/plans";
+import type { SettingsPlace } from "./rules";
 
 /** The names a catalog's folders and template had before the catalogs block: shown only where a rules file still uses one. */
 const OLDER_NAMES = ["edgeCases.", "gates.", "receipts.evidence.kind"] as const;
@@ -34,6 +35,13 @@ export const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
 
 /** Whether the project's own settings change a setting from what Nightshift ships. */
 export const isChangedByProject = ({ source, value, builtIn }: RuleSetting): boolean => source === "project" && !standsAnyway(value, builtIn);
+
+/** The value a setting would have at a place that did not set it: the project's, or what ships. */
+export const otherwiseOf = ({ project, builtIn }: RuleSetting, place: SettingsPlace["kind"]): unknown => (place === "project" ? builtIn : (project ?? builtIn));
+
+/** Whether a place itself gives a setting a value that changes anything. */
+export const isSetAt = (setting: RuleSetting, place: SettingsPlace["kind"]): boolean =>
+  !standsAnyway(setting.value, otherwiseOf(setting, place)) && setting.source === (place === "project" ? "project" : "own");
 
 /** One spelling for each value, so two that say the same compare equal. */
 const spelled = (value: unknown): string => JSON.stringify(value ?? null);

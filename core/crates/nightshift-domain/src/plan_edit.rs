@@ -92,13 +92,15 @@ impl Lines {
     fn renamed(&mut self, Renamed { names, numbered }: &Renamed) {
         for (&at, number) in numbered {
             let line = &mut self.all[self.items[at].1.start];
-            if let Some((_, id, title)) = punch::item_line(line) {
-                *line = retitled(
-                    line,
-                    &title,
-                    &format!("{number}. {title}"),
-                    &id.unwrap_or_default(),
-                );
+            let Some((_, id, title)) = punch::item_line(line) else {
+                continue;
+            };
+            if written_number(&title) != Some(*number) {
+                let mark = NUMBERED
+                    .captures(&title)
+                    .map_or_else(|| ". ".to_owned(), |c| c[2].to_owned());
+                let new = format!("{number}{mark}{}", NUMBERED.replace(&title, ""));
+                *line = retitled(line, &title, &new, &id.unwrap_or_default());
             }
         }
         let mut gone = Vec::new();
@@ -159,17 +161,27 @@ pub(crate) fn next_number(text: &str) -> Option<u64> {
 struct Renamed {
     /// Each item by the number it was called by, with the one it is called by now; none for one gone.
     names: BTreeMap<u64, Option<u64>>,
-    /// The new places whose item gets a number in its title, and the number: another item's title
-    /// carries the number of that place, so the place names the other one.
+    /// The new places whose item gets a number in its title, and the number: the titles count the
+    /// places, or another item's title carries the number of that place, which names the other one.
     numbered: BTreeMap<usize, u64>,
 }
 
-/// What the items of the plan `text` are called once each is at the place `to` gives, or gone. A
-/// number in a title stays its item's name wherever it goes; an item without one is called by its
-/// place.
+/// What the items of the plan `text` are called once each is at the place `to` gives, or gone.
+/// Titles that count the places, 1, 2, 3, go on counting them. Any other number in a title stays its
+/// item's name wherever it goes; an item without one is called by its place.
 fn renaming(text: &str, to: impl Fn(usize) -> Option<usize>) -> Renamed {
     let items = plan_records::plan("", text, None).items;
     let place = |n: usize| u64::try_from(n + 1).unwrap_or(u64::MAX);
+    let counted = (0..items.len()).all(|n| written_number(&items[n].title) == Some(place(n)));
+    if counted {
+        let now = |n: usize| to(n).map(|at| (at, place(at)));
+        return Renamed {
+            names: (0..items.len())
+                .map(|n| (place(n), now(n).map(|(_, number)| number)))
+                .collect(),
+            numbered: (0..items.len()).filter_map(now).collect(),
+        };
+    }
     let carried: BTreeSet<u64> = (0..items.len())
         .filter(|&n| to(n).is_some())
         .filter_map(|n| written_number(&items[n].title))
@@ -978,10 +990,50 @@ mod tests {
     }
 
     #[test]
-    fn a_number_in_a_title_stays_its_name_wherever_the_item_goes() {
+    fn titles_that_count_the_places_go_on_counting_them() {
         let plan = PLAN
             .replace("**Light", "**1. Light")
             .replace("**Ring", "**2. Ring")
+            .replace("**Paint", "**3. Paint");
+        let numbers = |text: &str| -> Vec<Option<u64>> {
+            plan_records::plan("", text, None)
+                .items
+                .iter()
+                .map(|i| written_number(&i.title))
+                .collect()
+        };
+        let moved = done(
+            &plan,
+            &Edit::Move {
+                id: "bu3y".into(),
+                place: 1,
+            },
+        );
+        assert_eq!(punch::item_ids(&moved), ["bu3y", "la1p", "be2l"]);
+        assert_eq!(numbers(&moved), [Some(1), Some(2), Some(3)]);
+        assert!(item(&moved, "bu3y").contains("- After items 2 and 3."));
+        let added = done(
+            &plan,
+            &Edit::Add {
+                id: "ne4w".into(),
+                title: "Sweep the pier".into(),
+                parts: Parts::default(),
+                place: Some(2),
+            },
+        );
+        assert_eq!(punch::item_ids(&added), ["la1p", "ne4w", "be2l", "bu3y"]);
+        assert_eq!(numbers(&added), [Some(1), Some(2), Some(3), Some(4)]);
+        assert!(item(&added, "bu3y").contains("- After items 1 and 3."));
+        let gone = done(&plan, &Edit::Remove { id: "la1p".into() });
+        assert_eq!(numbers(&gone), [Some(1), Some(2)]);
+        assert!(item(&gone, "bu3y").contains("- After item 1."));
+    }
+
+    #[test]
+    fn a_number_in_a_title_that_is_no_place_stays_its_name_wherever_the_item_goes() {
+        let plan = PLAN
+            .replace("**Light", "**2. Light")
+            .replace("**Ring", "**1. Ring")
             .replace("**Paint", "**3. Paint");
         let moved = done(
             &plan,
@@ -1016,10 +1068,10 @@ mod tests {
                 parts: Parts::default(),
             },
         );
-        assert!(item(&renamed, "be2l").starts_with("- [ ] **2. Ring both bells.**"));
+        assert!(item(&renamed, "be2l").starts_with("- [ ] **1. Ring both bells.**"));
         assert!(
             item(&done(&plan, &Edit::Remove { id: "be2l".into() }), "bu3y")
-                .contains("- After item 1.")
+                .contains("- After item 2.")
         );
     }
 

@@ -19,7 +19,7 @@ export const isProjectStorage = (value: unknown): value is ProjectStorage => {
 const MEASURING_EVERY_MS = 5_000;
 
 const waitingForStorage = (data: ProjectStorage | undefined): boolean =>
-  data !== undefined && (data.state === STORAGE_STATES.unmeasured || (data.state === STORAGE_STATES.measured && (data.due || data.parts === null)));
+  data !== undefined && (data.state === STORAGE_STATES.unmeasured || (data.state === STORAGE_STATES.measured && (data.due || data.parts === null || data.trees.some((tree) => tree.clearing))));
 
 const projectStorageQuery = (projectId: string) =>
   queryOptions({

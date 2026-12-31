@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.13.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.12.0...core-v0.13.0) (2026-12-31)
+
+
+### Features
+
+* keep every action with the thing it was clicked on ([ea52506](https://github.com/orwa-mahmoud/nightshift/commit/ea52506b368a45ebc2546f9e9e5ba11908e7a430))
+* name only asked checks on the Morning review ([cfe1d22](https://github.com/orwa-mahmoud/nightshift/commit/cfe1d225c18d62d4b4e53a933516eaf0197c834f))
+* show an item its own findings, whatever its receipt says ([7588ad8](https://github.com/orwa-mahmoud/nightshift/commit/7588ad8f248d72d6f2fd65348150705ba8cbbea0))
+* show Codex the fresh-session offer from the hooks ([0765269](https://github.com/orwa-mahmoud/nightshift/commit/0765269574e820f926a229f86f4d49f5fae2d4b3))
+
+
+### Bug Fixes
+
+* ask the CLI again after an account switch before a model is called gone ([8b9df19](https://github.com/orwa-mahmoud/nightshift/commit/8b9df19a2d7037a42509a2a19f17ff9f365d9ebd))
+* number an item by its place when a plan's titles count them ([6554d80](https://github.com/orwa-mahmoud/nightshift/commit/6554d8046d11a8eb7c5eac724a6e0e32a0dbdb6d))
+* run the real Cursor CLI and honour a plan's own helper ([2cdbfe8](https://github.com/orwa-mahmoud/nightshift/commit/2cdbfe870d495b13bfdb1a279df5a8fda5073de0))
+* show only asked checks on the Morning review ([b1c17f1](https://github.com/orwa-mahmoud/nightshift/commit/b1c17f13fc6fdf1e70cf5a4490c57233c97b890a))
+
 ## [0.12.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.11.1...core-v0.12.0) (2026-12-30)
 
 

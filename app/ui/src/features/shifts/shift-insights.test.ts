@@ -3,7 +3,7 @@ import { AGENT_ROLES, MODEL_RUNS, SHIFT_STATES, type ModelWork } from "@contract
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { emptyShift } from "../../../test/shift";
-import { allTokens, byStanding, countedTo, modelTotals, momentsOfAgent, paceOf, paceOfAgent, withAgents } from "./shift-insights";
+import { allTokens, byStanding, countedTo, modelTotals, momentsOfAgent, paceOf, paceOfAgent, sumOfModels, withAgents } from "./shift-insights";
 
 const at = (minute: number) => `2026-12-06T04:${String(minute).padStart(2, "0")}:00+04:00`;
 const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null });
@@ -152,6 +152,14 @@ describe("the models that worked a shift", () => {
     expect(whole.time.workingSeconds).toBe(300);
     expect(whole.tokens.output).toBe(25);
     expect(whole.models).toHaveLength(3);
+  });
+
+  it("have a total that is the exact sum of what each of them shows, with everyone it misses", () => {
+    const totals = modelTotals(shift);
+    const sum = sumOfModels(totals);
+    expect(allTokens(sum)).toBe(totals.reduce((all, model) => all + allTokens(model), 0));
+    expect(sum.tokens).toEqual({ input: 5, cacheWrite: 0, cacheRead: 0, output: 25, reasoning: 0 });
+    expect([sum.unsplit, sum.untold, sum.untimed]).toEqual([100, 2, 4]);
   });
 
   it("are read from the run's own figures when the core does not send them", () => {

@@ -955,6 +955,7 @@
     "clear": "清除构建产物",
     "confirm": "清除 {{size}} 构建产物？",
     "cleared": "已清除构建产物，腾出了 {{size}}。",
+    "clearedBefore": "已没有可清除的构建产物。",
     "stayed": "以下内容留下了：",
     "failed": "以下内容无法删除：",
     "nothing": "什么都没有清除。",

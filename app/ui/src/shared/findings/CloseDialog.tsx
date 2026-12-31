@@ -9,7 +9,7 @@ import { useActionClicks } from "@shared/catalog/use-action-click";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { byProject, findingKey, type ProjectFinding } from "./api";
-import { FINDING_ACTIONS } from "./FindingActions";
+import { FINDING_ACTIONS } from "./actions";
 import { useWhileShown } from "@shared/hooks/use-while-shown";
 
 /** Closes one finding or several together: what became of them, each choice saying what it means, and the commit or the reason the log keeps. After a try that stopped halfway, only those of `findings` still in `open` are closed again. */

@@ -59,6 +59,7 @@ describe("who works on an item of a plan", () => {
     plan = { key: "tides", name: "Tides", path: null, updated: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, items: [item()] };
     stubFetch(({ url, method, body }) => {
       if (url.includes("/permissions?")) return Response.json(NO_PERMISSIONS);
+      if (url === "/api/agents/codex/confirm-model") return Response.json(agentOf("codex", ["gpt-5"]));
       if (method === "POST") {
         posts.push({ path: url.replace("/api/projects/p1/plans/tides/", ""), body });
         return Response.json({ plan, itemId: null });

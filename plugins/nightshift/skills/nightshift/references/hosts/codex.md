@@ -15,6 +15,12 @@ fence either way. Start needs the git folder as well, to make the shift's branch
 without the flag is refused before the plan moves, and the owner opens Codex again with
 `codex --add-dir .git`.
 
+In a conversation above `shift.freshSessionAboveTokens`, trusted Nightshift hooks show the owner the
+fresh-session offer themselves, in the core's words. A typed `$nightshift:start` is turned back with
+that offer before the model runs. After `start-shift` stops for the offer, the owner is shown the
+same text. Nothing starts in that conversation until the owner sends Start again to stay, or starts
+it in a new chat. Without trusted hooks, Start makes the offer as on every other host.
+
 A live conversation is handed back with `codex resume <id>`. Codex SessionEnd (reason `other`) is
 pause-recovery: closing, archiving, or an idle unload stands the watchman down and Start re-arms;
 the punch list stays. A crash that never fires SessionEnd still revives.

@@ -2,7 +2,7 @@ import { seatText } from "@contracts/agents";
 import type { OldCopy, UpdatesReport } from "@contracts/updates";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { FixSteps, FIXES } from "@shared/agents/FixSteps";
-import { useClick } from "@shared/catalog/use-click";
+import { useClicksOn } from "@shared/catalog/use-clicks-on";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -27,6 +27,9 @@ const Row = ({ name, line, children }: Readonly<{ name: string; line: string; ch
   </Group>
 );
 
+/** Why an update did not work, under the row it belongs to. */
+const Failure = ({ message }: Readonly<{ message: string | null }>) => (message === null ? null : <StateView state={{ kind: "failed", message }} />);
+
 const reload = (): void => {
   window.location.reload();
 };
@@ -34,29 +37,29 @@ const reload = (): void => {
 /** Everything that can be updated, each with the one click that does it. */
 export const UpdateList = ({ report, onUpdated = reload }: Readonly<{ report: UpdatesReport; onUpdated?: () => void }>) => {
   const { t } = useTranslation();
-  const { call, busy, error } = useClick();
-  /** The update under way: the screens, or a copy by its key. */
-  const [at, setAt] = useState<string | null>(null);
+  // Two installs at once could write the same files, so one waits for the other.
+  const { click, of } = useClicksOn("updates", "updates");
+  const screens = of(UPDATE_ACTIONS.screens);
   /** The agents updated from this list; they leave the report once they are. */
   const [updated, setUpdated] = useState<readonly OldCopy[]>([]);
   const { ready, version } = report.screens;
   const { newest, old } = report.plugin;
 
   const updateCopy = (copy: OldCopy) => {
-    setAt(keyOf(copy));
-    call(UPDATE_ACTIONS.plugin, { host: copy.host, ...(copy.connection === null ? {} : { connection: copy.connection }) }, () => { setUpdated((all) => [...all, copy]); });
+    void click(keyOf(copy), UPDATE_ACTIONS.plugin, { host: copy.host, ...(copy.connection === null ? {} : { connection: copy.connection }) }).then((ran) => { if (ran) setUpdated((all) => [...all, copy]); });
   };
 
-  if (ready === null && old.length === 0 && updated.length === 0 && error === null) return null;
+  if (ready === null && old.length === 0 && updated.length === 0) return null;
   return (
     <Stack gap="md">
       {ready !== null && (
         <Row name={t("updates.screens.name")} line={version === null ? t("updates.screens.first", { newest: ready }) : t("updates.screens.line", { newest: ready, version })}>
-          <Button size="xs" style={{ flex: "none" }} loading={busy !== null && at === UPDATE_ACTIONS.screens} disabled={busy !== null} onClick={() => { setAt(UPDATE_ACTIONS.screens); call(UPDATE_ACTIONS.screens, {}, onUpdated); }}>
+          <Button size="xs" style={{ flex: "none" }} loading={screens.busy !== null} onClick={() => { void click(UPDATE_ACTIONS.screens, UPDATE_ACTIONS.screens, {}).then((ran) => { if (ran) onUpdated(); }); }}>
             {t("updates.screens.update")}
           </Button>
         </Row>
       )}
+      <Failure message={screens.error} />
       {old.map((copy) => (
         <Stack key={keyOf(copy)} gap="xs">
           <Row
@@ -64,12 +67,13 @@ export const UpdateList = ({ report, onUpdated = reload }: Readonly<{ report: Up
             line={[t("updates.plugin.line", { newest, version: copy.version }), ...(copy.updatable ? [] : [t("updates.plugin.manual", { agent: copy.title })])].join(" ")}
           >
             {copy.updatable && (
-              <Button size="xs" style={{ flex: "none" }} loading={busy !== null && at === keyOf(copy)} disabled={busy !== null} onClick={() => { updateCopy(copy); }}>
+              <Button size="xs" style={{ flex: "none" }} loading={of(keyOf(copy)).busy !== null} onClick={() => { updateCopy(copy); }}>
                 {t("updates.plugin.update")}
               </Button>
             )}
           </Row>
           {!copy.updatable && <FixSteps fix={FIXES.update} host={copy.host} />}
+          <Failure message={of(keyOf(copy)).error} />
         </Stack>
       ))}
       {updated.map((copy) => (
@@ -80,7 +84,6 @@ export const UpdateList = ({ report, onUpdated = reload }: Readonly<{ report: Up
           <FixSteps fix={FIXES.updated} host={copy.host} />
         </Stack>
       ))}
-      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
     </Stack>
   );
 };

@@ -9,7 +9,7 @@ import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import type { ProjectsResponse } from "../contracts/projects.js";
 import type { ProjectRemoval, PurgeRefused, PurgeResponse } from "../contracts/removal.js";
 import { PURGE_REFUSALS, REMOVAL_PATHS, REMOVAL_WHY_NOT } from "../contracts/removal.js";
-import { call, coreBinary, isLock, nsChildEnv, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { call, coreBinary, isPassing, nsChildEnv, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 import { CONTRACT } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -25,12 +25,12 @@ const shown = (path: string) => path.split(sep).join("/");
 const exists = (path: string) => stat(path).then(() => true, () => false);
 const git = (cwd: string, ...args: string[]) => run("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { cwd });
 const lines = async (cwd: string, ...args: string[]) => (await git(cwd, ...args)).stdout.split("\n").filter((line) => line !== "");
-/** Every file and folder under `folder`, Git's own and the locks of running commands left out. */
+/** Every file and folder under `folder`, Git's own and what is there for a moment only left out. */
 const everything = async (folder: string): Promise<string[]> => {
   const out: string[] = [];
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.name === ".git" || isLock(entry.name)) continue;
+      if (entry.name === ".git" || isPassing(entry.name)) continue;
       const path = join(dir, entry.name);
       out.push(shown(relative(folder, path)));
       if (entry.isDirectory()) await walk(path);

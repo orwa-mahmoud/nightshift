@@ -21,3 +21,6 @@ export const removeModel = (host: string, connection: string, model: string) => 
 
 /** The connection a launch that names none runs on; null goes back to the agent's own choice. */
 export const setDefaultConnection = (host: string, connection: string | null) => sendJson<AgentInfo>(AGENT_PATHS.defaultConnection(host), "PUT", { connection });
+
+/** Name the program that is an agent's CLI by its full path; null has it looked for again. */
+export const setProgram = (host: string, path: string | null) => sendJson<AgentInfo>(AGENT_PATHS.program(host), "PUT", { path });

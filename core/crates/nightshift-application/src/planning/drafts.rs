@@ -121,8 +121,18 @@ fn table(site: &Site) -> Option<PathBuf> {
 /// # Errors
 /// Something else holds it.
 pub fn hold(site: &Site) -> Result<PidLock, String> {
-    site.hold(LONG_WAIT)
-        .ok_or_else(|| "the lock is busy; run this again".to_owned())
+    hold_for(site, LONG_WAIT)
+}
+
+/// The same for as many `tries` as the caller can wait.
+///
+/// # Errors
+/// Something else still holds it.
+pub fn hold_for(site: &Site, tries: u32) -> Result<PidLock, String> {
+    site.hold(tries).ok_or_else(|| {
+        "another command is still writing this project's records; run this again once it has ended"
+            .to_owned()
+    })
 }
 
 /// Write `draft` as a new file: the caller holds the site lock.

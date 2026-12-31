@@ -11,11 +11,11 @@ import { ShiftFolders, StorageOverview } from "./Storage";
 
 const GB = 1_000_000_000;
 const CLEAR = "Clear the build output of Fix the lamp";
-const TREE: StorageTree = { path: "/w/.nightshift/worktrees/a1", bytes: 3 * GB, build: 2 * GB, shift: "Fix the lamp", shiftId: "night", standing: "finished" };
+const TREE: StorageTree = { path: "/w/.nightshift/worktrees/a1", bytes: 3 * GB, build: 2 * GB, clearing: false, shift: "Fix the lamp", shiftId: "night", standing: "finished" };
 const gives = (paths: readonly string[], build: boolean, bytes: number, least = bytes): StorageGives => ({ pieces: paths.map((path) => ({ path, build })), freed: { least, most: bytes } });
 const LARGE: ProjectStorage = { state: "measured", bytes: 4 * GB, at: 1_700_000_000_000, due: false, colour: "alert", warnAt: 500, alertAt: 2000, parts: { worktrees: GB, build: 2 * GB, logs: GB / 2, records: GB / 2 }, trees: [TREE], gives: [gives([TREE.path], true, 2 * GB), gives([TREE.path], false, GB)] };
 
-const open = (read: () => ProjectStorage, answer?: () => BuildCleared, archiving = { can: () => true, ask: vi.fn() }, worktrees: readonly LeftWorktree[] = []) => {
+const open = (read: () => ProjectStorage, answer?: () => BuildCleared, archiving = { can: () => true, ask: vi.fn(), lineOf: () => null }, worktrees: readonly LeftWorktree[] = []) => {
   const sent: unknown[] = [];
   stubFetch(({ url, method, body }) => {
     if (url.endsWith("/worktrees-left")) return Response.json({ worktrees, gives: [] });
@@ -37,7 +37,7 @@ describe("a project's storage", () => {
     const after: ProjectStorage = { ...LARGE, bytes: 2 * GB, parts: { worktrees: GB, build: 0, logs: GB / 2, records: GB / 2 }, trees: [{ ...TREE, bytes: GB, build: 0 }], gives: [] };
     const { sent } = open(() => (cleared ? after : LARGE), () => {
       cleared = true;
-      return { stays: null, freed: { least: 2 * GB, most: 2 * GB }, kept: ["target/evidence/login.png"], failed: [] };
+      return { stays: null, freed: { least: 2 * GB, most: 2 * GB }, removed: 9, kept: ["target/evidence/login.png"], failed: [] };
     });
     const row = within(await screen.findByTestId("storage-shift"));
     await userEvent.click(row.getByRole("button", { name: CLEAR }));
@@ -51,6 +51,30 @@ describe("a project's storage", () => {
     expect(sent).toEqual([{ path: TREE.path }]);
     await vi.waitFor(() => { expect(screen.getByTestId("storage-total")).toHaveTextContent("2 GB"); });
     expect(screen.queryByRole("button", { name: CLEAR })).toBeNull();
+  });
+
+  it("keeps what each shift's clear did on its own card, and calls no size freed where nothing was left", async () => {
+    const other: StorageTree = { ...TREE, path: "/w/.nightshift/worktrees/b1", shift: "Sweep the hall", shiftId: "dusk" };
+    let answers = [{ removed: 9, freed: 2 * GB }, { removed: 0, freed: 0 }];
+    open(() => ({ ...LARGE, trees: [TREE, other] }), () => {
+      const [{ removed, freed } = { removed: 0, freed: 0 }, ...rest] = answers;
+      answers = rest;
+      return { stays: null, freed: { least: freed, most: freed }, removed, kept: [], failed: [] };
+    });
+    const cardOf = (title: string) => within(screen.getAllByTestId("storage-shift").find((card) => card.textContent.includes(title)) ?? document.body);
+    await screen.findAllByTestId("storage-shift");
+    for (const title of [TREE.shift, other.shift]) {
+      await userEvent.click(cardOf(title).getByRole("button", { name: `Clear the build output of ${title}` }));
+      await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear build output" }));
+      await cardOf(title).findByTestId("build-cleared");
+    }
+    expect(cardOf(TREE.shift).getByTestId("build-cleared")).toHaveTextContent("freed 2 GB");
+    expect(cardOf(other.shift).getByTestId("build-cleared")).toHaveTextContent("There was no build output left to clear.");
+  });
+
+  it("offers no second clear while one goes on, also to a page that was loaded again", async () => {
+    open(() => ({ ...LARGE, trees: [{ ...TREE, clearing: true }] }));
+    expect(await screen.findByRole("button", { name: CLEAR })).toBeDisabled();
   });
 
   it("offers nothing on a worktree whose shift is at work", async () => {
@@ -67,7 +91,7 @@ describe("a project's storage", () => {
   });
 
   it("says why nothing was cleared", async () => {
-    open(() => LARGE, () => ({ stays: "inUse", freed: { least: 0, most: 0 }, kept: [], failed: [] }));
+    open(() => LARGE, () => ({ stays: "inUse", freed: { least: 0, most: 0 }, removed: 0, kept: [], failed: [] }));
     await userEvent.click(await screen.findByRole("button", { name: CLEAR }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Clear build output" }));
     expect(await screen.findByTestId("build-cleared")).toHaveTextContent("Nothing was cleared. Someone works in it.");

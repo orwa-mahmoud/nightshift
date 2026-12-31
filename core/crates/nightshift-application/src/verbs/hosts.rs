@@ -9,6 +9,7 @@ use crate::system::process::on_path;
 use nightshift_domain::agent_identity::Config;
 use serde_json::{json, Value};
 
+use crate::app::agents::AgentError;
 use crate::at_once;
 use crate::host_registry::report;
 use crate::project::site::Site;
@@ -37,6 +38,10 @@ fn block(facts: &Value) -> String {
     let text = |key: &str| facts[key].as_str().unwrap_or_default();
     let installed = facts["installed"] == json!(true);
     let mut out = format!("host {}\ncli {}\n", text("host"), text("cli"));
+    match facts["path"].as_str() {
+        Some(path) => put!(out, "path {path}\n"),
+        None => out.push_str("path\n"),
+    }
     if installed {
         out.push_str("installed yes\n");
         match facts["version"].as_str() {
@@ -46,6 +51,12 @@ fn block(facts: &Value) -> String {
         put!(out, "signed-in {}\n", text("signedIn"));
     } else {
         out.push_str("installed not installed\nversion\nsigned-in\n");
+        if let Some(found) = facts["instead"].as_str() {
+            put!(out, "found {found}\n");
+        }
+    }
+    if let Some(warning) = facts["warning"].as_str().filter(|w| !w.is_empty()) {
+        put!(out, "warning {warning}\n");
     }
     let empty = Vec::new();
     let connections = facts["connections"].as_array().unwrap_or(&empty);
@@ -128,6 +139,9 @@ const OFFERS: [(&str, &str); 3] = [
 ];
 
 pub fn run(args: &[String]) -> u8 {
+    if let Some(at) = args.iter().position(|a| a == PROGRAM) {
+        return name_program(&args[..at], &args[at + 1..]);
+    }
     let json = args.iter().any(|a| a == "--json");
     let named: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
     let config = crate::crew::agents_config::read_or_empty();
@@ -165,6 +179,25 @@ pub fn run(args: &[String]) -> u8 {
         print!("{}", agent.block());
     }
     0
+}
+
+/// The flag that names the program that is a host's CLI.
+const PROGRAM: &str = "--program";
+
+/// Keeps the full path of a host's CLI, or has it looked up on `PATH` again when the path is empty,
+/// then prints the host as it now stands.
+fn name_program(host: &[String], path: &[String]) -> u8 {
+    let ([host], [path]) = (host, path) else {
+        eprintln!("hosts: {PROGRAM} takes one agent before it and one full path after it");
+        return 1;
+    };
+    match crate::app::agents::set_program(host, Some(path)) {
+        Ok(_) => one(host, &crate::crew::agents_config::read_or_empty(), false),
+        Err(AgentError::Invalid(_, why) | AgentError::Failed(why)) => {
+            eprintln!("hosts: {why}");
+            1
+        }
+    }
 }
 
 /// Prints the one agent `name`: a host, or an agent the project adds.

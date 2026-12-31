@@ -7,14 +7,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::finding::{self, LoggedFinding};
+use nightshift_domain::punch::{self, Item};
 use nightshift_domain::snag::{self, Snag, FOLDER};
-use nightshift_domain::{carry, decision, inbox, record};
+use nightshift_domain::{carry, decision, helpers, inbox, record};
 
 use crate::project::paths::shown as shown_path;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_folder;
 use crate::record::decision_pages::{drawn, opened, table};
-use crate::record::decisions::{item_label, item_numbered, shift_name};
+use crate::record::decisions::{item_label, item_words, shift_name};
 use crate::record::decisions_table::{cell, link, Rows};
 use crate::record::shared_text::kept;
 use crate::record::{named_files, record_files, trail};
@@ -215,8 +216,11 @@ impl Folder {
         if snag.created.is_empty() {
             snag.created = local_now(Precision::Minute);
         }
-        if snag.item.is_empty() {
-            snag.item = item_of(&shift, site, &snag);
+        if snag.item.is_empty() || finding::is_item_name(&snag.item) {
+            let found = item_of(&shift, site, &snag);
+            if !found.is_empty() {
+                snag.item = found;
+            }
         }
         let same = self
             .known
@@ -267,15 +271,35 @@ fn closed_at(snag: &Snag) -> String {
     }
 }
 
+/// The item among `items` that a finding was found on, by what its record calls the item, `called`,
+/// else by its words, which may name the item's id, its title or its number.
+#[must_use]
+pub fn found_on<'a>(items: &'a [Item], called: &str, words: &str) -> Option<&'a Item> {
+    let by_words = |text: &str| {
+        let id = helpers::item_named(text, items);
+        id.and_then(|id| items.iter().find(|item| item.id == id))
+            .or_else(|| punch::numbered(items, finding::item_named(text)?))
+    };
+    if called.is_empty() {
+        return by_words(words);
+    }
+    items
+        .iter()
+        .find(|item| item_words(&item.label) == called)
+        .or_else(|| by_words(called))
+}
+
 /// The item of `shift` that `snag` was found on: the one its words name, else, for one found today, the one in hand.
 fn item_of(shift: &str, site: &Site, snag: &Snag) -> String {
     if shift.is_empty() {
         return String::new();
     }
+    let list = site.path("punch-list");
+    let list = list.and_then(|list| crate::shift::punch_file::read(&list).ok());
     let words = format!("{} {}", snag.title, snag.evidence);
-    let named = finding::item_named(&words).and_then(|number| item_numbered(site, number));
-    if let Some(named) = named {
-        return named;
+    let items = punch::items(&list.unwrap_or_default());
+    if let Some(named) = found_on(&items, &snag.item, &words) {
+        return item_words(&named.label);
     }
     if snag.created.starts_with(&today()) {
         item_label(site)

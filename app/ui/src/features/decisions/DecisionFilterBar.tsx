@@ -67,15 +67,13 @@ interface Props {
   readonly options: FilterOptions;
   /** Whether the list spans projects, so a project can be chosen and grouped by. */
   readonly showProject: boolean;
-  /** Whether the list has room for its table: with none it shows its cards whatever is picked, so there is nothing to switch. */
-  readonly hasTableRoom?: boolean;
 }
 
 /**
  * The Decisions page's controls, in the page's bar as on every list: the order and the grouping, the
  * filters with the state first among them, the layout and the search. Every choice goes to the page's address.
  */
-export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options, showProject, hasTableRoom = true }: Readonly<Props>) => {
+export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options, showProject }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const clearButton = useClearButtons();
@@ -171,16 +169,14 @@ export const DecisionFilterBar = ({ filters, onChange, onSort, onClear, options,
             </SimpleGrid>
           </FilterPopover>
         </ShapeTools>
-        {hasTableRoom && (
-          <ViewSwitch
-            inBar
-            iconsOnly
-            label={t("filters.view")}
-            value={filters.view}
-            onChange={(view) => { onChange({ view }); }}
-            options={VIEWS.map((view) => ({ value: view, label: t(`view.${view}`), icon: VIEW_ICONS[view] }))}
-          />
-        )}
+        <ViewSwitch
+          inBar
+          iconsOnly
+          label={t("filters.view")}
+          value={filters.view}
+          onChange={(view) => { onChange({ view }); }}
+          options={VIEWS.map((view) => ({ value: view, label: t(`view.${view}`), icon: VIEW_ICONS[view] }))}
+        />
       </InPageBar>
       <InPageBar slot="search">
         <SearchField label={tCommon("tableTools.search")} value={words} onChange={setWords} />

@@ -192,12 +192,14 @@ pub(super) fn host_program(
                 ));
             }
         };
-        if crate::system::process::on_path(&program).is_none() {
+        if program.is_empty() || crate::system::process::on_path(&program).is_none() {
+            let missing = crate::host::cli::missing(&o.host)
+                .unwrap_or_else(|| format!("{program} is not installed or not on PATH"));
             return Err(crate::verbs::refuse(
-                &format!("worker {program} is not installed or not on PATH"),
+                &format!("worker {missing}"),
                 Some(&format!(
-                    "install and sign in to the {} CLI, or work the item in the shift itself",
-                    o.host
+                    "install and sign in to the {} CLI, or name its program with ns hosts {} --program <full path>, or work the item in the shift itself",
+                    o.host, o.host
                 )),
             ));
         }

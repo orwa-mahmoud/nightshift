@@ -18,7 +18,10 @@ const FULL_PATH = /^(\/|~(?:\/|$)|[A-Za-z]:[\\/]|\\\\)/;
 const STATE_COLORS = { [SKILL_SOURCE_STATES.ready]: "teal", [SKILL_SOURCE_STATES.missing]: "orange", [SKILL_SOURCE_STATES.unreadable]: "red" } as const;
 
 /** One source: its name, its folder, whether it could be read, and for a library, forgetting it. */
-const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; onForget: () => void; busy: boolean }>) => {
+const SourceRow = ({ source }: Readonly<{ source: SkillSource }>) => {
+  const queryClient = useQueryClient();
+  const forget = useCall("skill.library.remove");
+  const onForget = () => { void forget.run(async () => { await refreshSkills(queryClient, await removeSkillLibrary(source.id)); }); };
   const { t } = useTranslation(NAMESPACES.characters);
   const sourceName = useSourceName();
   const name = sourceName(source);
@@ -44,9 +47,10 @@ const SourceRow = ({ source, onForget, busy }: Readonly<{ source: SkillSource; o
             {source.problem}
           </Text>
         )}
+        {forget.error !== null && <StateView state={{ kind: "failed", message: forget.error }} />}
       </Stack>
       {source.kind === SKILL_SOURCE_KINDS.library && (
-        <ConfirmButton size="compact-xs" variant="subtle" loading={busy} label={t("skills.forget")} aria-label={t("skills.forgetOf", { name })} body={t("skills.forgetBody")} onConfirm={onForget} />
+        <ConfirmButton size="compact-xs" variant="subtle" loading={forget.pending} label={t("skills.forget")} aria-label={t("skills.forgetOf", { name })} body={t("skills.forgetBody")} onConfirm={onForget} />
       )}
     </Group>
   );
@@ -124,26 +128,14 @@ const AddLibrary = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) 
 /** Where the person's skills come from: their own folder and each library they added, which can be forgotten, and another to add. */
 export const SkillSources = ({ sources }: Readonly<{ sources: readonly SkillSource[] }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
-  const queryClient = useQueryClient();
-  const forget = useCall("skill.library.remove");
-  const [forgetting, setForgetting] = useState<string | null>(null);
   return (
     <Stack gap={6}>
       <Text size="sm" fw={500}>
         {t("skills.sources")}
       </Text>
       {sources.map((source) => (
-        <SourceRow
-          key={source.id}
-          source={source}
-          busy={forget.pending && forgetting === source.id}
-          onForget={() => {
-            setForgetting(source.id);
-            void forget.run(async () => { await refreshSkills(queryClient, await removeSkillLibrary(source.id)); });
-          }}
-        />
+        <SourceRow key={source.id} source={source} />
       ))}
-      {forget.error !== null && <StateView state={{ kind: "failed", message: forget.error }} />}
       <AddLibrary sources={sources} />
     </Stack>
   );

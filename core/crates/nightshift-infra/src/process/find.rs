@@ -19,12 +19,18 @@ pub fn invocable(program: &str) -> String {
 /// extension `PATHEXT` names (`claude.exe`, an npm `codex.cmd`).
 #[must_use]
 pub fn on_path(bin: &str) -> Option<PathBuf> {
+    all_on_path(bin).into_iter().next()
+}
+
+/// Every place `bin` is on `PATH`, first match first. A path is itself, when it can be run.
+#[must_use]
+pub fn all_on_path(bin: &str) -> Vec<PathBuf> {
     if bin.is_empty() {
-        return None;
+        return Vec::new();
     }
     if bin.contains(['/', '\\']) {
         let path = PathBuf::from(bin);
-        return is_executable(&path).then_some(path);
+        return is_executable(&path).then_some(path).into_iter().collect();
     }
     let names: Vec<String> = std::iter::once(bin.to_owned())
         .chain(
@@ -33,14 +39,19 @@ pub fn on_path(bin: &str) -> Option<PathBuf> {
                 .map(|ext| format!("{bin}{ext}")),
         )
         .collect();
-    std::env::var_os("PATH").and_then(|paths| {
-        std::env::split_paths(&paths).find_map(|dir| {
-            names
-                .iter()
-                .map(|name| dir.join(name))
-                .find(|p| is_executable(p))
-        })
-    })
+    let Some(paths) = std::env::var_os("PATH") else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for dir in std::env::split_paths(&paths) {
+        for name in &names {
+            let path = dir.join(name);
+            if is_executable(&path) && !found.iter().any(|seen| seen == &path) {
+                found.push(path);
+            }
+        }
+    }
+    found
 }
 
 /// The extensions Windows runs a bare program name with, from `PATHEXT`; none elsewhere.

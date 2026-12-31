@@ -161,7 +161,7 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
  * A section of a receipt as a card, with the comments on it and the way to add one: a note, a
  * question or a request, about the section, or about the line selected in it when one is.
  */
-export const CommentedPart = ({ target, title, part, review, canWrite, warns = false, children }: Readonly<{ target: ReviewTarget; title: string; part: string; review: ItemReview | null; canWrite: boolean; warns?: boolean; children: ReactNode }>) => {
+export const CommentedPart = ({ target, title, part, review, canWrite, children }: Readonly<{ target: ReviewTarget; title: string; part: string; review: ItemReview | null; canWrite: boolean; children: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const [on, setOn] = useState<string | null>(null);
   const begin = (event: MouseEvent<HTMLButtonElement>) => {
@@ -175,7 +175,7 @@ export const CommentedPart = ({ target, title, part, review, canWrite, warns = f
     </Button>
   );
   return (
-    <RecordPart title={title} part={part} warns={warns} aside={write}>
+    <RecordPart title={title} part={part} aside={write}>
       {children}
       {commentsOn(review, title).map((comment) => (
         <Comment key={comment.id} comment={comment} />

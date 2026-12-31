@@ -585,6 +585,10 @@ export interface EvidenceLink {
 }
 
 export interface SnagEntry {
+  /** The id of its file, or worked out from its words while it is a line of the log. */
+  readonly id: string;
+  /** The item it was found on, by id; null when it names none of the shift's items. */
+  readonly itemId: string | null;
   readonly text: string;
   readonly title: string;
   /** What the log says after the title, as Markdown. */

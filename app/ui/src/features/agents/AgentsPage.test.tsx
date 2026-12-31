@@ -240,6 +240,18 @@ describe("the agents screen", () => {
     }
   });
 
+  it("says that another program has an agent's name, and sends the path a person gives in its place", async () => {
+    agents = agents.map((each) => (each.host === "claude" ? { ...each, installed: false, path: null, version: null, instead: "/opt/other/claude" } : each));
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const dialog = within(await screen.findByRole("dialog", { name: "Claude Code" }));
+    expect(await dialog.findByTestId("agent-program-odd")).toHaveTextContent("/opt/other/claude has its name and is not Claude Code.");
+    await userEvent.click(dialog.getByRole("button", { name: "Use another program" }));
+    await userEvent.type(await dialog.findByRole("textbox", { name: "Full path of the program" }), "/work/bin/claude");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(calls).toContainEqual({ method: "PUT", url: "/api/agents/claude/program", body: { path: "/work/bin/claude" } }); });
+  });
+
   it("offers a subscription only while the agent's is not there, and adds it again after it was removed", async () => {
     const taken = agents.map((entry) => (entry.host === "cursor" ? { ...entry, connections: entry.connections.map((each) => (each.id === "sign-in" ? { ...each, entry: "removed" as const } : each)) } : entry));
     start();
