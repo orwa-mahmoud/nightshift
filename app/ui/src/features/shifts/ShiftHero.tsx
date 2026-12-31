@@ -74,13 +74,74 @@ const WorkingNow = ({ shift, work, cast, named }: Readonly<{ shift: ShiftDetail;
   );
 };
 
+/** How many of the shift's items are done, with what became of the rest. */
+const ItemsDone = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const total = shift.items.length;
+  const done = shift.ticked;
+  const left = countMoved(shift);
+  const leftSaid = (): string => {
+    if (left.moved > 0) return t("hero.moved", { done: format.number(done), moved: format.number(left.moved) });
+    return left.open === 0 && left.stopped === 0 && shift.closed === 0 ? t("hero.allDone") : t("hero.toGo", { count: left.open });
+  };
+  // The figure says how many are open, unless it says how many moved; a stopped one always needs its own word.
+  const saysRest = left.stopped > 0 || (left.moved > 0 && left.open > 0);
+  return (
+    <Stack gap={6} align="center" className={classes.ring}>
+      <RingProgress
+        size={RING.size}
+        thickness={RING.thickness}
+        roundCaps
+        sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
+        label={
+          <Text className={classes.count} fw={700} fz={total < THREE_DIGITS ? "xl" : "md"} aria-label={t("hero.ticked", { ticked: done, total })}>
+            <bdi dir="ltr">{`${format.number(done)}/${format.number(total)}`}</bdi>
+          </Text>
+        }
+      />
+      <Text size="sm" fw={600}>
+        {total === 0 ? t("hero.noItems") : leftSaid()}
+      </Text>
+      {saysRest && (
+        <Text size="xs" c="dimmed">
+          {t("hero.rest", { stopped: left.stopped, open: left.open })}
+        </Text>
+      )}
+      {shift.closed > 0 && (
+        <Text size="xs" c="dimmed">
+          {t("hero.closed", { number: shift.closed })}
+        </Text>
+      )}
+    </Stack>
+  );
+};
+
+/** The time the shift took against the time its items take one after another. */
+const SideBySide = ({ took, sequential }: Readonly<{ took: number; sequential: number }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  return (
+    <div className={classes.compare}>
+      <Text size="xs">{t("hero.sideBySide")}</Text>
+      <div className={classes.track}>
+        <div className={classes.fill} style={{ width: `${String(Math.min(PERCENT, (took / Math.max(took, sequential)) * PERCENT))}%`, background: "var(--mantine-primary-color-filled)" }} />
+      </div>
+      <Text size="xs">{format.duration(took)}</Text>
+      <Text size="xs">{t("hero.oneAfterAnother")}</Text>
+      <div className={classes.track}>
+        <div className={classes.fill} style={{ width: `${String((sequential / Math.max(took, sequential)) * PERCENT)}%`, background: "var(--mantine-primary-color-2)" }} />
+      </div>
+      <Text size="xs">{format.duration(sequential)}</Text>
+    </div>
+  );
+};
+
 /** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
 export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const format = useFormat();
-  const total = shift.items.length;
-  const done = shift.ticked;
   const worked = modelTotals(shift);
   const took = neverWorked(shift) ? null : pace.tookSeconds;
   const unrecorded = isDoneUnrecorded(shift);
@@ -94,44 +155,12 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
     ...(pace.peak > 1 ? [t("hero.atOnce", { count: pace.peak })] : []),
   ];
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
-  const left = countMoved(shift);
-  const leftSaid = (): string => {
-    if (left.moved > 0) return t("hero.moved", { done: format.number(done), moved: format.number(left.moved) });
-    return left.open === 0 && left.stopped === 0 && shift.closed === 0 ? t("hero.allDone") : t("hero.toGo", { count: left.open });
-  };
-  // The figure says how many are open, unless it says how many moved; a stopped one always needs its own word.
-  const saysRest = left.stopped > 0 || (left.moved > 0 && left.open > 0);
   return (
     <div className={classes.hero}>
       {shift.parentId === null ? (
         <Section title={t("hero.items")}>
           <div className={classes.glance}>
-            <Stack gap={6} align="center" className={classes.ring}>
-              <RingProgress
-                size={RING.size}
-                thickness={RING.thickness}
-                roundCaps
-                sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
-                label={
-                  <Text className={classes.count} fw={700} fz={total < THREE_DIGITS ? "xl" : "md"} aria-label={t("hero.ticked", { ticked: done, total })}>
-                    <bdi dir="ltr">{`${format.number(done)}/${format.number(total)}`}</bdi>
-                  </Text>
-                }
-              />
-              <Text size="sm" fw={600}>
-                {total === 0 ? t("hero.noItems") : leftSaid()}
-              </Text>
-              {saysRest && (
-                <Text size="xs" c="dimmed">
-                  {t("hero.rest", { stopped: left.stopped, open: left.open })}
-                </Text>
-              )}
-              {shift.closed > 0 && (
-                <Text size="xs" c="dimmed">
-                  {t("hero.closed", { number: shift.closed })}
-                </Text>
-              )}
-            </Stack>
+            <ItemsDone shift={shift} />
             <ShiftTokens models={worked} />
           </div>
           <ShiftFacts shift={shift} />
@@ -158,20 +187,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
             {timeNotes.join(" · ")}
           </Text>
         )}
-        {saving !== null && took !== null && sequential !== null && (
-          <div className={classes.compare}>
-            <Text size="xs">{t("hero.sideBySide")}</Text>
-            <div className={classes.track}>
-              <div className={classes.fill} style={{ width: `${String(Math.min(PERCENT, (took / Math.max(took, sequential)) * PERCENT))}%`, background: "var(--mantine-primary-color-filled)" }} />
-            </div>
-            <Text size="xs">{format.duration(took)}</Text>
-            <Text size="xs">{t("hero.oneAfterAnother")}</Text>
-            <div className={classes.track}>
-              <div className={classes.fill} style={{ width: `${String((sequential / Math.max(took, sequential)) * PERCENT)}%`, background: "var(--mantine-primary-color-2)" }} />
-            </div>
-            <Text size="xs">{format.duration(sequential)}</Text>
-          </div>
-        )}
+        {saving !== null && took !== null && sequential !== null && <SideBySide took={took} sequential={sequential} />}
         <ShiftWhen shift={shift} pace={pace} />
       </Section>
       <Section title={t("hero.agents")}>
