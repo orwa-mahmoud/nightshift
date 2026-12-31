@@ -94,6 +94,11 @@ objective, completed items, open work, or verification still due. Product-evolut
 owner-walkthrough shifts also keep the active unit's completed work, decisions, rejected paths,
 exact next action, and remaining verification in `opportunity-map.md`.
 
+**The agent keeps your contract and gates in mind.** Nightshift gives the agent both as text when its work begins,
+and again after its conversation was compacted or another session takes over. Each helper gets them too.
+Change one while the shift runs, and the agent is told what changed and what it says now with its next
+step.
+
 Only the items of the shift's own folder belong to the active contract. A list alone does
 not activate hooks: Start, or a Hunt or Quality path that starts immediately, creates
 `.shift-armed` after preflight. The clock-out gate and owner rules are active while that marker
@@ -656,7 +661,8 @@ cancels (`USER_CANCELED`) is released like Escape. `SessionStart` only says when
 is not installed. Antigravity names no project variable, so the hooks read the workspace from the
 payload's `cwd`. Its watchman resumes the bound conversation with
 `agy --conversation <id> -p` and falls back to a fresh `agy -p`. Antigravity hands the model no
-context after a tool call, and its hooks report no token use, so receipts show usage as unavailable.
+context after a tool call and tells of no compaction, so the contract and the gates come with each item, and
+its hooks report no token use, so receipts show usage as unavailable.
 
 The differences among the hosts are in recovery evidence. Claude Code exposes Escape,
 clean session-end, process, transcript, pulse, and API-error signals. Codex exposes SessionEnd

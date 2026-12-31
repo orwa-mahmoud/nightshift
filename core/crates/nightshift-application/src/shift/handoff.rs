@@ -122,7 +122,7 @@ pub fn brief(site: &Site) -> String {
         let _ = writeln!(out, "- The shift's decisions, those the person made in the chat among them: {parked}. Read the ones that are answered, and follow them.");
     }
     out.push_str(
-        "Read the contract, the item in hand and its receipt first, then check the work in the folder against the receipt before changing anything: the last session may have stopped mid-edit, and a step whose result you cannot see is checked where it lands before it is done again. Open a finished receipt, a log, another shift or an agent's records only when the next step needs it. The earlier conversation is not part of this handoff and is not needed to carry on; if one specific question is left that the records cannot answer, `ns recall --find \"<words>\"` returns a short excerpt of this shift's earlier session, when this computer still has it.",
+        "Read the contract and the gates, the item in hand and its receipt first, then check the work in the folder against the receipt before changing anything: the last session may have stopped mid-edit, and a step whose result you cannot see is checked where it lands before it is done again. Open a finished receipt, a log, another shift or an agent's records only when the next step needs it. The earlier conversation is not part of this handoff and is not needed to carry on; if one specific question is left that the records cannot answer, `ns recall --find \"<words>\"` returns a short excerpt of this shift's earlier session, when this computer still has it.",
     );
     out
 }

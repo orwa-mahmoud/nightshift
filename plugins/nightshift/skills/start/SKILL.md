@@ -385,7 +385,7 @@ shift can receive.
 
 ## 7. Work
 
-Read the contract, the file `ns path punch-list` prints, in full, then begin item 1 and follow the nightshift skill, which owns the
+Nightshift has given you the contract and the gates with the binding probe, or gives them with `ns punch-list next`. Begin item 1 and follow the nightshift skill, which owns the
 loop, the gates, the receipts and cited research. From here the clock-out gate
 owns the session — it will not let you stop while an item is open for you to work. When
 `$SHIFT/runtime/shift-log.md` records `morning receipt render failed`, write the morning page by hand from

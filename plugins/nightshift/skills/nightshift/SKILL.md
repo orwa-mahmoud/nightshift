@@ -71,8 +71,10 @@ no force operation runs.
 
 ## The contract
 
-Read `$SHIFT/contract.md` in full once, when the shift starts and before the first item. After that, read only the item in hand:
-the command in step 1 brings it with the current gates, so a mid-shift change to them reaches you. The
+Nightshift gives you the contract, the gates and who works the shift as text: in full with your first step,
+again after a compaction, and a `contract:` notice with what one now says as soon as it changes. A long one
+comes in parts, one with each step. Work under the latest. Where the host does not tell of a compaction, they come with each
+item instead, in step 1. They live in `$SHIFT/contract.md`; the
 gates are `$SHIFT/gates.md`, and who works the shift is among its settings; a shift begun on an earlier
 version says both in its contract, under `## Gates` and `## Shift`, and the same commands work on it. The contract binds YOU for the whole
 shift: **never edit, trim, or reword it, and never delete an item** on your own — not even to end the
@@ -116,14 +118,14 @@ rather than calling the item verified.
 
 Top to bottom, one item:
 
-1. **Read** the item and the current gates — one call, and the only punch-list read an
+1. **Read** the item — one call, and the only punch-list read an
   item needs:
 
   ```bash
   "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" punch-list next
   ```
 
-  It prints the gates and the first still-open item verbatim, `none` when nothing is open.
+  It prints the first still-open item verbatim, after the contract and the gates when you were not given them, `none` when nothing is open.
   `item <id>` names one instead, which is how a revived session picks its own back up.
 2. **Build** it fully — production-ready, no stubs, no "future feature", no "documented for later", no
   trivial-only edits. If you can do it now, do it now. Size, difficulty or hours already spent never justify

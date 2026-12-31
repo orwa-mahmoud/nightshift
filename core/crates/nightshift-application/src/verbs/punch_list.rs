@@ -6,13 +6,15 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::host::pulse::checks::checks_of;
+use crate::host::pulse::contract;
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::project::workspace::workspace_root;
 use crate::shift::punch_file;
+use nightshift_domain::contract_given;
 use nightshift_domain::fits::ITEM;
 use nightshift_domain::morning_read::gate_commands;
-use nightshift_domain::punch::{gates_block, item_text, items};
+use nightshift_domain::punch::{item_text, items};
 use nightshift_domain::shift_choices::Checks;
 
 const USAGE: &str = include_str!("../../usage/punch-list.txt");
@@ -113,18 +115,22 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 fn print_item(site: &Site, text: &str, want: Option<String>) -> Result<(), u8> {
-    let gates = gates_block(text);
+    let stands = if contract::is_given(site) {
+        String::new()
+    } else {
+        format!("{}\n\n", contract_given::whole(text))
+    };
     let (report, missing) = match item_text(text, want.as_deref()) {
         Some(body) => (
             format!(
-                "{gates}{}{}{body}\n",
+                "{stands}{}{}{body}\n",
                 settings(site),
                 when_checked(site, text)
             ),
             None,
         ),
-        None if want.is_some() => (gates, want),
-        None => (format!("{gates}none\n"), None),
+        None if want.is_some() => (stands, want),
+        None => (format!("{stands}none\n"), None),
     };
     std::io::stdout()
         .lock()

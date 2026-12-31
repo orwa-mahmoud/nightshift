@@ -36,6 +36,7 @@ mod clean;
 mod clock_out_gate;
 mod computer_use;
 mod continuity_handoff;
+mod contract_given;
 mod control;
 mod coordinator;
 mod decide;

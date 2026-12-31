@@ -6,7 +6,7 @@
     "session-start"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"nightshift: context was compacted — reload the nightshift skill, the contract of the punch list, and the active receipt under receipts/ before continuing. Receipts: one file per item under .nightshift/shifts/night/receipts/; the current item is 1. Open one. → 01-open-one-aa11.md.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"nightshift: context was compacted — reload the nightshift skill and the active receipt under receipts/ before continuing. Receipts: one file per item under .nightshift/shifts/night/receipts/; the current item is 1. Open one. → 01-open-one-aa11.md.\\ncontract: what binds you for this whole shift, in full. A notice like this one says when any of it changes.\\n\\nThe contract says nothing of its own.\\n\\nThere are no gates.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -33,6 +33,13 @@
       "path": ".nightshift/shifts/night/runtime/.context-reset",
       "bytes": {
         "text": ""
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/contract-told",
+      "bytes": {
+        "text": "s1\n# Punch List — night\n"
       }
     }
   ]

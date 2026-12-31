@@ -999,9 +999,9 @@ moved** — the first block of a shift, a missing or unreadable comparison file,
 conversation, and `clockOutReminderLimit` short lines in a row all send the whole message again.
 The block itself is never skipped and its reason is never empty.
 
-On Claude Code a compaction or a resume is detected and sends the full message next time. Codex and
-Cursor expose no such event, so on those hosts `clockOutReminderLimit` is the only reset — which is
-why it exists.
+On Claude Code, Codex and Cursor a compaction is detected and sends the full message next time.
+Antigravity exposes no such event, so there `clockOutReminderLimit` is the only reset — which is why it
+exists.
 
 | Key | Default | What it does |
 | --- | --- | --- |

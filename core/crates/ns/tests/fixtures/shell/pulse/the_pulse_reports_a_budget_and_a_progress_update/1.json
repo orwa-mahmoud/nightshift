@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"contract: what binds you for this whole shift, in full. A notice like this one says when any of it changes.\\n\\nThe contract:\\n\\n# Punch List — night\\n\\nUse one helper at a time.\\n\\nThere are no gates.\\nsettings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -196,6 +196,13 @@
       "path": ".nightshift/shifts/night/runtime/usage/window",
       "bytes": {
         "text": "1798576569\t83356bc6ef4b458c\t\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/contract-told",
+      "bytes": {
+        "text": "s1\n# Punch List — night\n\nUse one helper at a time.\n"
       }
     }
   ]

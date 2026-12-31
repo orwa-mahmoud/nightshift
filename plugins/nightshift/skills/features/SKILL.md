@@ -143,6 +143,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **checks** — The project's own test, lint and build commands run never, once at the end, after each item, or
   every few items or minutes. A plan's gates are a file of their own, `gates.md`: commands, plain words, or a
   command for one repository, written on the plan's page or by hand. → `ns plan-settings --help`, ref compose/gates-catalog.md
+- **contract-kept-in-mind** — The agent that works a shift, and each helper, is given the contract and the gates as
+  text when its work begins and again after its conversation was compacted, and is told what changed when the person
+  changes one. On Antigravity, which tells of no compaction, they come with each item. → `ns punch-list --help`
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
   chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
   commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.

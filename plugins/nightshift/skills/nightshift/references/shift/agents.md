@@ -279,7 +279,8 @@ read, so a refusal means something changed: read again, and run the command the 
 
 ## When you are a Builder
 
-Read your item with `ns punch-list item <id>`. The contract, the gates and the deadline are the shift's,
+Read your item with `ns punch-list item <id>`. Nightshift gives you the contract and the gates with your first
+step and tells you when one changes. The contract, the gates and the deadline are the shift's,
 and so are its records: write the item's receipt in the shift's receipts folder, add a snag with
 `ns snag add`, and add parked decisions and log lines to the shift's own by appending, never by rewriting them. Work only that item, in
 your worktree, and commit on your branch, or leave the edits when your prompt says the Coordinator commits.
