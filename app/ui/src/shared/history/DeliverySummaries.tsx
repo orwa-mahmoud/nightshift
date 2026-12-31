@@ -1,4 +1,5 @@
 import type { DeliveredItem, DeliverySummary } from "@contracts/history";
+import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Anchor, Badge, Group, Paper, Stack, Text } from "@mantine/core";
 import { Blocks } from "@shared/markdown/Blocks";
@@ -39,7 +40,7 @@ export const DeliverySummaryView = ({ projectId, summary }: Readonly<{ projectId
   const { covered, completed, missing } = summary;
   const whole = covered === completed;
   return (
-    <Paper p="md" radius="lg" className={surfaces.solid} component="article" data-testid="delivery-summary" data-folder={summary.folder}>
+    <Paper p="md" radius="lg" className={classNames(surfaces.solid, surfaces.onPage)} component="article" data-testid="delivery-summary" data-folder={summary.folder}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="xs">
           <Text component="h3" fw={600} m={0}>
@@ -62,7 +63,7 @@ export const DeliverySummaryView = ({ projectId, summary }: Readonly<{ projectId
           </Stack>
         )}
         {summary.items.length > 0 && (
-          <Accordion variant="contained" multiple>
+          <Accordion multiple>
             {summary.items.map((item) => (
               <Accordion.Item key={item.id ?? titleOf(item)} value={item.id ?? titleOf(item)}>
                 <Accordion.Control>

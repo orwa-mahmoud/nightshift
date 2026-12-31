@@ -2,6 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { Button, Code, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Dialog } from "@shared/ui/Dialog";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { hideReport, shownReport, subscribeReport } from "./problem-report";
@@ -39,9 +40,11 @@ export const ProblemReportDialog = () => {
         <Text size="sm">
           {report.removed.length === 0 ? t("reportNothingRemoved") : t("reportRemoved", { kinds: format.list(report.removed.map((kind) => t(`reportKinds.${kind}`))) })}
         </Text>
-        <Button component="a" href={report.url} target="_blank" rel="noreferrer" data-testid="open-problem-form">
-          {t("openForm")}
-        </Button>
+        <DialogFooter>
+          <Button component="a" href={report.url} target="_blank" rel="noreferrer" data-testid="open-problem-form">
+            {t("openForm")}
+          </Button>
+        </DialogFooter>
       </Stack>
     </Dialog>
   );

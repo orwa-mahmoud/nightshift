@@ -1,7 +1,8 @@
 import { DECISION_STATES } from "@contracts/plans";
 import { type ArchiveRequest, ITEM_BECOMES, type ItemBecomes, type LeftOpen, type ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Loader, Paper, Radio, Stack, Text } from "@mantine/core";
+import { Inset } from "@shared/ui/Inset";
+import { Button, Group, Loader, Radio, Stack, Text } from "@mantine/core";
 import { isListed, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionStateBadge } from "@shared/decisions/DecisionCard";
 import { DecisionView } from "@shared/decisions/DecisionView";
@@ -78,10 +79,10 @@ const DecisionRow = ({ decision, question, chosen, onChoose }: Readonly<{ decisi
     <Stack gap="sm">
       <ChoiceRow<DecisionChoice> title={decision.title} options={options} chosen={chosen} onChoose={onChoose} />
       {answerable && chosen === DECISION_CHOICES.answer && (
-        <Paper withBorder radius="md" p="sm">
+        <Inset>
           {/* The answer is read again once it is given, and the row then shows it. */}
           <DecisionView decision={question} onAnswered={() => undefined} />
-        </Paper>
+        </Inset>
       )}
     </Stack>
   );

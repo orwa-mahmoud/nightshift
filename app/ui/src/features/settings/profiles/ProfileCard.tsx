@@ -1,4 +1,5 @@
 import { CATALOG_ACTIONS, CATALOG_SCOPES, type Catalog, type CatalogEntry, type ProfileUse } from "@contracts/catalogs";
+import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, Stack, Text } from "@mantine/core";
@@ -17,6 +18,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NoProjects } from "../NoProjects";
 import { changeProfiles, chooseFor, deleteProfile, saveProfile, useProfileChange, usesProfile } from "./api";
+import surfaces from "@shared/ui/surfaces.module.css";
 import classes from "./profiles.module.css";
 
 const ICON = 14;
@@ -109,7 +111,7 @@ export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit,
     onChange(() => saveProfile(entry.key, entry.title, entry.description, facts));
   };
   return (
-    <Paper ref={goTo} withBorder p="md" radius="md" className={classes.card} data-testid={`profile-${entry.key}`} data-asked={asked} data-hidden={entry.hiddenFor.length > 0}>
+    <Paper ref={goTo} p="md" radius="lg" className={classNames(classes.card, surfaces.solid)} data-testid={`profile-${entry.key}`} data-asked={asked} data-hidden={entry.hiddenFor.length > 0}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Stack gap={0} miw={0}>

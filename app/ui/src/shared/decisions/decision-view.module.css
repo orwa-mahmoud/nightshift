@@ -21,16 +21,13 @@
   line-height: 1.65;
 }
 
-/* The default sits under the question, quieter than the question itself. */
+/* The default sits under the question, below a line and quieter than the question itself. */
 .applied {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-block: var(--mantine-spacing-xs);
-  padding-inline: var(--mantine-spacing-sm);
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-sm);
-  background: var(--mantine-color-body);
+  padding-block-start: var(--mantine-spacing-sm);
+  border-block-start: 1px solid var(--mantine-color-default-border);
 }
 
 .appliedLabel {

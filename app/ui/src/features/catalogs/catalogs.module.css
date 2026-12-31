@@ -25,11 +25,23 @@
   background: var(--surface-solid);
 }
 
-/* On a narrow window the kinds are a row that wraps above the entries. */
+/* On a narrow window the kinds are one row above the entries, which scrolls sideways. */
 @media (max-width: 62em) {
   .rail {
     position: static;
-    flex-flow: row wrap;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+
+  .rail .kind {
+    flex: none;
+    width: auto;
+    grid-template-columns: auto auto auto;
+  }
+
+  /* The entries come first, and the folders they are read from after them. */
+  .folders {
+    order: 1;
   }
 }
 

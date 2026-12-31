@@ -6,6 +6,7 @@
 }
 
 .tile {
+  container-type: inline-size;
   border-radius: var(--mantine-radius-lg);
   padding: var(--mantine-spacing-md);
 

@@ -31,14 +31,14 @@ const Gates = ({ list, gates }: Readonly<{ list: EditedList | null; gates: Shift
   if (editing && list !== null) return <SectionForm list={list} part="gates" section={gates} taken={[]} onClose={() => { setEditing(false); }} />;
   return (
     <Stack gap="sm">
-      {blocks.length === 0 ? <Text size="sm" c="dimmed">{t("terms.gates.none")}</Text> : <Text component="div" size="sm"><Blocks blocks={blocks} context={PROSE} /></Text>}
       {list !== null && (
-        <Group>
+        <Group justify="flex-end">
           <Button ref={editButton} size="xs" variant="light" leftSection={<IconPencil size={14} />} onClick={() => { setEditing(true); }}>
             {tPlans("changeRoles")}
           </Button>
         </Group>
       )}
+      {blocks.length === 0 ? <Text size="sm" c="dimmed">{t("terms.gates.none")}</Text> : <Text component="div" size="sm"><Blocks blocks={blocks} context={PROSE} /></Text>}
     </Stack>
   );
 };

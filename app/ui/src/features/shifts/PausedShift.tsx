@@ -39,6 +39,9 @@ export const PauseLine = ({ pause }: Readonly<{ pause: ShiftPause | null }>) => 
 /** The agent the shift's own list names, else the one that worked it, goes on with it. */
 const SAME_AGENT = "";
 
+/** The card is as wide as the page; the choice in it is not. */
+const FIELD_WIDTH = 480;
+
 /** Who goes on with a paused shift, or works one that never started. Its own Coordinator needs no agent from the list, so what the list cannot offer is only said. */
 const AgentPick = ({ projectId, unstarted, choices, seat, onChange }: Readonly<{ projectId: string; unstarted: boolean; choices: readonly ModelChoice[]; seat: string; onChange: (seat: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -54,6 +57,7 @@ const AgentPick = ({ projectId, unstarted, choices, seat, onChange }: Readonly<{
   return (
     <Select
       size="xs"
+      maw={FIELD_WIDTH}
       label={t(unstarted ? "pause.startAgent" : "pause.agent")}
       description={says}
       data={[{ value: SAME_AGENT, label: t(unstarted ? "pause.chosenAgent" : "pause.sameAgent") }, ...lines]}
@@ -134,7 +138,7 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
         )}
         <AgentPick projectId={projectId} unstarted={unstarted} choices={choices} seat={seat} onChange={setSeat} />
         <PermissionsNote projectId={projectId} place={{ kind: "shift", shiftId: shift.id }} />
-        <Button leftSection={<IconPlayerPlay size={16} />} loading={busy !== null} onClick={() => { resume(false); }}>
+        <Button w={{ base: "100%", sm: "fit-content" }} leftSection={<IconPlayerPlay size={16} />} loading={busy !== null} onClick={() => { resume(false); }}>
           {t(unstarted ? "pause.start" : "pause.resume")}
         </Button>
         {untrusted && (

@@ -10,6 +10,9 @@
   --layer-assistant-button: 195;
   --layer-assistant: 250;
 
+  /* What lifts the message box and an agent's question off the page; in the assistant's panel they lie flat. */
+  --chat-part-shadow: 0 2px 12px rgb(0 0 0 / 6%);
+
   /* How far from the bottom the assistant's button stays at least: on a phone the dock spans that edge. */
   --assistant-floor: 0px;
 

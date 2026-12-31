@@ -138,6 +138,12 @@ const CANDIDATE_COLUMNS = ["candidate", "by", "state", "branch", "commits", "acc
 /** The one that only leads to a file. */
 const ACCOUNT_COLUMN = "account";
 
+/** The competition waits for the person to choose. They are asked once there is something to choose: whoever judges first has recommended one, or, when nobody does, every candidate has ended. */
+const waitsForPerson = ({ place }: ShiftDetail, { judge, verdicts, candidates }: ItemCompetition): boolean => {
+  if (place !== SHIFT_PLACES.live || !judge.person || verdicts.some(({ standing }) => standing === VERDICT_STANDINGS.chosen)) return false;
+  return verdicts.length > 0 || (!judge.coordinator && judge.models.length === 0 && candidates.every(isMade));
+};
+
 /** One item's competition: what it asked for, each candidate, the judges, the verdict in force and the ones before it. */
 export const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -161,10 +167,7 @@ export const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<
   const asked = competition.judge.person && strategy === STRATEGIES.coordinator ? t("competition.askedPlain", rules) : t("competition.asked", { ...rules, strategy: t(`competition.strategies.${strategy}`) });
   const made = competition.candidates.filter(isMade);
   const live = shift.place === SHIFT_PLACES.live;
-  // The person is asked once there is something to choose: whoever judges first has recommended one, or, when nobody does, every candidate has ended.
-  const judgedFirst = competition.judge.coordinator || competition.judge.models.length > 0;
-  const ready = competition.verdicts.length > 0 || (!judgedFirst && made.length === competition.candidates.length);
-  const waits = live && chosen === undefined && competition.judge.person && ready;
+  const waits = waitsForPerson(shift, competition);
   return (
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-competition" data-item={competition.itemId}>
       <Stack gap="sm">
@@ -220,10 +223,11 @@ export const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<
   );
 };
 
-/** The candidates, Judges, votes and verdict of every item of the shift that has a competition; nothing for a shift with none. */
-export const Competitions = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
+/** The candidates, Judges, votes and verdict of the items of the shift that have a competition: those that wait for the person, or the others; nothing when there are none. */
+export const Competitions = ({ projectId, shift, waiting = false }: Readonly<{ projectId: string; shift: ShiftDetail; waiting?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  if (shift.competitions.length === 0) return null;
+  const shown = shift.competitions.filter((competition) => waitsForPerson(shift, competition) === waiting);
+  if (shown.length === 0) return null;
   return (
     <Stack gap="sm" data-testid="competitions">
       <OnPage>
@@ -231,7 +235,7 @@ export const Competitions = ({ projectId, shift }: Readonly<{ projectId: string;
           {t("competition.title")}
         </Text>
       </OnPage>
-      {shift.competitions.map((competition) => (
+      {shown.map((competition) => (
         <ItemCompetitionCard key={competition.itemId} projectId={projectId} shift={shift} competition={competition} />
       ))}
     </Stack>

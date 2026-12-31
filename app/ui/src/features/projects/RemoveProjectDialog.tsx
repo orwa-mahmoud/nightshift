@@ -200,10 +200,15 @@ const Removal = ({ project, onClose, onRemoved }: RemovalProps) => {
         {removal != null && removal.folders.length > 0 && <PathList title={t("removal.folders")} paths={removal.folders} />}
         {withFiles && unfinished === null && removal != null && records !== null && <WhatGoes removal={removal} records={records} />}
         {withFiles && unfinished !== null && <Left paths={unfinished.left} />}
-        {withFiles && canDelete && (
-          <TypedName label={t("removal.confirm", { name: project.name })} value={typed} onChange={setTyped} />
-        )}
-        <DialogFooter note={failure !== null && <StateView state={{ kind: "failed", message: failure }} />}>
+        <DialogFooter
+          note={(
+            <>
+              {/* What turns the button on stays beside it, however long the lists above are. */}
+              {withFiles && canDelete && <TypedName label={t("removal.confirm", { name: project.name })} value={typed} onChange={setTyped} />}
+              {failure !== null && <StateView state={{ kind: "failed", message: failure }} />}
+            </>
+          )}
+        >
           <Button variant="default" onClick={onClose}>{tCommon(isPastCancel ? "actions.close" : "actions.cancel")}</Button>
           <Button type="submit" color="red" variant={withFiles ? "filled" : "light"} loading={busy !== null} disabled={!isReady}>
             {t(withFiles ? deletes : "removal.list.label")}

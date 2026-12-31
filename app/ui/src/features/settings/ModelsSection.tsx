@@ -3,7 +3,7 @@ import type { ModelPreferences } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { sameList, toggled } from "@core/lists";
-import { ActionIcon, Anchor, Button, Group, Paper, Select, Stack, Switch, Text, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Anchor, Button, Group, Select, Stack, Switch, Text, UnstyledButton } from "@mantine/core";
 import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, standingOf } from "@shared/agents/model-choices";
 import { familiesOf } from "@shared/agents/model-families";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
@@ -15,6 +15,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { FindField, isFound } from "@shared/ui/FindField";
 import { OpenArrow } from "@shared/ui/reading-arrows";
 import { Section } from "@shared/ui/Section";
+import { ListRow } from "@shared/ui/listed";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp, IconGripVertical } from "@tabler/icons-react";
 import { useState } from "react";
@@ -161,61 +162,59 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
   const listed = models.map((model, index) => ({ model, index })).filter(({ model }) => isFound(search, [modelLabel(model), model.id]));
   const inUse = ({ model }: Listed): boolean => standingOf(preferences, key, model.id) === MODEL_STANDINGS.shown;
   return (
-    <Paper withBorder radius="md" p="sm" data-testid="model-connection" data-connection={key}>
-      <Stack gap="xs">
-        <Group justify="space-between" gap="xs" wrap="wrap">
-          <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }}>
-            <Group gap="xs" wrap="nowrap">
-              <OpenArrow open={open} size={16} />
-              <Text size="sm" fw={600}>
-                {t("models.connection", { agent: agent.title, connection: connectionName(connection) })}
-              </Text>
+    <ListRow testId="model-connection" gap="xs" data-connection={key}>
+      <Group justify="space-between" gap="xs" wrap="wrap">
+        <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }}>
+          <Group gap="xs" wrap="nowrap">
+            <OpenArrow open={open} size={16} />
+            <Text size="sm" fw={600}>
+              {t("models.connection", { agent: agent.title, connection: connectionName(connection) })}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {[t("models.count", { count: familiesOf(models).length }), ...(preset === undefined ? [] : [t("models.preset", { model: modelLabel(preset) })])].join(" · ")}
+            </Text>
+          </Group>
+        </UnstyledButton>
+        {scope.kind !== "all" &&
+          (hasOwnOrder(preferences, scope, key) ? (
+            <Group gap="xs">
               <Text size="xs" c="dimmed">
-                {[t("models.count", { count: familiesOf(models).length }), ...(preset === undefined ? [] : [t("models.preset", { model: modelLabel(preset) })])].join(" · ")}
+                {t("models.scope.own")}
               </Text>
+              <Button size="compact-xs" variant="subtle" onClick={() => { save(() => orderPatch(scope, key, null)); }}>
+                {t("models.scope.forget")}
+              </Button>
             </Group>
-          </UnstyledButton>
-          {scope.kind !== "all" &&
-            (hasOwnOrder(preferences, scope, key) ? (
-              <Group gap="xs">
-                <Text size="xs" c="dimmed">
-                  {t("models.scope.own")}
-                </Text>
-                <Button size="compact-xs" variant="subtle" onClick={() => { save(() => orderPatch(scope, key, null)); }}>
-                  {t("models.scope.forget")}
-                </Button>
-              </Group>
-            ) : (
-              <Text size="xs" c="dimmed">
-                {t("models.scope.general")}
-              </Text>
-            ))}
-        </Group>
-        {open && (
-          <Stack gap="xs">
-            <FindField label={tAgents("models.search")} count={models.length} value={search} onChange={setSearch} />
-            {models.length === 0 && (
-              <Text size="sm" c="dimmed">
-                {t("models.none")}
-              </Text>
-            )}
-            {/* The ones every picker lists come first, then the ones a person took off it. */}
-            {listed.filter(inUse).map((each, at, beside) => row(each, at, beside))}
-            {listed.some((each) => !inUse(each)) && (
-              <Text size="xs" c="dimmed" mt="xs">
-                {t("models.off")}
-              </Text>
-            )}
-            {listed.filter((each) => !inUse(each)).map((each, at, beside) => row(each, at, beside))}
-            {models.length > 0 && listed.length === 0 && (
-              <Text size="sm" c="dimmed">
-                {tAgents("models.notFound")}
-              </Text>
-            )}
-          </Stack>
-        )}
-      </Stack>
-    </Paper>
+          ) : (
+            <Text size="xs" c="dimmed">
+              {t("models.scope.general")}
+            </Text>
+          ))}
+      </Group>
+      {open && (
+        <Stack gap="xs">
+          <FindField label={tAgents("models.search")} count={models.length} value={search} onChange={setSearch} />
+          {models.length === 0 && (
+            <Text size="sm" c="dimmed">
+              {t("models.none")}
+            </Text>
+          )}
+          {/* The ones every picker lists come first, then the ones a person took off it. */}
+          {listed.filter(inUse).map((each, at, beside) => row(each, at, beside))}
+          {listed.some((each) => !inUse(each)) && (
+            <Text size="xs" c="dimmed" mt="xs">
+              {t("models.off")}
+            </Text>
+          )}
+          {listed.filter((each) => !inUse(each)).map((each, at, beside) => row(each, at, beside))}
+          {models.length > 0 && listed.length === 0 && (
+            <Text size="sm" c="dimmed">
+              {tAgents("models.notFound")}
+            </Text>
+          )}
+        </Stack>
+      )}
+    </ListRow>
   );
 };
 

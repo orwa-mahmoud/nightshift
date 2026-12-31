@@ -158,7 +158,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/schedules/use-schedule-actions.ts": <SchedulesPage />,
   "features/settings/SettingsActions.tsx": <SettingsActions />,
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
-  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} asking={false} onAsking={() => undefined} />,
+  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} asking={false} onAsking={() => undefined} />,
   "features/shifts/PausedShift.tsx": <PausedShift projectId="p1" shift={NIGHT} />,
   "features/shifts/use-archiving.tsx": <ShiftsPanel projectId="p1" />,
   "features/shifts/StoppingShift.tsx": <StoppingShift projectId="p1" shift={NIGHT} />,

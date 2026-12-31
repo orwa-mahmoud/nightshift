@@ -98,6 +98,18 @@ only goes on with its work, such as writing its log or its usage, the pages read
 usage and history again and leave the rest. A project's health is looked at again at most every 30
 seconds, and a page with nothing new to show asks for nothing.
 
+## Laying out a page
+
+- **A card is never drawn inside another card.** A page's parts are cards (`Section`, `LineCard`, a
+  table's cards), side by side or one below the other. What a card or a window lists is parted by a line
+  (`ListRow` in `ui/src/shared/ui/listed.tsx`), and one part that stands apart has a line along its
+  start (`Inset`). When the parts deserve cards of their own, the card around them goes. In a window, a
+  titled part may have a thin border (`RecordPart`), one level deep.
+- **Nothing that matters waits below a list.** A form, a warning, a choice that waits for the person, or a
+  line about the whole page stands before a list that can grow, also on a narrow window.
+- **A link opens what its place and its words say.** One in an item's menu opens that item's own file, one
+  in the contract's window the contract.
+
 ## Agents, connections and models
 
 The Agents page lists the person's connections, one entry each: an agent's subscription, or an API key

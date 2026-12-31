@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
+import { HeldInView } from "@shared/ui/HeldInView";
 import { StateView } from "@shared/ui/StateView";
 import { IconLock, IconUsers } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -120,39 +121,47 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
           <CategoryChoice key={category.category} category={category} state={now} draft={draft} where={where} disabled={change.isBusy} onChoose={choose} />
         ))}
       </div>
-      <Group gap="sm" wrap="wrap">
-        <Text size="sm" data-testid="sharing-pending" {...(draft.length === 0 ? { c: "dimmed" } : {})}>
-          {draft.length === 0 ? t("sharing.noChange") : t("sharing.pending", { count: draft.length })}
-        </Text>
-        <Button variant="default" loading={change.previewing} disabled={draft.length === 0} onClick={showChange}>
-          {t("sharing.preview")}
-        </Button>
-        <Button variant="subtle" disabled={draft.length === 0} onClick={discard}>
-          {t("sharing.discard")}
-        </Button>
-      </Group>
+      <HeldInView>
+        <Group gap="sm" wrap="wrap">
+          <Text size="sm" data-testid="sharing-pending" {...(draft.length === 0 ? { c: "dimmed" } : {})}>
+            {draft.length === 0 ? t("sharing.noChange") : t("sharing.pending", { count: draft.length })}
+          </Text>
+          <Button variant="default" loading={change.previewing} disabled={draft.length === 0} onClick={showChange}>
+            {t("sharing.preview")}
+          </Button>
+          <Button variant="subtle" disabled={draft.length === 0} onClick={discard}>
+            {t("sharing.discard")}
+          </Button>
+        </Group>
+      </HeldInView>
       {change.error !== null && <StateView state={{ kind: "failed", message: change.error }} />}
       {preview !== null && (
         <Part title={t("sharing.change")}>
-          <ChangeView projectId={projectId} answer={preview.answer} where={where} />
-          {toClean}
           <Group>
             <Button loading={change.applying} onClick={() => { applyChange(preview.set); }}>
               {t("sharing.apply")}
             </Button>
           </Group>
+          <ChangeView projectId={projectId} answer={preview.answer} where={where} />
+          {toClean}
         </Part>
       )}
       {applied !== null && <AppliedView projectId={projectId} answer={applied} where={where} />}
     </Stack>
   );
 
-  /** What to look at before the records reach others. */
-  const beforeSharing = (now: SharingState) => (
+  /** What to put right before the records reach others. */
+  const toPutRight = (now: SharingState) => (
     <>
       <SensitiveList testId="sharing-sensitive" paths={now.sensitive} where={where} />
       {preview === null && toClean}
       <UnfollowableLinks links={now.unfollowable} where={where} />
+    </>
+  );
+
+  /** What the choices leave with the person, or let others rebuild. */
+  const restOfFiles = (now: SharingState) => (
+    <>
       <SharedFiles title={t("sharing.own")} paths={now.own ?? []} where={where} testId="sharing-own" />
       <SharedFiles title={t("sharing.reconstructable")} paths={now.reconstructable} where={where} testId="sharing-reconstructable" />
       <Text size="sm" c="dimmed">{t("sharing.staysYours")} {t("sharing.secrets.mayMiss")}</Text>
@@ -173,13 +182,15 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                 {/* With nobody to share with, all of it waits: it counts once a repository holds the records. */}
                 {state.repository === null ? (
                   <Fold title={t("sharing.later")}>
+                    {toPutRight(state)}
                     {choices(state)}
-                    {beforeSharing(state)}
+                    {restOfFiles(state)}
                   </Fold>
                 ) : (
                   <>
+                    {toPutRight(state)}
                     {choices(state)}
-                    {beforeSharing(state)}
+                    {restOfFiles(state)}
                     <PulledList pulled={state.pulled} where={where} />
                   </>
                 )}

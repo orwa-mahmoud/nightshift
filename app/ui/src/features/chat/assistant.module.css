@@ -59,6 +59,8 @@
 }
 
 .panel {
+  --chat-part-shadow: none;
+
   overflow: visible;
   border-radius: var(--mantine-radius-lg);
   background: var(--mantine-color-body);

@@ -73,6 +73,22 @@ export const SkillLibrary = () => {
             </Text>
             <PageAction label={t("skills.new")} icon={<IconPlus size={16} />} onClick={() => { setEditing({ kind: "new" }); }} />
             <PageAction label={t("skills.import.title")} icon={<IconDownload size={16} />} onClick={() => { setImporting(true); }} />
+            {listing.problems.length > 0 && (
+              <Stack gap={4} data-testid="skill-problems">
+                <Text size="sm" fw={500}>
+                  {t("skills.problems")}
+                </Text>
+                {listing.problems.map((problem) => (
+                  <Stack key={`${problem.source}/${problem.folder}`} gap={0} data-testid="skill-problem">
+                    <PathText path={problem.folder} size="xs" c="dimmed" />
+                    <Text size="xs" c="orange" dir="ltr">
+                      {problem.problem}
+                    </Text>
+                  </Stack>
+                ))}
+              </Stack>
+            )}
+            <SkillSources sources={listing.sources} />
             <Stack gap={6}>
               <Text size="sm" fw={500}>
                 {t("skills.listLabel")}
@@ -92,22 +108,6 @@ export const SkillLibrary = () => {
                 <SkillListRow key={`${skill.source}/${skill.key}`} skill={skill} listing={listing} onOpen={() => { setEditing({ kind: "open", skill }); }} />
               ))}
             </Stack>
-            {listing.problems.length > 0 && (
-              <Stack gap={4} data-testid="skill-problems">
-                <Text size="sm" fw={500}>
-                  {t("skills.problems")}
-                </Text>
-                {listing.problems.map((problem) => (
-                  <Stack key={`${problem.source}/${problem.folder}`} gap={0} data-testid="skill-problem">
-                    <PathText path={problem.folder} size="xs" c="dimmed" />
-                    <Text size="xs" c="orange" dir="ltr">
-                      {problem.problem}
-                    </Text>
-                  </Stack>
-                ))}
-              </Stack>
-            )}
-            <SkillSources sources={listing.sources} />
           </Stack>
         )}
       </QueryState>

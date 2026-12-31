@@ -3,6 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Code, Group, Stack, Text } from "@mantine/core";
 import { Trans, useTranslation } from "react-i18next";
+import { Folded } from "@shared/ui/Folded";
 import { WrappedPath } from "@shared/ui/listed";
 import { Fold, Part, type Where } from "@shared/ui/parts";
 import { SensitiveList } from "./SensitiveList";
@@ -21,11 +22,13 @@ const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[];
   }
   return (
     <Stack gap={4}>
-      {paths.map((path) => (
-        <Group key={path} data-testid={testId}>
-          <WrappedPath path={where(path)} />
-        </Group>
-      ))}
+      <Folded items={paths}>
+        {(path) => (
+          <Group key={path} data-testid={testId}>
+            <WrappedPath path={where(path)} />
+          </Group>
+        )}
+      </Folded>
     </Stack>
   );
 };

@@ -1,9 +1,9 @@
 import type { Verification, VerifiedAction } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Paper, Stack, Text, Tooltip } from "@mantine/core";
+import { Alert, Badge, Button, Code, Group, Stack, Text, Tooltip } from "@mantine/core";
 import { useActionName } from "@shared/attestation/action-names";
 import { useFormat } from "@shared/format";
-import surfaces from "@shared/ui/surfaces.module.css";
+import { ListRow } from "@shared/ui/listed";
 import { useWho } from "@shared/who";
 import { IconAlertTriangle, IconFlag, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
@@ -91,67 +91,65 @@ export const ActionCard = ({ action, others, onDispute }: Readonly<{ action: Ver
     return other === undefined ? actionId : t("action.outcome", { action: who({ by: other.payload.actor, computer: other.computer }), outcome: other.payload.outcome });
   };
   return (
-    <Paper p="sm" radius="md" className={surfaces.solid} data-testid="attested-action" data-action={payload.actionId} data-verification={action.verification}>
-      <Stack gap={6}>
-        <Group gap="xs" wrap="wrap">
-          <VerificationBadge verification={action.verification} />
-          <Text size="sm" fw={600}>
-            {outcome}
+    <ListRow testId="attested-action" gap={6} data-action={payload.actionId} data-verification={action.verification}>
+      <Group gap="xs" wrap="wrap">
+        <VerificationBadge verification={action.verification} />
+        <Text size="sm" fw={600}>
+          {outcome}
+        </Text>
+        {payload.at !== "" && (
+          <Text size="xs" c="dimmed">
+            {t("action.at", { at: format.dateTime(payload.at) })}
           </Text>
-          {payload.at !== "" && (
-            <Text size="xs" c="dimmed">
-              {t("action.at", { at: format.dateTime(payload.at) })}
-            </Text>
-          )}
-        </Group>
-        <Text size="xs">{t("action.reason", { reason: action.reason })}</Text>
-        {action.uncertainTiming && (
-          <Alert variant="light" color="orange" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="uncertain-timing">
-            <Text size="xs">{t("action.uncertainTiming")}</Text>
-          </Alert>
         )}
-        {action.required && action.verification !== "verified" && (
-          <Alert variant="light" color="red" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="required-unverified">
-            <Text size="xs">{t("action.required")}</Text>
-          </Alert>
-        )}
-        {action.authority !== null && !action.authority.held && (
-          <Alert variant="light" color="orange" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="authority-not-held">
-            <Text size="xs">{t("action.authorityNotHeld", { reason: action.authority.reason })}</Text>
-          </Alert>
-        )}
-        {action.conflicts.length > 0 && (
-          <Alert variant="light" color="red" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="conflicts">
-            <Text size="xs">{t("action.conflicts", { list: format.names(action.conflicts.map(approval)) })}</Text>
-          </Alert>
-        )}
-        <Group gap="xl" align="flex-start" wrap="wrap">
-          <SignedBy action={action} />
-          <IntroducedBy action={action} />
-        </Group>
-        <Group gap="xs">
-          <Button size="compact-xs" variant="light" leftSection={<IconSearch size={14} />} aria-expanded={inspecting} onClick={() => { setInspecting((open) => !open); }}>
-            {inspecting ? t("action.hide") : t("action.inspect")}
+      </Group>
+      <Text size="xs">{t("action.reason", { reason: action.reason })}</Text>
+      {action.uncertainTiming && (
+        <Alert variant="light" color="orange" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="uncertain-timing">
+          <Text size="xs">{t("action.uncertainTiming")}</Text>
+        </Alert>
+      )}
+      {action.required && action.verification !== "verified" && (
+        <Alert variant="light" color="red" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="required-unverified">
+          <Text size="xs">{t("action.required")}</Text>
+        </Alert>
+      )}
+      {action.authority !== null && !action.authority.held && (
+        <Alert variant="light" color="orange" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="authority-not-held">
+          <Text size="xs">{t("action.authorityNotHeld", { reason: action.authority.reason })}</Text>
+        </Alert>
+      )}
+      {action.conflicts.length > 0 && (
+        <Alert variant="light" color="red" icon={<IconAlertTriangle size={16} />} p="xs" data-testid="conflicts">
+          <Text size="xs">{t("action.conflicts", { list: format.names(action.conflicts.map(approval)) })}</Text>
+        </Alert>
+      )}
+      <Group gap="xl" align="flex-start" wrap="wrap">
+        <SignedBy action={action} />
+        <IntroducedBy action={action} />
+      </Group>
+      <Group gap="xs">
+        <Button size="compact-xs" variant="light" leftSection={<IconSearch size={14} />} aria-expanded={inspecting} onClick={() => { setInspecting((open) => !open); }}>
+          {inspecting ? t("action.hide") : t("action.inspect")}
+        </Button>
+        {onDispute !== undefined && (
+          <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconFlag size={14} />} aria-label={t("action.disputeOf", { name: outcome })} onClick={() => { onDispute(action); }}>
+            {t("action.dispute")}
           </Button>
-          {onDispute !== undefined && (
-            <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconFlag size={14} />} aria-label={t("action.disputeOf", { name: outcome })} onClick={() => { onDispute(action); }}>
-              {t("action.dispute")}
-            </Button>
-          )}
-        </Group>
-        {inspecting && (
-          <Stack gap={4} data-testid="inspection">
-            <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.targets", { list: format.names(payload.targets) })}</Text>
-            <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.revision", { revision: payload.revision })}</Text>
-            <Text size="xs" fw={600}>
-              {t("action.payload")}
-            </Text>
-            <Code block dir="ltr" data-testid="payload">
-              {JSON.stringify(payload, null, 2)}
-            </Code>
-          </Stack>
         )}
-      </Stack>
-    </Paper>
+      </Group>
+      {inspecting && (
+        <Stack gap={4} data-testid="inspection">
+          <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.targets", { list: format.names(payload.targets) })}</Text>
+          <Text size="xs" style={{ overflowWrap: "anywhere" }}>{t("action.revision", { revision: payload.revision })}</Text>
+          <Text size="xs" fw={600}>
+            {t("action.payload")}
+          </Text>
+          <Code block dir="ltr" data-testid="payload">
+            {JSON.stringify(payload, null, 2)}
+          </Code>
+        </Stack>
+      )}
+    </ListRow>
   );
 };

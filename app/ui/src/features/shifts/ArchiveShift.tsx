@@ -68,10 +68,11 @@ export const ArchiveButton = ({ shift, onArchive, ...button }: Readonly<Omit<But
   );
 };
 
-/** What a shift with no item left open waits for before it can be archived: that somebody ends it. It says who is still at work on it, and stops it right there. */
-const EndFirst = ({ projectId, shift, work }: Readonly<{ projectId: string; shift: ShiftDetail; work: AtWork }>) => {
+/** What a shift with no item left open waits for before it can be archived: that somebody ends it. It says who is still at work on it, and stops it right there. Nothing for any other shift. */
+export const EndFirst = ({ projectId, shift, work }: Readonly<{ projectId: string; shift: ShiftDetail; work: AtWork }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const counts = useRoleCounts();
+  if (!isUnended(shift)) return null;
   return (
     <Section title={t("archiving.label")}>
       <Stack gap="sm" data-testid="end-first">
@@ -85,8 +86,8 @@ const EndFirst = ({ projectId, shift, work }: Readonly<{ projectId: string; shif
   );
 };
 
-/** Archiving the shift whose page is open: a finished one, or a paused one instead of going on with it, with what it leaves open said first. One that nobody ended yet is stopped here first. Nothing for any other shift. */
-export const ArchiveShift = ({ projectId, shift, work, asking, onAsking }: Readonly<{ projectId: string; shift: ShiftDetail; /** Who works on it at this moment. */ work: AtWork; /** Whether its question is open, which the page's own menu opens too. */ asking: boolean; onAsking: (asking: boolean) => void }>) => {
+/** Archiving the shift whose page is open: a finished one, or a paused one instead of going on with it, with what it leaves open said first. Nothing for any other shift. */
+export const ArchiveShift = ({ projectId, shift, asking, onAsking }: Readonly<{ projectId: string; shift: ShiftDetail; /** Whether its question is open, which the page's own menu opens too. */ asking: boolean; onAsking: (asking: boolean) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -123,7 +124,6 @@ export const ArchiveShift = ({ projectId, shift, work, asking, onAsking }: Reado
     }),
     [projectId, shift.id, shift.leaves, archivable, queryClient, navigate],
   );
-  if (isUnended(shift)) return <EndFirst projectId={projectId} shift={shift} work={work} />;
   if (!archivable) return null;
   return (
     <Section title={t("archiving.label")}>

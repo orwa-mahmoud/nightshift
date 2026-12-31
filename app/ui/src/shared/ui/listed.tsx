@@ -1,6 +1,7 @@
-import { Code, Paper, Stack, Text } from "@mantine/core";
+import { Code, Stack, type StackProps, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 import { useShownPath } from "../projects/use-shown-path";
+import classes from "./listed.module.css";
 
 /** A path read left to right in every language, the whole of it, wrapped anywhere, with the person's home folder as `~`. */
 export const WrappedPath = ({ path }: Readonly<{ path: string }>) => {
@@ -24,9 +25,9 @@ export const PathList = ({ title, paths }: Readonly<{ title: string; paths: read
   </Stack>
 );
 
-/** One listed thing, on its own bordered row. */
-export const ListRow = ({ testId, children }: Readonly<{ testId: string; children: ReactNode }>) => (
-  <Paper withBorder radius="md" p="sm" data-testid={testId}>
-    <Stack gap={4}>{children}</Stack>
-  </Paper>
+/** One of several things listed in a card or a window, parted from the one before it by a line: a list in a card is not a pile of cards. */
+export const ListRow = ({ testId, children, ...look }: Readonly<StackProps & { testId: string; children: ReactNode; [data: `data-${string}`]: string | number | boolean | undefined }>) => (
+  <Stack gap={4} className={classes.row} data-testid={testId} {...look}>
+    {children}
+  </Stack>
 );

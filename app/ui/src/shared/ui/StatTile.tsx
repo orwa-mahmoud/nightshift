@@ -14,7 +14,8 @@ export const StatTile = ({ icon, label, value, note, ...data }: Readonly<{ icon:
         {label}
       </Text>
     </Group>
-    <Text fz={scaledText(TYPE_SCALE.figure)} fw={600} mt={4} style={{ letterSpacing: "-0.02em" }}>
+    {/* A long figure gets smaller before it breaks over two lines. */}
+    <Text fz={`min(${scaledText(TYPE_SCALE.figure)}, 12.5cqi)`} fw={600} mt={4} style={{ letterSpacing: "-0.02em" }}>
       {value}
     </Text>
     {note !== undefined && (

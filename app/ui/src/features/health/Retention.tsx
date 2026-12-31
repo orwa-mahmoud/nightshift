@@ -5,6 +5,7 @@ import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
+import { Folded } from "@shared/ui/Folded";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -73,15 +74,6 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
                     {t("retention.gitNote")}
                   </Text>
                 )}
-                {candidates.map((candidate) => (
-                  <CandidateView
-                    key={candidate.path}
-                    candidate={candidate}
-                    where={where}
-                    approved={chosen.includes(candidate.path)}
-                    onApprove={(on) => { setChosen((before) => (on ? [...before, candidate.path] : before.filter((path) => path !== candidate.path))); }}
-                  />
-                ))}
                 {candidates.length > 0 && (
                   <Group gap="sm" wrap="wrap">
                     <Button color="red" loading={busy === APPLY_KEY} disabled={approved.length === 0 || armed !== null} onClick={() => { setConfirming(true); }}>
@@ -92,6 +84,17 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
                     </Button>
                   </Group>
                 )}
+                <Folded items={candidates}>
+                  {(candidate) => (
+                  <CandidateView
+                    key={candidate.path}
+                    candidate={candidate}
+                    where={where}
+                    approved={chosen.includes(candidate.path)}
+                    onApprove={(on) => { setChosen((before) => (on ? [...before, candidate.path] : before.filter((path) => path !== candidate.path))); }}
+                  />
+                  )}
+                </Folded>
               </Part>
               <Fold title={t("retention.storage")}>
                 <StorageView preview={preview.data} />

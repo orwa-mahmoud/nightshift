@@ -6,7 +6,7 @@ import { AGENT_SECTION, fencedBlock, splitSections } from "@shared/catalogs/sect
 import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import type { CatalogPlace } from "@shared/catalogs/scopes";
-import { projectTabPath } from "@shared/project-tabs";
+import { projectSettingPath } from "@shared/project-tabs";
 import { PROJECT_SETTINGS, useRuleSettings, useSetRuleSetting } from "@shared/settings/rules";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -32,7 +32,7 @@ const ReceiptUseIn = ({ projectId, location }: Readonly<{ projectId: string; loc
             {t("entry.receiptUseIt")}
           </Button>
         )}
-        <Anchor component={Link} to={projectTabPath(projectId, "settings")} size="sm">
+        <Anchor component={Link} to={projectSettingPath(projectId, RECEIPT_TEMPLATE)} size="sm">
           {t("entry.receiptSettings")}
         </Anchor>
       </Group>
@@ -67,6 +67,7 @@ export const EntrySections = ({ place, catalog, text, location }: Readonly<{ pla
   const parts = splitSections(text);
   return (
     <div className={classes.reading} data-testid="entry-text">
+      {catalog.name === "receipts" && <ReceiptUse place={place} location={location} />}
       {parts.intro.trim() !== "" && <Blocks blocks={parseBlocks(parts.intro)} context={PROSE} />}
       {parts.sections.filter((section) => section.heading !== AGENT_SECTION).map((section) => {
         const item = catalog.ready ? fencedBlock(section.body) : null;
@@ -85,7 +86,6 @@ export const EntrySections = ({ place, catalog, text, location }: Readonly<{ pla
           </section>
         );
       })}
-      {catalog.name === "receipts" && <ReceiptUse place={place} location={location} />}
     </div>
   );
 };

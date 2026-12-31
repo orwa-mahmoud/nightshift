@@ -1,6 +1,6 @@
 import type { KeyChange, RosterKey } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { useActionName } from "@shared/attestation/action-names";
 import { Dialog } from "@shared/ui/Dialog";
 import { useFormat } from "@shared/format";
@@ -9,7 +9,7 @@ import { PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { Folded } from "@shared/ui/Folded";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import surfaces from "@shared/ui/surfaces.module.css";
+import { ListRow } from "@shared/ui/listed";
 import { IconKey, IconPlus, IconRobot, IconSettings } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -70,82 +70,71 @@ const KeyCard = ({ rosterKey, keys, onEdit }: Readonly<{ rosterKey: RosterKey; k
   const authorization = authorizationOf(t, rosterKey, nameOf);
   const trust = trustOf(t, rosterKey, keys, format);
   return (
-    <Paper
-      p="sm"
-      radius="md"
-      className={surfaces.solid}
-      data-testid="roster-key"
-      data-key={rosterKey.keyId}
-      data-live={String(live)}
-      data-trusted={String(rosterKey.trusted)}
-      style={{ opacity: live ? 1 : 0.7 }}
-    >
-      <Stack gap={6}>
-        <Group gap="xs" wrap="wrap">
-          {rosterKey.kind === "agent" ? <IconRobot size={16} /> : <IconKey size={16} />}
-          <Text size="sm" fw={600}>
-            {rosterKey.person}
-          </Text>
-          {name !== t(`keys.kinds.${rosterKey.kind}`) && <Text size="sm">{name}</Text>}
-          <Badge variant="light">{t(`keys.kinds.${rosterKey.kind}`)}</Badge>
-          <Badge variant="light" color={trust.color}>
-            {trust.words}
+    <ListRow testId="roster-key" gap={6} data-key={rosterKey.keyId} data-live={String(live)} data-trusted={String(rosterKey.trusted)} opacity={live ? 1 : 0.7}>
+      <Group gap="xs" wrap="wrap">
+        {rosterKey.kind === "agent" ? <IconRobot size={16} /> : <IconKey size={16} />}
+        <Text size="sm" fw={600}>
+          {rosterKey.person}
+        </Text>
+        {name !== t(`keys.kinds.${rosterKey.kind}`) && <Text size="sm">{name}</Text>}
+        <Badge variant="light">{t(`keys.kinds.${rosterKey.kind}`)}</Badge>
+        <Badge variant="light" color={trust.color}>
+          {trust.words}
+        </Badge>
+        {!live && (
+          <Badge variant="light" color="grape">
+            {t("keys.revokedAt", { at: format.dateTime(rosterKey.revokedAt) })}
           </Badge>
-          {!live && (
-            <Badge variant="light" color="grape">
-              {t("keys.revokedAt", { at: format.dateTime(rosterKey.revokedAt) })}
-            </Badge>
+        )}
+      </Group>
+      <Stack gap={2}>
+        <Text size="xs" fw={600}>
+          {t("keys.fingerprint")}
+        </Text>
+        <Code dir="ltr" style={{ alignSelf: "flex-start", overflowWrap: "anywhere" }}>{rosterKey.fingerprint}</Code>
+        <Text size="xs" c="dimmed">
+          <bdi>{t("action.key", { keyId: rosterKey.keyId })}</bdi>
+        </Text>
+      </Stack>
+      <Text size="xs">{t("keys.addedAt", { at: format.dateTime(rosterKey.addedAt) })}</Text>
+      {rosterKey.broughtBy !== null && <Text size="xs">{t("keys.broughtBy", { name: rosterKey.broughtBy })}</Text>}
+      {isNewUnderAName(rosterKey, keys) && <Text size="xs" role="note">{t("keys.newKeyNote", { name: rosterKey.person })}</Text>}
+      {authorization !== null && !rosterKey.firstSeen && !isNewUnderAName(rosterKey, keys) && (
+        <Text size="xs" data-testid="authorized-by">
+          {authorization}
+        </Text>
+      )}
+      {rosterKey.replacedBy !== null && <Text size="xs">{t("keys.replacedBy", { name: nameOf(rosterKey.replacedBy) })}</Text>}
+      {grant !== null && (
+        <Text size="xs">
+          {t("keys.grant", { list: format.names(grant.actions.map(actionName)) })} {grant.until === null ? t("keys.grantUntilRevoked") : t("keys.grantUntil", { at: format.dateTime(grant.until) })}
+        </Text>
+      )}
+      {live && (
+        <Group gap="xs">
+          {!rosterKey.trustedByMe && (
+            <Button size="compact-xs" variant="light" aria-label={t("keys.trustOf", { name })} onClick={() => { onEdit({ op: "trust", key: rosterKey }); }}>
+              {t("keys.trust")}
+            </Button>
+          )}
+          {rosterKey.mine && rosterKey.kind === "device" && rosterKey.here && (
+            <Button size="compact-xs" variant="light" aria-label={t("keys.rotateOf", { name })} onClick={() => { onEdit({ op: "rotate", key: rosterKey }); }}>
+              {t("keys.rotate")}
+            </Button>
+          )}
+          {rosterKey.mine && (
+            <Button size="compact-xs" variant="subtle" color="red" aria-label={t("keys.revokeOf", { name })} onClick={() => { onEdit({ op: "revoke", key: rosterKey }); }}>
+              {t("keys.revoke")}
+            </Button>
           )}
         </Group>
-        <Stack gap={2}>
-          <Text size="xs" fw={600}>
-            {t("keys.fingerprint")}
-          </Text>
-          <Code dir="ltr" style={{ alignSelf: "flex-start", overflowWrap: "anywhere" }}>{rosterKey.fingerprint}</Code>
-          <Text size="xs" c="dimmed">
-            <bdi>{t("action.key", { keyId: rosterKey.keyId })}</bdi>
-          </Text>
-        </Stack>
-        <Text size="xs">{t("keys.addedAt", { at: format.dateTime(rosterKey.addedAt) })}</Text>
-        {rosterKey.broughtBy !== null && <Text size="xs">{t("keys.broughtBy", { name: rosterKey.broughtBy })}</Text>}
-        {isNewUnderAName(rosterKey, keys) && <Text size="xs" role="note">{t("keys.newKeyNote", { name: rosterKey.person })}</Text>}
-        {authorization !== null && !rosterKey.firstSeen && !isNewUnderAName(rosterKey, keys) && (
-          <Text size="xs" data-testid="authorized-by">
-            {authorization}
-          </Text>
-        )}
-        {rosterKey.replacedBy !== null && <Text size="xs">{t("keys.replacedBy", { name: nameOf(rosterKey.replacedBy) })}</Text>}
-        {grant !== null && (
-          <Text size="xs">
-            {t("keys.grant", { list: format.names(grant.actions.map(actionName)) })} {grant.until === null ? t("keys.grantUntilRevoked") : t("keys.grantUntil", { at: format.dateTime(grant.until) })}
-          </Text>
-        )}
-        {live && (
-          <Group gap="xs">
-            {!rosterKey.trustedByMe && (
-              <Button size="compact-xs" variant="light" aria-label={t("keys.trustOf", { name })} onClick={() => { onEdit({ op: "trust", key: rosterKey }); }}>
-                {t("keys.trust")}
-              </Button>
-            )}
-            {rosterKey.mine && rosterKey.kind === "device" && rosterKey.here && (
-              <Button size="compact-xs" variant="light" aria-label={t("keys.rotateOf", { name })} onClick={() => { onEdit({ op: "rotate", key: rosterKey }); }}>
-                {t("keys.rotate")}
-              </Button>
-            )}
-            {rosterKey.mine && (
-              <Button size="compact-xs" variant="subtle" color="red" aria-label={t("keys.revokeOf", { name })} onClick={() => { onEdit({ op: "revoke", key: rosterKey }); }}>
-                {t("keys.revoke")}
-              </Button>
-            )}
-          </Group>
-        )}
-        {live && rosterKey.mine && rosterKey.kind === "device" && !rosterKey.here && (
-          <Text size="xs" c="dimmed">
-            {t("keys.rotateThere")}
-          </Text>
-        )}
-      </Stack>
-    </Paper>
+      )}
+      {live && rosterKey.mine && rosterKey.kind === "device" && !rosterKey.here && (
+        <Text size="xs" c="dimmed">
+          {t("keys.rotateThere")}
+        </Text>
+      )}
+    </ListRow>
   );
 };
 

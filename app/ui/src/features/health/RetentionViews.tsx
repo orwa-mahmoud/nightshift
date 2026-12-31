@@ -65,7 +65,7 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
   });
   if (held.length === 0) return null;
   return (
-    <Part title={t("retention.storage")}>
+    <Stack gap="xs">
       <Table.ScrollContainer minWidth={360}>
         <Table data-testid="retention-storage">
           <Table.Thead>
@@ -90,7 +90,7 @@ export const StorageView = ({ preview }: Readonly<{ preview: RetentionPreview }>
       <Text size="xs" c="dimmed">
         {t("retention.storageNote")}
       </Text>
-    </Part>
+    </Stack>
   );
 };
 

@@ -24,12 +24,6 @@
   font-family: var(--mantine-font-family-monospace);
 }
 
-.finding {
-  padding: var(--mantine-spacing-sm);
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-md);
-}
-
 .edit {
   padding-inline-start: var(--mantine-spacing-sm);
   border-inline-start: 2px solid var(--mantine-color-default-border);

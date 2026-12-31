@@ -267,9 +267,16 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
           <Text size="sm" c="dimmed">
             {t("council.intro")}
           </Text>
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => { setStarting(true); }}>
-            {t("council.start.label")}
-          </Button>
+          <Group gap="xs">
+            {picked.length > 0 && (
+              <Button size="xs" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={() => { setRemoving(picked); }}>
+                {t("council.delete.chosen", { number: picked.length })}
+              </Button>
+            )}
+            <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => { setStarting(true); }}>
+              {t("council.start.label")}
+            </Button>
+          </Group>
         </Group>
         <QueryState isPending={councils.isPending} error={councils.error} hasData={councils.data !== undefined} onRetry={() => void councils.refetch()} failureMessage={t("council.listFailed")}>
           {ours.length === 0 ? (
@@ -291,11 +298,6 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
             </Stack>
           )}
         </QueryState>
-        {picked.length > 0 && (
-          <Button size="compact-sm" variant="light" color="red" style={{ alignSelf: "flex-end" }} leftSection={<IconTrash size={14} />} onClick={() => { setRemoving(picked); }}>
-            {t("council.delete.chosen", { number: picked.length })}
-          </Button>
-        )}
       </Stack>
       <ConfirmDialog
         opened={removed.length > 0}

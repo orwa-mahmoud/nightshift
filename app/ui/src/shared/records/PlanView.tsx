@@ -11,6 +11,7 @@ import { parseBlocks, recordParts } from "@shared/markdown/parse";
 import { useAssignmentName } from "@shared/agents/use-assignment-name";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { plainTitle } from "../items/item-title";
 import { byCategory } from "./check-categories";
 import { RecordPart } from "./RecordPart";
 import { useLimitWords } from "./use-limit-words";
@@ -81,7 +82,7 @@ export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
     );
   }
   return (
-    <Accordion multiple variant="separated" defaultValue={[]} data-testid="plan-contract">
+    <Accordion multiple defaultValue={[]} data-testid="plan-contract">
       {sections.map((section, index) => (
         <Accordion.Item key={keyOf(section, index)} value={keyOf(section, index)}>
           <Accordion.Control>{section.heading === "" ? t("contractOpening") : <InlineText text={section.heading} />}</Accordion.Control>
@@ -127,7 +128,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
           </Text>
           <Stack gap={2} miw={0} style={{ flex: 1 }}>
             <Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}>
-              <InlineText text={item.title} />
+              <InlineText text={plainTitle(item.title)} />
             </Text>
             <Text size="xs" c="dimmed">
               {[

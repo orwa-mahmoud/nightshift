@@ -22,6 +22,15 @@
   background: var(--surface-solid);
 }
 
+/* A surface that is one only on the page itself. In a card or a window it has none: no card is drawn inside another. */
+:is(:global(.mantine-Paper-root), [data-panel], [role="dialog"]) .onPage {
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0;
+  box-shadow: none;
+}
+
 /* Words in a language of their own, set in their own direction: the box is as wide as they are, so it stays on the side the page is read from and the dots of a cut line stay inside it. */
 .ownWords {
   width: fit-content;

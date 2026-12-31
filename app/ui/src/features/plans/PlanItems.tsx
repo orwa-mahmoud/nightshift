@@ -24,27 +24,6 @@ export interface Picked {
   readonly ask: number;
 }
 
-/** The button that adds an item, or the form that writes it. */
-const AddItem = ({ open, onOpen, onAdded }: Readonly<{ open: boolean; onOpen: (open: boolean) => void; /** Goes on to who works on the item just added. */ onAdded: (id: string) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.plans);
-  const { projectId, plan } = usePlanInHand();
-  const addButton = useOpenerFocus(open);
-  if (open) {
-    return (
-      <Section title={t("edit.add")}>
-        <ItemEditor list={planList(projectId, plan.key)} item={null} fields={plan.itemFields} before={plan.items} onAdded={onAdded} onClose={() => { onOpen(false); }} />
-      </Section>
-    );
-  }
-  return (
-    <Group>
-      <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { onOpen(true); }}>
-        {t("edit.add")}
-      </Button>
-    </Group>
-  );
-};
-
 const NO_LACKS: readonly PlanLack[] = [];
 const NOTHING: readonly number[] = [];
 
@@ -55,7 +34,7 @@ const useLacksByItem = (lacks: readonly PlanLack[]): ReadonlyMap<number, readonl
     return new Map(numbers.map((number) => [number, lacks.filter(({ items }) => items.includes(number))]));
   }, [lacks]);
 
-/** The items of the plan in hand, each to read and change, and a way to add another. */
+/** The items of the plan in hand, each to read and change, and above them, where a long plan does not hide it, the way to add another. */
 export const PlanItems = ({ picked, suggestions, order, onGates }: Readonly<{ picked: Picked | null; suggestions: readonly WorkSuggestion[]; /** What each open item waits for. */ order: PlanOrder["items"]; /** Opens the gates, which hold for every item. */ onGates: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan } = usePlanInHand();
@@ -66,6 +45,7 @@ export const PlanItems = ({ picked, suggestions, order, onGates }: Readonly<{ pi
   const [adding, setAdding] = useState<boolean | null>(null);
   // It opens once and stays: an item added elsewhere meanwhile must not take away what is being typed.
   if (items.length === 0 && adding === null) setAdding(true);
+  const addButton = useOpenerFocus(adding === true);
   /** What was being written in an item that someone else took out of the plan. */
   const [lost, setLost] = useState<ItemDraft | null>(null);
   /** The item added a moment ago to go on with who works on it. */
@@ -78,12 +58,16 @@ export const PlanItems = ({ picked, suggestions, order, onGates }: Readonly<{ pi
     <Stack component="section" gap="sm">
       <Group justify="space-between" gap="xs">
         <SectionLabel>{t("items")}</SectionLabel>
-        {/* The Coordinator alone is no news: who works says the rest. */}
-        {assignedInAll(plan.assigned) > 1 && <AssignedAgents assigned={plan.assigned} />}
+        <Group gap="xs">
+          {/* The Coordinator alone is no news: who works says the rest. */}
+          {assignedInAll(plan.assigned) > 1 && <AssignedAgents assigned={plan.assigned} />}
+          {adding !== true && (
+            <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setAdding(true); }}>
+              {t("edit.add")}
+            </Button>
+          )}
+        </Group>
       </Group>
-      {(whole ? items : items.slice(0, FIRST_DRAWN)).map((item) => (
-        <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item)} suggestion={suggestions.find((each) => each.item === item.id) ?? null} waitsFor={order.find((each) => each.number === item.number)?.waitsFor ?? NOTHING} lacks={lacks.get(item.number) ?? NO_LACKS} onLost={setLost} onGates={onGates} />
-      ))}
       {lost !== null && (
         <Section>
           <Stack gap="xs" data-testid="lost-item">
@@ -92,7 +76,14 @@ export const PlanItems = ({ picked, suggestions, order, onGates }: Readonly<{ pi
           </Stack>
         </Section>
       )}
-      <AddItem open={adding === true} onOpen={setAdding} onAdded={setAdded} />
+      {adding === true && (
+        <Section title={t("edit.add")}>
+          <ItemEditor list={planList(projectId, plan.key)} item={null} fields={plan.itemFields} before={plan.items} onAdded={setAdded} onClose={() => { setAdding(false); }} />
+        </Section>
+      )}
+      {(whole ? items : items.slice(0, FIRST_DRAWN)).map((item) => (
+        <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item)} suggestion={suggestions.find((each) => each.item === item.id) ?? null} waitsFor={order.find((each) => each.number === item.number)?.waitsFor ?? NOTHING} lacks={lacks.get(item.number) ?? NO_LACKS} onLost={setLost} onGates={onGates} />
+      ))}
     </Stack>
   );
 };

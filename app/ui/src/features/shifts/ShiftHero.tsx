@@ -25,6 +25,9 @@ import { countMoved } from "./moved-work";
 import surfaces from "@shared/ui/surfaces.module.css";
 import classes from "./shift.module.css";
 
+/** The smallest part of the time saved by working at once that is worth a word: less reads as none. */
+const LEAST_SAVED = 0.01;
+
 const PERCENT = 100;
 
 /** Everyone at work on the shift at this moment: who each is and the item it holds, counted by role once they are several. */
@@ -83,7 +86,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
   const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
   const sequential = pace.oneAfterAnotherSeconds;
   // Two times that read the same have nothing to compare, whatever the seconds behind them say.
-  const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
+  const saving = took !== null && sequential !== null && 1 - took / sequential >= LEAST_SAVED && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
   const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
   const left = countMoved(shift);
   const leftSaid = (): string => {

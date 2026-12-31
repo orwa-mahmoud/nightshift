@@ -48,7 +48,7 @@ export const CondensedSubjects = ({ projectId, history }: Readonly<{ projectId: 
         </Text>
         {lead !== "" && <Blocks blocks={parseBlocks(lead)} context={recordLinks(projectId, indexPath)} />}
         {subjects.length > 0 && (
-          <Accordion variant="contained" multiple>
+          <Accordion multiple>
             {subjects.map((subject) => (
               <Accordion.Item key={subject.name} value={subject.name}>
                 <Accordion.Control>

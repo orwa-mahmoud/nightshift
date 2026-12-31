@@ -25,7 +25,7 @@ export const Orders = ({ projectId, orders, path }: Readonly<{ projectId: string
         <Text size="sm" c="dimmed">
           {t("orders.starts")}
         </Text>
-        <Accordion variant="separated" radius="md">
+        <Accordion>
           {orders.map((order, index) => (
             <Accordion.Item key={`${order.created}-${String(index)}`} value={`${order.created}-${String(index)}`}>
               <Accordion.Control icon={<IconClockHour4 size={18} />}>

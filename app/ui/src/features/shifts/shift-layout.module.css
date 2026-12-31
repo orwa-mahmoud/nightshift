@@ -1,4 +1,4 @@
-/* The shift's page below its figures, one column on a narrow screen: what waits for the person, the work, then the rest. */
+/* The shift's page below its figures, one column on a narrow screen: what they can say or read first, the work, then the rest. */
 .split {
   display: flex;
   flex-direction: column;
@@ -10,6 +10,7 @@
 }
 
 .needs,
+.first,
 .aside {
   display: flex;
   flex-direction: column;
@@ -17,7 +18,9 @@
   min-width: 0;
 }
 
+/* What waits for the person stands above the figures. */
 .needs:empty,
+.first:empty,
 .aside:empty {
   display: none;
 }
@@ -29,7 +32,7 @@
     grid-template-columns: minmax(0, 1fr) 360px;
     grid-template-rows: auto 1fr;
     grid-template-areas:
-      "main needs"
+      "main first"
       "main aside";
     column-gap: var(--mantine-spacing-lg);
     row-gap: 0;
@@ -40,8 +43,8 @@
     grid-area: main;
   }
 
-  .needs {
-    grid-area: needs;
+  .first {
+    grid-area: first;
     margin-block-end: var(--mantine-spacing-lg);
   }
 

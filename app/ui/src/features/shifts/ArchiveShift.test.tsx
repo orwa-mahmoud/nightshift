@@ -11,7 +11,6 @@ import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { type ComponentProps, useState } from "react";
 import { ArchiveShift } from "./ArchiveShift";
-import { NOBODY } from "./at-work";
 import { ShiftsPanel } from "./ShiftsPanel";
 
 /** The archiving of a page, which keeps whether its question is open. */
@@ -63,7 +62,7 @@ describe("archiving a shift from its page", () => {
       bodies.push([url, body]);
       return refused("the Reviewer still works");
     });
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={paused} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={paused} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Open findings (2) go to the project's findings.");
@@ -100,7 +99,7 @@ describe("archiving a shift from its page", () => {
       if (url.endsWith("/worktree-checks")) return Response.json({ goes: true, worktrees: [{ path, branch: "feat/lamp", stays: null, commits: [{ commit: "abc1234def", short: "abc1234", subject: "Leave a stray" }], loss: { files: [".env"], approval: "ab12" } }] });
       return new Response(null, { status: HTTP_STATUS.notFound });
     });
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = within(await screen.findByRole("dialog"));
     const found = await dialog.findByTestId("worktree-finding");
@@ -131,7 +130,7 @@ describe("archiving a shift from its page", () => {
       if (url.endsWith("/worktree-checks")) return Response.json({ goes: true, worktrees: [{ path, branch: "feat/lamp", stays: null, commits: [], loss: { files: [], approval: "ab12" } }] });
       return new Response(null, { status: HTTP_STATUS.notFound });
     });
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = within(await screen.findByRole("dialog"));
     const found = await dialog.findByTestId("worktree-finding");
@@ -156,7 +155,7 @@ describe("archiving a shift from its page", () => {
       return Response.json({ projectId: "p1", decisions: ["d1", "d2"].map(question) });
     });
     const open = [{ id: "d1", title: "d1" }, { id: "d2", title: "d2" }, { id: "d3", title: "d3" }];
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...paused, leaves: { items: paused.leaves?.items ?? [], decisions: open, findings: 0 } }} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...paused, leaves: { items: paused.leaves?.items ?? [], decisions: open, findings: 0 } }} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const dialog = within(await screen.findByRole("dialog"));
     // Whether a decision can be answered is not known yet, so none is chosen for the person.
@@ -179,7 +178,7 @@ describe("archiving a shift from its page", () => {
       if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       return Response.json({ error: SHIFT_ERROR_CODES.fileOpen, detail: "Word" }, { status: HTTP_STATUS.conflict });
     });
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const alert = await screen.findByRole("alert");
@@ -202,7 +201,7 @@ describe("archiving a shift from its page", () => {
       if (url === "/api/chat/sessions") return Response.json({ sessions: [] });
       return new Response(null, { status: HTTP_STATUS.notFound });
     });
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const alert = await screen.findByRole("alert");
@@ -227,7 +226,7 @@ describe("archiving a shift from its page", () => {
       if (url.endsWith("/problem-reports")) return Response.json(REPORT);
       return refused("the Reviewer still works");
     });
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Archive" }));
     const link = await screen.findByRole("link", { name: "Report this problem" });
@@ -241,7 +240,7 @@ describe("archiving a shift from its page", () => {
 
   it("archives a finished shift, saying in one line that nothing is left open", async () => {
     const sent = archiving(() => Response.json({ outcome: "filed", shiftId: "day~day" }));
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={finished} /></MemoryRouter>);
     expect(await screen.findByTestId("archive-section")).toHaveTextContent("This shift is finished.");
     await userEvent.click(screen.getByRole("button", { name: "Archive" }));
     const leaves = await screen.findByTestId("archive-leaves");
@@ -252,7 +251,7 @@ describe("archiving a shift from its page", () => {
 
   it("leaves a person who went to another page meanwhile where they are", async () => {
     archiving(() => Response.json({ outcome: "filed", shiftId: "day~day" }));
-    const router = createMemoryRouter([{ path: "/", element: <Archiving projectId="p1" shift={finished} work={NOBODY} /> }, { path: "*", element: <p>Another page</p> }]);
+    const router = createMemoryRouter([{ path: "/", element: <Archiving projectId="p1" shift={finished} /> }, { path: "*", element: <p>Another page</p> }]);
     renderWithProviders(<RouterProvider router={router} />);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     const answer = holdRequests("POST");
@@ -267,7 +266,7 @@ describe("archiving a shift from its page", () => {
 
   it("says it cannot tell what is left open when the records could not be read", async () => {
     archiving(() => refused("unused"));
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...finished, leaves: null }} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...finished, leaves: null }} /></MemoryRouter>);
     await userEvent.click(await screen.findByRole("button", { name: "Archive" }));
     expect(await screen.findByTestId("archive-leaves")).toHaveTextContent("What is left open could not be read.");
   });
@@ -278,7 +277,7 @@ describe("archiving a shift from its page", () => {
     ["one of its agents", { role: AGENT_ROLES.reviewer, parentId: "night" }],
     ["a shift that never started", { state: SHIFT_STATES.notArmed, open: 2 }],
   ])("offers no Archive on %s", (_, over) => {
-    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...finished, ...over }} work={NOBODY} /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Archiving projectId="p1" shift={{ ...finished, ...over }} /></MemoryRouter>);
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
   });
 });

@@ -2,14 +2,14 @@ import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import type { CouncilEntry, CouncilParticipant } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_ENTRY_KINDS } from "@contracts/council";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Paper, Spoiler, Stack, Text, Textarea } from "@mantine/core";
+import { Badge, Button, Group, Spoiler, Stack, Text, Textarea } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
 import { seatFrom } from "@shared/agents/seat-from";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
-import surfaces from "@shared/ui/surfaces.module.css";
+import { ListRow } from "@shared/ui/listed";
 import { type ReactNode, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -106,19 +106,17 @@ const EntryCard = ({ projectId, entry, participants }: Readonly<Shown & { entry:
     return seat === undefined ? null : <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>{seatName(seatFrom(seat))}</Text>;
   };
   const card = (heading: ReactNode, body: ReactNode = null, tone: { color?: string; flag?: string } = {}) => (
-    <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-entry" data-kind={entry.kind} {...(tone.flag === undefined ? {} : { "data-flag": tone.flag })}>
-      <Stack gap={6}>
-        <Group justify="space-between" gap="xs" align="flex-start" style={{ rowGap: 0 }}>
-          <Text component="div" size="sm" fw={600} {...(tone.color === undefined ? {} : { c: tone.color })} style={{ overflowWrap: "anywhere" }}>
-            {heading}
-          </Text>
-          <Text size="xs" c="dimmed" style={{ flex: "none" }}>
-            {format.dateTime(entry.at)}
-          </Text>
-        </Group>
-        {body}
-      </Stack>
-    </Paper>
+    <ListRow testId="council-entry" gap={6} data-kind={entry.kind} {...(tone.flag === undefined ? {} : { "data-flag": tone.flag })}>
+      <Group justify="space-between" gap="xs" align="flex-start" style={{ rowGap: 0 }}>
+        <Text component="div" size="sm" fw={600} {...(tone.color === undefined ? {} : { c: tone.color })} style={{ overflowWrap: "anywhere" }}>
+          {heading}
+        </Text>
+        <Text size="xs" c="dimmed" style={{ flex: "none" }}>
+          {format.dateTime(entry.at)}
+        </Text>
+      </Group>
+      {body}
+    </ListRow>
   );
   switch (entry.kind) {
     case COUNCIL_ENTRY_KINDS.asked:
@@ -182,7 +180,7 @@ const EntryCard = ({ projectId, entry, participants }: Readonly<Shown & { entry:
   }
 };
 
-/** Everything said and done in the council, by question: what came of each stands under it, with the owner's decision on it last. */
+/** Everything said and done in the council, by question, the newest first: what came of each stands under it, with the owner's decision on it last. */
 export const CouncilEntries = ({ entries, onDecide, ...shown }: Readonly<Shown & {
   entries: readonly CouncilEntry[];
   /** Records the owner's decision on a question; left out when the plan no longer waits, so none can go on its record. */
@@ -192,8 +190,8 @@ export const CouncilEntries = ({ entries, onDecide, ...shown }: Readonly<Shown &
   if (entries.length === 0) return <Text size="sm" c="dimmed">{t("council.entries.none")}</Text>;
   return (
     <Stack gap="lg" data-testid="council-entries">
-      {roundsOf(entries).map(({ asked, rest }, index) => (
-        <Stack key={asked?.question ?? `before-${String(index)}`} gap="xs" data-testid="council-round">
+      {roundsOf(entries).toReversed().map(({ asked, rest }) => (
+        <Stack key={asked?.question ?? "before"} gap="xs" data-testid="council-round">
           {asked !== null && <EntryCard entry={asked} {...shown} />}
           <Stack gap="xs" className={asked === null ? undefined : styles.replies}>
             {rest.map((entry, place) => (

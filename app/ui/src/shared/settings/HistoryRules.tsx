@@ -4,6 +4,7 @@ import { HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, TEMPLATE_STANDINGS } from
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { HeldInView } from "@shared/ui/HeldInView";
 import { Inset } from "@shared/ui/Inset";
 import { useFailureText } from "@shared/api/failure";
 import { SectionsEditor } from "@shared/catalogs/SectionsEditor";
@@ -100,14 +101,16 @@ const RulesForm = ({ rules, busy, onSave, onCancel }: Readonly<{ rules: Rules; b
           {t("historyRules.nothing")}
         </Text>
       )}
-      <Group justify="flex-end" gap="xs">
-        <Button size="compact-sm" variant="default" disabled={busy} onClick={close}>
-          {tCommon("actions.cancel")}
-        </Button>
-        <Button size="compact-sm" loading={busy} disabled={isEmpty || changedSince} onClick={() => { onSave(edited.text); }}>
-          {tCommon("actions.save")}
-        </Button>
-      </Group>
+      <HeldInView>
+        <Group justify="flex-end" gap="xs">
+          <Button size="compact-sm" variant="default" disabled={busy} onClick={close}>
+            {tCommon("actions.cancel")}
+          </Button>
+          <Button size="compact-sm" loading={busy} disabled={isEmpty || changedSince} onClick={() => { onSave(edited.text); }}>
+            {tCommon("actions.save")}
+          </Button>
+        </Group>
+      </HeldInView>
       {question}
     </Stack>
   );

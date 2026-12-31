@@ -1,7 +1,8 @@
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { type CandidateChoiceResponse, type CompetitionAgent, SHIFT_PATHS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Button, Group, MultiSelect, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
+import { Inset } from "@shared/ui/Inset";
+import { Alert, Button, Group, MultiSelect, Select, Stack, Text, Textarea } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
 import { fillPath } from "@shared/api/paths";
@@ -62,7 +63,7 @@ export const CandidateChoice = ({ projectId, shiftId, itemId, made }: Readonly<{
     );
   }
   return (
-    <Paper withBorder radius="md" p="sm" data-testid="competition-choice">
+    <Inset data-testid="competition-choice">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -93,6 +94,6 @@ export const CandidateChoice = ({ projectId, shiftId, itemId, made }: Readonly<{
           </Group>
         </Stack>
       </form>
-    </Paper>
+    </Inset>
   );
 };

@@ -4,7 +4,7 @@ import { COUNCIL_ACTIONS } from "@contracts/council";
 import { CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
 import { leftToSend } from "@core/left-to-send";
-import { Alert, Badge, Button, Chip, Group, Input, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Alert, Badge, Button, Chip, Divider, Group, Input, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
 import { seatFrom } from "@shared/agents/seat-from";
 import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
@@ -19,7 +19,7 @@ import { PageHeading } from "@shared/ui/PageActions";
 import { freshPage } from "@shared/ui/fresh-page";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import surfaces from "@shared/ui/surfaces.module.css";
+import { ListRow } from "@shared/ui/listed";
 import { IconPencil, IconPlayerStop, IconPlus, IconSend, IconUserMinus } from "@tabler/icons-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -85,104 +85,102 @@ const ParticipantRow = ({ projectId, participant, groups, context, changes, chan
     void own.change({ label: next });
   };
   return (
-    <Paper p="sm" radius="md" className={surfaces.solid} data-testid="council-participant" data-participant={participant.id} style={{ opacity: present ? 1 : 0.6 }}>
-      <Stack gap="xs">
-        <Stack gap={2}>
-          <Group gap={6} wrap="nowrap" align="flex-start">
-            <HostMark host={participant.seat.host} />
-            <Text fw={600} size="sm" dir="auto" style={{ minInlineSize: 0, overflowWrap: "anywhere" }}>
-              {participant.label}
-            </Text>
-          </Group>
-          <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-            {nameOf(seatFrom(participant.seat))}
-          </Text>
-          {placed.length > 0 && <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>{placed.join(" · ")}</Text>}
-        </Stack>
-        <Group gap={6}>
-          <Badge variant={waits ? "filled" : "light"} color={waits ? WAITS_COLOR : STATE_COLOURS[participant.state]}>
-            {waits ? tApproval("notice.mark") : t(`council.participants.states.${participant.state}`)}
-          </Badge>
-          {participant.edits && <Badge variant="light" color="violet">{t("council.participants.edits")}</Badge>}
-        </Group>
-        <Group gap="xs" wrap="wrap">
-          {!plain && <EffectiveCharacterTag effective={participant.character} />}
-          <Text size="xs" data-testid="council-usage">
-            {participant.usedTokens === null ? t("council.participants.noUsage") : t("council.participants.usage", { tokens: format.number(participant.usedTokens) })}
+    <ListRow testId="council-participant" gap="xs" data-participant={participant.id} opacity={present ? 1 : 0.6}>
+      <Stack gap={2}>
+        <Group gap={6} wrap="nowrap" align="flex-start">
+          <HostMark host={participant.seat.host} />
+          <Text fw={600} size="sm" dir="auto" style={{ minInlineSize: 0, overflowWrap: "anywhere" }}>
+            {participant.label}
           </Text>
         </Group>
-        <Group gap={4}>
-          <OpenConversation projectId={projectId} participant={participant} />
-          {present && (
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              leftSection={<IconPencil size={14} />}
-              aria-expanded={changing}
-              aria-label={`${changePress}: ${participant.label}`}
-              onClick={() => { onChanging(!changing); }}
-            >
-              {changePress}
-            </Button>
-          )}
-          {present && (
-            <ConfirmButton
-              size="compact-xs"
-              variant="subtle"
-              leftSection={<IconUserMinus size={14} />}
-              aria-label={t("council.participants.leaveOf", { label: participant.label })}
-              label={t("council.participants.leave")}
-              title={t("council.participants.leaveTitle", { label: participant.label })}
-              body={t("council.participants.leaveBody")}
-              onConfirm={() => { void call.run(() => changes.leave(participant.id)); }}
-            />
-          )}
-        </Group>
-        {present && changing && (
-          <Stack gap="sm">
-            <TextInput
-              label={t("council.seat.label")}
-              description={t("council.seat.labelHint")}
-              aria-label={t("council.participants.labelOf", { label: participant.label })}
-              value={label}
-              onChange={(event) => { setLabel(event.currentTarget.value); }}
-              onBlur={commitLabel}
-              onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) commitLabel(); }}
-              error={label.trim() === "" ? t("council.participants.labelNeeded") : undefined}
-              dir="auto"
-              autoFocus
-            />
-            {!plain && (
-              <Input.Wrapper label={t("council.seat.character")} description={t("council.seat.characterHint")} labelElement="div">
-                <CharacterPicker
-                  effective={participant.character}
-                  scope={CHARACTER_SCOPES.participant}
-                  label={t("council.participants.characterOf", { label: participant.label })}
-                  place={participant.label}
-                  busy={characterCall.pending}
-                  onChoose={(character) => { void characterCall.run(() => changes.character(participant.id, character)); }}
-                />
-              </Input.Wrapper>
-            )}
-            <ContextField
-              aria-label={t("council.participants.contextOf", { label: participant.label })}
-              value={participant.context}
-              council={context}
-              onChange={(next) => { void own.change({ context: next }); }}
-            />
-            <GroupsField
-              aria-label={t("council.participants.groupsOf", { label: participant.label })}
-              groups={groups}
-              value={own.asked.groups ?? participant.groups}
-              onChange={(next) => { void own.change({ groups: next }); }}
-            />
-          </Stack>
-        )}
-        <CouncilProblem error={characterCall.error} />
-        <CouncilProblem error={own.error} />
-        <CouncilProblem error={call.error} />
+        <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+          {nameOf(seatFrom(participant.seat))}
+        </Text>
+        {placed.length > 0 && <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>{placed.join(" · ")}</Text>}
       </Stack>
-    </Paper>
+      <Group gap={6}>
+        <Badge variant={waits ? "filled" : "light"} color={waits ? WAITS_COLOR : STATE_COLOURS[participant.state]}>
+          {waits ? tApproval("notice.mark") : t(`council.participants.states.${participant.state}`)}
+        </Badge>
+        {participant.edits && <Badge variant="light" color="violet">{t("council.participants.edits")}</Badge>}
+      </Group>
+      <Group gap="xs" wrap="wrap">
+        {!plain && <EffectiveCharacterTag effective={participant.character} />}
+        <Text size="xs" data-testid="council-usage">
+          {participant.usedTokens === null ? t("council.participants.noUsage") : t("council.participants.usage", { tokens: format.number(participant.usedTokens) })}
+        </Text>
+      </Group>
+      <Group gap={4}>
+        <OpenConversation projectId={projectId} participant={participant} />
+        {present && (
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            leftSection={<IconPencil size={14} />}
+            aria-expanded={changing}
+            aria-label={`${changePress}: ${participant.label}`}
+            onClick={() => { onChanging(!changing); }}
+          >
+            {changePress}
+          </Button>
+        )}
+        {present && (
+          <ConfirmButton
+            size="compact-xs"
+            variant="subtle"
+            leftSection={<IconUserMinus size={14} />}
+            aria-label={t("council.participants.leaveOf", { label: participant.label })}
+            label={t("council.participants.leave")}
+            title={t("council.participants.leaveTitle", { label: participant.label })}
+            body={t("council.participants.leaveBody")}
+            onConfirm={() => { void call.run(() => changes.leave(participant.id)); }}
+          />
+        )}
+      </Group>
+      {present && changing && (
+        <Stack gap="sm">
+          <TextInput
+            label={t("council.seat.label")}
+            description={t("council.seat.labelHint")}
+            aria-label={t("council.participants.labelOf", { label: participant.label })}
+            value={label}
+            onChange={(event) => { setLabel(event.currentTarget.value); }}
+            onBlur={commitLabel}
+            onKeyDown={(event) => { if (event.key === "Enter" && !isComposing(event.nativeEvent)) commitLabel(); }}
+            error={label.trim() === "" ? t("council.participants.labelNeeded") : undefined}
+            dir="auto"
+            autoFocus
+          />
+          {!plain && (
+            <Input.Wrapper label={t("council.seat.character")} description={t("council.seat.characterHint")} labelElement="div">
+              <CharacterPicker
+                effective={participant.character}
+                scope={CHARACTER_SCOPES.participant}
+                label={t("council.participants.characterOf", { label: participant.label })}
+                place={participant.label}
+                busy={characterCall.pending}
+                onChoose={(character) => { void characterCall.run(() => changes.character(participant.id, character)); }}
+              />
+            </Input.Wrapper>
+          )}
+          <ContextField
+            aria-label={t("council.participants.contextOf", { label: participant.label })}
+            value={participant.context}
+            council={context}
+            onChange={(next) => { void own.change({ context: next }); }}
+          />
+          <GroupsField
+            aria-label={t("council.participants.groupsOf", { label: participant.label })}
+            groups={groups}
+            value={own.asked.groups ?? participant.groups}
+            onChange={(next) => { void own.change({ groups: next }); }}
+          />
+        </Stack>
+      )}
+      <CouncilProblem error={characterCall.error} />
+      <CouncilProblem error={own.error} />
+      <CouncilProblem error={call.error} />
+    </ListRow>
   );
 };
 
@@ -357,8 +355,9 @@ const OneCouncil = () => {
             <div className={styles.talk}>
               <Section title={t("council.discussion")}>
                 <Stack gap="md">
-                  <CouncilEntries projectId={projectId} entries={detail.entries} participants={detail.participants} {...(planWaits ? { onDecide: changes.decide } : {})} />
                   <Composer detail={detail} changes={changes} />
+                  <Divider />
+                  <CouncilEntries projectId={projectId} entries={detail.entries} participants={detail.participants} {...(planWaits ? { onDecide: changes.decide } : {})} />
                 </Stack>
               </Section>
             </div>

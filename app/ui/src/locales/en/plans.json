@@ -1155,6 +1155,10 @@
         "recordComputerUse": {
           "name": "Record use of the computer",
           "hint": "Memory, processor, disk and agents at work, shown on the shift's page. Off: nothing is recorded."
+        },
+        "freshSessionAboveTokens": {
+          "name": "Offer a fresh conversation above",
+          "hint": "How many tokens the conversation you start a shift in may hold before you are offered a fresh one."
         }
       },
       "baselineGates": {

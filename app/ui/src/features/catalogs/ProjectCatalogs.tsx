@@ -7,8 +7,8 @@ import { useCatalogs } from "@shared/catalogs/api";
 import { CATALOG_KIND_PARAM } from "@shared/catalogs/kind-param";
 import { CATALOG_NAMES } from "@shared/catalogs/words";
 import { useViewParam } from "@shared/hooks/use-view-param";
+import { OnPage } from "@shared/ui/OnPage";
 import { QueryState } from "@shared/ui/QueryState";
-import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -38,17 +38,17 @@ export const ProjectCatalogs = ({ projectId }: Readonly<{ projectId: string }>) 
   const pluginMissing = catalogs.error instanceof ApiError && catalogs.error.code === ERROR_CODES.pluginMissing;
   return (
     <Stack gap="lg" data-testid="project-catalogs">
-      <Section>
-        <Group justify="space-between" gap="md" wrap="wrap">
-          <Text size="sm" c="dimmed" flex="1 1 320px">
+      <Group justify="space-between" gap="md" wrap="wrap">
+        <OnPage>
+          <Text size="sm" c="dimmed">
             {t("ofProject.says")}{" "}
             <Anchor component={Link} to={CATALOGS_PAGE_PATHS.all} size="sm">
               {t("ofProject.common")}
             </Anchor>
           </Text>
-          <ViewSwitch label={t("ofProject.label")} value={shows} onChange={setShows} options={SHOWS.map((value) => ({ value, label: t(`ofProject.${value}`) }))} />
-        </Group>
-      </Section>
+        </OnPage>
+        <ViewSwitch label={t("ofProject.label")} value={shows} onChange={setShows} options={SHOWS.map((value) => ({ value, label: t(`ofProject.${value}`) }))} />
+      </Group>
       <QueryState isPending={catalogs.isPending} error={catalogs.error} hasData={catalogs.data !== undefined} onRetry={() => void catalogs.refetch()} {...(pluginMissing ? { failureMessage: t("pluginMissing") } : {})}>
         <div className={classes.layout}>
           <KindRail catalogs={all} name={name} onName={show} counts={COUNTED[shows]} />

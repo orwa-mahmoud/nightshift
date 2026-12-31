@@ -29,11 +29,11 @@ import { DamagedShift } from "./DamagedShift";
 import { DesertedShift } from "./DesertedShift";
 import { EvidenceMissing } from "./EvidenceMissing";
 import { FloorButton } from "./FloorButton";
-import { ArchiveShift } from "./ArchiveShift";
+import { ArchiveShift, EndFirst } from "./ArchiveShift";
 import { RunningNow } from "./RunningNow";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
-import { PausedActions } from "./PausedMenu";
+import { ClosingActions } from "./PausedMenu";
 import { useDeleting } from "./DeleteShift";
 import { useItemMarks } from "./ItemMark";
 import { StandingBadge } from "./shift-list";
@@ -48,7 +48,6 @@ import { ITEM_TABS, itemOfDecisions, type OpensItem } from "./item-records";
 import { OPEN_KINDS, openedByReceipt, type OpenRecord, ShiftReader } from "./ShiftReader";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
 import { useShiftDecisions } from "./shift-decisions";
-import { DECISION_STATES } from "@contracts/plans";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { DecisionReader } from "@shared/decisions/DecisionView";
@@ -143,12 +142,6 @@ export const ShiftPage = () => {
   };
   const openDecision = openOr(openCard);
   const itemOfDecision = useMemo(() => (data === undefined ? new Map<string, string>() : itemOfDecisions(data, night.own, decisions.decisions)), [data, night.own, decisions.decisions]);
-  /** Opens a decision from the page's own lists: one that waits, to be answered; one that is answered, with its item. */
-  const showDecision: OpensDecision = (decision, answer) => {
-    const itemId = itemOfDecision.get(decision.id);
-    if (decision.state === DECISION_STATES.open || answer !== undefined || itemId === undefined) openDecision(decision, answer);
-    else openItem(itemId, ITEM_TABS.decisions);
-  };
   const itemOf = useCallback((decision: ProjectDecision) => {
     const itemId = itemOfDecision.get(decision.id);
     return itemId === undefined ? undefined : () => { openItem(itemId, ITEM_TABS.plan); };
@@ -198,21 +191,34 @@ export const ShiftPage = () => {
             trail={trail}
             status={<StandingBadge shift={data} />}
           />
-          <PausedActions shift={data} onArchive={() => { setArchiving(shiftId); }} onDelete={() => { deleting.ask(data); }} />
+          <ClosingActions shift={data} onArchive={() => { setArchiving(shiftId); }} onDelete={() => { deleting.ask(data); }} />
           <NamedRecordGone letGo={letGo} />
           <FloorButton onClick={() => void navigate(floorPath)} />
+          {/* What holds the shift until the person acts, before what it has done so far. */}
+          <div className={layout.needs}>
+            <DamagedShift projectId={projectId} shift={data} />
+            <DesertedShift shift={data} />
+            {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
+            <StoppingShift projectId={projectId} shift={data} />
+            <PausedShift projectId={projectId} shift={data} />
+            <EvidenceMissing shift={data} />
+            <EndFirst projectId={projectId} shift={data} work={work} />
+            <WaitingChanges shift={data} projectId={projectId} />
+          </div>
           <ShiftHero projectId={projectId} shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
-            {/* What holds the shift until the person acts. */}
-            <div className={layout.needs}>
-              <DamagedShift projectId={projectId} shift={data} />
-              <DesertedShift shift={data} />
-              {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
-              <StoppingShift projectId={projectId} shift={data} />
-              <PausedShift projectId={projectId} shift={data} />
-              <EvidenceMissing shift={data} />
-              <WaitingChanges shift={data} projectId={projectId} />
-            </div>
+            {/* What a person can say to the shift or reads first, before its lists, which can be long. */}
+            <FormsGoWith value={GONE_WITH.page}>
+              <aside className={layout.first}>
+                <BroughtBack shift={data} />
+                <Deadline shift={data} />
+                {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
+                {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
+                {data.place !== SHIFT_PLACES.filed && <RunningNow projectId={projectId} shift={data} />}
+                {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
+                {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={openReceipt} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              </aside>
+            </FormsGoWith>
             <Stack gap="lg" className={layout.main}>
               <SectionBar label={plainWords(data.title)} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value], open: openIn[value] }))}>
                 <ShiftSectionView
@@ -226,24 +232,17 @@ export const ShiftPage = () => {
                   onOpenItem={openItem}
                   onOpenReceipt={openReceipt}
                   onOpenLog={setLog}
-                  onOpenDecision={showDecision}
+                  onOpenDecision={openDecision}
                   onFullDecision={openDecisionFull}
                 />
               </SectionBar>
             </Stack>
             <FormsGoWith value={GONE_WITH.page}>
               <aside className={layout.aside}>
-                <BroughtBack shift={data} />
-                <Deadline shift={data} />
-                {/* What a person can say to a running shift stands before what it has done so far; once it is over, what it did comes first. */}
-                {!over && <ShiftActions shift={data} projectId={projectId} work={work} />}
-                {data.place !== SHIFT_PLACES.filed && <RunningNow projectId={projectId} shift={data} />}
-                {/* Nothing to review, no review; one whose list was opened stays, so the focus can return to it once its last card is gone. */}
-                {(data.review.findings.length > 0 || data.review.first.length > 0 || listedHere !== null) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={openReceipt} onList={(kind) => { setListed({ shiftId, kind }); }} />}
                 {over && <ShiftActions shift={data} projectId={projectId} work={work} />}
                 <CarriedWork projectId={projectId} carried={data.carried} />
                 {data.place === SHIFT_PLACES.filed && <StayedWorktrees projectId={projectId} shiftIds={[data.id]} />}
-                <ArchiveShift projectId={projectId} shift={data} work={work} asking={archiving === data.id} onAsking={(asking) => { setArchiving(asking ? data.id : null); }} />
+                <ArchiveShift projectId={projectId} shift={data} asking={archiving === data.id} onAsking={(asking) => { setArchiving(asking ? data.id : null); }} />
                 <PauseHistory history={data.history} />
               </aside>
             </FormsGoWith>

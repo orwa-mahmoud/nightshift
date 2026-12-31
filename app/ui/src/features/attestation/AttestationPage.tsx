@@ -137,6 +137,7 @@ const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
         {verification.isFetching && <Loader size="xs" role="status" aria-label={tCommon("states.loading")} />}
       </Group>
       <Alerts projectId={projectId} others={data?.actions ?? []} onDispute={setDisputing} />
+      <KeysSection projectId={projectId} />
       <QueryState isPending={verification.isPending} error={verification.error} hasData={data !== undefined} onRetry={() => void verification.refetch()}>
         {data !== undefined && (
           <>
@@ -145,7 +146,6 @@ const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
           </>
         )}
       </QueryState>
-      <KeysSection projectId={projectId} />
       <DisputeForm projectId={projectId} action={disputing} onClose={() => { setDisputing(null); }} />
     </Stack>
   );

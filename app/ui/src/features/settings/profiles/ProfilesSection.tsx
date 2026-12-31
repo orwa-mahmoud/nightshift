@@ -73,6 +73,23 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
   };
   return (
     <Stack gap="md">
+      <Section>
+        <Stack gap="md" data-setting>
+          <Text size="sm" c="dimmed">
+            {t("profiles.hint")}
+          </Text>
+          <form onSubmit={(event) => { event.preventDefault(); if (key !== "" && !isTaken) make(); }}>
+            <Group align="flex-end" gap="sm" wrap="wrap">
+              <TextInput ref={nameField} label={t("profiles.newName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={change.isPending} error={isTaken ? t("profiles.taken") : undefined} dir="auto" />
+              <Select w={260} maw="100%" label={t("profiles.startFrom")} data={[{ value: EMPTY, label: t("profiles.empty") }, ...entries.map((entry) => ({ value: entry.key, label: entry.title }))]} value={source?.key ?? EMPTY} onChange={(value) => { setFrom(value ?? EMPTY); }} allowDeselect={false} />
+              <Button type="submit" disabled={key === "" || isTaken} loading={change.isPending}>
+                {t("profiles.make")}
+              </Button>
+            </Group>
+          </form>
+          <Refusal error={change.error} />
+        </Stack>
+      </Section>
       <Problems problems={problems} onOpen={setEditing} />
       {anyHidden && <Switch size="sm" label={tCatalogs("filter.hidden")} checked={showHidden} onChange={(event) => { setShowHidden(event.currentTarget.checked); }} />}
       {shown.map((entry) => (
@@ -90,16 +107,6 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
           }}
         />
       ))}
-      <form onSubmit={(event) => { event.preventDefault(); if (key !== "" && !isTaken) make(); }}>
-        <Group align="flex-end" gap="sm" wrap="wrap">
-          <TextInput ref={nameField} label={t("profiles.newName")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} readOnly={change.isPending} error={isTaken ? t("profiles.taken") : undefined} dir="auto" />
-          <Select w={260} maw="100%" label={t("profiles.startFrom")} data={[{ value: EMPTY, label: t("profiles.empty") }, ...entries.map((entry) => ({ value: entry.key, label: entry.title }))]} value={source?.key ?? EMPTY} onChange={(value) => { setFrom(value ?? EMPTY); }} allowDeselect={false} />
-          <Button type="submit" disabled={key === "" || isTaken} loading={change.isPending}>
-            {t("profiles.make")}
-          </Button>
-        </Group>
-      </form>
-      <Refusal error={change.error} />
       {editing !== null && <ProfileDialog profileKey={editing} catalog={catalog} catalogs={catalogs} projects={projects} onChange={(run) => { change.mutate(run); }} onClose={() => { setEditing(null); }} />}
     </Stack>
   );
@@ -120,15 +127,10 @@ export const ProfilesSection = () => {
   const found = useFound(t("groups.profiles.name"), t("groups.profiles.about"), ...(profiles?.entries ?? []).flatMap((entry) => [entry.title, entry.description]));
   if (!found) return null;
   return (
-    <Section>
-      <Stack gap="md" data-testid="profiles-section" data-setting>
-        <Text size="sm" c="dimmed">
-          {t("profiles.hint")}
-        </Text>
-        <QueryState isPending={catalogs.isPending || uses.isPending} error={catalogs.error ?? uses.error} hasData={catalogs.data !== undefined && uses.data !== undefined} onRetry={() => { void catalogs.refetch(); void uses.refetch(); }}>
-          {profiles !== undefined && <Profiles catalog={profiles} catalogs={all} projects={(uses.data?.projects ?? []).map((project) => ({ ...project, name: projectNames.get(project.id) ?? project.name }))} />}
-        </QueryState>
-      </Stack>
-    </Section>
+    <Stack gap="md" data-testid="profiles-section">
+      <QueryState isPending={catalogs.isPending || uses.isPending} error={catalogs.error ?? uses.error} hasData={catalogs.data !== undefined && uses.data !== undefined} onRetry={() => { void catalogs.refetch(); void uses.refetch(); }}>
+        {profiles !== undefined && <Profiles catalog={profiles} catalogs={all} projects={(uses.data?.projects ?? []).map((project) => ({ ...project, name: projectNames.get(project.id) ?? project.name }))} />}
+      </QueryState>
+    </Stack>
   );
 };

@@ -1,5 +1,6 @@
 import { type Catalog, PROFILE_REVIEW_KINDS, type ProfileReview, type ProfileReviewTarget } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
+import { ListRow } from "../ui/listed";
 import { Button, Checkbox, Stack, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { useCatalogs } from "@shared/catalogs/api";
@@ -34,7 +35,7 @@ const Target = ({ target, project, catalogs, checked, onChange }: Readonly<{ tar
   const said = useFactSaid(catalogs, (key) => key);
   const value = (name: string, held: string) => (held === "" ? <span className={classes.none}>{t("profileReview.asProject")}</span> : said(name, held));
   return (
-    <div className={classes.target} data-testid="review-target" data-kind={target.kind}>
+    <ListRow testId="review-target" gap={8} data-kind={target.kind}>
       <Checkbox label={<bdi>{target.title}</bdi>} description={project} checked={checked} onChange={(event) => { onChange(event.currentTarget.checked); }} />
       <dl className={classes.changes}>
         {target.changes.map(({ name, now, after }) => (
@@ -53,7 +54,7 @@ const Target = ({ target, project, catalogs, checked, onChange }: Readonly<{ tar
           {t("profileReview.kept", { names: format.names(target.kept.map(nameOf)) })}
         </Text>
       )}
-    </div>
+    </ListRow>
   );
 };
 

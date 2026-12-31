@@ -1,11 +1,3 @@
-.target {
-  display: grid;
-  gap: 8px;
-  padding: var(--mantine-spacing-sm);
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-md);
-}
-
 .changes {
   display: grid;
   gap: 6px;

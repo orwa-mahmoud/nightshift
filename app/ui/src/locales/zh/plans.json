@@ -1141,6 +1141,10 @@
         "recordComputerUse": {
           "name": "记录电脑占用",
           "hint": "内存、处理器、磁盘和工作中的智能体，显示在班次页面上。关：不记录任何内容。"
+        },
+        "freshSessionAboveTokens": {
+          "name": "超过多少令牌时建议新对话",
+          "hint": "你开始班次所在的对话超过这个令牌数时，会建议你在新对话中开始。"
         }
       },
       "baselineGates": {

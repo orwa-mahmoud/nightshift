@@ -1,0 +1,21 @@
+.held {
+  position: sticky;
+  inset-block-end: var(--dock-room, 0px);
+  z-index: 1;
+  border-radius: var(--mantine-radius-default);
+  background: var(--mantine-color-body);
+}
+
+/* A row of buttons on its own small panel brings its own background and is as wide as they are. */
+.held:has([data-testid="picked"]) {
+  align-self: flex-end;
+  max-width: 100%;
+  background: none;
+}
+
+/* On a phone the assistant's round button stands above the dock, over the end of the row. */
+@media (max-width: 600px) {
+  .held {
+    inset-block-end: calc(var(--dock-room, 0px) + 60px);
+  }
+}

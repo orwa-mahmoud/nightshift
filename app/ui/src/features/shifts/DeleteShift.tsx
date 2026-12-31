@@ -3,7 +3,7 @@ import type { ShiftDeletePreview, ShiftLeaves, ShiftSummary } from "@contracts/s
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
 import { toggled } from "@core/lists";
-import { Alert, Button, Checkbox, Divider, List, Stack, Text } from "@mantine/core";
+import { Alert, Button, Checkbox, List, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -183,10 +183,16 @@ export const AskToDelete = ({ projectId, shift, preview, onClose, onDeleted, onR
           </Stack>
         )}
         <WhatStays preview={preview} ticked={ticked} />
-        <Divider />
-        <Text size="sm" fw={600}>{tCommon("confirm.irreversible")}</Text>
-        <TypedName label={t("deleting.confirm", { name })} value={typed} onChange={setTyped} />
-        <DialogFooter note={error !== null && <StateView state={{ kind: "failed", message: error }} />}>
+        <DialogFooter
+          note={(
+            <>
+              {/* What turns the button on stays beside it, however long the lists above are. */}
+              <Text size="sm" fw={600}>{tCommon("confirm.irreversible")}</Text>
+              <TypedName label={t("deleting.confirm", { name })} value={typed} onChange={setTyped} />
+              {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+            </>
+          )}
+        >
           <Button variant="default" onClick={onClose}>{tCommon("actions.cancel")}</Button>
           <Button type="submit" color="red" loading={busy !== null} disabled={!isReady}>{t("deleting.label")}</Button>
         </DialogFooter>

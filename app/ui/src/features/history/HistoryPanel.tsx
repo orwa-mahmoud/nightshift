@@ -34,8 +34,8 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
               }}
             />
           )}
-          <DeliverySummaries projectId={projectId} summaries={data.summaries} />
           <CondensedSubjects projectId={projectId} history={data} />
+          <DeliverySummaries projectId={projectId} summaries={data.summaries} />
         </Stack>
       )}
     </QueryState>

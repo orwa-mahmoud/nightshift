@@ -8,7 +8,7 @@ import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { lineCell, momentCell, nameCell } from "@shared/table/cells";
+import { momentCell, nameCell, wordsCell } from "@shared/table/cells";
 import { numberedTitle } from "@shared/records/receipt-label";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useMemo } from "react";
@@ -32,6 +32,7 @@ import classes from "./shift.module.css";
 
 /** The least room who worked an item takes, and what it used, in pixels: each goes on over a second line rather than widen the table. */
 const WHO_WIDTH = 110;
+const TIME_WIDTH = 90;
 const USAGE_WIDTH = 60;
 
 /** One agent on an item, as a small chip in its model's colour. */
@@ -153,7 +154,8 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         header: t("listColumns.time"),
         sortable: true,
         sortValue: (row) => row.seconds ?? null,
-        accessor: lineCell((row: ItemRow) => row.time),
+        // Time counted with another item is a sentence that names it, so it takes two lines at most; its window has it whole.
+        accessor: wordsCell((row: ItemRow) => row.time, TIME_WIDTH),
       },
       { key: "usage", align: "end", header: t("listColumns.usage"), sortable: true, sortValue: (row) => row.tokens ?? null, accessor: nameCell((row: ItemRow) => (row.tokens === undefined ? "" : t("receiptCard.usage", { tokens: format.compact(row.tokens) })), USAGE_WIDTH) },
       ...(canMarkItems(shift) || canChangeList(shift) ? [{ key: "actions", header: tCommon("columns.actions"), accessor: actionsCell(projectId, shift, work) }] : []),
@@ -163,6 +165,8 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
   if (shift.items.length === 0) return <Stack gap="sm"><StateView state={{ kind: "empty", message: t("noItems") }} /><AddItem projectId={projectId} shift={shift} /></Stack>;
   return (
     <Stack gap="sm">
+      {/* Above the list: under it, a long list hides it. */}
+      <AddItem projectId={projectId} shift={shift} />
       <CatalogTable<ItemRow>
         tableId={`shift-items-${shift.id}`}
         label={t("sections.items")}
@@ -175,7 +179,6 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         layout={layout}
         onLayout={onLayout}
       />
-      <AddItem projectId={projectId} shift={shift} />
     </Stack>
   );
 };

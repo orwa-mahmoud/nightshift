@@ -1,6 +1,7 @@
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Inset } from "@shared/ui/Inset";
+import { Anchor, Badge, Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineRuns, InlineText } from "@shared/markdown/InlineText";
@@ -81,9 +82,9 @@ const Answered = ({ decision, onAnswered, form }: Readonly<{ decision: ProjectDe
         <Stack gap="xs" data-testid="earlier-answers">
           <Text size="xs" c="dimmed">{t("change.earlier")}</Text>
           {earlier.map((said, index) => (
-            <Paper key={`${String(earlier.length - index)}-${said}`} withBorder radius="md" p="sm">
+            <Inset key={`${String(earlier.length - index)}-${said}`}>
               <Blocks blocks={parseBlocks(said)} context={links} />
-            </Paper>
+            </Inset>
           ))}
         </Stack>
       )}
@@ -223,11 +224,11 @@ export const DecisionView = ({ decision, onAnswered, form, onOpenItem }: Readonl
         <RecordPart title={t(decision.made === true ? "card.reasons" : "card.options")} part="options">
           <SimpleGrid cols={{ base: 1, sm: parts.options.length > 1 ? 2 : 1 }} spacing="sm">
             {parts.options.map((option) => (
-              <Paper key={option.label} withBorder radius="md" p="sm" data-testid="decision-option">
+              <Inset key={option.label} data-testid="decision-option">
                 <Fact label={option.label}>
                   <InlineRuns inline={option.text} context={links} />
                 </Fact>
-              </Paper>
+              </Inset>
             ))}
           </SimpleGrid>
         </RecordPart>
