@@ -6,12 +6,17 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { ModelsSection } from "./ModelsSection";
 
+/** Enough models for a connection's list to have a search. */
+const FAST = Array.from({ length: 10 }, (_, at) => `fast-${String(at)}`);
+const SLOW = Array.from({ length: 10 }, (_, at) => `slow-${String(at)}`);
+
 const CLAUDE = agentOf("claude", [], {
   title: "Claude Code",
   listsModels: true,
   connections: [
     connectionOf("sign-in", { label: "Subscription", models: [modelOf("opus"), modelOf("sonnet", { alias: "Everyday" }), modelOf("haiku"), modelOf("retired", { origin: "configured" })] }),
     connectionOf("work", { label: "Work", models: [modelOf("opus")] }),
+    connectionOf("many", { label: "Many", models: [...FAST, ...SLOW].map((id) => modelOf(id)) }),
   ],
 });
 
@@ -110,6 +115,30 @@ describe("the models in Settings", () => {
     fireEvent.click(within(signIn).getByRole("switch", { name: "Show opus in lists" }));
     await waitFor(() => { expect(sent).toHaveLength(2); });
     expect(sent[1]).toEqual({ models: { connections: { "claude/sign-in": { hidden: ["haiku", "opus"] } } } });
+  });
+
+  it("turns every model off at once, then lists the one turned back on first", async () => {
+    const sent = serve(NONE);
+    renderWithProviders(<ModelsSection />);
+    const signIn = await connection("claude/sign-in");
+    fireEvent.click(within(signIn).getByRole("switch", { name: "Show all of these in lists" }));
+    await waitFor(() => { expect(sent[0]).toEqual({ models: { connections: { "claude/sign-in": { hidden: ["opus", "sonnet", "haiku", "retired"] } } } }); });
+    fireEvent.click(await within(signIn).findByRole("switch", { name: "Show haiku in lists", checked: false }));
+    await waitFor(() => { expect(sent[1]).toEqual({ models: { connections: { "claude/sign-in": { hidden: ["opus", "sonnet", "retired"] } } } }); });
+    await waitFor(() => { expect(rows(signIn)).toEqual(["haiku", "opus", "sonnet", "retired"]); });
+    // On again for all of them, from a part of them.
+    fireEvent.click(within(signIn).getByRole("switch", { name: "Show all of these in lists" }));
+    await waitFor(() => { expect(sent[2]).toEqual({ models: { connections: { "claude/sign-in": { hidden: [] } } } }); });
+  });
+
+  it("switches only the models a search found, and leaves the others as they are", async () => {
+    const sent = serve({ ...NONE, connections: { "claude/many": { order: [], hidden: [], disabled: ["fast-1"] } } });
+    renderWithProviders(<ModelsSection />);
+    const many = await connection("claude/many");
+    fireEvent.change(within(many).getByRole("searchbox"), { target: { value: "slow" } });
+    expect(rows(many)).toEqual(SLOW);
+    fireEvent.click(within(many).getByRole("switch", { name: "Make all of these available for new choices" }));
+    await waitFor(() => { expect(sent[0]).toEqual({ models: { connections: { "claude/many": { disabled: ["fast-1", ...SLOW] } } } }); });
   });
 
   it("keeps a model hidden in another tab when this one hides the next", async () => {

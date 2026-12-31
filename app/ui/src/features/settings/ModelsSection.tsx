@@ -2,8 +2,8 @@ import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import type { ModelPreferences } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { sameList, toggled } from "@core/lists";
-import { ActionIcon, Anchor, Button, Group, Select, Stack, Switch, Text, UnstyledButton } from "@mantine/core";
+import { sameList, without } from "@core/lists";
+import { ActionIcon, Anchor, Button, Divider, Group, Select, Stack, Switch, Text, UnstyledButton } from "@mantine/core";
 import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, standingOf } from "@shared/agents/model-choices";
 import { familiesOf } from "@shared/agents/model-families";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
@@ -86,9 +86,28 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
     if (sameList(moved(ids, id, to), ids)) return;
     save((now) => orderPatch(scope, key, moved(ordered(connection.models, now, key, context).map((model) => model.id), id, to)));
   };
-  const switchModel = (list: "hidden" | "disabled", id: string, on: boolean) => {
-    save((now) => ({ connections: { [key]: { [list]: toggled(choicesOf(now, key)[list], id, on) } } }));
+  const switchModels = (list: "hidden" | "disabled", ids: readonly string[], isOff: boolean) => {
+    save((now) => ({ connections: { [key]: { [list]: [...without(choicesOf(now, key)[list], ids), ...(isOff ? ids : [])] } } }));
   };
+  /** The two switches of the models `ids`: on when every one of them is. */
+  const switches = (ids: readonly string[], names: { readonly show: string; readonly offer: string }) => (
+    <>
+      <Switch
+        size="xs"
+        label={t("models.shown")}
+        aria-label={names.show}
+        checked={!ids.some((id) => choices.hidden.includes(id))}
+        onChange={(event) => { switchModels("hidden", ids, !event.currentTarget.checked); }}
+      />
+      <Switch
+        size="xs"
+        label={t("models.offered")}
+        aria-label={names.offer}
+        checked={!ids.some((id) => choices.disabled.includes(id))}
+        onChange={(event) => { switchModels("disabled", ids, !event.currentTarget.checked); }}
+      />
+    </>
+  );
   /** One model among `beside`, the ones it is listed with: a step goes past the next of those, whatever is listed apart. */
   const row = ({ model, index }: Listed, at: number, beside: readonly Listed[]) => {
     const name = modelLabel(model);
@@ -141,26 +160,14 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
           <ActionIcon variant="subtle" color="gray" size="sm" disabled={at === beside.length - 1} aria-label={t("models.down", { model: name })} onClick={() => { place(model.id, beside[at + 1]?.index ?? index); }}>
             <IconArrowDown size={ICON} />
           </ActionIcon>
-          <Switch
-            size="xs"
-            label={t("models.shown")}
-            aria-label={t("models.showLabel", { model: name })}
-            checked={!choices.hidden.includes(model.id)}
-            onChange={(event) => { switchModel("hidden", model.id, !event.currentTarget.checked); }}
-          />
-          <Switch
-            size="xs"
-            label={t("models.offered")}
-            aria-label={t("models.offerLabel", { model: name })}
-            checked={!choices.disabled.includes(model.id)}
-            onChange={(event) => { switchModel("disabled", model.id, !event.currentTarget.checked); }}
-          />
+          {switches([model.id], { show: t("models.showLabel", { model: name }), offer: t("models.offerLabel", { model: name }) })}
         </Group>
       </Group>
     );
   };
   const listed = models.map((model, index) => ({ model, index })).filter(({ model }) => isFound(search, [modelLabel(model), model.id]));
   const inUse = ({ model }: Listed): boolean => standingOf(preferences, key, model.id) === MODEL_STANDINGS.shown;
+  const listedIds = listed.map(({ model }) => model.id);
   return (
     <ListRow testId="model-connection" gap="xs" data-connection={key}>
       <Group justify="space-between" gap="xs" wrap="wrap">
@@ -198,6 +205,22 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
             <Text size="sm" c="dimmed">
               {t("models.none")}
             </Text>
+          )}
+          {listed.length > 1 && (
+            <>
+              <Group gap="xs" justify="space-between" data-testid="models-all">
+                <Text size="sm" fw={600} style={{ flex: MODEL_NAME_ROOM, minWidth: 0 }}>
+                  {t(search.trim() === "" ? "models.all" : "models.allFound")}{" "}
+                  <Text span size="xs" c="dimmed" fw={400}>
+                    {t("models.on", { on: listed.filter(inUse).length, total: listed.length })}
+                  </Text>
+                </Text>
+                <Group gap="xs" wrap="nowrap">
+                  {switches(listedIds, { show: t("models.showAll"), offer: t("models.offerAll") })}
+                </Group>
+              </Group>
+              <Divider />
+            </>
           )}
           {/* The ones every picker lists come first, then the ones a person took off it. */}
           {listed.filter(inUse).map((each, at, beside) => row(each, at, beside))}
