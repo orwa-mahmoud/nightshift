@@ -767,7 +767,8 @@ fn notices(site: &Site) -> String {
 
 /// The notice for a stop-work order standing on a shift that has not ended, for the session that
 /// owns the shift or a worker holding its lease. Nothing for anyone else.
-fn stop_notice(site: &Site, session: &str, host: &str) -> String {
+#[must_use]
+pub fn stop_notice(site: &Site, session: &str, host: &str) -> String {
     let (Some(stop), Some(ended)) = (site.path("stop"), site.path("ended")) else {
         return String::new();
     };

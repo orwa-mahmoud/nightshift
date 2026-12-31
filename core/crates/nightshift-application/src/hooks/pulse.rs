@@ -273,7 +273,7 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
         ]
     };
     let notices = [
-        pulse::notices_for(site, session, hook.host),
+        due(hook, site, session),
         rearmed,
         moved,
         started_agent(hook, site),
@@ -294,6 +294,21 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
         crate::host::loop_guard::said(session);
     }
     Hook::say(&reply);
+}
+
+/// What the shift has to tell the conversation that made this call. It waits for the next call where the
+/// reply would not reach it: an event that ended no tool call, or a call of a subagent no agent names,
+/// which hears the stop-work order alone.
+fn due(hook: &Hook, site: &Site, session: &str) -> String {
+    if detached() || hook.input.tool.is_empty() {
+        return String::new();
+    }
+    let id = hook.input.agent_id.as_str();
+    if id.is_empty() || nightshift_domain::subagent::session(id) == session {
+        pulse::notices_for(site, session, hook.host)
+    } else {
+        pulse::stop_notice(site, session, hook.host)
+    }
 }
 
 /// What the coordinator is told when it started an agent from its own conversation that no record of
