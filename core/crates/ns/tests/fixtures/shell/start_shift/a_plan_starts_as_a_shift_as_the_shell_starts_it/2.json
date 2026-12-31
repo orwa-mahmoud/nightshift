@@ -259,6 +259,13 @@
       "root": 0,
       "dir": ".nightshift/plans/night-work/items",
       "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night-work-shift-2/runtime/contract-history.jsonl",
+      "bytes": {
+        "text": "{\"part\":\"contract\",\"text\":\"# Punch List — Night Work\\n\\n## Shift contract\\n\\nWork it.\"}\n{\"part\":\"gates\",\"text\":\"\"}\n"
+      }
     }
   ]
 }

@@ -37,6 +37,7 @@ catalog-tags	personal	owner	the owner's own folder	-	kept
 characters	temporary	core	the shift ends	punch-list	shift-ended
 clock-out-reminder	temporary	core	the shift ends	-	shift-ended
 computer-use	historical	core	filed with the shift by Archive	-	kept
+contract-history	historical	core	filed with the shift by Archive	punch-list	kept
 context-reset	temporary	core	the next session starts	-	shift-ended
 conversations	operational	core	kept while the records name its labels	-	kept
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended

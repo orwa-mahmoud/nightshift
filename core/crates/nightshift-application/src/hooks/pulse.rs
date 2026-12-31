@@ -9,6 +9,7 @@ use crate::checkout::worktree_cleanup;
 use crate::crew::agent_edits;
 use crate::crew::subagent_work;
 use crate::host::allowance;
+use crate::host::hardhat::Guard;
 use crate::host::hook_io;
 use crate::host::hosts;
 use crate::host::open_calls;
@@ -19,7 +20,9 @@ use crate::project::site::Site;
 use crate::project::state_dir;
 use crate::receipt::computer_use;
 use crate::shift::gate_usage;
+use crate::shift::list_history;
 use crate::system::process;
+use nightshift_domain::agent_line;
 
 use super::Hook;
 
@@ -109,10 +112,10 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     }
     super::note_copy(hook, &site);
-    let ran = ended_call(hook, &site);
+    let began = ended_call(hook, &site);
     match subagent(hook, &site) {
-        Caller::Session => tick(hook, &site, session, ran),
-        Caller::Agent(its) => tick(&its.0, &its.1, session, ran),
+        Caller::Session => tick(hook, &site, session, began),
+        Caller::Agent(its) => tick(&its.0, &its.1, session, began),
         Caller::Ended => {}
     }
     0
@@ -146,16 +149,16 @@ fn show_fresh_offer(hook: &Hook) {
     ));
 }
 
-/// Takes the tool call that ended off the record; whether it was on it. An event of no tool call,
+/// Takes the tool call that ended off the record; when it began, where it was on it. An event of no tool call,
 /// such as a thought, ends none.
-fn ended_call(hook: &Hook, site: &Site) -> bool {
+fn ended_call(hook: &Hook, site: &Site) -> Option<i64> {
     if hook.input.tool.is_empty() {
-        return false;
+        return None;
     }
     let (id, who) = super::call(hook);
     open_calls::end(site, id, who).unwrap_or_else(|e| {
         eprintln!("nightshift: the end of this call was not recorded: {e}");
-        false
+        None
     })
 }
 
@@ -239,10 +242,13 @@ fn subagent(hook: &Hook, site: &Site) -> Caller {
 }
 
 /// The pulse of the conversation `hook` names, for its run `site`. `draws` is the session whose
-/// allowance the work draws on, and `ran` whether the call that ended was on record.
-fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
+/// allowance the work draws on, and `began` when the call that ended began, where it was on record.
+fn tick(hook: &Hook, site: &Site, draws: &str, began: Option<i64>) {
     let session = hook.input.session_id.as_str();
-    report(pulse::emit(site, session, ran), "liveness pulse");
+    report(
+        pulse::emit(site, session, began.is_some()),
+        "liveness pulse",
+    );
     // The command that closed the item in hand is charged to it, so it is recorded before the marks
     // go on to the next. Any other is recorded after them, for the item they start or take up.
     let is_item_closed =
@@ -257,6 +263,7 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     let repeated = observe(hook, site, session);
     if site.is_live() && pulse::owner_ok(site, session) {
         agent_edits::note(site, hook.host, &hook.input);
+        note_list(hook, site, began);
         if let Err(why) = session_worktrees::note(site, hook.host, &hook.input) {
             eprintln!("nightshift: the worktree of this call was not recorded: {why}");
         }
@@ -294,6 +301,21 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
         crate::host::loop_guard::said(session);
     }
     Hook::say(&reply);
+}
+
+/// Records what changed in the shift's punch list by the end of this call, which began at `began`.
+fn note_list(hook: &Hook, site: &Site, began: Option<i64>) {
+    let (list, who) = match site.parent_shift() {
+        Some(parent) => (
+            site.for_shift(&parent),
+            agent_line::words(&site.selected_shift().unwrap_or_default()),
+        ),
+        None => (site.clone(), agent_line::COORDINATOR.to_owned()),
+    };
+    let guard = Guard::new(&list, &hook.input.cwd, hook.host);
+    if let Err(why) = list_history::note_call(&list, &guard, &hook.input, began, &who) {
+        eprintln!("nightshift: the change of the punch list was not recorded: {why}");
+    }
 }
 
 /// What the shift has to tell the conversation that made this call. It waits for the next call where the

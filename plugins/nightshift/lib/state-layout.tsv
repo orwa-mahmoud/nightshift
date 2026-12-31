@@ -271,6 +271,7 @@ clock-out-reminder	0	.clock-out-reminder	file
 clock-out-reminder	2	run/.clock-out-reminder	file
 clock-out-reminder	3	runs/*/run/.clock-out-reminder	file
 clock-out-reminder	4	shifts/*/runtime/.clock-out-reminder	file
+contract-history	4	shifts/*/runtime/contract-history.jsonl	file
 context-reset	0	.context-reset	file
 context-reset	2	run/.context-reset	file
 context-reset	3	runs/*/run/.context-reset	file

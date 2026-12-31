@@ -45,6 +45,7 @@ pub mod competition;
 pub mod competition_edit;
 pub mod computer_use;
 pub mod contract_given;
+pub mod contract_history;
 pub mod contract_words;
 pub mod conversation_size;
 pub mod council;

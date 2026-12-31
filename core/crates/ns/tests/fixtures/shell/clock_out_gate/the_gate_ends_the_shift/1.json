@@ -120,6 +120,13 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-armed",
       "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/contract-history.jsonl",
+      "bytes": {
+        "text": "{\"part\":\"contract\",\"text\":\"# Punch List — night\"}\n{\"part\":\"gates\",\"text\":\"\"}\n"
+      }
     }
   ]
 }

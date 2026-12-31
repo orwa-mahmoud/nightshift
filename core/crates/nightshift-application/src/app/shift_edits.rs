@@ -1,4 +1,4 @@
-//! One edit to the items of a shift that runs or is paused: the same add, change, move and remove
+//! One edit to the items, the contract or the gates of a shift that runs or is paused: the same edits
 //! a waiting plan takes, written on the list as it is now. A done item keeps its record.
 
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use nightshift_domain::plan_records::{self, Plan};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::ShiftState;
 
-use super::plan_edits::{self, catalog_parts, needed, parts, place, refusal, text};
+use super::plan_edits::{self, asked, item_of, needed, refusal, text, unchanged};
 use super::plans::{self, PlansError};
 use super::shift_actions::{self, StopOrder};
 use super::shifts::{self, Role, Shift};
@@ -23,7 +23,20 @@ use crate::shift::leaving;
 use crate::shift::list_history;
 use crate::system::lock::SHORT_WAIT;
 
-/// Makes the edit `body` names on the items of the shift `shift_id`, as `who` made it.
+/// The edits a shift takes.
+const OPS: [&str; 9] = [
+    "add",
+    "change",
+    "move",
+    "remove",
+    "opening",
+    "section",
+    "move-section",
+    "remove-section",
+    "gates",
+];
+
+/// Makes the edit `body` names on the items, the contract or the gates of the shift `shift_id`, as `who` made it.
 ///
 /// # Errors
 /// No such shift or item, the request is not one, the item is done, an agent works it and
@@ -39,13 +52,17 @@ pub fn edit(
         body,
         &[
             "op", "item", "title", "what", "verify", "evidence", "shows", "commit", "touches",
-            "budget", "limits", "receipt", "priority", "place", "revision", "takeOff",
+            "budget", "limits", "receipt", "priority", "place", "revision", "takeOff", "commands",
+            "heading", "text", "to",
         ],
     )?;
     let (shift, agents) = live(project, shift_id)?;
     let site = site_of(project, &shift)?;
     let file = list_file(project, &shift)?;
     let op = needed(f, "op")?;
+    if !OPS.contains(&op.as_str()) {
+        return Err(PlansError::Invalid);
+    }
     let taking = op == "remove" || op == "move";
     let take = flag(f, "takeOff");
     let mut coordinator = false;
@@ -225,7 +242,7 @@ fn live(project: &Path, shift_id: &str) -> Result<(Shift, Vec<Shift>), PlansErro
     match shift.standing() {
         ShiftState::Armed | ShiftState::Stopped => Ok((shift, agents)),
         _ => Err(PlansError::Refused(Some(
-            "This shift has ended. Its items stay as they are.".to_owned(),
+            "This shift has ended. Its contract, gates and items stay as they are.".to_owned(),
         ))),
     }
 }
@@ -261,67 +278,6 @@ fn assign_ids(site: &Site, file: &Path) -> Result<(), PlansError> {
     let next = punch::assign_ids(&markdown, &fresh);
     crate::shift::punch_file::change(file, &markdown, &next)
         .map_err(|e| PlansError::NotSaved(format!("{}: {e}", file.display())))
-}
-
-fn asked(
-    project: &Path,
-    f: &Map<String, Value>,
-    plan: &Plan,
-    now: &str,
-) -> Result<(Edit, Option<String>), PlansError> {
-    let written = |id: &str| plan_edit::item_written(now, id);
-    Ok(match needed(f, "op")?.as_str() {
-        "add" => {
-            let site = plans::site(project)?;
-            let id = crate::record::ids::fresh(&site, &punch::item_ids(now))
-                .ok_or(PlansError::Refused(None))?;
-            (
-                Edit::Add {
-                    id,
-                    title: needed(f, "title")?,
-                    parts: catalog_parts(project, parts(f)?, None)?,
-                    place: place(f)?,
-                },
-                None,
-            )
-        }
-        "change" => {
-            let id = plan_edits::item(f, plan)?;
-            let part = written(&id);
-            let had = plan.items.iter().find(|i| i.id.as_ref() == Some(&id));
-            (
-                Edit::Change {
-                    id,
-                    title: text(f, "title")?,
-                    parts: catalog_parts(project, parts(f)?, had)?,
-                },
-                part,
-            )
-        }
-        "move" => (
-            Edit::Move {
-                id: plan_edits::item(f, plan)?,
-                place: place(f)?.ok_or(PlansError::Invalid)?,
-            },
-            None,
-        ),
-        "remove" => {
-            let id = plan_edits::item(f, plan)?;
-            let part = written(&id);
-            (Edit::Remove { id }, part)
-        }
-        _ => return Err(PlansError::Invalid),
-    })
-}
-
-fn item_of(edit: &Edit) -> Option<String> {
-    match edit {
-        Edit::Add { id, .. }
-        | Edit::Change { id, .. }
-        | Edit::Move { id, .. }
-        | Edit::Remove { id } => Some(id.clone()),
-        _ => None,
-    }
 }
 
 fn ready(plan: &Plan, id: &str) -> Result<(), PlansError> {
@@ -402,7 +358,7 @@ pub fn take_off(
 fn holds_coordinator(project: &Path, shift: &Shift, agents: &[Shift], item: &str) -> bool {
     holders(project, shift, agents, item)
         .iter()
-        .any(|w| w == "the Coordinator")
+        .any(|w| w == agent_line::COORDINATOR)
 }
 
 /// Who works `item` of `shift` now: a running agent of that item, else the Coordinator when the
@@ -418,7 +374,7 @@ pub fn holders(project: &Path, shift: &Shift, agents: &[Shift], item: &str) -> V
                 .is_some_and(|site| agents::running(site, &a.live_name))
     });
     if shift.in_hand.iter().any(|i| i == item) && !held_by_agent {
-        who.push("the Coordinator".to_owned());
+        who.push(agent_line::COORDINATOR.to_owned());
     }
     for agent in agents.iter().filter(|a| a.item_id.as_deref() == Some(item)) {
         let running = site
@@ -433,14 +389,6 @@ pub fn holders(project: &Path, shift: &Shift, agents: &[Shift], item: &str) -> V
 
 fn flag(f: &Map<String, Value>, name: &str) -> bool {
     f.get(name).and_then(Value::as_bool).unwrap_or(false)
-}
-
-fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
-    let now = part.as_deref().map_or_default(plan_edits::revision);
-    match read_at {
-        Some(read_at) if read_at != now => Err(PlansError::Changed(part.unwrap_or_default())),
-        _ => Ok(()),
-    }
 }
 
 /// The parts the plan item template of the shift `folder` lists that the item form writes on

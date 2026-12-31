@@ -88,6 +88,17 @@ pub fn files(path: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// When a file of the list at `path` was last written, or an item's file last added or taken out, in
+/// seconds since 1970.
+#[must_use]
+pub fn written_at(path: &Path) -> Option<i64> {
+    files(path)
+        .into_iter()
+        .chain(has_item_files(path).then(|| items_folder(path)))
+        .filter_map(fs::written_at)
+        .max()
+}
+
 /// The file of each item of the list at `path`, in the order of the items; none for a list that is one
 /// file.
 #[must_use]
@@ -557,8 +568,9 @@ impl Change {
     fn parts_of(&mut self, now: &ListFiles, own: &OwnParts, was: &str, is: &str) -> Option<()> {
         let (words_were, own_was) = taken_apart(was);
         let (words_are, own_is) = taken_apart(is);
+        // Read back as `was` was, since the files keep no order of their lines about who works.
+        let (words, own) = taken_apart(&put_together(&now.contract, own));
         if words_were != words_are {
-            let (words, _) = taken_apart(&put_together(&now.contract, own));
             if nav::without(&words).trim_end() != nav::without(&words_were).trim_end() {
                 return None;
             }

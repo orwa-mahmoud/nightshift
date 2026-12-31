@@ -2,6 +2,7 @@
 
 pub mod active;
 pub mod closing;
+pub mod contract_history;
 pub mod control;
 pub mod deadline;
 pub mod doctor;

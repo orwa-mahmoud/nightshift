@@ -141,5 +141,6 @@ None is edited by hand, and those of a filed shift go with the filing.
 | `shifts/<shift>/runtime/.ended` | When the shift ended, and the archive folder claimed for it |
 | `shifts/<shift>/runtime/.pending-filing` | `archive.automatic` is on and this finished shift waits to be filed |
 | `shifts/<shift>/runtime/.list-start` | The punch list as it stood at the start. Written once; Archive files it with the shift. The page uses it to mark an item added after the start |
+| `shifts/<shift>/runtime/contract-history.jsonl` | The contract and the gates as the shift began with them, and after each change, with who made it and when. The runtime writes it; Archive files it with the shift |
 | `runtime/plan-room` | The open plan rooms, three lines for each planning conversation. Only the owner closes one |
 | Other names beginning with a dot in `runtime/` | Locks, counters and notices the runtime clears itself |

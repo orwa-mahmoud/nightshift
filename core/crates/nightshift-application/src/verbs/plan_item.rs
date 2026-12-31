@@ -24,6 +24,7 @@ use crate::project::state_dir::is_plain_file;
 use crate::project::workspace::{no_records, records_folder, workspace_root};
 use crate::shift::list_history;
 use crate::system::lock::SHORT_WAIT;
+use nightshift_domain::agent_line;
 use nightshift_domain::carry;
 use nightshift_domain::draft::Draft;
 use nightshift_domain::list_note::WentTo;
@@ -700,7 +701,7 @@ fn held_still(p: &Plans, a: &Args) -> Result<(), Die> {
     if who.is_empty() {
         return Ok(());
     }
-    if a.take_off && who.iter().all(|w| w == "the Coordinator") {
+    if a.take_off && who.iter().all(|w| w == agent_line::COORDINATOR) {
         return Ok(());
     }
     Err(hint(
@@ -721,7 +722,7 @@ fn coordinator_held(p: &Plans, a: &Args) -> Result<bool, Die> {
     Ok(
         crate::app::shift_edits::holders(p.site.workspace(), &shift, &agents, &a.id)
             .iter()
-            .any(|w| w == "the Coordinator"),
+            .any(|w| w == agent_line::COORDINATOR),
     )
 }
 

@@ -642,6 +642,6 @@ fn plan(site: &Site, a: &Args) -> Result<String, Die> {
         text = plan_edit::apply(&text, &Edit::Roles { set }).map_err(refused)?;
     }
     crate::shift::punch_file::change(&file, &before, &text)
-        .map_err(|_| die(1, "could not write the plan"))?;
+        .map_err(|e| die(1, format!("could not write the plan: {e}")))?;
     Ok(format!("ok plan {}\n{}", a.plan, plan_report(&text)))
 }

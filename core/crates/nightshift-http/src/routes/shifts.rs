@@ -13,7 +13,7 @@ use nightshift_application::app::contract::{
 use nightshift_application::app::shifts::{RecordError, Shift, Snags};
 use nightshift_application::app::verbs::VerbError;
 use nightshift_application::app::{
-    commands, health, projects, shift_actions, shift_edits, shifts, verbs,
+    commands, health, projects, shift_actions, shift_contract, shift_edits, shifts, verbs,
 };
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
@@ -273,6 +273,14 @@ fn detail(
         out["deadline"] = json!(utc_text(at));
     }
     out["profile"] = shifts::held_profile(project, shift);
+    // A history that cannot be read leaves the rest of the shift readable.
+    out["contractChanges"] = shift_contract::summary(shift).unwrap_or_else(|e| {
+        eprintln!(
+            "ns ui: the history of the contract of {} was not read: {e}",
+            shift.live_name
+        );
+        Value::Null
+    });
     out
 }
 
@@ -576,6 +584,23 @@ fn delete_preview(project_id: &str, shift_id: &str) -> Answer {
     }
 }
 
+/// The contract and the gates of a shift, with every change of them.
+fn contract(project_id: &str, shift_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let read = shifts::one(&project, shift_id).and_then(|(shift, _)| {
+        // What was changed by hand since the last look is noted first, so the history holds it.
+        note_list(&project, &shift);
+        shift_contract::whole(&project, &shift)
+    });
+    match read {
+        Ok(whole) => Answer::json(status("ok"), &whole),
+        Err(e) => record_error("reading a shift's contract", e),
+    }
+}
+
 /// The answer when `call` reads one of a shift's records; `None` when it is not one.
 fn read_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("SHIFT_PATHS", key), path);
@@ -593,6 +618,9 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = path_match(text("PROJECT_COMPUTER_USE_PATH"), path) {
         return Some(super::computer_use::project_answer(&h[0]));
+    }
+    if let Some(h) = at("contract") {
+        return Some(contract(&h[0], &h[1]));
     }
     if let Some(h) = at("worktreeChecks") {
         return Some(worktree_checks(&h[0], &h[1]));
@@ -672,7 +700,7 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     Some(message(&h[0], &h[1], call.body))
 }
 
-/// One edit of a running or paused shift's items; the answer is the shift as its page reads it.
+/// One edit of a running or paused shift's items, contract or gates; the answer is the shift as its page reads it.
 fn edit_items(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,

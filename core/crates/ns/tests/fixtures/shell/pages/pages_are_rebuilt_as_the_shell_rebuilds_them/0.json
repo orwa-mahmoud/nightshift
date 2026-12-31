@@ -157,6 +157,20 @@
       "bytes": {
         "text": "contract\t9f14c8be8b7b93ee9c07224076fdbbae84d43916ecdc20b6fb8314ec1c60f6f8\nitem\tcc33\t1. Only.\t- [ ] **1. Only.**\n"
       }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/a/runtime/contract-history.jsonl",
+      "bytes": {
+        "text": "{\"part\":\"contract\",\"text\":\"# Punch List — Alpha\\n\\nDate: 2026-12-10\"}\n{\"part\":\"gates\",\"text\":\"\"}\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/b/runtime/contract-history.jsonl",
+      "bytes": {
+        "text": "{\"part\":\"contract\",\"text\":\"# Punch List — Beta\\n\\nDate: 2026-12-11\"}\n{\"part\":\"gates\",\"text\":\"\"}\n"
+      }
     }
   ]
 }

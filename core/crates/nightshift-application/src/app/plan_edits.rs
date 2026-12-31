@@ -658,7 +658,7 @@ fn section_edit(
 }
 
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
-fn asked(
+pub(super) fn asked(
     project: &Path,
     f: &Map<String, Value>,
     plan: &Plan,
@@ -831,7 +831,7 @@ fn switch_json(mine: Option<bool>, project: Option<&str>, built_in: bool) -> Val
 /// Refuses an edit made from words that have changed since: `part` is how they read now, `None`
 /// while the plan has none, and `read_at` the revision the edit was made from, when it names one. An
 /// empty revision is that of a part the plan did not have.
-fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
+pub(super) fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
     let now = part.as_deref().map_or_default(revision);
     match read_at {
         Some(read_at) if read_at != now => Err(PlansError::Changed(part.unwrap_or_default())),
@@ -840,7 +840,7 @@ fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansE
 }
 
 /// The id of the one item an edit is about.
-fn item_of(edit: Edit) -> Option<String> {
+pub(super) fn item_of(edit: &Edit) -> Option<String> {
     match edit {
         Edit::Add { id, .. }
         | Edit::Change { id, .. }
@@ -856,7 +856,7 @@ fn item_of(edit: Edit) -> Option<String> {
         | Edit::Agent {
             line: Line::Role { item: Some(id), .. } | Line::Entry { item: Some(id), .. },
             ..
-        } => Some(id),
+        } => Some(id.clone()),
         _ => None,
     }
 }
@@ -944,7 +944,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         unchanged(text(f, "revision")?, part)?;
         only_words_there(body, &now.text)?;
         let next = plan_edit::apply(&now.text, &edit).map_err(refusal)?;
-        let item = item_of(edit);
+        let item = item_of(&edit);
         if next != now.text {
             super::plugin::found().map_err(PlansError::NoCopy)?;
             match NsPlans
@@ -998,14 +998,38 @@ fn team_json(project: &Path, key: &str, text: &str) -> Result<Value, PlansError>
     Ok(out)
 }
 
+/// The contract and the gates of a list, each part with what it is at.
+pub struct Words {
+    /// The text above the contract's first section.
+    pub opening: Value,
+    /// The contract's sections.
+    pub sections: Value,
+    /// The gates as they are written.
+    pub gates: Value,
+}
+
+impl Words {
+    #[must_use]
+    pub fn of(list: &str) -> Self {
+        let part = |heading: &str, text: &str| json!({ "heading": heading, "text": text, "revision": revision(text) });
+        Self {
+            opening: part("", &plan_edit::opening_text(list)),
+            sections: plan_edit::section_names(list)
+                .into_iter()
+                .map(|heading| {
+                    let words = plan_edit::words_text(list, &heading).unwrap_or_default();
+                    part(&heading, &words)
+                })
+                .collect(),
+            gates: part("", &own_parts::gates_of(list)),
+        }
+    }
+}
+
 /// What a plan's page shows beyond the plan's own fields.
 pub struct Extras {
-    /// The text above the contract's first section, with what it is at.
-    pub opening: Value,
-    /// The contract's sections, with what each is at.
-    pub sections: Value,
-    /// The gates as they are written, with what they are at.
-    pub gates: Value,
+    /// The contract and the gates.
+    pub words: Words,
     pub lacks: Value,
     /// How its shift would work.
     pub shift: Value,
@@ -1023,23 +1047,8 @@ pub struct Extras {
 /// The plan cannot be read.
 pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     let now = read(project, key)?;
-    let opening = plan_edit::opening_text(&now.text);
-    let gates = own_parts::gates_of(&now.text);
-    let sections: Value = plan_edit::section_names(&now.text)
-        .into_iter()
-        .map(|heading| {
-            let part = plan_edit::words_text(&now.text, &heading).unwrap_or_default();
-            json!({
-                "heading": heading,
-                "text": part,
-                "revision": revision(&part),
-            })
-        })
-        .collect();
     Ok(Extras {
-        opening: json!({ "heading": "", "text": opening, "revision": revision(&opening) }),
-        sections,
-        gates: json!({ "heading": "", "text": gates, "revision": revision(&gates) }),
+        words: Words::of(&now.text),
         lacks: lacks_json(&now.text),
         shift: shift_json(project, key, &now.text),
         team: team_json(project, key, &now.text)?,

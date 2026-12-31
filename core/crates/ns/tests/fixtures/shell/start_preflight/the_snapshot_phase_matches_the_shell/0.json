@@ -74,6 +74,13 @@
       "root": 0,
       "path": ".nightshift/shifts/night/items/02-two.md",
       "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/contract-history.jsonl",
+      "bytes": {
+        "text": "{\"part\":\"contract\",\"text\":\"# Punch List — night\\n\\n## Shift contract\\n\\nWork it.\"}\n{\"part\":\"gates\",\"text\":\"\"}\n"
+      }
     }
   ]
 }

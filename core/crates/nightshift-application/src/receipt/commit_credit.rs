@@ -5,6 +5,7 @@ use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 use std::path::Path;
 
+use nightshift_domain::agent_line;
 use nightshift_domain::competition::cell;
 
 use crate::checkout::checkouts;
@@ -126,7 +127,7 @@ pub fn write(site: &Site, receipt: &Path, agent: Option<&str>) -> std::io::Resul
         };
         for commit in made(&c.worktree.path, &range, &["--first-parent"]) {
             if !built(&commit.hash) {
-                row(&c.repository, &commit, "the Coordinator");
+                row(&c.repository, &commit, agent_line::COORDINATOR);
             }
         }
     }

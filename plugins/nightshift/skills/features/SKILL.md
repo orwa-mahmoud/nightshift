@@ -146,6 +146,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **contract-kept-in-mind** — The agent that works a shift, and each helper, is given the contract and the gates as
   text when its work begins and again after its conversation was compacted, and is told what changed when the person
   changes one. On Antigravity, which tells of no compaction, they come with each item. → `ns punch-list --help`
+- **contract-history** — Every change to a shift's contract and gates is kept with who made it, when, and the text
+  before and after; one made straight in the file says by hand. It is filed with the shift. A shift begun on an earlier
+  version has none. → kept in the shift's `runtime/contract-history.jsonl`
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
   chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
   commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.

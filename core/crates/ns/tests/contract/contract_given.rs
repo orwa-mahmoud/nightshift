@@ -1,5 +1,6 @@
 //! The agent of a shift is given its contract and gates as text: as its work begins, after its
-//! conversation was shortened, and what changed when the person changes one.
+//! conversation was shortened, and what changed when the person changes one. Every change is kept with
+//! the text before and after it.
 
 use std::path::Path;
 use std::process::Command;
@@ -139,4 +140,87 @@ fn cursor_gives_them_again_with_the_step_after_a_compaction() {
     let compact = json!({ "conversation_id": "s1", "session_id": "s1", "hook_event_name": "preCompact", "trigger": "auto", "workspace_roots": [f.project] });
     hook(&f, "cursor", "pre-compact", &compact);
     assert!(hook(&f, "cursor", "pulse", &call).contains("Ask Mina first."));
+}
+
+#[test]
+fn each_change_of_the_contract_and_the_gates_is_kept_with_its_author_time_and_both_texts() {
+    use nightshift_application::app::{shift_contract, shift_edits, shifts};
+    use nightshift_domain::calendar::{utc_epoch, utc_text};
+
+    let f = at_work("contract-history", "claude");
+    let read = || {
+        let (shift, _) = shifts::one(&f.project, "night").expect("the shift");
+        shift_contract::whole(&f.project, &shift).expect("its contract")
+    };
+    let note = || shift_edits::note_shift(&f.project, "night").expect("noted");
+    // The shift begins with the list as it is now.
+    for name in [".list-seen", ".list-start", "contract-history.jsonl"] {
+        std::fs::remove_file(
+            f.project
+                .join(".nightshift/shifts/night/runtime")
+                .join(name),
+        )
+        .expect("its record");
+    }
+    assert_eq!(read()["history"], json!(null));
+    note();
+    assert_eq!(read()["history"], json!({ "contract": [], "gates": [] }));
+
+    let (list, gates) = ["contract.md", "gates.md"]
+        .map(|name| f.project.join(".nightshift/shifts/night").join(name))
+        .into();
+    write(&f, "Ask Mina first.", "make all");
+    let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    std::fs::File::options()
+        .write(true)
+        .open(&gates)
+        .and_then(|file| file.set_modified(earlier))
+        .expect("the file's time");
+    // The agent reads the file the person changed: the change is still the person's.
+    step(
+        &f,
+        &json!({ "tool_name": "Read", "tool_input": { "file_path": gates } }),
+    );
+    let by_hand = read()["history"]["gates"][0].clone();
+    assert_eq!(by_hand["by"], "hand");
+    assert_eq!(by_hand["before"], "- `make check`");
+    assert_eq!(by_hand["after"], "- `make all`");
+    let made = utc_epoch(by_hand["at"].as_str().unwrap()).unwrap();
+    let now = utc_epoch(&utc_text(
+        std::time::UNIX_EPOCH
+            .elapsed()
+            .unwrap()
+            .as_secs()
+            .try_into()
+            .unwrap(),
+    ))
+    .unwrap();
+    assert!((590..700).contains(&(now - made)), "{by_hand}");
+
+    write(&f, "Ask Omar first.", "make all");
+    step(
+        &f,
+        &json!({ "tool_name": "Edit", "tool_input": { "file_path": list, "old_string": "Mina", "new_string": "Omar" } }),
+    );
+    let section = json!({ "op": "section", "heading": "House rules", "text": "Ask nobody." });
+    shift_edits::edit(&f.project, "night", &section, "Ada").expect("the edit is made");
+    let gates = json!({ "op": "gates", "text": "" });
+    shift_edits::edit(&f.project, "night", &gates, "Ada").expect("the edit is made");
+
+    let now = read();
+    let contract = now["history"]["contract"].as_array().unwrap();
+    assert_eq!(contract.len(), 2, "{now}");
+    assert_eq!(contract[0]["by"], "Ada");
+    assert_eq!(contract[1]["by"], "the Coordinator");
+    let says = |change: &serde_json::Value, side: &str, words: &str| {
+        change[side].as_str().unwrap().contains(words)
+    };
+    assert!(says(&contract[1], "before", "Ask Mina first."));
+    assert!(says(&contract[1], "after", "Ask Omar first."));
+    assert!(says(&contract[0], "before", "Ask Omar first."));
+    assert!(says(&contract[0], "after", "Ask nobody."));
+    let gates = &now["history"]["gates"];
+    assert_eq!(gates[0]["by"], "Ada");
+    assert_eq!(gates[0]["before"], "- `make all`");
+    assert_eq!(gates[0]["after"], "");
 }
