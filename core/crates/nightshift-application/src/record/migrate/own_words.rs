@@ -81,15 +81,9 @@ fn folder_of(contract: &str) -> Option<&str> {
 }
 
 impl Plan<'_> {
-    /// The steps that sort the contracts among the Markdown files the moves of `map` leave and those
-    /// `out` names as split. Each file a contract gives rise to is added to `made`, after the record it
-    /// comes from.
-    pub(super) fn own_words(
-        &self,
-        map: &Moves,
-        made: &mut Vec<(String, String)>,
-        out: &mut Vec<Record>,
-    ) -> Vec<Step> {
+    /// Each contract where the moves of `map` and the splits `out` names will have it, and the file that
+    /// holds it now.
+    fn contracts_after(&self, map: &Moves, out: &[Record]) -> Vec<(String, String)> {
         let split: Vec<&String> = out
             .iter()
             .filter_map(|r| match r {
@@ -97,7 +91,6 @@ impl Plan<'_> {
                 _ => None,
             })
             .collect();
-        // Each contract where it will be, and the file that holds it now.
         let mut lists: Vec<(String, String)> = Vec::new();
         super::walk(&self.ns, &self.ns, &mut |rel, is_file| {
             if !is_file || !is_md(rel) {
@@ -113,8 +106,20 @@ impl Plan<'_> {
             }
         });
         lists.sort_unstable();
+        lists
+    }
+
+    /// The steps that sort the contracts among the Markdown files the moves of `map` leave and those
+    /// `out` names as split. Each file a contract gives rise to is added to `made`, after the record it
+    /// comes from.
+    pub(super) fn own_words(
+        &self,
+        map: &Moves,
+        made: &mut Vec<(String, String)>,
+        out: &mut Vec<Record>,
+    ) -> Vec<Step> {
         let mut steps = Vec::new();
-        for (contract, rel) in lists {
+        for (contract, rel) in self.contracts_after(map, out) {
             match self.own_words_of(&contract, &rel) {
                 Ok(None) => {}
                 Ok(Some((words, again))) => {
@@ -182,6 +187,18 @@ pub(super) fn is_left(root: &Path, contract: &str) -> bool {
         })
 }
 
+/// Record the list at `path`, of the shift in `folder`, as it will read once its contract is `sorted`, so
+/// that sorting it is no change of what it asks.
+fn keep_view(disk: &Disk<'_>, path: &Path, folder: &str, sorted: &Sorted) -> io::Result<()> {
+    let seen = under(folder, LIST_SEEN);
+    let was = punch_file::read(path)?;
+    let is = composed(&own_files(&was, sorted.clone()));
+    if let Some(view) = list_history::rewritten(&disk.abs(&seen), &was, &is) {
+        disk.write(&seen, &view)?;
+    }
+    Ok(())
+}
+
 /// Sort the contract at `contract`. It is written last, once the files that take what it gives up stand.
 pub(super) fn take(disk: &Disk<'_>, contract: &str) -> io::Result<()> {
     let Some(text) = disk.text(contract)? else {
@@ -208,12 +225,7 @@ pub(super) fn take(disk: &Disk<'_>, contract: &str) -> io::Result<()> {
     let folder = folder_of(contract).unwrap_or_default();
     // First, while the contract still reads as it did: later nothing tells which words it had.
     if !has_team && !entry(&gates) {
-        let seen = under(folder, LIST_SEEN);
-        let was = punch_file::read(&path)?;
-        let is = composed(&own_files(&was, sorted.clone()));
-        if let Some(view) = list_history::rewritten(&disk.abs(&seen), &was, &is) {
-            disk.write(&seen, &view)?;
-        }
+        keep_view(disk, &path, folder, &sorted)?;
     }
     if !has_team && !sorted.own.team.is_empty() {
         disk.change(|| own_rules::set_team(&rules, &sorted.own.team))?;

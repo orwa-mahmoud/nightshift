@@ -606,6 +606,22 @@ impl Change {
         }
     }
 
+    /// Writes the text of each item that changed into its file, unless somebody changed one meanwhile.
+    fn write_items(&self, folder: &Path, now: &ListFiles) -> io::Result<Revised> {
+        for (name, text) in &self.texts {
+            let old = now.items.iter().find(|i| i.name == *name);
+            let old = old.map_or("", |i| &i.text);
+            match revise::revise(&folder.join(name), old.as_bytes(), Some(text.as_bytes())) {
+                Ok(Revised::Done) => {}
+                Ok(Revised::Changed) => return Ok(Revised::Changed),
+                // Somebody gave the item another place meanwhile.
+                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Revised::Changed),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(Revised::Done)
+    }
+
     fn make(self, path: &Path, now: &ListFiles) -> io::Result<Revised> {
         let folder = items_folder(path);
         if let Some(contract) = &self.contract {
@@ -625,17 +641,8 @@ impl Change {
             }
             own_rules::set_team(&own_rules::beside(path), team)?;
         }
-        for (name, text) in &self.texts {
-            let old = now.items.iter().find(|i| i.name == *name);
-            let old = old.map_or("", |i| &i.text);
-            let done = revise::revise(&folder.join(name), old.as_bytes(), Some(text.as_bytes()));
-            match done {
-                Ok(Revised::Done) => {}
-                Ok(Revised::Changed) => return Ok(Revised::Changed),
-                // Somebody gave the item another place meanwhile.
-                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Revised::Changed),
-                Err(e) => return Err(e),
-            }
+        if self.write_items(&folder, now)? == Revised::Changed {
+            return Ok(Revised::Changed);
         }
         let shaped = !(self.names.is_empty() && self.new.is_empty() && self.gone.is_empty());
         for name in &self.gone {

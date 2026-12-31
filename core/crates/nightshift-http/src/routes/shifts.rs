@@ -618,6 +618,15 @@ fn who_works(project_id: &str, shift_id: &str) -> Answer {
     }
 }
 
+/// A clip or an image of a shift's evidence.
+fn picture(project_id: &str, shift_id: &str, name: &str, range: Option<&str>) -> Answer {
+    if shifts::clip_type(name).is_some() {
+        clip(project_id, shift_id, name, range)
+    } else {
+        image(project_id, shift_id, name)
+    }
+}
+
 /// The answer when `call` reads one of a shift's records; `None` when it is not one.
 fn read_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("SHIFT_PATHS", key), path);
@@ -661,14 +670,9 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
         return Some(receipt(&h[0], &h[1], &h[2]));
     }
     if let Some(h) = at("image") {
-        return Some(if shifts::clip_type(&h[2]).is_some() {
-            clip(&h[0], &h[1], &h[2], call.range)
-        } else {
-            image(&h[0], &h[1], &h[2])
-        });
+        return Some(picture(&h[0], &h[1], &h[2], call.range));
     }
-    let h = at("recordFile")?;
-    Some(record_file(&h[0], &h[1]))
+    at("recordFile").map(|h| record_file(&h[0], &h[1]))
 }
 
 /// The answer when `call` changes a shift: a receipt's review, an item's chosen attempt, a stop,

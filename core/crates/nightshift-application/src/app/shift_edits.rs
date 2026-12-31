@@ -109,26 +109,11 @@ pub fn edit(
     }
     let taking = op == "remove" || op == "move";
     let take = flag(f, "takeOff");
-    let mut coordinator = false;
-    let mut taken_id = None;
-    if taking {
-        let held = site.hold(SHORT_WAIT).ok_or(PlansError::Refused(None))?;
-        assign_ids(&site, &file)?;
-        let now = read_list(&file)?;
-        let plan = plan_records::plan(&shift.live_name, &now, None);
-        let (edit, part) = asked(project, &site, f, &plan, &now)?;
-        if let Some(id) = item_of(&edit) {
-            ready(&plan, &id)?;
-            unchanged(text(f, "revision")?, part)?;
-            check_holders(project, &shift, &agents, &id, take)?;
-            coordinator = holds_coordinator(project, &shift, &agents, &id);
-            taken_id = Some(id.clone());
-            drop(held);
-            take_off(project, &shift, &agents, &id, take)?;
-        } else {
-            return Err(PlansError::Invalid);
-        }
-    }
+    let left_by_coordinator = if taking {
+        free_item(project, &site, &file, (&shift, &agents), f, take)?
+    } else {
+        None
+    };
     let _held = site.hold(SHORT_WAIT).ok_or(PlansError::Refused(None))?;
     assign_ids(&site, &file)?;
     let now = read_list(&file)?;
@@ -146,13 +131,36 @@ pub fn edit(
         crate::shift::punch_file::change(&file, &now, &next)
             .map_err(|e| PlansError::NotSaved(format!("{}: {e}", file.display())))?;
         list_history::note_as(&site, who, &[]).map_err(PlansError::NotSaved)?;
-        if take && coordinator {
-            if let Some(id) = taken_id {
-                crate::host::pulse::taken::keep(&site, &id, op == "remove");
-            }
+        if let Some(id) = left_by_coordinator.filter(|_| take) {
+            crate::host::pulse::taken::keep(&site, &id, op == "remove");
         }
     }
     Ok(item_of(&edit))
+}
+
+/// Takes whoever works the item `f` names off it, before the item leaves the list or its place.
+/// Answers the item when it was the Coordinator's.
+fn free_item(
+    project: &Path,
+    site: &Site,
+    file: &Path,
+    (shift, agents): (&Shift, &[Shift]),
+    f: &Map<String, Value>,
+    take: bool,
+) -> Result<Option<String>, PlansError> {
+    let held = site.hold(SHORT_WAIT).ok_or(PlansError::Refused(None))?;
+    assign_ids(site, file)?;
+    let now = read_list(file)?;
+    let plan = plan_records::plan(&shift.live_name, &now, None);
+    let (edit, part) = asked(project, site, f, &plan, &now)?;
+    let id = item_of(&edit).ok_or(PlansError::Invalid)?;
+    ready(&plan, &id)?;
+    unchanged(text(f, "revision")?, part)?;
+    check_holders(project, shift, agents, &id, take)?;
+    let is_coordinators = holds_coordinator(project, shift, agents, &id);
+    drop(held);
+    take_off(project, shift, agents, &id, take)?;
+    Ok(is_coordinators.then_some(id))
 }
 
 /// Moves one item of the shift to a draft, a waiting plan, or a new plan.

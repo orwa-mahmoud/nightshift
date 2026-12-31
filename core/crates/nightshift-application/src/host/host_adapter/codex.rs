@@ -323,10 +323,8 @@ fn access_args(agent: &str, git: &Path, recorded: Option<&str>, chosen: bool) ->
     while i < words.len() {
         match words[i] {
             "-s" if i + 1 < words.len() => {
-                if let Some(sandbox) = recorded {
+                if let Some(sandbox) = recorded.or((!chosen).then_some(words[i + 1])) {
                     args.extend(["-s".to_owned(), sandbox.to_owned()]);
-                } else if !chosen {
-                    args.extend(["-s".to_owned(), words[i + 1].to_owned()]);
                 }
                 i += 2;
             }

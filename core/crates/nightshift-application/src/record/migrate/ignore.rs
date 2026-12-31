@@ -475,13 +475,13 @@ fn by_list_files(
     let have: BTreeSet<&str> = text.lines().collect();
     for line in text.lines() {
         if let Some(gates) = gates_line(line).filter(|g| !have.contains(g.as_str())) {
-            for (new, keep) in [(line.to_owned(), false), (gates, true)] {
-                swaps.push(Swap {
+            swaps.extend(
+                [(line.to_owned(), false), (gates, true)].map(|(new, keep)| Swap {
                     old: line.to_owned(),
                     new,
                     keep,
-                });
-            }
+                }),
+            );
             continue;
         }
         let at = swaps.iter().position(|s| s.old == line);

@@ -123,84 +123,121 @@ enum Part {
     Gates,
 }
 
-/// What stands above the items in the one text, taken apart: the contract as its file has it, the
-/// gates, and who works the list. A line under `## Shift` that says nothing of who works stays with the
-/// contract, under that heading.
-#[must_use]
-pub fn taken_apart(above: &str) -> (String, OwnParts) {
-    let mut own = OwnParts::default();
-    let mut words: Vec<String> = Vec::new();
-    let mut gates: Vec<Vec<&str>> = Vec::new();
-    let mut part = Part::Contract;
-    // The heading of the section about the shift, until words follow it.
-    let mut waits: Option<String> = None;
-    let add = |own: &mut OwnParts, line: &str| {
+impl Part {
+    /// The part the section `name` opens.
+    fn under(name: &str) -> Self {
+        let is = |heading: &str| name.eq_ignore_ascii_case(heading);
+        if is(GATES) {
+            Self::Gates
+        } else if is(HEADING) || is(EARLIER_HEADING) {
+            Self::Team
+        } else {
+            Self::Contract
+        }
+    }
+}
+
+/// The one text above the items while it is taken apart, line by line.
+#[derive(Default)]
+struct Apart<'a> {
+    own: OwnParts,
+    words: Vec<String>,
+    /// The lines of each section of gates.
+    gates: Vec<Vec<&'a str>>,
+    /// The heading of the section about the shift, until words follow it.
+    waits: Option<&'a str>,
+}
+
+impl<'a> Apart<'a> {
+    /// Takes what `line` says of who works; `false` when it says nothing of it.
+    fn take_team(&mut self, line: &str) -> bool {
         let Some((name, said)) = team_line(line) else {
             return false;
         };
         if said.is_empty() {
             return true;
         }
-        match own.team.iter_mut().find(|(n, _)| n == name) {
+        match self.own.team.iter_mut().find(|(n, _)| n == name) {
             // Of two lines about a role the last one counts, and of two others the first.
             Some(there) if PLAN_FIELD.is_match(line) => there.1 = said,
             Some(_) => {}
-            None => own.team.push((name.to_owned(), said)),
+            None => self.own.team.push((name.to_owned(), said)),
         }
         true
-    };
-    for line in above.lines() {
-        if let Some(name) = heading(line).filter(|_| !is_words(line)) {
-            waits = None;
-            part = if name.eq_ignore_ascii_case(GATES) {
-                Part::Gates
-            } else if [HEADING, EARLIER_HEADING]
-                .iter()
-                .any(|h| name.eq_ignore_ascii_case(h))
-            {
-                waits = Some(line.to_owned());
-                Part::Team
-            } else {
-                Part::Contract
-            };
-            if part == Part::Gates {
-                gates.push(Vec::new());
-            }
-            if part != Part::Contract {
-                continue;
-            }
+    }
+
+    /// Opens the section `part` with its heading `line`.
+    fn open(&mut self, part: Part, line: &'a str) {
+        self.waits = (part == Part::Team).then_some(line);
+        match part {
+            Part::Gates => self.gates.push(Vec::new()),
+            Part::Team => {}
+            Part::Contract => self.words.push(line.to_owned()),
         }
+    }
+
+    /// Takes `line`, which stands in `part`.
+    fn take(&mut self, part: Part, line: &'a str) {
         match part {
             Part::Gates => {
-                if let Some(block) = gates.last_mut() {
+                if let Some(block) = self.gates.last_mut() {
                     block.push(line);
                 }
             }
-            Part::Team => {
-                if add(&mut own, line) || (waits.is_some() && line.trim().is_empty()) {
-                    continue;
-                }
-                if let Some(heading) = waits.take() {
-                    words.extend([heading, String::new()]);
-                }
-                words.push(line.to_owned());
-            }
+            Part::Team => self.take_of_shift(line),
             Part::Contract => {
                 // A list written earlier can name the roles of every item in any section.
                 if PLAN_FIELD.is_match(line) {
-                    add(&mut own, line);
+                    self.take_team(line);
                 }
-                words.push(line.to_owned());
+                self.words.push(line.to_owned());
             }
         }
     }
-    let mut gates: Vec<String> = gates.iter().map(|b| gates_read(&b.join("\n"))).collect();
-    if gates.iter().any(|block| !says_none(block)) {
-        gates.retain(|block| !says_none(block));
+
+    /// Takes `line` of the section about the shift: what says nothing of who works stays with the
+    /// contract, under that section's heading.
+    fn take_of_shift(&mut self, line: &str) {
+        if self.take_team(line) || (self.waits.is_some() && line.trim().is_empty()) {
+            return;
+        }
+        if let Some(heading) = self.waits.take() {
+            self.words.extend([heading.to_owned(), String::new()]);
+        }
+        self.words.push(line.to_owned());
     }
-    own.gates = gates.join("\n\n");
-    let words = unguarded(words.join("\n").trim_end());
-    (words + "\n", own)
+
+    fn done(mut self) -> (String, OwnParts) {
+        let mut gates: Vec<String> = self
+            .gates
+            .iter()
+            .map(|block| gates_read(&block.join("\n")))
+            .collect();
+        if gates.iter().any(|block| !says_none(block)) {
+            gates.retain(|block| !says_none(block));
+        }
+        self.own.gates = gates.join("\n\n");
+        let words = unguarded(self.words.join("\n").trim_end());
+        (words + "\n", self.own)
+    }
+}
+
+/// What stands above the items in the one text, taken apart: the contract as its file has it, the
+/// gates, and who works the list. A line under `## Shift` that says nothing of who works stays with the
+/// contract, under that heading.
+#[must_use]
+pub fn taken_apart(above: &str) -> (String, OwnParts) {
+    let mut apart = Apart::default();
+    let mut part = Part::Contract;
+    for line in above.lines() {
+        if let Some(name) = heading(line).filter(|_| !is_words(line)) {
+            part = Part::under(name);
+            apart.open(part, line);
+        } else {
+            apart.take(part, line);
+        }
+    }
+    apart.done()
 }
 
 /// Whether the gates `block` name nothing, whatever comments stand in it.
