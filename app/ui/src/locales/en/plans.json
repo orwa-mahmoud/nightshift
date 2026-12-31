@@ -737,7 +737,7 @@
     },
     "builders": {
       "label": "Builders",
-      "contract": "As the contract says",
+      "contract": "None, unless the contract allows them",
       "none": "None: the Coordinator builds",
       "some": "Up to so many at once",
       "count": "How many Builders at once",

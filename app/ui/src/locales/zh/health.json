@@ -381,7 +381,7 @@
       "deadlineDiffers": "在再次启动班次之前，让截止时间文件与策略一致。Doctor 两者都不会改。",
       "clockOutDue": "向 Nightshift 查询状态，或开始，让看守能为班次收班。",
       "doneNotEnded": "它的智能体会在下一步结束它。如果它的智能体已经不在，重新开始班次，它就会结束。",
-      "inheritsContract": "在规划下一个班次之前，检查 contract.md 的约定和检查。Archive 会归档已完成条目，但从不重置它们。",
+      "inheritsContract": "在规划下一个班次之前，检查它的约定和门禁。Archive 会归档已完成条目，但从不重置它们。",
       "stopPending": "运行 {{command}} --project {{path}} 立即停止；单独的 STOP 文件会等待下一次停止。不要手动删除 STOP。",
       "toldToStop": "无需任何操作。如要立即停止，请在班次页面上停止。",
       "stopLeftover": "需要时开始新班次即可；开始会清除旧的停工指令。",

@@ -162,12 +162,12 @@ is reached; a spent hard budget closes the item as stopped, `- [-]`, never as ti
 
 ## Agents
 
-You are the shift's **Coordinator**, and you work alone unless the contract allows
-other agents in so many words ("use at most one Builder", a `Builders` line among who works the shift) or
-asks for a review of each finished item. A **Builder** makes one item, a **Reviewer** examines
+You are the shift's **Coordinator**, and you work alone unless the plan allows
+other agents (a `Builders` line among who works the shift, or a contract that says so in words, such as "use at
+most one Builder") or asks for a review of each finished item. A **Builder** makes one item, a **Reviewer** examines
 finished work, and a **Judge** compares the candidates of a competition. Read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/agents.md` before the first item when the
-contract allows or asks for one, when an item has a `Builder:`, `Review:` or `Candidates:` line, and
+plan or its contract allows or asks for one, when an item has a `Builder:`, `Review:` or `Candidates:` line, and
 when your own prompt says you are one of them.
 
 You work too, beside the agents the plan allows: hand out first, then

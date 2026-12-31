@@ -46,7 +46,7 @@ left. A contract sentence that limits the hosts still holds. `start-agent` fills
 from those same lines and gives the agent its character and skills. `ns character list` shows how each
 agent of the list would work and what stands in its way.
 
-Use a host whose sign-in reads `unknown` only when the contract names it. One whose only model line is
+Use a host whose sign-in reads `unknown` only when the plan or its contract names it. One whose only model line is
 `model default` is started with no model. `ns hosts` lists the owner's own agent CLIs (`agents.custom`
 in the rules) after them: start one with `--custom <name>` in place of `--host`. It has no Nightshift
 hooks and no revival, so look at what it left: commit its edits on its branch when it could not.

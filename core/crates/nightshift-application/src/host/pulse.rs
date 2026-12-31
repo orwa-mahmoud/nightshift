@@ -552,7 +552,7 @@ fn start_line(site: &Site, label: &str) -> String {
     let agent_run = agents::is_agent(site);
     if !agent_run && hands_out(site) {
         strip_dot(&mut sections);
-        nightshift_domain::put!(sections, "; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says. {STARTS_AGENTS}");
+        nightshift_domain::put!(sections, "; the plan allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says. {STARTS_AGENTS}");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
