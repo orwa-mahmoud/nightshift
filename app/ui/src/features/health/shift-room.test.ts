@@ -2,7 +2,7 @@ import type { Freed, LeftWorktree, StorageGives, StorageTree } from "@contracts/
 import { describe, expect, it } from "vitest";
 import { freeableIn, roomByShift } from "./shift-room";
 
-const tree = (path: string, over: Partial<StorageTree> = {}): StorageTree => ({ path, bytes: 100, build: 60, shift: "Night", shiftId: "night", standing: "finished", ...over });
+const tree = (path: string, over: Partial<StorageTree> = {}): StorageTree => ({ path, bytes: 100, build: 60, clearing: false, shift: "Night", shiftId: "night", standing: "finished", ...over });
 const left = (path: string, over: Partial<LeftWorktree> = {}): LeftWorktree => ({ path, branch: "b", shift: "Night", shiftId: "night", archived: false, bytes: 100, stays: null, files: [], loss: null, ...over });
 
 const exactly = (bytes: number): Freed => ({ least: bytes, most: bytes });

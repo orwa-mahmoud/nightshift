@@ -431,8 +431,7 @@ pub fn clear_build(project: &Path, path: &Path) -> Result<Result<Cleared, Keep>,
     }
     let done = worktree_release::clear_build(project, &tree.record);
     if done.is_ok() {
-        project_disk::outdate(&site)
-            .map_err(|e| format!("the project's size could not be marked out of date: {e}"))?;
+        project_disk::build_cleared(&site, &tree)?;
     }
     Ok(done)
 }

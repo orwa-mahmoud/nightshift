@@ -22,7 +22,7 @@ const WIDE_KINDS: ReadonlySet<RuleSetting["kind"]> = new Set(["words", "picks", 
 /** More letters than a field beside the setting's words can show. */
 const LONG_TEXT = 60;
 /** Whether a setting holds a message, now or as it ships. */
-const isMessage = ({ kind, path, value, project, builtIn }: RuleSetting): boolean => kind === "text" && path === null && [value, project, builtIn].some((words) => textIn(words).length > LONG_TEXT);
+export const isMessage = ({ kind, path, value, project, builtIn }: RuleSetting): boolean => kind === "text" && path === null && [value, project, builtIn].some((words) => textIn(words).length > LONG_TEXT);
 export const isWide = (setting: RuleSetting): boolean => WIDE_KINDS.has(setting.kind) || isMessage(setting);
 
 /** A whole number, or none where the setting takes none. */

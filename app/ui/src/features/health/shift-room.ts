@@ -8,8 +8,11 @@ export interface ShiftRoom {
   readonly title: string;
   readonly shiftId: string | null;
   readonly standing: StorageStanding;
-  readonly folders: number;
+  /** The folder of each of its worktrees. */
+  readonly paths: readonly string[];
   readonly bytes: number;
+  /** Whether build output in one of them is being cleared now. */
+  readonly clearing: boolean;
   /** The worktrees whose build output can be cleared, and how much of it there is. */
   readonly clearable: readonly StorageTree[];
   readonly build: number;
@@ -48,8 +51,9 @@ const roomOf = (key: string, trees: readonly [StorageTree, ...StorageTree[]], le
     title: first.shift,
     shiftId: first.shiftId,
     standing: first.standing,
-    folders: trees.length,
+    paths: trees.map((tree) => tree.path),
     bytes: sum(trees.map((tree) => tree.bytes)),
+    clearing: trees.some((tree) => tree.clearing),
     clearable,
     build: sum(clearable.map((tree) => tree.build)),
     cleared: givenBack(gives, ({ path, build }) => build && builds.has(path)),

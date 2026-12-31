@@ -14,6 +14,7 @@ use super::branch::{branch_in_place, settings_in_place};
 use super::moving::DRY_RUN;
 use super::place::{list_in_place, until};
 use super::{ok, Run};
+use crate::verbs::fresh_offer::{self, Shown};
 use crate::verbs::fresh_session::{ChosenAgent, Measured};
 use crate::verbs::start_preflight;
 
@@ -25,10 +26,50 @@ const OWNER_CHOOSES: u8 = 3;
 /// yet where the shift starts. The conversation is the one of the host `ns` runs under, whichever
 /// host the shift is to work on.
 fn outgrown(r: &Run) -> Option<Measured> {
-    if r.o.background || r.o.no_offer {
+    if r.o.background || r.o.for_later || fresh_offer::revival() {
         return None;
     }
-    Measured::read(&hosts::env_host(), &r.as_started()).filter(Measured::is_above)
+    let host = hosts::env_host();
+    if stayed_here(r, &host) {
+        return None;
+    }
+    if r.o.no_offer && !holds_here(&host) {
+        return None;
+    }
+    Measured::read(&host, &r.as_started()).filter(Measured::is_above)
+}
+
+/// Whether this conversation's hooks hold the owner to the offer, so `--no-offer` counts only
+/// after they saw it.
+fn holds_here(host: &str) -> bool {
+    fresh_offer::holds(host)
+}
+
+/// Whether the owner already sent Start again in this conversation, so the start stays here.
+fn stayed_here(r: &Run, host: &str) -> bool {
+    if !holds_here(host) {
+        return false;
+    }
+    let Some(id) = fresh_offer::conversation_of(host) else {
+        return false;
+    };
+    fresh_offer::shown(&r.site, &id) == Shown::Stay
+}
+
+/// Refuses a start in a conversation that has the offer and has not stayed, when this host's
+/// hooks hold the owner to that offer.
+fn may_answer(r: &Run) -> Result<(), u8> {
+    let host = hosts::env_host();
+    if r.o.background || r.o.for_later || fresh_offer::revival() || !holds_here(&host) {
+        return Ok(());
+    }
+    let Some(id) = fresh_offer::conversation_of(&host) else {
+        return Ok(());
+    };
+    match fresh_offer::shown(&r.site, &id) {
+        Shown::Offered => Err(fresh_offer::refuse_until_stay()),
+        Shown::None | Shown::Stay => Ok(()),
+    }
 }
 
 /// Stops the start with the offer of a fresh session, and how this command takes each answer after
@@ -57,6 +98,20 @@ fn offered(
     };
     ok(&offer.to_string());
     ok(&format!("next {so_far}: {}", offer.answers()));
+    let host = hosts::env_host();
+    if holds_here(&host) {
+        if let Some(id) = fresh_offer::conversation_of(&host) {
+            let paste = fresh_offer::kept_paste(&r.site, &id).unwrap_or_else(|| {
+                let start = hosts::typed_skill(&host, "start");
+                if r.o.plan.is_empty() {
+                    format!("{start} {}", r.o.shift)
+                } else {
+                    format!("{start} {}", r.o.plan)
+                }
+            });
+            fresh_offer::record_offered(&r.site, &id, &paste);
+        }
+    }
     OWNER_CHOOSES
 }
 
@@ -106,6 +161,7 @@ pub(super) fn may_move(probe: &Run, unmoved: &Site, agent: Option<&ChosenAgent>)
     if probe.phase(DRY_RUN).is_none() {
         return Err(stays());
     }
+    may_answer(probe)?;
     let Some(size) = outgrown(probe) else {
         return Ok(());
     };
@@ -128,6 +184,7 @@ pub(super) fn may_move(probe: &Run, unmoved: &Site, agent: Option<&ChosenAgent>)
 /// open-ended work that would have no end, in the order the start meets them once it goes on. What
 /// else the preflight refuses is said by the phase that runs once the start goes on.
 pub(super) fn may_go_on(r: &Run, agent: Option<&ChosenAgent>) -> Result<(), u8> {
+    may_answer(r)?;
     let Some(size) = outgrown(r).filter(|_| r.may_start()) else {
         return Ok(());
     };

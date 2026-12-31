@@ -548,7 +548,7 @@ pub struct OneRequest<'a> {
 /// The CLI of `host`, and what it takes to answer one request.
 fn answers_one(host: &str) -> Result<(String, String), String> {
     let args = hosts::field(host, "ASK_ARGS").unwrap_or_default();
-    let cli = hosts::field(host, "BIN").unwrap_or_default();
+    let cli = crate::host::cli::of(host);
     if args.is_empty() || cli.is_empty() {
         return Err(format!(
             "{} answers no single request",
@@ -651,6 +651,33 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     agent(host)
 }
 
+/// When the kept list for the connection `body` names, or the default connection, does not name
+/// the model `body` names, ask that agent's CLI once more and answer with the agent as it then
+/// stands. A model the kept list already names is not asked for again.
+///
+/// # Errors
+/// No such agent or connection, or a model id that is not one.
+pub fn confirm_model(host: &str, body: &Value) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    let model = body["model"].as_str().unwrap_or_default();
+    if !nightshift_domain::worker_choice::name_ok(model) {
+        return Err(AgentError::Invalid(
+            refusal("modelId"),
+            format!("{model} is not a model id: one word, no spaces"),
+        ));
+    }
+    let config = config()?;
+    let named = body["connection"].as_str().filter(|id| !id.is_empty());
+    let connection = named.map_or_else(|| default_connection(host), str::to_owned);
+    connection_named(host, &connection, &config)?;
+    {
+        let slot = slot(host);
+        let _alone = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        host_registry::confirm_model(host, &connection, model);
+    }
+    agent(host)
+}
+
 /// The id of the account of `host` that `body` names, and what an environment gains to run on it;
 /// the host's own sign-in and nothing when it names none.
 fn account_in(host: &str, body: &Value) -> Result<(String, Vec<(String, String)>), AgentError> {
@@ -708,7 +735,7 @@ pub fn install_plugin(host: &str, body: &Value) -> Result<Value, AgentError> {
     let account = account.as_deref();
     let installed = crate::installed::installs::current_in(host, account).is_some();
     let commands = plugin_commands(host, installed);
-    let cli = hosts::field(host, "BIN").unwrap_or_default();
+    let cli = crate::host::cli::of(host);
     if commands.is_empty() || cli.is_empty() {
         return Err(AgentError::Invalid(
             refusal("pluginInstall"),
@@ -1080,6 +1107,22 @@ pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Va
     })
 }
 
+/// Name the program that is `host`'s CLI by its full path; `None` has it looked up on PATH again.
+///
+/// # Errors
+/// No such agent, a path that is no program of that agent, or a file that refuses.
+pub fn set_program(host: &str, path: Option<&str>) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    let path = path.map(str::trim).filter(|path| !path.is_empty());
+    if let Some(why) = path.and_then(|path| crate::host::cli::refused(host, Path::new(path))) {
+        return Err(AgentError::Invalid(refusal("program"), why));
+    }
+    change(host, |config| {
+        config.host_mut(host).program = path.map(str::to_owned);
+        Ok(())
+    })
+}
+
 /// Choose what a schedule that names no agent runs on; `None` leaves it to the agents installed.
 ///
 /// # Errors
@@ -1121,7 +1164,7 @@ pub fn schedule_default(fits: impl Fn(&str) -> bool, need: &str) -> Result<Seat,
         .into_iter()
         .find(|host| {
             fits(host)
-                && hosts::field(host, "BIN").is_some_and(|bin| crate::system::process::on_path(&bin).is_some())
+                && crate::host::cli::found(host).path.is_some()
         })
         .map(|host| Seat::legacy(host, None, None))
         .ok_or_else(|| {

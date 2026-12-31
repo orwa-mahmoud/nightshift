@@ -1,4 +1,4 @@
-import { SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH, type ShiftDetail } from "@contracts/shifts";
+import { type FindingKind, SHIFT_PLACES, SHIFT_STATES, SHIFT_WATCH, type ShiftDetail } from "@contracts/shifts";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
@@ -28,7 +28,6 @@ import { Deadline } from "./Deadline";
 import { DamagedShift } from "./DamagedShift";
 import { DesertedShift } from "./DesertedShift";
 import { EvidenceMissing } from "./EvidenceMissing";
-import type { FindingGroup } from "./findings";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
 import { RunningNow } from "./RunningNow";
@@ -122,7 +121,7 @@ export const ShiftPage = () => {
   const openItem = useCallback<OpensItem>((id, tab) => { openRecord({ kind: OPEN_KINDS.item, id, tab }); }, [openRecord]);
   const setLog = useCallback((log: LogRecord | null) => { setOpened({ shiftId, record: null, log }); }, [shiftId]);
   // The review list opened last; null until one is.
-  const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingGroup | null } | null>(null);
+  const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingKind | null } | null>(null);
   const listedHere = listed?.shiftId === shiftId ? listed : null;
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = shift.data?.receipts.map((receipt) => receipt.id) ?? [];

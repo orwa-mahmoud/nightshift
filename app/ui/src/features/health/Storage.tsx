@@ -5,7 +5,7 @@ import { isoOf } from "@core/time";
 import { Alert, Anchor, Badge, Button, ColorSwatch, Group, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { useClick } from "@shared/catalog/use-click";
+import { useClicksOn } from "@shared/catalog/use-clicks-on";
 import { givenBack, sumFreed } from "@shared/freed";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
@@ -146,15 +146,16 @@ const ArchiveSays = ({ room, keepsFolders }: Readonly<{ room: ShiftRoom; keepsFo
 };
 
 /** One shift whose worktrees take room: how much, and each thing that gives some of it back. */
-const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, onArchive, onClear, onRemove, freedBy }: Readonly<{
+const ShiftCard = ({ room, archivable, leaves, keepsFolders, deeds, archiving, onArchive, onClear, onRemove, freedBy }: Readonly<{
   room: ShiftRoom;
   archivable: boolean;
   /** What archiving frees, in words; null when the worktrees could not be read. */
   leaves: string | null;
   keepsFolders: boolean;
-  busy: boolean;
-  /** Whether it was cleared and its new figure is not there yet. */
-  isMeasuring: boolean;
+  /** How the clears and removals of its own worktrees stand. */
+  deeds: RoomDeeds;
+  /** How the archiving of this shift stands. */
+  archiving: ReactNode;
   onArchive: () => void;
   onClear: () => void;
   onRemove: (worktree: LeftWorktree) => void;
@@ -173,15 +174,14 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
             <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}><bdi>{title}</bdi></Text>
             <Group gap="xs">
               {isKnown && <Badge size="sm" variant="light" color="gray" tt="none">{t(`storage.standing.${room.standing}`)}</Badge>}
-              <Text size="xs" c="dimmed">{t("storage.folders", { count: room.folders })}</Text>
+              <Text size="xs" c="dimmed">{t("storage.folders", { count: room.paths.length })}</Text>
             </Group>
           </Stack>
           <Text fw={600} style={{ flex: "none" }}>{format.bytes(room.bytes)}</Text>
         </Group>
-        {isMeasuring && <Text size="xs" c="dimmed" role="status">{t("storage.again")}</Text>}
-        {!isMeasuring && room.clearable.length > 0 && (
+        {room.clearable.length > 0 && (
           <Deed
-            button={<Button size="compact-sm" variant="light" leftSection={<IconEraser size={ICON} />} loading={busy} aria-label={t("storage.clearOf", { shift: title })} onClick={onClear}>{t("storage.clear")}</Button>}
+            button={<Button size="compact-sm" variant="light" leftSection={<IconEraser size={ICON} />} loading={deeds.clears} aria-label={t("storage.clearOf", { shift: title })} onClick={onClear}>{t("storage.clear")}</Button>}
             frees={freesText(room.cleared)}
             says={t("storage.clearSays")}
           />
@@ -196,11 +196,14 @@ const ShiftCard = ({ room, archivable, leaves, keepsFolders, busy, isMeasuring, 
         {room.removable.map((worktree) => (
           <Deed
             key={worktree.path}
-            button={<Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={ICON} />} aria-label={t("storage.removeOf", { folder: worktree.path })} onClick={() => { onRemove(worktree); }}>{t("storage.remove")}</Button>}
+            button={<Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={ICON} />} loading={deeds.removes.has(worktree.path)} aria-label={t("storage.removeOf", { folder: worktree.path })} onClick={() => { onRemove(worktree); }}>{t("storage.remove")}</Button>}
             frees={freesText(freedBy(worktree))}
             says={worktree.stays === null ? t("storage.removeSays") : t(`worktrees.stays.${worktree.stays}`)}
           />
         ))}
+        {archiving}
+        {deeds.done.length > 0 && <ClearedView done={deeds.done} />}
+        {deeds.errors.map((message) => <StateView key={message} state={{ kind: "failed", message }} />)}
         {(room.standing === STORAGE_STANDING.atWork || room.standing === STORAGE_STANDING.open || room.standing === STORAGE_STANDING.noShift) && <Text size="xs" c="dimmed">{t(`storage.${room.standing}`)}</Text>}
       </Stack>
     </ListRow>
@@ -222,12 +225,14 @@ const ClearedView = ({ done }: Readonly<{ done: readonly BuildCleared[] }>) => {
   const ran = done.filter(({ stays }) => stays === null);
   const failed = done.flatMap((each) => each.failed);
   const nothing = ran.length === 0;
+  const clearedWords = (all: readonly BuildCleared[]): string =>
+    all.every(({ removed }) => removed === 0) ? t("storage.clearedBefore") : t("storage.cleared", { size: format.freed(sumFreed(all.map(({ freed }) => freed))) });
   const reasons = [...new Set(done.flatMap(({ stays }) => (stays === null ? [] : [stays])))];
   return (
     <Alert color={reasons.length === 0 && failed.length === 0 ? "teal" : "orange"} variant="light" role="status" data-testid="build-cleared">
       <Stack gap="xs">
         <Text size="sm">
-          {nothing ? [t("storage.nothing"), ...reasons.map((stays) => t(`worktrees.stays.${stays}`))].join(" ") : t("storage.cleared", { size: format.freed(sumFreed(ran.map(({ freed }) => freed))) })}
+          {nothing ? [t("storage.nothing"), ...reasons.map((stays) => t(`worktrees.stays.${stays}`))].join(" ") : clearedWords(ran)}
         </Text>
         {!nothing && reasons.map((stays) => <Text key={stays} size="sm">{t("storage.oneStayed", { why: t(`worktrees.stays.${stays}`) })}</Text>)}
         <Paths title={t("storage.stayed")} paths={done.flatMap((each) => each.kept)} />
@@ -243,6 +248,20 @@ type Asking = Readonly<{ what: "clear"; room: ShiftRoom }> | Readonly<{ what: "r
 export interface Archiving {
   readonly can: (shiftId: string) => boolean;
   readonly ask: (shiftId: string) => void;
+  /** What the shift's own card says of its archiving; nothing while there is nothing to say. */
+  readonly lineOf: (shiftId: string) => ReactNode;
+}
+
+/** How what was asked of the worktrees of one shift stands. */
+interface RoomDeeds {
+  /** Whether build output is being cleared in one of them, or waits to be. */
+  readonly clears: boolean;
+  /** The worktrees that are being removed. */
+  readonly removes: ReadonlySet<string>;
+  /** What the last clear of each did. */
+  readonly done: readonly BuildCleared[];
+  /** Why the last clear or removal of each did not run. */
+  readonly errors: readonly string[];
 }
 export type WithArchiving = (props: Readonly<{ projectId: string; children: (archiving: Archiving) => ReactNode }>) => ReactNode;
 
@@ -288,15 +307,18 @@ export const ShiftFolders = ({ projectId, archiving }: Readonly<{ projectId: str
     if (left.data === undefined) return null;
     return freesText(leaves.freed);
   };
-  const { click, busy, error } = useClick();
+  // One worktree at a time: clearing two at once would make each slower.
+  const { click, of } = useClicksOn(`worktrees:${projectId}`, `worktrees:${projectId}`);
   const [asking, setAsking] = useState<Asking | null>(null);
-  /** What each clear since the last question did. */
-  const [cleared, setCleared] = useState<readonly BuildCleared[]>([]);
-  /** The shift whose worktrees are being cleared, one after another. */
-  const [clearing, setClearing] = useState<string | null>(null);
-  /** The shift cleared last, whose figure is measured again. */
-  const [clearedShift, setClearedShift] = useState<string | null>(null);
-  const storage = useProjectStorage(projectId).data;
+  const deedsOf = ({ paths, clearing }: ShiftRoom): RoomDeeds => {
+    const states = paths.map((path) => ({ path, ...of(path) }));
+    return {
+      clears: clearing || states.some(({ busy }) => busy === CLEAR_KEY),
+      removes: new Set(states.flatMap(({ path, busy }) => (busy === REMOVE_WORKTREE_KEY ? [path] : []))),
+      done: states.flatMap(({ done, result }) => (done === CLEAR_KEY ? [result as BuildCleared] : [])),
+      errors: [...new Set(states.flatMap(({ error }) => (error === null ? [] : [error])))],
+    };
+  };
   const clearable = rooms.flatMap((room) => room.clearable.map((tree) => tree.path));
   const measureAgain = () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projectStorage(projectId) });
 
@@ -312,35 +334,25 @@ export const ShiftFolders = ({ projectId, archiving }: Readonly<{ projectId: str
       isAvailable: () => clearable.length > 0,
       run: async (args) => {
         const done = await clearBuild(projectId, requiredTextArgument(args, "path"));
-        setCleared((now) => [...now, done]);
+        // The card says what the clear did beside the size that is left.
+        await measureAgain();
         return done;
       },
     }),
     [projectId, clearable.join("|"), queryClient],
   );
 
-  const clear = async (room: ShiftRoom) => {
-    setCleared([]);
-    setClearing(room.key);
-    setClearedShift(room.key);
-    // One at a time, and none after one that did not run: its message stays to be read.
-    for (const { path } of room.clearable) if (!(await click(CLEAR_KEY, { projectId, path }))) break;
-    setClearing(null);
-    await measureAgain();
-  };
   const confirmed = () => {
     if (asking === null) return;
     setAsking(null);
-    if (asking.what === "clear") void clear(asking.room);
-    else void click(REMOVE_WORKTREE_KEY, removalOf(projectId, asking.worktree)).then(() => measureAgain());
+    if (asking.what === "clear") for (const { path } of asking.room.clearable) void click(path, CLEAR_KEY, { projectId, path });
+    else void click(asking.worktree.path, REMOVE_WORKTREE_KEY, removalOf(projectId, asking.worktree)).then(() => measureAgain());
   };
   return (
     <div id="storage">
       <Section title={t("storage.shifts")}>
         <Stack gap="md">
           <Text size="sm" c="dimmed">{t("storage.shiftsAbout")}</Text>
-          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-          {cleared.length > 0 && <ClearedView done={cleared} />}
           {rooms.length === 0 && <Text size="sm">{t("storage.noShifts")}</Text>}
           <div className={classes.cards}>
             <Folded items={rooms} rows={SHOWN_SHIFTS}>
@@ -351,8 +363,8 @@ export const ShiftFolders = ({ projectId, archiving }: Readonly<{ projectId: str
                   archivable={room.standing === STORAGE_STANDING.finished && room.shiftId !== null && archiving.can(room.shiftId)}
                   leaves={leavesOf(room)}
                   keepsFolders={keepsFolders}
-                  busy={clearing === room.key || (clearing === null && busy === CLEAR_KEY)}
-                  isMeasuring={cleared.length > 0 && clearedShift === room.key && storage?.due === true}
+                  deeds={deedsOf(room)}
+                  archiving={room.shiftId === null ? null : archiving.lineOf(room.shiftId)}
                   onArchive={() => { if (room.shiftId !== null) archiving.ask(room.shiftId); }}
                   onClear={() => { setAsking({ what: "clear", room }); }}
                   freedBy={(worktree) => givenBack(gives, ({ path }) => path === worktree.path)}

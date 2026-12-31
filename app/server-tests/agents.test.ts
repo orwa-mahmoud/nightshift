@@ -99,7 +99,7 @@ describe("agents, their connections and their models", () => {
     expect(signIn?.models.map((model) => [model.id, model.efforts])).toEqual([["opus", ["low", "high"]], ["fable[1m]", []]]);
     // A host whose CLI is not on this computer is listed as not installed, beside the one that is.
     const all = (await run(coreBinary(), ["hosts"], env)).stdout;
-    expect(all).toContain("host codex\ncli codex\ninstalled not installed");
+    expect(all).toContain("host codex\ncli codex\npath\ninstalled not installed");
   });
 
   it("shows an installed agent and its models when the app has no runtime, and starts a session on the model chosen", async () => {

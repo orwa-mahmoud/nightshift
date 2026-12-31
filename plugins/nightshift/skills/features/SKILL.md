@@ -159,7 +159,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 ## Who works
 
 - **hosts** — Works on Claude Code, Codex, Cursor and Antigravity, and says which are installed and signed in, what
-  each can do and its models. In Cursor, one installed copy does the work of each hook when the Claude Code copy
+  each can do and its models. A CLI another program hides is named by its full path. In Cursor, one installed copy does the work of each hook when the Claude Code copy
   is also loaded; the other still refuses a call or holds a stop when that is the reply. → `ns hosts --help`, docs install.md, app: Agents
 - **connections** — An agent can work on its subscription, any number of API keys, each with a name, or another
   provider, with models added by hand. What the app finds is added by itself; the page's button adds the

@@ -259,6 +259,10 @@ impl Programs for SystemPrograms {
         super::on_path(name)
     }
 
+    fn all_on_path(&self, name: &str) -> Vec<PathBuf> {
+        super::find::all_on_path(name)
+    }
+
     fn invocable(&self, name: &str) -> String {
         super::invocable(name)
     }

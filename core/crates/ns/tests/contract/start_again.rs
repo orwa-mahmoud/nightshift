@@ -22,7 +22,7 @@ const HOUR: i64 = 3_600;
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Run\n\n- Length: 2 hours\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n";
 /// An agent's CLI that names its process and stays at work, soon in one long command that ends once
 /// the file `done` is there. The command has a process group of its own, as real hosts give theirs.
-const AGENT: &str = "#!/bin/sh\necho $$ >> \"$HOME/workers\"\nsleep 7\nperl -e 'setpgrp; exec @ARGV' sh -c 'until [ -f \"$HOME/done\" ] || [ ! -d \"$HOME\" ]; do sleep 0.1; done'\nexec sleep 60\n";
+const AGENT: &str = "#!/bin/sh\n[ \"$1\" = --help ] && { echo 'Start the Cursor Agent'; exit 0; }\necho $$ >> \"$HOME/workers\"\nsleep 7\nperl -e 'setpgrp; exec @ARGV' sh -c 'until [ -f \"$HOME/done\" ] || [ ! -d \"$HOME\" ]; do sleep 0.1; done'\nexec sleep 60\n";
 /// The transcript of the conversation `SESSION`, whose last call read 195478 tokens on
 /// claude-opus-5-5 at high effort: above the template's `shift.freshSessionAboveTokens`.
 const SIZED: &str =

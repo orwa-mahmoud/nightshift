@@ -653,6 +653,9 @@ impl InForce {
 
 /// The field of a command's event that names the gates it ran, as the punch list names them.
 pub const RAN_GATES: &str = "gates";
+/// Set beside [`RAN_GATES`] when those are the gates the command started, and none that a script it
+/// was given only names. A record without it may hold such a name.
+pub const STARTED: &str = "started";
 
 /// One time a gate's command ran.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -677,11 +680,13 @@ pub fn gate_runs(events: &[Event], gates: &[String]) -> Vec<Ran> {
             gates
                 .iter()
                 .filter(|gate| {
-                    crate::gates::runs(&seen.shown, gate)
-                        || e.data
-                            .get(RAN_GATES)
-                            .and_then(Value::as_array)
-                            .is_some_and(|ran| ran.iter().any(|r| r == gate.as_str()))
+                    let recorded = e
+                        .data
+                        .get(RAN_GATES)
+                        .and_then(Value::as_array)
+                        .is_some_and(|ran| ran.iter().any(|r| r == gate.as_str()));
+                    let started = e.data.get(STARTED) == Some(&Value::Bool(true));
+                    recorded && started || crate::gates::ran(&seen.shown, recorded, gate)
                 })
                 .map(|gate| Ran {
                     at: e.at,

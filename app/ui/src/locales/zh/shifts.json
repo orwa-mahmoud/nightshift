@@ -62,7 +62,7 @@
     "none": {
       "review": "没有其他智能体审阅或评判过这个条目。",
       "decisions": "这个条目没有出现需要决定的事项。",
-      "findings": "没有发现项提到这个条目。",
+      "findings": "没有属于这个条目的发现项。",
       "ran": "这个条目没有命令记录。",
       "usage": "这个条目没有时间或词元记录。"
     }
@@ -387,9 +387,11 @@
     "noAgentRecorded": "没有智能体的工作记录。",
     "startToFinish": "从开始到结束",
     "agent": "智能体",
-    "untold_other": "{{count}} 个未记录词元数",
-    "timeUnknown": "时间未记录",
-    "untimed_other": "{{count}} 个未记录时间"
+    "untold_other": "有 {{count}} 个智能体没有记录词元，因此未计入此总计。",
+    "untimed_other": "有 {{count}} 个智能体没有记录时间，因此未计入这些时间。",
+    "tokens": "整个班次的词元",
+    "total": "总计",
+    "unsplit": "其中 {{amount}} 没有类别记录，只计入总计。"
   },
   "facts": {
     "when": "时间",
@@ -443,6 +445,7 @@
   "decisionMissing": "找不到这个决定的记录。它可能已被移动或删除。",
   "noMoments": "还没有记录任何时刻。",
   "noItems": "这个班次的清单中没有条目。",
+  "noFindings": "这个班次没有记录发现项。",
   "modelNotRecorded": "未记录模型",
   "receipt": {
     "when": "时间",
@@ -541,7 +544,7 @@
       "skipped": "已跳过",
       "pending": "等待中",
       "unavailable": "不可用",
-      "not-verified": "未验证"
+      "not-verified": "未运行"
     },
     "categories": {
       "formatLint": "格式与代码检查",
@@ -575,9 +578,8 @@
     "kinds": {
       "failed": "失败",
       "needs-decision": "需要决定",
-      "unverified": "未验证",
-      "finished": "已完成",
-      "unasked": "按要求未检查"
+      "unverified": "未运行",
+      "finished": "已完成"
     },
     "showItems": "查看条目",
     "showDecisions": "查看决定",
@@ -586,9 +588,7 @@
       "finished": "班次已将其标记为完成。",
       "stopped": "在完成之前被停止。",
       "failed": "以下检查失败：",
-      "noReceipt": "它没有回执，因此无从得知是如何检查的。",
-      "unverified": "未检查的内容：",
-      "unasked": "没有要求做检查。"
+      "unverified": "以下检查有要求，但没有运行："
     }
   },
   "log": {
@@ -864,6 +864,8 @@
   },
   "archiving": {
     "label": "归档",
+    "now": "正在归档。",
+    "waits": "正在等待另一个班次归档完成。",
     "title": "归档“{{title}}”？",
     "titleMany": "归档所选班次（{{number}}）？",
     "aboutPaused": "你也可以不再继续，直接把这个班次归档。其中的内容不会丢失。",

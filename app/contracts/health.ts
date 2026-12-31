@@ -597,6 +597,8 @@ export interface StorageTree {
   readonly path: string;
   readonly bytes: number;
   readonly build: number;
+  /** Its build output is being cleared now. */
+  readonly clearing: boolean;
   readonly shift: string;
   /** The shift's id, when it is known. */
   readonly shiftId: string | null;
@@ -629,6 +631,8 @@ export interface BuildCleared {
   readonly stays: WorktreeStays | null;
   /** The room it gave back. */
   readonly freed: Freed;
+  /** How many files, folders and links went; none when it was cleared before. */
+  readonly removed: number;
   /** What stayed in the same folders, relative to the worktree. */
   readonly kept: readonly string[];
   /** What could not be removed, with why. */

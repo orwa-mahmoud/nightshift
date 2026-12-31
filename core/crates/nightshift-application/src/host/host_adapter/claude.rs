@@ -111,8 +111,12 @@ impl HostAdapter for Claude {
 
     /// The session's size, from its transcript.
     fn conversation_size(&self) -> Option<ConversationSize> {
+        self.conversation_size_of(&self.conversation()?)
+    }
+
+    fn conversation_size_of(&self, id: &str) -> Option<ConversationSize> {
         let config = crate::host::host_checks::claude_config_dir();
-        crate::host::conversation_size::claude(&config, &self.conversation()?)
+        crate::host::conversation_size::claude(&config, id)
     }
 
     fn record_of(&self, at: &Settings, id: &str) -> Option<PathBuf> {
@@ -186,6 +190,11 @@ impl HostAdapter for Claude {
         } else {
             HooksState::On
         }
+    }
+
+    /// The account Claude Code's state file names for the settings folder `env` uses.
+    fn listed_account(&self, env: &[(String, String)]) -> Option<String> {
+        said::claude_account(&crate::host::host_checks::claude_state_for(env)?)
     }
 
     /// The CLI has no command that lists models. Its print mode answers an `initialize` control

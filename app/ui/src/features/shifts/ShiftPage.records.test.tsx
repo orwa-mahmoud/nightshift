@@ -37,7 +37,7 @@ const shiftOf = (projectId: string, id: string, title: string, over: Partial<Shi
       { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null },
     ],
     receipts: receiptsOf(folder, [["morning-2026-11-18-a11ce001", null], ["02-check-it-b2bb", "b2bb"], ["01-write-it-a1aa", "a1aa"]]),
-    snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass", title: "A blank line was counted as an entry", evidence: "", disposition: "fixed in the tidy pass", day: "", path: `${folder}/inbox/snags/a-blank-line-ab12.md` }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)", title: "The export **skipped** hidden files", evidence: "see [the receipt](../receipts/01-export.md)", disposition: null, day: "", path: `${folder}/inbox/snags/the-export-cd34.md` }], filed: null },
+    snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ id: "ab12", itemId: null, text: "A blank line was counted as an entry · fixed in the tidy pass", title: "A blank line was counted as an entry", evidence: "", disposition: "fixed in the tidy pass", day: "", path: `${folder}/inbox/snags/a-blank-line-ab12.md` }, { id: "cd34", itemId: "a1aa", text: "The export **skipped** hidden files, see [the receipt](../../receipts/01-export.md)", title: "The export **skipped** hidden files", evidence: "see [the receipt](../../receipts/01-export.md)", disposition: null, day: "", path: `${folder}/inbox/snags/the-export-cd34.md` }], filed: null },
     shiftLog: {
       path: `${folder}/run/shift-log.md`,
       lines: ["# Shift log", "", "- 2026-11-18 06:00 (UTC+04:00) · shift started · run export-notes · 2 items", "2026-11-18 07:10 (UTC+04:00) · watchman: the session stopped on a usage limit", "2026-11-18 08:20 (UTC+04:00) · shift ended · 2 of 2 ticked"],
@@ -183,32 +183,27 @@ describe("a shift's records, opened organised", () => {
     expect(entries[0]).toHaveTextContent("run export-notes");
     expect(entries[0]).toHaveTextContent("Nov 18, 2026");
     expect(entries[0]?.textContent).not.toContain("(UTC+04:00)");
-    expect(within(page).queryByTestId("snag-card")).toBeNull();
+    expect(within(page).queryByTestId("finding-card")).toBeNull();
     expect(page.querySelector("pre")).toBeNull();
     expect(page.textContent).not.toContain("# Shift log");
     expect(within(page).getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/run/shift-log.md");
   });
 
-  it("shows each finding on its own card in the findings tab, without the shift log", async () => {
+  it("opens a finding from its card in a window that says what was found and what was done, and nothing opens the log of findings", async () => {
     open("/projects/p1/shifts/2026-11-18~export-notes?section=findings");
     const page = await pageOf("2026-11-18~export-notes");
-    const snags = await within(page).findAllByTestId("snag-card");
-    expect(snags).toHaveLength(2);
-    expect(snags[1]).toHaveTextContent("The export skipped hidden files");
-    expect(snags[1]).toHaveTextContent("see the receipt");
-    expect(snags[1]).toHaveTextContent("Open");
-    expect(within(page).getByRole("link", { name: "the receipt" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/receipts/01-export.md");
+    const cards = await within(page).findAllByTestId("finding-card");
+    expect(cards).toHaveLength(2);
     expect(within(page).queryByTestId("shift-log")).toBeNull();
-    // The log opens as a file, and so does each finding.
-    const inbox = "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/inbox";
-    const files = within(page).getAllByRole("link", { name: "Open the file" });
-    expect(files.map((link) => link.getAttribute("href"))).toEqual([`${inbox}/snag-log.md`, `${inbox}/snags/a-blank-line-ab12.md`, `${inbox}/snags/the-export-cd34.md`]);
+    expect(document.querySelector('a[href$="snag-log.md"]')).toBeNull();
 
-    await userEvent.click(within(page).getByRole("button", { name: /: Findings$/ }));
-    const full = await screen.findByTestId("record-full");
-    expect(within(full).getAllByTestId("snag-card")).toHaveLength(2);
-    await userEvent.keyboard("{ArrowRight}");
-    expect(within(full).queryByTestId("shift-log")).toBeNull();
+    await userEvent.click(within(page).getByRole("button", { name: "The export skipped hidden files" }));
+    const view = await screen.findByTestId("finding-view");
+    expect(within(view).getByTestId("finding-state")).toHaveTextContent("Open");
+    expect(within(view).getByRole("link", { name: "the receipt" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/archive/2026-11-18/shifts/export-notes/receipts/01-export.md");
+    // It names its item in a field of its own, not in its words.
+    await userEvent.click(within(view).getByRole("button", { name: /^Item 1 ·/ }));
+    expect(await within(await screen.findByTestId("record-full")).findByTestId("finding-card")).toHaveTextContent("The export skipped hidden files");
   });
 
   it.each([
@@ -438,15 +433,15 @@ describe("a shift's records, opened organised", () => {
   it("goes from a finding to the item it names, and from a waiting decision to the item it came up in", async () => {
     const base = SHIFTS.p1?.["export-notes"];
     if (base === undefined) throw new Error("the shift is missing");
-    const finding = (text: string) => ({ text, title: text, evidence: "", disposition: null, day: "", path: ".nightshift/inbox/snag-log.md" });
+    const finding = (text: string) => ({ id: text, itemId: null, text, title: text, evidence: "", disposition: null, day: "", path: ".nightshift/inbox/snag-log.md" });
     stubFetch(({ url }) => (url === "/api/projects/p1/shifts/export-notes" ? json({ ...base, snags: { path: base.snags?.path, entries: [finding("Item 2 leaves a file open"), finding("The log is slow")], filed: null } }) : answer(url)));
     open("/projects/p1/shifts/export-notes?section=findings");
     const page = await pageOf("export-notes");
-    expect(within(page).getAllByRole("button", { name: /^Item \d+$/ })).toHaveLength(1);
-    await userEvent.click(within(page).getByRole("button", { name: "Item 2" }));
+    expect(within(page).getAllByRole("button", { name: /^Item \d+ ·/ })).toHaveLength(1);
+    await userEvent.click(within(page).getByRole("button", { name: /^Item 2 ·/ }));
     const full = await screen.findByTestId("record-full");
-    expect(within(full).getAllByTestId("snag-card")).toHaveLength(1);
-    expect(within(full).getByTestId("snag-card")).toHaveTextContent("Item 2 leaves a file open");
+    expect(within(full).getAllByTestId("finding-card")).toHaveLength(1);
+    expect(within(full).getByTestId("finding-card")).toHaveTextContent("Item 2 leaves a file open");
 
     await userEvent.click(within(full).getByRole("button", { name: /^Decisions/ }));
     await userEvent.click(await within(full).findByRole("button", { name: "Keep the name in p1" }));

@@ -6,12 +6,13 @@ import type { ChatSessionSummary } from "@contracts/chat";
 import { SESSION_STATES } from "@contracts/chat";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { toggled } from "@core/lists";
+import { toggled, without } from "@core/lists";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { type ClickState, useClicksOn } from "@shared/catalog/use-clicks-on";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
@@ -66,6 +67,8 @@ interface SessionTools {
   readonly choose: (id: string, on: boolean) => void;
   readonly rename: (session: ChatSessionSummary) => void;
   readonly remove: (session: ChatSessionSummary) => void;
+  /** How deleting a conversation stands. */
+  readonly deleting: (id: string) => ClickState;
 }
 
 /** Choosing a conversation for what is done with several; one still answering is stopped first. */
@@ -82,7 +85,7 @@ const More = ({ session, tools }: Readonly<{ session: ChatSessionSummary; tools:
     <Box onClick={(event) => { event.stopPropagation(); }}>
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
-          <ActionIcon variant="subtle" color="gray" aria-label={t("manage.more", { title: session.title })}>
+          <ActionIcon variant="subtle" color="gray" aria-label={t("manage.more", { title: session.title })} loading={tools.deleting(session.id).busy !== null}>
             <IconDots size={16} />
           </ActionIcon>
         </Menu.Target>
@@ -97,6 +100,12 @@ const More = ({ session, tools }: Readonly<{ session: ChatSessionSummary; tools:
       </Menu>
     </Box>
   );
+};
+
+/** Why deleting this conversation did not work. */
+const NotDeleted = ({ session, tools }: Readonly<{ session: ChatSessionSummary; tools: SessionTools }>) => {
+  const { error } = tools.deleting(session.id);
+  return error === null ? null : <Text size="xs" c="red" role="alert">{error}</Text>;
 };
 
 /** Where a conversation stands: that its agent waits for the person comes before what it is doing. */
@@ -132,6 +141,7 @@ const SessionCard = ({ session, names, tools }: Readonly<{ session: ChatSessionS
         </Text>
         <More session={session} tools={tools} />
       </Group>
+      <NotDeleted session={session} tools={tools} />
     </Stack>
   );
 };
@@ -200,17 +210,18 @@ export const SessionsPage = () => {
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [renaming, setRenaming] = useState<ChatSessionSummary | null>(null);
   const [removing, setRemoving] = useState<readonly ChatSessionSummary[]>([]);
+  const { click, of } = useClicksOn("conversations");
   const tools = useMemo<SessionTools>(() => ({
     chosen,
     choose: (id, on) => { setChosen((now) => toggled(now, id, on)); },
     rename: setRenaming,
     remove: (session) => { setRemoving([session]); },
-  }), [chosen]);
+    deleting: of,
+  }), [chosen, of]);
   const shared = useListColumns();
   const sessionsColumns = useMemo(() => sessionsColumnsOf(t, shared, names, tools), [t, shared, names, tools]);
   const sessionCard = useCallback((session: ChatSessionSummary) => <SessionCard session={session} names={names} tools={tools} />, [names, tools]);
   const queryClient = useQueryClient();
-  const deleting = useClick();
   const panel = useChatPanel();
   const list = sessions.data?.sessions ?? [];
   const ids = list.map((session) => session.id);
@@ -264,7 +275,7 @@ export const SessionsPage = () => {
             panel.drop(id);
           }
         } finally {
-          setChosen([]);
+          setChosen((now) => without(now, wanted));
           await refresh();
         }
         return { deleted: wanted.length };
@@ -300,10 +311,9 @@ export const SessionsPage = () => {
         <Group gap="xs" justify="flex-end" data-testid="picked">
           <Text size="sm">{t("manage.count", { number: picked.length })}</Text>
           <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>{t("manage.clear")}</Button>
-          <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} loading={deleting.busy !== null} onClick={() => { setRemoving(picked); }}>{t("manage.delete")}</Button>
+          <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={() => { setRemoving(picked); }}>{t("manage.delete")}</Button>
         </Group>
       )}
-      {deleting.error !== null && <StateView state={{ kind: "failed", message: deleting.error }} />}
       <QueryState isPending={sessions.isPending} error={sessions.error} hasData={sessions.data !== undefined} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", icon: IconMessages, title: t("noSessionsTitle"), message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
@@ -327,7 +337,7 @@ export const SessionsPage = () => {
         body={t("manage.deleteBody")}
         action={t("manage.delete")}
         onClose={() => { setRemoving([]); }}
-        onConfirm={() => { deleting.call(DELETE_KEY, { sessionIds: removing.map((session) => session.id) }); }}
+        onConfirm={() => { for (const { id } of removing) void click(id, DELETE_KEY, { sessionIds: [id] }); }}
       />
     </Stack>
   );

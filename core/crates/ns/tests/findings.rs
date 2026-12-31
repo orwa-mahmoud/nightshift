@@ -369,3 +369,37 @@ fn a_bug_found_in_an_ordinary_conversation_is_the_projects() {
     assert_eq!(shift_of("The bell is late"), "");
     assert_eq!(shift_of("The rope is short"), "night");
 }
+
+/// A line typed into the log names its item by the item's id, or by nothing at all: it keeps the item
+/// all the same, also once that item is closed.
+#[test]
+fn a_typed_finding_keeps_the_item_it_was_found_on() {
+    let place = Place::new("item");
+    let today = String::from_utf8(
+        Command::new("date")
+            .arg("+%Y-%m-%d")
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let today = today.trim();
+    let log = place.read("shifts/night/inbox/snag-log.md");
+    place.file(
+        "shifts/night/inbox/snag-log.md",
+        &format!("{log}- Item aa11 · The paint runs · on the left wall · {today}\n- The switch is loose · {today}\n"),
+    );
+    place.file(
+        "shifts/night/receipts/02-lamp-bb22.md",
+        "# 2. Fix the lamp\n\n## What was delivered\n\nThe lamp is steady.\n",
+    );
+    let (code, out) = place.ns(&["tick", "bb22", "--shift", "night"]);
+    assert_eq!(code, 0, "{out}");
+    let paint = place.snag("shifts/night/inbox", "the-paint-runs");
+    assert!(paint.contains("\nitem: Item 1 — Paint.\n"), "{paint}");
+    let switch = place.snag("shifts/night/inbox", "the-switch-is-loose");
+    assert!(
+        switch.contains("\nitem: Item 2 — Fix the lamp.\n"),
+        "{switch}"
+    );
+}

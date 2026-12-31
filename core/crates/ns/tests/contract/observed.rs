@@ -258,6 +258,16 @@ fn a_check_the_receipt_names_is_not_recorded_as_run() {
             &[PLAIN],
         ),
         (
+            "Bash",
+            format!("python3 - <<'EOF'\nopen('02.md','w').write('''{receipt}''')\nEOF"),
+            &[],
+        ),
+        (
+            "Bash",
+            format!("python3 -c \"open('02.md','w').write('{PLAIN}')\""),
+            &[],
+        ),
+        (
             "PowerShell",
             format!("cd app\n@'\n{receipt}\n'@ | Set-Content 02.md\n{PLAIN}"),
             &[PLAIN],

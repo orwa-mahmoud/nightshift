@@ -1,9 +1,9 @@
-/* A glass bar like the page's own; the tools take a line of their own where both do not fit. */
+/* A glass bar like the page's own, as wide as the section under it, so the tools at its end stay in place whichever section is open; they take a line of their own where both do not fit. */
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  align-self: flex-start;
+  justify-content: space-between;
   gap: 6px var(--mantine-spacing-xs);
   max-width: 100%;
   padding: 4px 6px;
@@ -25,6 +25,7 @@
 }
 
 .tools {
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   max-width: 100%;

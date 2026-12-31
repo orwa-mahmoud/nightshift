@@ -129,7 +129,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/health/use-retention-actions.ts": <Retention projectId="p1" where={asItIs} />,
   "features/sharing/Room.tsx": <RoomPanel projectId="p1" where={asItIs} />,
   "features/sharing/use-sharing.ts": <Sharing projectId="p1" />,
-  "features/health/Storage.tsx": <ShiftFolders projectId="p1" archiving={{ can: () => true, ask: () => undefined }} />,
+  "features/health/Storage.tsx": <ShiftFolders projectId="p1" archiving={{ can: () => true, ask: () => undefined, lineOf: () => null }} />,
   "features/health/SupportFile.tsx": <SupportFile projectId="p1" />,
   "features/history/HistoryCleanup.tsx": <HistoryCleanup projectId="p1" />,
   "shared/history/DeleteFiled.tsx": (

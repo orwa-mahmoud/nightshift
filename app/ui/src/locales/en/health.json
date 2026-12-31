@@ -977,6 +977,7 @@
     "clear": "Clear build output",
     "confirm": "Clear {{size}} of build output?",
     "cleared": "Cleared the build output. That freed {{size}}.",
+    "clearedBefore": "There was no build output left to clear.",
     "stayed": "These stayed:",
     "failed": "These could not be removed:",
     "nothing": "Nothing was cleared.",

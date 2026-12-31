@@ -53,7 +53,7 @@ export const CHOSEN_FLAGS = {
   /** The agent no longer lists it: it is kept, and may no longer run. */
   unreported: "unreported",
 } as const;
-type ChosenFlag = (typeof CHOSEN_FLAGS)[keyof typeof CHOSEN_FLAGS];
+export type ChosenFlag = (typeof CHOSEN_FLAGS)[keyof typeof CHOSEN_FLAGS];
 
 /** Whether the agent itself no longer lists a model, by its id or its full name: one only the person wrote down, on an agent that lists its models, or one nobody lists. An agent that gave no list, as one that is signed out, dropped nothing. */
 export const isUnreported = (agent: AgentInfo, models: readonly AgentModel[], model: string): boolean => {

@@ -3,7 +3,9 @@
 //! answering, and a repair is run only when the project's own findings name it, by the same `ns`
 //! command a person would type.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 use crate::at_once;
 use crate::checkout::project_disk::{self, Gives, Known};
@@ -217,6 +219,7 @@ fn tree_json(tree: &project_disk::Tree, shifts: &[Shift]) -> Value {
         "path": tree.path.display().to_string(),
         "bytes": tree.bytes,
         "build": tree.build,
+        "clearing": is_clearing(&tree.path),
         "shift": found.map_or(&tree.shift, |shift| &shift.title),
         "shiftId": found.map(|shift| &shift.id),
         "standing": value("STORAGE_STANDING", standing),
@@ -230,16 +233,46 @@ fn tree_json(tree: &project_disk::Tree, shifts: &[Shift]) -> Value {
 pub fn clear_build(id: &str, body: &Value) -> Result<Value, HealthError> {
     let p = project(id)?;
     let path = named_worktree(body)?;
+    let clear = Arc::clone(
+        CLEARS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(path.to_owned())
+            .or_default(),
+    );
+    // Asked for again while it goes on, as by a page that was loaded again, it is the one clear.
+    let done = clear.get_or_init(|| clear_once(&p.path, path)).clone();
+    CLEARS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(path);
+    done
+}
+
+/// What a clear answers whoever asks for it while it goes on.
+type Clear = Arc<OnceLock<Result<Value, HealthError>>>;
+/// The clears that go on now, by their worktree.
+static CLEARS: LazyLock<Mutex<HashMap<String, Clear>>> = LazyLock::new(Mutex::default);
+
+/// Whether the build output of the worktree at `path` is being cleared now.
+fn is_clearing(path: &Path) -> bool {
+    CLEARS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(&*path.to_string_lossy())
+}
+
+fn clear_once(project: &str, path: &str) -> Result<Value, HealthError> {
     let keys = super::contract::list("WORKTREE_STAYS");
-    let done = left_worktrees::clear_build(Path::new(&p.path), Path::new(path))
+    let done = left_worktrees::clear_build(Path::new(project), Path::new(path))
         .map_err(HealthError::Unreadable)?;
     Ok(match done {
         Ok(done) => json!({
-            "stays": null, "freed": done.freed.json(), "kept": done.kept, "failed": done.failed,
+            "stays": null, "freed": done.freed.json(), "removed": done.removed, "kept": done.kept, "failed": done.failed,
         }),
         Err(why) => json!({
             "stays": keys.iter().find(|k| **k == why.key()).map_or("unknown", |k| k),
-            "freed": Freed::default().json(), "kept": [], "failed": [],
+            "freed": Freed::default().json(), "removed": 0, "kept": [], "failed": [],
         }),
     })
 }

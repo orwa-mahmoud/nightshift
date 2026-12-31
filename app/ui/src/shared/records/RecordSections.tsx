@@ -1,6 +1,6 @@
 import { classNames } from "@core/class-names";
 import { UnstyledButton } from "@mantine/core";
-import { IconAlertTriangle, type TablerIcon } from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import classes from "./record-sections.module.css";
 
@@ -12,8 +12,6 @@ export interface RecordSectionEntry {
   readonly key: string;
   readonly title: string;
   readonly icon: ReactNode;
-  /** It says something its reader should not pass over. */
-  readonly warns?: boolean;
   /** How many comments are on it, since a section that is not open cannot show them. */
   readonly comments?: number;
   readonly content: ReactNode;
@@ -37,9 +35,9 @@ export const RecordSections = ({ label, sections, above, below }: Readonly<{ lab
   return (
     <div className={classes.beside}>
       <nav ref={list} className={classNames(classes.side, classes.list)} aria-label={label}>
-        {sections.map(({ key, title, icon, warns = false, comments = 0 }) => (
+        {sections.map(({ key, title, icon, comments = 0 }) => (
           <UnstyledButton key={key} className={classes.pick} aria-current={key === open?.key ? "true" : undefined} onClick={() => { setPicked(key); }}>
-            <span className={classes.icon}>{warns ? <IconAlertTriangle size={16} color="var(--mantine-color-orange-6)" aria-hidden /> : icon}</span>
+            <span className={classes.icon}>{icon}</span>
             <span className={classes.title}>{title}</span>
             {comments > 0 && <span className={classes.count}>{comments}</span>}
           </UnstyledButton>

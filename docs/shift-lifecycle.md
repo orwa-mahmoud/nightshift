@@ -75,6 +75,10 @@ goes on. It prints what to add to the command for each answer: `--background` fo
 Where no worker of the agent can be started, or one would stop at its first prompt, as Codex's own worker may,
 the fresh session is a new chat, which adds nothing to the command: you run Start there. For an agent of
 another host that cannot be started there, the start is refused.
+On Codex, when Nightshift's hooks are trusted, they show you that offer themselves: a typed Start is
+turned back with the offer before the model runs, and after `start-shift` stops for the offer you
+see the same text. Nothing starts in that conversation until you send Start again to stay, or you
+start it in a new chat. `--for-later` prepares a shift for a later start and makes no offer.
 
 A shift started from a plan works in a Git worktree of its own, so your checkout stays as it is, unless you
 name the branch you are on: then it works in the checkout itself. The branch is your choice:

@@ -136,6 +136,49 @@ describe("the settings of one place", () => {
   });
 });
 
+describe("whether the agents may ask while a shift runs", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const TOLD = "Take the sensible default and go on.";
+  const TOOLS = ["toolDeny.AskUserQuestion", "toolDeny.request_user_input", "toolDeny.AskQuestion"];
+  const answer = (name: string, value = TOLD): RuleSetting => ruleSetting(name, { kind: "text", value, builtIn: TOLD, source: value === TOLD ? "built-in" : "project" });
+  const LABEL = "Questions while a shift runs";
+  const pick = async (label: string, choice: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: label }));
+    fireEvent.click(await screen.findByRole("option", { name: choice }));
+  };
+
+  it("is one choice while it is the same for all, sent for each of them", async () => {
+    const sent = serveChanges(() => settingsAnswer(TOOLS.map((name) => answer(name))));
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    await screen.findByRole("combobox", { name: LABEL });
+    expect(names()).toEqual(["toolDeny"]);
+    await pick(LABEL, "It may ask you");
+    await waitFor(() => { expect(sent).toEqual(TOOLS.map((name) => ({ name, value: "" }))); });
+  });
+
+  it("names the agents that share an answer once, and gives the one that may ask its shipped answer back", async () => {
+    const [claude = "", ...others] = TOOLS;
+    const sent = serveChanges(() => settingsAnswer([answer(claude, ""), ...others.map((name) => answer(name))]));
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    expect(await screen.findByRole("combobox", { name: "Codex, Cursor" })).toHaveValue("It may not ask");
+    await pick("Claude Code", "It may not ask");
+    await waitFor(() => { expect(sent).toEqual([{ name: claude, reset: true }]); });
+  });
+
+  it("changes what every agent that shares a text is told at once", async () => {
+    const sent = serveChanges(() => settingsAnswer(TOOLS.map((name) => answer(name))));
+    renderWithProviders(<RuleSettings projectId="p1" place={PROJECT_SETTINGS} />);
+    fireEvent.click(await screen.findByRole("button", { name: "What the agent is told" }));
+    const field = await screen.findByRole("textbox", { name: /^What the agent is told/ });
+    fireEvent.change(field, { target: { value: "Write it down." } });
+    fireEvent.blur(field);
+    await waitFor(() => { expect(sent).toEqual(TOOLS.map((name) => ({ name, value: "Write it down." }))); });
+  });
+});
+
 const CLAUDE_TOOLS = "agents.toolSelection.claude.tools";
 const CODEX_FAMILIES = "agents.toolSelection.codex.tools";
 const TOOL_SELECTION: readonly RuleSetting[] = [

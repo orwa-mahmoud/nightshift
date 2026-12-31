@@ -143,6 +143,12 @@ export interface AgentInfo {
   readonly cli: string;
   /** The CLI's entry point on this computer; null when it is not installed. */
   readonly path: string | null;
+  /** A program of the expected name that is not this agent's CLI; null when none was found. */
+  readonly instead?: string | null;
+  /** Why the program used is not the expected one, or why none is this agent's; null when there is nothing to say. */
+  readonly warning?: string | null;
+  /** The full path the person gave for its CLI; null while it is looked up on PATH. */
+  readonly program?: string | null;
   readonly installed: boolean;
   readonly version: string | null;
   readonly signedIn: SignInState;
@@ -244,6 +250,12 @@ export interface ModelSettings {
   readonly efforts?: readonly string[] | null;
 }
 
+/** What a confirm-model request names: the model, and the connection when it is not the default. */
+export interface ConfirmModelRequest {
+  readonly connection?: string;
+  readonly model: string;
+}
+
 /** One word as an agent's command takes it: a model's id, an effort level or a capability. */
 export const AGENT_WORD = /^[A-Za-z0-9._:+\x5B\x5D=,][A-Za-z0-9._:+\x5B\x5D=,-]{0,119}$/;
 
@@ -273,6 +285,8 @@ export const AGENT_REFUSALS = {
   settingCredential: "setting-credential",
   /** A field of the form holds something it cannot take. */
   fields: "fields",
+  /** The path given for an agent's CLI is no program of that agent. */
+  program: "program",
   seatText: "seat-text",
 } as const;
 export type AgentRefusal = (typeof AGENT_REFUSALS)[keyof typeof AGENT_REFUSALS];
@@ -284,10 +298,14 @@ export const AGENT_PATHS = {
   key: (host: string) => `/api/agents/${encodeURIComponent(host)}/key`,
   /** POST a seat's connection, model and effort: one tiny request, on the person's yes; answers with the agent as it then stands. */
   try: (host: string) => `/api/agents/${encodeURIComponent(host)}/try`,
+  /** POST a model, and a connection when it is not the default: when the kept list does not name that model, ask the CLI once more; answers with the agent as it then stands. */
+  confirmModel: (host: string) => `/api/agents/${encodeURIComponent(host)}/confirm-model`,
   /** POST: start the agent's own sign-in, or that of the account `connection` names, which opens the browser; answers at once with the agent, whose `signingIn` says how it goes. */
   signIn: (host: string) => `/api/agents/${encodeURIComponent(host)}/sign-in`,
   /** POST: install or update the plugin in the agent, or in the account `connection` names. */
   plugin: (host: string) => `/api/agents/${encodeURIComponent(host)}/plugin`,
+  /** PUT the full path of the agent's CLI, or null to have it looked up on PATH. */
+  program: (host: string) => `/api/agents/${encodeURIComponent(host)}/program`,
   defaultConnection: (host: string) => `/api/agents/${encodeURIComponent(host)}/default-connection`,
   /** PUT writes one, DELETE takes it off, and POST adds the agent's own sign-in. */
   connection: (host: string, connection: string) => `/api/agents/${encodeURIComponent(host)}/connections/${encodeURIComponent(connection)}`,

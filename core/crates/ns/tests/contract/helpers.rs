@@ -272,7 +272,10 @@ fn stand_in(f: &Fixture, name: &str, script: &str) -> String {
     let bin = f.project.join("bin");
     std::fs::create_dir_all(&bin).expect("a folder");
     let cli = bin.join(name);
-    std::fs::write(&cli, format!("#!/bin/sh\n{script}\n")).expect("the stand-in");
+    let help = matches!(name, "agent" | "cursor-agent")
+        .then_some("[ \"$1\" = --help ] && { echo 'Start the Cursor Agent'; exit 0; }\n")
+        .unwrap_or("");
+    std::fs::write(&cli, format!("#!/bin/sh\n{help}{script}\n")).expect("the stand-in");
     std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("it runs");
     crate::support::system_path(&bin)
 }

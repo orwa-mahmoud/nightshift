@@ -4,7 +4,6 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
-import { UNASKED } from "./findings";
 import { ShiftReviewCard } from "./shift-review";
 
 const unverified = (note: string | null): ShiftFinding => ({ kind: FINDING_KINDS.unverified, itemId: "i1", receiptId: note === null ? null : "r1", decisionId: null, title: "Paint", note });
@@ -21,15 +20,11 @@ const groupsOf = async (kind: ShiftChecks["kind"], note: string | null) => {
 };
 
 describe("a shift's summary", () => {
-  it("counts an item nothing checked as not verified when checks were asked for", async () => {
+  it("names a check that was asked for and did not run", async () => {
     expect(await groupsOf(CHECK_TIMES.item, "npm test")).toEqual([FINDING_KINDS.unverified]);
   });
 
-  it("holds nothing against an item when the shift was asked for no checks", async () => {
-    expect(await groupsOf(CHECK_TIMES.never, "npm test")).toEqual([UNASKED]);
-  });
-
-  it("still counts an item with no receipt as not verified when the shift was asked for no checks", async () => {
-    expect(await groupsOf(CHECK_TIMES.never, null)).toEqual([FINDING_KINDS.unverified]);
+  it("says nothing of a check that did not run when the shift was asked for no checks", async () => {
+    expect(await groupsOf(CHECK_TIMES.never, "npm test")).toEqual([]);
   });
 });

@@ -63,7 +63,6 @@ const BODIES: Readonly<Record<string, string>> = {
   ].join("\n"),
   "Check it yourself": "- Run `ns pages`.\n- Open the export.\n- Read the first line.",
   Outputs: "- `1a2b3c4d5e6f7a8b` feat: keep the column heading\n- [the export module](./src/export.ts)",
-  "Parked decisions and snags": "- Decision: keep the column name. Default: keep it.\n- Snag: a blank line was counted as an entry.",
 };
 
 const templateHeadings = [...template.matchAll(/^## (.+)$/gm)].map((match) => match[1] ?? "");
@@ -119,7 +118,7 @@ describe("a receipt laid out by its parts", () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show(shippedReceipt());
     expect(templateHeadings).toHaveLength(Object.keys(BODIES).length);
-    expect(partsOf()).toEqual(["header", "summary", "delivered", "approach", "rejected", "checks", "gates", "database", "notVerified", "evidence", "steps", "outputs", "parked", "sessions"]);
+    expect(partsOf()).toEqual(["header", "summary", "delivered", "approach", "rejected", "checks", "gates", "database", "notVerified", "evidence", "steps", "outputs", "sessions"]);
     const view = screen.getByTestId("receipt-view");
     const part = (name: string) => within(view.querySelector<HTMLElement>(`:scope > [data-part="${name}"]`) ?? view);
 
@@ -137,7 +136,6 @@ describe("a receipt laid out by its parts", () => {
     expect([result("npm run lint"), result("npm test"), result("npm run build"), result("test:coverage")]).toEqual([CHECK_RESULTS.passed, CHECK_RESULTS.failed, CHECK_RESULTS.notVerified, CHECK_RESULTS.unavailable]);
 
     expect(part("database").getByTestId("evidence-image")).toHaveTextContent(`${BASE}/database.svg`);
-    expect(view.querySelector('[data-part="notVerified"]')).toHaveAttribute("role", "note");
     expect(part("notVerified").getByText("The Windows path, no runner on this computer.")).toBeInTheDocument();
 
     const evidence = part("evidence");
@@ -159,7 +157,6 @@ describe("a receipt laid out by its parts", () => {
 
     expect(within(part("steps").getByTestId("receipt-steps")).getAllByRole("listitem")).toHaveLength(3);
     expect([...part("outputs").getByTestId("receipt-outputs").querySelectorAll("[data-output]")].map((line) => line.getAttribute("data-output"))).toEqual(["commit", "file"]);
-    expect(part("parked").getAllByTestId("receipt-card")).toHaveLength(2);
     expect(part("sessions").getAllByTestId("receipt-session")).toHaveLength(2);
   });
 

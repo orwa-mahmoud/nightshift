@@ -265,7 +265,7 @@ const workIn = (run: ShiftSummary, agents: readonly ShiftSummary[]): readonly Mo
 export type WorkedAs = AgentRole | typeof MODEL_RUNS.subagent | typeof MODEL_RUNS.helper;
 
 /** What one model of one host did on a shift, whoever ran it. */
-interface ModelTotal {
+export interface ModelTotal {
   readonly key: string;
   /** Null when the records never named the model. */
   readonly name: string | null;
@@ -310,6 +310,13 @@ export const modelTotals = (shift: ShiftDetail): readonly ModelTotal[] => {
   for (const run of [shift, ...shift.agents]) for (const work of workIn(run, run === shift ? shift.agents : [])) count(run.role, work);
   return [...totals.values()].sort((left, right) => allTokens(right) - allTokens(left));
 };
+
+/** What every model of a shift did together: the exact sums of what each of them shows. */
+export const sumOfModels = (models: readonly ModelTotal[]): Pick<ModelTotal, "tokens" | "unsplit" | "untold" | "untimed"> =>
+  models.reduce(
+    (sum, model) => ({ tokens: addTokens(sum.tokens, model.tokens), unsplit: sum.unsplit + model.unsplit, untold: sum.untold + model.untold, untimed: sum.untimed + model.untimed }),
+    { tokens: NO_TOKENS, unsplit: 0, untold: 0, untimed: 0 },
+  );
 
 /** A shift as a whole: what its agents did beside its own work, and its time, tokens and models with theirs. */
 export const withAgents = (shift: ShiftSummary, all: readonly ShiftSummary[]): ShiftSummary => {

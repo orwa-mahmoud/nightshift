@@ -14,6 +14,11 @@ pub const SHORT_WAIT: u32 = 20;
 /// How often a busy lock is tried by a command a person or an agent asked for: about ten seconds.
 pub const LONG_WAIT: u32 = 50;
 
+/// How often a busy lock is tried by what files a shift: about ten minutes. Another filing holds the
+/// lock for as long as it moves a shift's records, and this one waits its turn. A holder that is gone
+/// keeps nobody waiting.
+pub const FILING_WAIT: u32 = 3_000;
+
 /// How long a look at a busy lock waits before the next.
 const LOOK_AGAIN: Duration = Duration::from_millis(200);
 

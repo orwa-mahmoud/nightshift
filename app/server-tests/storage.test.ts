@@ -76,7 +76,7 @@ describe("a project's storage from the app", () => {
     expect(tree?.build).toBeGreaterThanOrEqual(6 * MEGABYTE);
 
     expect(tree?.standing).toBe("atWork");
-    expect(await send<BuildCleared>({ path: tree?.path })).toEqual({ stays: "inUse", freed: { least: 0, most: 0 }, kept: [], failed: [] });
+    expect(await send<BuildCleared>({ path: tree?.path })).toEqual({ stays: "inUse", freed: { least: 0, most: 0 }, removed: 0, kept: [], failed: [] });
     expect(await exists(join(worktree, "target/debug/app.o"))).toBe(true);
     await run(coreBinary(), ["stop-shift", "--project", project], { env: personEnv({ ...nsChildEnv(), HOME: root, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot }) });
 

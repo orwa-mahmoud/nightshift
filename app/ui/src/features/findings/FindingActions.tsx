@@ -5,9 +5,8 @@ import { QUERY_KEYS } from "@core/constants";
 import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
-import { closeFinding, keepFinding } from "./api";
-
-export const FINDING_ACTIONS = { close: "finding.close", keep: "finding.keep", closeMany: "findings.close", keepMany: "findings.keep" } as const;
+import { FINDING_ACTIONS } from "@shared/findings/actions";
+import { closeFinding, keepFinding } from "@shared/findings/api";
 
 const PROJECT = projectIdField();
 const FINDINGS = { type: "array", items: { type: "string" }, minItems: 1, uniqueItems: true, description: "The findings' ids, as the look-ups and the page give them." } as const;

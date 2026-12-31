@@ -2,6 +2,7 @@ import type { Receipt } from "@contracts/catalog";
 import { ERROR_CODES, type ErrorCode } from "@contracts/api";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { type ApiErrorCode, NETWORK_ERROR } from "../api/client";
 import { EXPLAINED } from "../api/failure";
@@ -26,5 +27,5 @@ const problemCodeOf = (receipt: Receipt): WordedCode | ErrorCode => {
 export const useReceiptProblem = (): ((receipt: Receipt) => string) => {
   const { t } = useTranslation();
   const reason = useReason();
-  return (receipt) => (EXPLAINED.has(receipt.code ?? "") && receipt.said !== undefined ? t("runRefused", { why: reason(receipt.said, receipt.words) }) : t(`errors.${problemCodeOf(receipt)}`));
+  return useCallback((receipt) => (EXPLAINED.has(receipt.code ?? "") && receipt.said !== undefined ? t("runRefused", { why: reason(receipt.said, receipt.words) }) : t(`errors.${problemCodeOf(receipt)}`)), [t, reason]);
 };

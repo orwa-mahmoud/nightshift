@@ -380,6 +380,31 @@ pub fn prompt_block(host: &str, reason: &str) -> String {
     }
 }
 
+/// The reply that shows `owner` to the person, and tells the model `model` on `event`. Empty when
+/// both texts are empty.
+#[must_use]
+pub fn owner_and_model(host: &str, event: &str, owner: &str, model: &str) -> String {
+    if owner.is_empty() && model.is_empty() {
+        return String::new();
+    }
+    let mut parts = Vec::new();
+    if !owner.is_empty() {
+        parts.push(format!("\"systemMessage\":{}", json::string(owner)));
+    }
+    let context = context(host, event, model);
+    if context.is_empty() {
+        return format!("{{{}}}\n", parts.join(","));
+    }
+    if parts.is_empty() {
+        return context;
+    }
+    let inner = context.trim();
+    // Its own braces alone: what it holds may end in one too.
+    let inner = inner.strip_prefix('{').unwrap_or(inner);
+    let inner = inner.strip_suffix('}').unwrap_or(inner);
+    format!("{{{},{inner}}}\n", parts.join(","))
+}
+
 /// Whether `word` is in the descriptor's space-separated list `name`.
 #[must_use]
 pub fn listed(host: &str, name: &str, word: &str) -> bool {

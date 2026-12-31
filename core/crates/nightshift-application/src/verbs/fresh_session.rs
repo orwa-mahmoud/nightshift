@@ -3,7 +3,7 @@
 //! for the agent that would work the shift. The Start preflight says it, and `ns start-shift` stops
 //! for the answer.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -73,9 +73,9 @@ impl fmt::Display for ChosenAgent {
 /// How big the conversation is, beside the size above which its owner wants a fresh session offered.
 pub(super) struct Measured {
     /// The host the conversation runs on.
-    here: String,
-    size: ConversationSize,
-    threshold: u64,
+    pub(super) here: String,
+    pub(super) size: ConversationSize,
+    pub(super) threshold: u64,
 }
 
 impl Measured {
@@ -83,6 +83,18 @@ impl Measured {
     /// `None` when the host's record gives no reading.
     pub(super) fn read(here: &str, site: &Site) -> Option<Self> {
         let recorded = host_adapter::for_host(here).and_then(HostAdapter::conversation_size)?;
+        Some(Self {
+            here: here.to_owned(),
+            size: recorded,
+            threshold: threshold(site),
+        })
+    }
+
+    /// The conversation `id` as the host `here` records it, beside the threshold for a shift of
+    /// `site`. A hook names the conversation in its payload, where a command names it in the
+    /// environment.
+    pub(super) fn read_of(here: &str, site: &Site, id: &str) -> Option<Self> {
+        let recorded = host_adapter::for_host(here).and_then(|a| a.conversation_size_of(id))?;
         Some(Self {
             here: here.to_owned(),
             size: recorded,
@@ -124,7 +136,7 @@ impl Measured {
     pub(super) fn above_with_nothing_open(&self) -> String {
         format!(
             "conversation-size {} tokens, above {SETTING} {}; nothing is open to start here, so no \
-             fresh session is offered yet",
+             fresh session is offered yet: once the owner chooses the work, ns start-shift offers it",
             self.size.tokens, self.threshold
         )
     }
@@ -217,6 +229,89 @@ pub(super) struct Offer<'a> {
     elsewhere: bool,
     /// Why the background is not offered. A new chat is offered instead.
     no_background: Option<NoBackground>,
+}
+
+impl Offer<'_> {
+    /// The offer as the owner reads it, with `paste` the Start line they send in a new chat, or
+    /// again in this one to stay.
+    pub(super) fn for_owner(&self, paste: &str) -> String {
+        let tokens = grouped(self.measured.size.tokens);
+        let limit = grouped(self.measured.threshold);
+        let mut text = format!(
+            "This chat holds {tokens} tokens, above your limit of {limit}, and every step of a \
+             shift here would read them all again.\nNothing has started.\n"
+        );
+        match (self.elsewhere, self.no_background.as_ref()) {
+            (true, Some(why)) => {
+                nightshift_domain::put!(
+                    text,
+                    "\nOpen a new chat on that host in this project and paste:\n  {paste}\n"
+                );
+                nightshift_domain::put!(text, "\n{}\n", owner_reason(why));
+            }
+            (true, None) => {
+                text.push_str(
+                    "\nThe shift starts in a fresh session in the background on the agent the \
+                     plan names.\n",
+                );
+            }
+            (false, Some(why)) => {
+                nightshift_domain::put!(
+                    text,
+                    "\nOpen a new chat in this project and paste:\n  {paste}\n"
+                );
+                text.push_str(
+                    "\nTo stay here, paste it in this chat instead. Nothing starts here until \
+                     you do.\n",
+                );
+                nightshift_domain::put!(text, "\n{}\n", owner_reason(why));
+            }
+            (false, None) => {
+                text.push_str(
+                    "\nTo work it in a fresh session in the background, answer: start it in the \
+                     background.\n",
+                );
+                nightshift_domain::put!(text, "\nTo stay here, paste this in this chat. Nothing starts here until you do:\n  {paste}\n");
+            }
+        }
+        text
+    }
+}
+
+/// `n` with thousands separators, as the owner reads a token count.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Why the owner is not offered the background, in the words they read.
+fn owner_reason(why: &NoBackground) -> String {
+    match why {
+        NoBackground::HostAsks(_) => {
+            "The background isn't offered: a Codex worker may stop at its first prompt, with \
+             nobody there to answer."
+                .to_owned()
+        }
+        NoBackground::AsksFirst(_) => {
+            "The background isn't offered: a worker there would stop at its first prompt, with \
+             nobody there to answer."
+                .to_owned()
+        }
+        NoBackground::Unready(why) => {
+            format!("The background isn't offered: no worker can be started there ({why}).")
+        }
+        NoBackground::Sandboxed(host) => format!(
+            "The background isn't offered: no worker can be started from inside the {} sandbox.",
+            hosts::field(host, "TITLE").unwrap_or_default()
+        ),
+    }
 }
 
 /// Why the agent cannot work the shift in the background.

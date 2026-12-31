@@ -264,7 +264,7 @@ documented_pages() {
   local starts
   starts="$(grep -o '`ns start-shift [^`]*`' "$SKILLS/schedule/SKILL.md")"
   [ -n "$starts" ]
-  if printf '%s\n' "$starts" | grep -v -- ' --no-offer'; then
+  if printf '%s\n' "$starts" | grep -v -- ' --for-later'; then
     echo "the Schedule skill's start-shift may stop with an offer"
     return 1
   fi
@@ -319,7 +319,7 @@ LINES
   for words in "**With work waiting, this asks nothing but a big conversation's offer.**" \
     'ask what Start asks anyway first' 'then make the offer before anything else, in one message, as the line' \
     'is no offer: relay the reason and the repair as printed, ask nothing, and stop.' \
-    'is no offer either: ask which work to do, and the offer comes with that choice.'; do
+    'is no offer either: choose the work as step 2 says, and the offer comes with that choice.'; do
     grep -qF -- "$words" "$start" || { echo "Start does not say: $words"; return 1; }
   done
 }

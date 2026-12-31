@@ -54,7 +54,7 @@ pub struct Found<T> {
 /// Why a host cannot run an agent of a shift.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unready {
-    /// Its program, by name, is not on this computer.
+    /// Its program is not on this computer, and why no other one is taken for it.
     NotInstalled(String),
     /// It has no Nightshift plugin that can run a shift: what it has, in words.
     NoPlugin(String),
@@ -77,8 +77,8 @@ impl Unready {
 impl fmt::Display for Unready {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotInstalled(program) => {
-                write!(f, "{program} is not installed or not on PATH")
+            Self::NotInstalled(why) => {
+                write!(f, "{why}")
             }
             Self::NoPlugin(why) | Self::NoLaunch(why) => f.write_str(why),
         }

@@ -92,6 +92,10 @@ impl Role {
 /// One finding of a shift's snag log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnagEntry {
+    /// The id of its file, or the one worked out from its words while it is a line of the log.
+    pub id: String,
+    /// The id of the item it was found on; none when it names none of the shift.
+    pub item: Option<String>,
     /// The bullet as one line, without its mark.
     pub text: String,
     pub title: String,
@@ -324,10 +328,16 @@ fn snags_in(
     let Some(log) = log else {
         return Ok(None);
     };
+    let list = list_text(&in_folder(table, dir, "punch-list")?)?.unwrap_or_default();
+    let items = nightshift_domain::punch::items(&list);
     let entries = snags::logged(&who.live_name, &file)
         .map_err(|e| unreadable(&file, &e))?
         .into_iter()
         .map(|one| SnagEntry {
+            item: snags::found_on(&items, &one.item, &one.finding.text)
+                .map(|item| item.id.clone())
+                .filter(|id| !id.is_empty()),
+            id: one.finding.finding.id,
             text: one.finding.text,
             title: one.finding.finding.title,
             evidence: one.finding.finding.evidence,

@@ -66,6 +66,11 @@ impl HostAdapter for Cursor {
             return Err(Refused::NoCommand(String::new()));
         }
         let program = cli(self.name());
+        if program.is_empty() && !ask.plan {
+            return Err(Refused::NoCommand(
+                crate::host::cli::missing(self.name()).unwrap_or_default(),
+            ));
+        }
         let minted = if ask.plan {
             "chat".to_owned()
         } else {
@@ -89,6 +94,15 @@ impl HostAdapter for Cursor {
             "stream-json".to_owned(),
         ];
         Ok((argv, session))
+    }
+
+    /// The account Cursor's CLI settings name.
+    fn listed_account(&self, env: &[(String, String)]) -> Option<String> {
+        let named = env.iter().find_map(|(name, value)| {
+            (name == "CURSOR_CONFIG_DIR" && !value.is_empty()).then(|| PathBuf::from(value))
+        });
+        let folder = named.or_else(cursor_config_dir)?;
+        said::cursor_account(&settings(&folder.join("cli-config.json"))?)
     }
 
     /// Cursor's CLI runs what its allow list names, unless its mode runs everything or has its own
@@ -715,7 +729,11 @@ pub fn cursor_model_missing(model: &str) -> bool {
     if model.is_empty() {
         return false;
     }
-    let (list, code) = crate::host::hosts::answer("agent", &["--list-models"]);
+    let program = crate::host::cli::of("cursor");
+    if program.is_empty() {
+        return false;
+    }
+    let (list, code) = crate::host::hosts::answer(&program, &["--list-models"]);
     // A list cut short by the time limit names too few.
     if code.is_none() || list.trim().is_empty() {
         return false;

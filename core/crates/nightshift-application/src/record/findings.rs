@@ -58,23 +58,14 @@ fn logs(site: &Site) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// The item of the shift's list that a finding was found on, by its name `called` or by its number: its
-/// id and title.
-fn item_of(
-    site: &Site,
-    run: &str,
-    called: &str,
-    number: Option<usize>,
-) -> Option<(String, String)> {
-    if run.is_empty() || (called.is_empty() && number.is_none()) {
+/// The item of the shift's list that the finding `one` was found on: its id and title.
+fn item_of(site: &Site, run: &str, one: &snags::Logged) -> Option<(String, String)> {
+    if run.is_empty() {
         return None;
     }
     let list = crate::shift::punch_file::read(&site.for_shift(run).path("punch-list")?).ok()?;
     let items = punch::items(&list);
-    let item = items
-        .iter()
-        .find(|item| decisions::item_words(&item.label) == called)
-        .or_else(|| punch::numbered(&items, number?))?;
+    let item = snags::found_on(&items, &one.item, &one.finding.text)?;
     Some((item.id.clone(), item.label.clone()))
 }
 
@@ -92,10 +83,9 @@ pub fn open(site: &Site) -> Result<Vec<Found>, String> {
             if one.finding.disposition.is_some() {
                 continue;
             }
-            let finding = one.finding.finding;
             out.push(Found {
-                item: item_of(site, &run, &one.item, finding.item),
-                finding,
+                item: item_of(site, &run, &one),
+                finding: one.finding.finding,
                 shift: run.clone(),
                 file: one.file,
                 log: file.clone(),

@@ -31,10 +31,11 @@ Element.prototype.hasPointerCapture = () => false;
 // jsdom has no font loading; Mantine's growing text areas listen for it.
 Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
 
-// A browser tab keeps its session storage between pages, and its address keeps a list's filters; each test is a tab of its own.
+// A browser keeps what a person chose, a tab its session storage, and the address a list's filters; each test is a browser of its own.
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
 

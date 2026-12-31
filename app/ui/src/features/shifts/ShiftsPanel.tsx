@@ -24,7 +24,7 @@ import { AgentsAtWork } from "./AgentsAtWork";
 import { ArchiveButton } from "./ArchiveShift";
 import { useDeleting } from "./DeleteShift";
 import { PausedMenu } from "./PausedMenu";
-import { useArchiving } from "./use-archiving";
+import { ArchivingLine, useArchiving } from "./use-archiving";
 import { useShifts, useTimelines } from "./api";
 import { type AtWork, atWork } from "./at-work";
 import { SHIFTS_PAGE_PATHS } from "./paths";
@@ -87,10 +87,12 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   // The agents are counted from what happened, which needs no item's own words.
   const works = useMemo(() => (timelines.length === 0 ? NO_ITEMS : new Map(timelines.map((timeline) => [timeline.shiftId, atWork(read.data?.shifts.find((shift) => shift.id === timeline.shiftId) ?? { state: SHIFT_STATES.notArmed }, [], timeline)]))), [timelines, read.data]);
   const archivable = shifts.filter(isArchivable);
-  const finished = archivable.filter((shift) => standingOf(shift) === SHIFT_STATES.ended);
   const [chosen, setChosen] = useState<readonly string[]>([]);
-  const picked = archivable.filter((shift) => chosen.includes(shift.id));
-  const { ask, asked, filed, busy, trouble, dialog } = useArchiving(projectId, archivable, () => { setChosen([]); });
+  const { ask, filed, stateOf, dialog } = useArchiving(projectId, archivable, (id) => { setChosen((now) => now.filter((one) => one !== id)); });
+  // One on its way to the Archive is asked about no second time.
+  const askable = archivable.filter((shift) => !stateOf(shift).busy);
+  const finished = askable.filter((shift) => standingOf(shift) === SHIFT_STATES.ended);
+  const picked = askable.filter((shift) => chosen.includes(shift.id));
   const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);
   const pick = useCallback(
     (shift: ShiftSummary) =>
@@ -102,25 +104,27 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const deleting = useDeleting(projectId);
   const askToDelete = deleting.ask;
   // A paused shift is there to go on with, so closing it waits behind its menu.
-  const pausedMenu = useCallback((shift: ShiftSummary) => <PausedMenu shift={shift} disabled={busy} onArchive={() => { ask([shift]); }} onDelete={() => { askToDelete(shift); }} />, [ask, askToDelete, busy]);
-  const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={busy && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
+  const pausedMenu = useCallback((shift: ShiftSummary) => <PausedMenu shift={shift} disabled={stateOf(shift).busy} onArchive={() => { ask([shift]); }} onDelete={() => { askToDelete(shift); }} />, [ask, askToDelete, stateOf]);
+  const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={stateOf(shift).busy} onArchive={() => { ask([shift]); }} />, [ask, stateOf]);
+  const actionsCell = useCallback((shift: ShiftSummary) => <Stack gap={4}>{archiveOne(shift) ?? pausedMenu(shift)}<ArchivingLine state={stateOf(shift)} /></Stack>, [archiveOne, pausedMenu, stateOf]);
   const shared = useListColumns();
   const columns = useMemo(
     () => [
       { key: "pick", header: t("archiving.pick"), accessor: pick },
       ...shiftColumns(t, format, shared, standingColumn(t, works)),
-      { key: "actions", header: tCommon("columns.actions"), accessor: (shift: ShiftSummary) => archiveOne(shift) ?? pausedMenu(shift) },
+      { key: "actions", header: tCommon("columns.actions"), accessor: actionsCell },
     ],
-    [t, tCommon, format, shared, works, pick, archiveOne, pausedMenu],
+    [t, tCommon, format, shared, works, pick, actionsCell],
   );
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
   const shiftCard = useCallback(
     (shift: ShiftSummary) => (
       <ShiftCard shift={shift} pick={pick(shift)} menu={isPaused(shift) && pausedMenu(shift)} actions={archiveOne(shift)}>
         <NowLine shift={shift} work={works.get(shift.id)} />
+        <ArchivingLine state={stateOf(shift)} />
       </ShiftCard>
     ),
-    [works, pick, archiveOne, pausedMenu],
+    [works, pick, archiveOne, pausedMenu, stateOf],
   );
   const ids = all.map((shift) => shift.id);
 
@@ -163,7 +167,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         />
       ) : (
         <Stack gap="sm">
-          {finished.length > 0 && <PageAction label={t("archiving.allFinished")} icon={<IconArchive size={16} />} disabled={busy} onClick={() => { ask(finished); }} />}
+          {finished.length > 0 && <PageAction label={t("archiving.allFinished")} icon={<IconArchive size={16} />} onClick={() => { ask(finished); }} />}
           {/* The room for what is chosen is kept while a shift can be, so choosing one never moves the list under the pointer. */}
           {archivable.length > 0 && (
             <Group justify="flex-end" gap="xs" mih={32} data-testid="archive-bar">
@@ -173,14 +177,13 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
                   <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
                     {t("archiving.clear")}
                   </Button>
-                  <Button size="compact-sm" leftSection={<IconArchive size={14} />} loading={busy} onClick={() => { ask(picked); }}>
+                  <Button size="compact-sm" leftSection={<IconArchive size={14} />} onClick={() => { ask(picked); }}>
                     {t("archiving.chosen")}
                   </Button>
                 </>
               )}
             </Group>
           )}
-          {trouble}
         <CatalogTable<ShiftSummary>
           tableId={`shifts-${projectId}`}
           label={t("table")}
