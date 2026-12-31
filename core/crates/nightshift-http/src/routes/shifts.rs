@@ -263,7 +263,7 @@ fn detail(
         o.extend(m);
     }
     if let Some(punch) = shifts::punch_text(project, shift) {
-        out["planned"] = super::plans::planned_json(project, &punch);
+        out["planned"] = super::plans::planned_json(project, &shift.live_name, &punch);
         out["reviewRounds"] = shifts::review_rounds(&agent_reviews, shift, &punch)
             .iter()
             .map(json::review_rounds_json)

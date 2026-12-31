@@ -200,7 +200,7 @@ fn host_lines(e: &Entry, scheduled: &[&str], agent: &str, out: &mut Vec<String>)
         let bin = host_agent.split(' ').next().unwrap_or_default();
         out.push(String::new());
         out.push(title.clone());
-        match crate::system::process::on_path(bin) {
+        match crate::host::cli::found(h).path {
             Some(path) => out.push(format!("OK   binary {}", path.display())),
             None => out.push(format!(
                 "WARN {bin} is not on PATH — a scheduled start cannot start {}",

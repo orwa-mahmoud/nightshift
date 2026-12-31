@@ -463,8 +463,7 @@ fn listing_cli_env(
     if found.id != SIGN_IN && env.is_empty() {
         return None;
     }
-    let bin = hosts::field(host, "BIN").filter(|b| !b.is_empty())?;
-    let cli = crate::system::process::on_path(&bin)?;
+    let cli = crate::host::cli::found(host).path?;
     Some((cli, env))
 }
 
@@ -628,6 +627,12 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         "title": facts.title,
         "cli": facts.cli,
         "path": facts.path.as_ref().map(|p| p.display().to_string()),
+        "instead": facts.instead.as_ref().map(|p| p.display().to_string()),
+        "warning": facts.warning.as_ref().map(|why| match facts.path {
+            Some(_) => format!("{why}."),
+            None => format!("{why}. {}", crate::host::cli::what_to_do(host)),
+        }),
+        "program": config.host(host).and_then(|note| note.program.clone()),
         "installed": facts.path.is_some(),
         "version": facts.version,
         "signedIn": facts.signed_in,

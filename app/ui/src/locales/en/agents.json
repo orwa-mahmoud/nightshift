@@ -104,6 +104,17 @@
     "signedInUntil": "Signed in until",
     "endsSoon": "This sign-in ends soon, and using the agent does not extend it. Sign in again so a shift is not stopped by it."
   },
+  "program": {
+    "change": "Use another program",
+    "setByYou": "Set by you",
+    "path": "Full path of the program",
+    "hint": "Nightshift looks for {{agent}} by itself. Say where it is when yours is kept somewhere else, or when another program has its name.",
+    "choose": "Choose a file",
+    "lookAgain": "Look for it again",
+    "passedOver": "{{path}} has the same name and is not {{agent}}, so Nightshift uses the program above.",
+    "notIts": "{{path}} has its name and is not {{agent}}. Install {{agent}}, or say where its program is.",
+    "gone": "{{path}}, the program you set, cannot be used for {{agent}}. Choose another one, or let Nightshift look for it."
+  },
   "offers": {
     "title": "What it can do",
     "chat": "Conversations in the app",
@@ -184,7 +195,8 @@
     "setting-credential": "One of these settings looks like a key or a token. Take it out, name its variable above, and save its value as the connection's key.",
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
     "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort.",
-    "one-account": "This agent keeps one sign-in for the whole computer, so it cannot have another account."
+    "one-account": "This agent keeps one sign-in for the whole computer, so it cannot have another account.",
+    "program": "That file is not this agent's program. Give the full path of the program you start the agent with."
   },
   "asksFirst": "{{agent}} asks before it runs a command. A shift works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
   "try": {

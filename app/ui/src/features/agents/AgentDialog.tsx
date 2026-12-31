@@ -13,14 +13,14 @@ import { accountOf, type AgentEntry, agentOn, connectionOf } from "@shared/agent
 import { useClick } from "@shared/catalog/use-click";
 import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
 import { useFormat } from "@shared/format";
-import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentsT, installedText, PluginState, Section, shiftsWaitOnCopy, useEntryName, useOldCopy } from "./parts";
+import { type AgentsT, PluginState, Section, shiftsWaitOnCopy, useEntryName, useOldCopy } from "./parts";
 import { ConnectionSection } from "./ConnectionSection";
+import { ProgramPart } from "./ProgramPart";
 import { TypedForms, useTypedForms } from "./typed-forms";
 
 /** Whether this agent has Nightshift, whether that copy can run, and whether it is new enough. */
@@ -148,10 +148,7 @@ const StatusSection = ({ agent, connection }: Readonly<{ agent: AgentInfo; conne
   const until = connection.kind === CONNECTION_KINDS.signIn && signedIn === SIGN_IN_STATES.yes ? signedInUntil : null;
   return (
     <Stack gap={6} data-testid="agent-status">
-      <Fact label={t("status.cli")}>
-        <Text size="sm">{installedText(t, agent)}</Text>
-        {agent.path !== null && <PathText path={agent.path} size="xs" c="dimmed" />}
-      </Fact>
+      <ProgramPart agent={agent} />
       {until !== null && (
         <Fact label={t("status.signedInUntil")}>
           <Text size="sm" {...(endsSoon(until) ? { c: "orange" } : {})} data-testid="sign-in-until">{format.dateTime(until)}</Text>

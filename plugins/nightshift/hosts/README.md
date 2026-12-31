@@ -24,11 +24,12 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_TITLE` | The host's name as the owner reads it. |
 | `NS_HOST_SKILL_PREFIX` | What a person types before a Nightshift skill's name in this host, as its messages spell it. |
 | `NS_HOST_BIN` | The CLI `ns hosts` looks up on PATH. Empty means this host has no CLI to probe. |
+| `NS_HOST_BIN_HELP` | Words the CLI prints for `--help` when the program is this host's. Empty means any program of `NS_HOST_BIN` is taken. When set, a program of that name that does not print them is passed over, and each alias and every later place on PATH is tried. |
 | `NS_HOST_VERSION_ARGS` | Arguments that print the CLI's version and exit. |
 | `NS_HOST_AUTH_ARGS` | Arguments that print whether the CLI is signed in and exit. Empty means the CLI cannot say, and `ns hosts` reports sign-in as unknown. |
 | `NS_HOST_LOGIN_ARGS` | Arguments that sign the CLI in: they open the browser, and end once the person is done there. The app runs them when the person presses Sign in, and shows the command. Empty means the CLI has no such command. |
 | `NS_HOST_MODELS_ARGS` | Arguments that list model ids and exit, without spending tokens. Empty means the CLI has no such list, and `ns hosts` reports the CLI's own default only. |
-| `NS_HOST_BIN_ALIASES` | Other names the same CLI is installed under. A command that starts with one takes the worker's model, effort and tool flags too. |
+| `NS_HOST_BIN_ALIASES` | Other names the same CLI is installed under. Looked up on PATH when `NS_HOST_BIN` is missing or is not this CLI. A command that starts with one takes the worker's model, effort and tool flags too. |
 | `NS_HOST_MODEL_FLAG`, `NS_HOST_EFFORT_FLAG` | How the CLI spells a model and an effort: `--model` and `--effort` when unset. An effort flag in two words is a flag and the prefix its value is joined to (`-c model_reasoning_effort=`). |
 | `NS_HOST_EFFORT_IN_MODEL` | `1` when the CLI has no effort flag and a level is part of the model id it lists. |
 | `NS_HOST_PROVIDER` | Who the CLI's own sign-in reaches. Empty means nothing says, and the provider is reported as unknown. |

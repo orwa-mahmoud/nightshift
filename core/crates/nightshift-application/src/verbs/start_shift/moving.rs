@@ -192,13 +192,14 @@ pub(super) fn begin(
     }
     worktree_ready(site, o, &snapshot)?;
     let unmoved = site.of_project();
-    agents_ready(&unmoved, o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
+    let waiting = site.for_waiting(&shift, &w.dir);
+    agents_ready(&waiting, o, w, &snapshot)?;
     let probe = Run {
         o,
-        site: site.for_waiting(&shift, &w.dir),
+        site: waiting,
         name: shift,
         key: w.key.clone(),
         moved_from: None,

@@ -143,6 +143,12 @@ export interface AgentInfo {
   readonly cli: string;
   /** The CLI's entry point on this computer; null when it is not installed. */
   readonly path: string | null;
+  /** A program of the expected name that is not this agent's CLI; null when none was found. */
+  readonly instead?: string | null;
+  /** Why the program used is not the expected one, or why none is this agent's; null when there is nothing to say. */
+  readonly warning?: string | null;
+  /** The full path the person gave for its CLI; null while it is looked up on PATH. */
+  readonly program?: string | null;
   readonly installed: boolean;
   readonly version: string | null;
   readonly signedIn: SignInState;
@@ -279,6 +285,8 @@ export const AGENT_REFUSALS = {
   settingCredential: "setting-credential",
   /** A field of the form holds something it cannot take. */
   fields: "fields",
+  /** The path given for an agent's CLI is no program of that agent. */
+  program: "program",
   seatText: "seat-text",
 } as const;
 export type AgentRefusal = (typeof AGENT_REFUSALS)[keyof typeof AGENT_REFUSALS];
@@ -296,6 +304,8 @@ export const AGENT_PATHS = {
   signIn: (host: string) => `/api/agents/${encodeURIComponent(host)}/sign-in`,
   /** POST: install or update the plugin in the agent, or in the account `connection` names. */
   plugin: (host: string) => `/api/agents/${encodeURIComponent(host)}/plugin`,
+  /** PUT the full path of the agent's CLI, or null to have it looked up on PATH. */
+  program: (host: string) => `/api/agents/${encodeURIComponent(host)}/program`,
   defaultConnection: (host: string) => `/api/agents/${encodeURIComponent(host)}/default-connection`,
   /** PUT writes one, DELETE takes it off, and POST adds the agent's own sign-in. */
   connection: (host: string, connection: string) => `/api/agents/${encodeURIComponent(host)}/connections/${encodeURIComponent(connection)}`,

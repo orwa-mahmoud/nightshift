@@ -35,6 +35,13 @@ use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
 use super::verbs;
 
+/// The site of the waiting plan `key`, whose own rules name its helpers.
+fn of_plan(project: &Path, key: &str) -> Result<crate::project::site::Site, PlansError> {
+    let site = site(project)?;
+    let waiting = crate::planning::plans::named(&site, key).map_err(|_| PlansError::NotFound)?;
+    Ok(site.for_waiting(&waiting.key, &waiting.dir))
+}
+
 /// How many times an edit is made again on a plan that moved on while it was written.
 const TRIES: usize = 4;
 /// The candidates of a competition that is asked for without a number.
@@ -458,6 +465,7 @@ fn agent_line(f: &Map<String, Value>, plan: &Plan) -> Result<Line, PlansError> {
 /// else by now is refused with what it says.
 fn still_there(
     project: &Path,
+    key: &str,
     f: &Map<String, Value>,
     line: Line,
     now: &str,
@@ -465,7 +473,7 @@ fn still_there(
     let Some(was) = f.get("was") else {
         return Ok(line);
     };
-    let site = site(project)?;
+    let site = of_plan(project, key)?;
     let known = |name: &str| cast::known(&site, name);
     let takes_over = matches!(
         line,
@@ -520,7 +528,7 @@ fn agent_edit_of(
     plan: &Plan,
     now: &str,
 ) -> Result<Edit, PlansError> {
-    let line = still_there(project, f, agent_line(f, plan)?, now)?;
+    let line = still_there(project, &plan.key, f, agent_line(f, plan)?, now)?;
     let none = super::contract::value("REVIEW_CHOICES", "none");
     let is_review = matches!(
         line,
@@ -973,8 +981,8 @@ pub fn lacks_json(text: &str) -> Value {
 }
 
 /// Who works the plan's shift and who commits what Builders make, each line as written.
-fn team_json(project: &Path, text: &str) -> Result<Value, PlansError> {
-    let site = site(project)?;
+fn team_json(project: &Path, key: &str, text: &str) -> Result<Value, PlansError> {
+    let site = of_plan(project, key)?;
     let known = |name: &str| cast::known(&site, name);
     let commits = Commits::said(text);
     let source = if commits.is_some() {
@@ -1028,7 +1036,7 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
         sections,
         lacks: lacks_json(&now.text),
         shift: shift_json(project, key, &now.text),
-        team: team_json(project, &now.text)?,
+        team: team_json(project, key, &now.text)?,
         item_fields: item_fields(project, key)?,
         text: now.text,
     })

@@ -201,16 +201,24 @@ fn competition_json(c: &Competition, reads: &Reads) -> Value {
     })
 }
 
-/// Whether a word names an agent in the project, a custom worker included.
-fn known_in(project: &Path) -> impl Fn(&str) -> bool {
-    let site = nightshift_application::project::site::Site::open(project, None).ok();
+/// Whether a word names an agent of `site`, a custom worker included.
+fn known_in(site: Option<nightshift_application::project::site::Site>) -> impl Fn(&str) -> bool {
     move |name| site.as_ref().is_some_and(|site| cast::known(site, name))
+}
+
+/// The site of the waiting plan `key`, whose own rules name its helpers.
+fn plan_site(project: &Path, key: &str) -> Option<nightshift_application::project::site::Site> {
+    let site = nightshift_application::project::site::Site::open(project, None).ok()?;
+    let waiting = nightshift_application::planning::plans::named(&site, key).ok()?;
+    Some(site.for_waiting(&waiting.key, &waiting.dir))
 }
 
 /// Who a punch list plans to work: its Coordinator and Builders, the roles it gives every item, and
 /// those each item names itself.
-pub(super) fn planned_json(project: &Path, punch: &str) -> Value {
-    let known = known_in(project);
+pub(super) fn planned_json(project: &Path, shift: &str, punch: &str) -> Value {
+    let site =
+        nightshift_application::project::site::Site::open(project, Some(shift.to_owned())).ok();
+    let known = known_in(site);
     let reads = |words: &str, needs_agent: bool| {
         assignment_places::written_json(words, &known, &name_ok, needs_agent)
     };
@@ -230,7 +238,7 @@ pub(super) fn planned_json(project: &Path, punch: &str) -> Value {
 }
 
 fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
-    let known = known_in(project);
+    let known = known_in(plan_site(project, &p.key));
     let reads = |words: &str, needs_agent: bool| {
         assignment_places::written_json(words, &known, &name_ok, needs_agent)
     };

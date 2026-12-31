@@ -73,6 +73,18 @@ fn configured(call: &Call, path: &str) -> Option<Answer> {
             Err(answer) => answer,
         });
     }
+    if let (true, Some(h)) = (
+        call.method == "PUT",
+        path_match(value("AGENT_PATHS", "program"), path),
+    ) {
+        return Some(match text_or_null(&body(call), "path") {
+            Ok(path) => answered(
+                "naming an agent's program",
+                agents::set_program(&h[0], path.as_deref()),
+            ),
+            Err(answer) => answer,
+        });
+    }
     if let Some(h) = path_match(value("AGENT_PATHS", "connectionKey"), path) {
         return key(call, &h[0], &h[1]);
     }

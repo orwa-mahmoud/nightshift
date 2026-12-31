@@ -299,3 +299,80 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
         before
     );
 }
+
+/// A helper added to one plan is accepted in that plan's Builders line, and Nightshift starts it.
+/// A helper added to the shift itself is started the same way.
+#[test]
+fn a_helper_of_one_plan_or_shift_is_accepted_and_started() {
+    let f = crate::competition::shift(
+        "agents-plan-helper",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file(
+        "plans/later/punch-list.md",
+        "# Punch List — Later\n\n## Shift\n\n- Main: claude\n- Builders: at most 1 at once: 1 × grok\n\n## Items\n\n- [ ] **1. Three.** <!-- id: cc33 -->\n",
+    );
+    let helper = f.project.join("grok.sh");
+    crate::support::write_record(&helper, "echo started > \"$2/grok-ran\"\n").expect("the helper");
+    let command = format!(
+        "{{\"grok\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}}}",
+        crate::support::json_path(&helper)
+    );
+    let (said, code) = ns(
+        &f,
+        "set-rule",
+        &[
+            "agents.custom",
+            &command,
+            "--scope",
+            "plan",
+            "--plan",
+            "later",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    let (said, code) = ns(
+        &f,
+        "agents",
+        &[
+            "--plan",
+            "later",
+            "--builders",
+            "at most 1 at once: 1 × grok",
+        ],
+    );
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("grok"), "{said}");
+    let (out, err, code) = crate::competition::ns_with(
+        &f,
+        &["start-shift", "--plan", "later", "--host", "claude"],
+        &[],
+    );
+    let said = format!("{out}{err}");
+    assert_eq!(code, 0, "{said}");
+    // Start without a background worker places the shift; the conversation arms it.
+    f.file("shifts/later/runtime/.shift-armed", "");
+    let (said, _, code) = crate::competition::ns_with(
+        &f,
+        &["start-agent", "--item", "cc33", "--custom", "grok"],
+        &[("NIGHTSHIFT_SHIFT", "later".to_owned())],
+    );
+    assert_eq!(code, 0, "{said}");
+    crate::reading::ended(
+        &f.project
+            .join(".nightshift/shifts/later/agents/builder-cc33/runtime"),
+    );
+
+    crate::support::shift_rule(
+        &f,
+        "night",
+        &["agents", "custom", "late"],
+        serde_json::json!({ "command": format!("sh {} {{prompt}} {{workdir}}", crate::support::json_path(&helper)) }),
+    );
+    let (said, _, code) = crate::competition::ns_with(
+        &f,
+        &["start-agent", "--item", "aa11", "--custom", "late"],
+        &[],
+    );
+    assert_eq!(code, 0, "{said}");
+}

@@ -1,7 +1,7 @@
 # The files outside core/ that the core compiles in, each with its SHA-256. A change to one is a
 # change to the core. Rewrite with:
 #   NIGHTSHIFT_UPDATE_SHARED_INPUTS=1 cargo test -p ns --test contract shared_inputs
-9c8377f9113d2d95aaef147f650ee0eb7309c1669592b5626f976f298ba9e64a  app/contracts/agents.ts
+8f9ebe2176845c191a04c9c52164047d2726176317665485369dda5ff3484c60  app/contracts/agents.ts
 115d4ca60c332b97369c4708bc64cded41bb560d68065f7b645b6b3112c969fb  app/contracts/api.ts
 ad6692bfb4e6374dee641065ffd9a339f1da2aee54afaf5fe800e84eeb667f67  app/contracts/argument-problem.ts
 2c5c7a5ca257070fd168354ac4bdb9e464c134d289670877b23401ef94c47de5  app/contracts/attestation.ts
@@ -16,7 +16,7 @@ dd8521b3db71bda718bbbe01868b85f808532177b4bbe4a98bc8cd9d2bb7e12e  app/contracts/
 f362ec8ae3736ceb8f1d156a8eedc7c6d615bacb105c793ee54d917f972c2233  app/contracts/drafts.ts
 d5a2b78c7d5e7c8a114fd4a5ba94cdee10cf5f48716e7ef8fcf0e43fc6684b5a  app/contracts/events.ts
 c0f5ca9a500f1d49efd0fec98eb0d5fc0298e9364adff06887c7a61a1b22c737  app/contracts/findings.ts
-07e06e99ea99814719975f9a37d5c3d8651f4732093b85f7b89f176e20078a91  app/contracts/health.ts
+ae717e7c59539213a16f7509ed0f3d62e86ac1c367eb1246a9544cec153664d5  app/contracts/health.ts
 d3c93ddf4a9e30b05010caf289b49e0c53d01ba7b278da5e360a815985b5ae22  app/contracts/history.ts
 7889f1db6c37aabf9c6ead9b56725b7190340a7e57ef8c714c6312ad4616f6c9  app/contracts/model-windows.ts
 7c5a9ce062981ba0455756b986b5d14041e584e4b1a54e8669151bbf47f10327  app/contracts/plans.ts
@@ -45,7 +45,7 @@ a2d01c5500edec46c79123139ea9b506407cbf03251a83c1eeac6fefcbe7ba9d  app/fixtures/c
 af8c71358dde32819b9907ac0dd30fd8673993713029c9f6b428d51841a1ffca  plugins/nightshift/hosts/antigravity.conf
 cc3f2aaea4913400dcd14254bd0b61ae7eda9cfc47bb4298b1924f4b9d0241c1  plugins/nightshift/hosts/claude.conf
 7fda288de942b21fc6a693e8231bbd76c3b05f58aac01fc8211119e97d7f6655  plugins/nightshift/hosts/codex.conf
-a104765abefe8f9da0e61f4ddc445538ad053bd3421fd38ec3d3a51a33af214c  plugins/nightshift/hosts/cursor.conf
+4f08ad167822505e45247f76e27596b18b4dc10e0ea2c0755527a2def7d59362  plugins/nightshift/hosts/cursor.conf
 e9de846c2732fc30d31225bf791103e03e874fecc055fef75b200d0e73f26355  plugins/nightshift/lib/catalogs.tsv
 0a6c81dba9b0ac35188c458154cfac208ea54ee3aaa3f7108e8661cbe10f30c9  plugins/nightshift/lib/file-lifecycle.tsv
 7ed30df3131ac47c215579fd416d5d47c7bef8707c5630799506d3b2824a0aeb  plugins/nightshift/lib/model-colours.tsv

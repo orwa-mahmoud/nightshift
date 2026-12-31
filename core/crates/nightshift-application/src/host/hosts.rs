@@ -13,6 +13,7 @@ use nightshift_domain::agent_identity::Model;
 use nightshift_domain::shared_text;
 use nightshift_domain::worker_choice::{EffortSpelling, Spelling};
 
+use crate::host::cli;
 use crate::host::host_adapter::HostAdapter;
 
 /// One registered host: its name, its descriptor's text, and the adapter that holds its behaviour.
@@ -312,7 +313,7 @@ pub fn schedule_host() -> Option<&'static str> {
     let with_entry: Vec<&'static str> = names().into_iter().filter(|h| has_entry(h)).collect();
     with_entry
         .iter()
-        .find(|h| field(h, "BIN").is_some_and(|bin| process::on_path(&bin).is_some()))
+        .find(|h| cli::found(h).path.is_some())
         .or(with_entry.first())
         .copied()
 }
@@ -711,12 +712,14 @@ fn sign_in_ends(text: &str) -> Option<String> {
 /// session and spends nothing.
 #[must_use]
 pub fn sign_in_of(host: &str) -> &'static str {
-    let get = |name| field(host, name).unwrap_or_default();
-    let (bin, args) = (get("BIN"), get("AUTH_ARGS"));
-    if bin.is_empty() || args.is_empty() {
+    let args = field(host, "AUTH_ARGS").unwrap_or_default();
+    if args.is_empty() {
         return "unknown";
     }
-    signed_in(&probe(&bin, &args, true), true)
+    match cli::found(host).path {
+        Some(path) => signed_in(&probe(&path.display().to_string(), &args, true), true),
+        None => "unknown",
+    }
 }
 
 /// What a person runs in a terminal to sign `host`'s CLI in: its sign-in command, or the CLI by
@@ -724,7 +727,7 @@ pub fn sign_in_of(host: &str) -> &'static str {
 #[must_use]
 pub fn sign_in_command(host: &str) -> Option<String> {
     let set = |name| field(host, name).filter(|v| !v.is_empty());
-    let cli = set("BIN")?;
+    let cli = Some(cli::typed(host)).filter(|cli| !cli.is_empty())?;
     Some(match set("LOGIN_ARGS") {
         Some(arguments) => format!("{cli} {arguments}"),
         None => cli,
@@ -789,6 +792,10 @@ pub struct Facts {
     pub cli: String,
     /// The entry point found on `PATH`; `None` when the CLI is not installed.
     pub path: Option<PathBuf>,
+    /// A program of the expected name that is not this host's CLI.
+    pub instead: Option<PathBuf>,
+    /// Why the program used is not the expected one, or why none is this host's.
+    pub warning: Option<String>,
     pub version: Option<String>,
     /// `yes`, `no` or `unknown`.
     pub signed_in: &'static str,
@@ -813,11 +820,14 @@ pub fn facts(host: &str, env: &[(String, String)], list: ListModels<'_>) -> Opti
     let get = |name| field(host, name).unwrap_or_default();
     let (bin, version_args, auth_args) = (get("BIN"), get("VERSION_ARGS"), get("AUTH_ARGS"));
     let title = Some(get("TITLE")).filter(|t| !t.is_empty());
+    let looked = cli::found(host);
     let mut facts = Facts {
         host: host.to_owned(),
         title: title.unwrap_or_else(|| host.to_owned()),
         cli: bin.clone(),
-        path: process::on_path(&bin),
+        path: looked.path,
+        instead: looked.instead,
+        warning: looked.warning,
         version: None,
         signed_in: "unknown",
         signed_in_until: None,
@@ -856,7 +866,7 @@ fn sign_in_state(
 #[must_use]
 pub fn sign_in_with(host: &str, env: &[(String, String)]) -> (&'static str, Option<String>) {
     let auth_args = field(host, "AUTH_ARGS").unwrap_or_default();
-    match field(host, "BIN").and_then(|bin| process::on_path(&bin)) {
+    match cli::found(host).path {
         Some(path) => sign_in_state(&path.display().to_string(), &auth_args, env),
         None => (signed_in("", false), None),
     }
