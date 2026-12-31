@@ -119,7 +119,7 @@ picked, and `--skills "with SOURCE/KEY"` only for skills the owner chose on top 
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>" --contract <key> --item-template <key>
 ```
 
-It makes `$NS/plans/<key>/` with a lasting identity, writes that contract's sections into its
+It makes `$NS/plans/<key>/` with a lasting identity, writes that contract's sections, as shipped one named "What done means", into its
 `contract.md` under `# Punch List — <name>`, and leaves the checks for `gates.md` beside it; a plan that already has that name
 is kept. Use the keys the app chose when it started this conversation. Change the title line when the
 name settles: leaving the room renames each folder to its title, and Start moves the whole folder into
@@ -134,19 +134,18 @@ plans in an older layout, tell the owner the migration command it names, and pla
 owner has moved the project.
 
 That same question also asks who builds an item, who reviews it, and what takes over when that
-agent gets stuck, errors or runs out of usage. On a yes, write three lines into the contract:
+agent gets stuck, errors or runs out of usage. On a yes, set it for every item of the plan:
 
-```text
-Builder: <host> model <name> effort <level>
-Review: <the same shape, or none>
-Fallback: <entry>; <entry>
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-settings --plan "<name>" --builder "<host> model <name> effort <level>" \
+  --review "<the same shape, or none>" --fallback "<entry>; <entry>"
 ```
 
-leaving model and effort off when they named none. On a no, write no such line.
+leaving model and effort off when they named none. On a no, set nothing.
 An item's own lines, later, only when the owner asks for them on that item.
 
 **Characters.** When the owner wants an agent to act as one of their characters, or with or without a
-skill, add it to that agent's line, whichever it is (`- Main:`, `- Builders:`, `Builder:`, `Review:`,
+skill, add it to that agent's line, whichever it is (`--main`, `--builders`, or an item's `Builder:`, `Review:`,
 `Fallback:`, a candidate, a Judge): `claude model opus as "Ada" (k3x9) with personal/charts without
 personal/pdf`. `ns character all` prints their characters and skills in those words, and `ns character new
 --name <name> --text <how it works>` makes one they describe; `show`, `change`, `retire` and `restore` take
@@ -185,7 +184,7 @@ With none, never raise these options again for that plan; the owner may still as
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/menu.md` and apply only those, as the work
 takes shape: evidence and edge-case lines on each item as it is drafted, research when an open
 question needs it, the ordering and risk check once there are several items, and the pre-mortem when
-the item list is nearly complete. The owner keeps, edits or drops every line they propose. Write a `Review:` line only when the owner asks for a review; one agent or model for everyone, or a default under `agents.reviewer`, is no such request. A review the owner picks becomes the `Review:` line, with a contract sentence when they
+the item list is nearly complete. The owner keeps, edits or drops every line they propose. Write a `Review:` line only when the owner asks for a review; one agent or model for everyone, or a default under `agents.reviewer`, is no such request. A review the owner picks becomes the plan's `--review`, with a contract sentence when they
 want evidence before it, for example "Review each finished item with Codex, after its
 evidence, before ticking it".
 
@@ -255,9 +254,9 @@ its ending. Read one in full only when the owner might take it. On a yes, paste 
 
 Keep the plan's notes in a `## Plan` section at the end of `contract.md`, written with its first item and
 kept current as the plan grows. Keep the contract above it and the gates as the planning
-conversation settled them, and never touch another plan's file. The contract's history line says how
-the branch catches up with its base before a pull request: a merge as shipped, or a rebase when the
-owner writes so. Change it only on the owner's word:
+conversation settled them, and never touch another plan's file. The contract is the owner's own rules: write
+there what they said, in their words, and never how a shift works anyway. The branch catches up with its base
+by a merge; write a line for a rebase only when the owner asks for one:
 
 ```text
 ## Plan
@@ -321,8 +320,8 @@ project's team keeps. A plan takes from them per item: `Evidence:` lines from th
 the gates from the gate stacks, and a `Receipt:` key from the receipt templates when an
 item's receipt takes another shape.
 
-- **Commits follow the owner's contract.** Under the shipped contract each item is one commit, so an
-  item that would need two is two items. Order is dependency order: nothing is built twice. When an
+- **Commits follow the owner's contract.** An item is as many commits as its work calls for, unless the
+  contract says. Order is dependency order: nothing is built twice. When an
   item must wait for others the list order does not show, say so in one line of it, "after
   item 3" or "after items 4 to 7"; the shift is reminded of it, and of what is still open, when it starts.
 - **Done is acceptance, not activity.** Each WHEN/THEN states behaviour someone could observe and a

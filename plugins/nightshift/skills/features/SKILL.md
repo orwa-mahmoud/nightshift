@@ -93,7 +93,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   added to any plan later. It is an entry of the shifts catalog: save it there, then add it to a plan.
   → `ns catalog --help` (`new`, `save`, `use`), docs add-to-a-catalog.md, app: Catalogs
 - **saved-contracts** — The rules above a plan's items (how to commit, which agents, what done means) can be the
-  owner's own entry, and new plans start on it. → `ns catalog --help` with catalog plan-contracts, ref plan/contracts/
+  owner's own entry, and new plans start on it. The shipped one suggests one section, What done means. → `ns catalog --help` with catalog plan-contracts, ref plan/contracts/
 - **catalogs** — Libraries of short text entries: ready shifts, evidence, checks per stack, edge cases, receipts,
   plan items, contracts, morning reports, profiles, priorities and tags. Copy, change, hide or add entries, for a
   team or for yourself. → `ns catalog-index --help`, `ns catalog --help`, docs knobs.md, app: Catalogs

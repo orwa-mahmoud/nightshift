@@ -218,8 +218,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 
 - the state move of section 1, when there is one: the `ns migrate-state` preview, applied only after an
   explicit yes;
-- keys this version added to the rules template that the owner's file lacks (section 5);
-- a contract restore, when the owner's punch-list contract differs from the shipped one (section 5).
+- keys this version added to the rules template that the owner's file lacks (section 5).
 
 ## 4. Applying the answers
 
@@ -244,7 +243,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  several repositories, a check of one of them is a line `- <repository>: ` with its command in backticks,
  and runs when an item changed that repository. On none, write nothing.
  The owner may edit the block anytime, and run Setup again to re-detect after a
- stack change. The contract's immutability binds the agent, not the owner.
+ stack change.
 - **Verification profile, hours, execution, tooling** — persist with
  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set --verificationProfile <name> --hours <n|null> --toolingPolicy <name> --execution review-first|run-direct`.
  It writes the `shift` block of `$NS/rules.json` — the one file the owner edits — and
@@ -254,7 +253,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  (`recovery.launchScope`, `elevation.<category>.policy`, `receipts.evidence.check`,
  `receipts.evidence.unavailable`, `receipts.evidence.review`) into `$NS/rules.json`, keeping every
  other value byte for byte.
-- **State move, template keys, contract** — apply each only on the owner's explicit yes,
+- **State move, template keys** — apply each only on the owner's explicit yes,
  as section 1 and section 5 describe.
 
 ## 5. Permissions — configured by the owner
@@ -298,7 +297,7 @@ screen: the file is the one copy.
 
 **On a site that already has its rules file,** read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to
-offer the keys this version added and the template's contract. A value or wording
+offer the keys this version added. A value or wording
 the owner already has is never touched, and nothing is applied without an explicit yes.
 
 ## 7. Summarize

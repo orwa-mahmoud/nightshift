@@ -208,7 +208,7 @@ yes.
 
 Allowing the tool removes the mechanical denial. `clockOutMessage` and `freshRevivalPrompt` still
 say “park, don't ask”; owners who want an interactive shift must change those instructions before
-arming it too. The plan contract leaves it to the Questions setting the agent is told.
+arming it too. The agent is told the Questions setting in force.
 
 Any other observable tool can use the same map:
 
@@ -1087,7 +1087,7 @@ works in the checkout itself, an existing work branch, or a new one made from th
 branch (`origin/HEAD`, or the checkout's commit when the clone has none). Without `--branch` it gets a
 branch of its own, [which the Coordinator names](shift-lifecycle.md#start-and-the-branch-it-works-on). Git refuses a
 branch another worktree already holds, so two shifts on one branch go one after another. How a branch catches up with its base before a pull request is a line in the
-plan's contract: a merge as shipped, a rebase if you write so.
+plan's contract: a merge, or a rebase if you write so.
 
 A member keeps their own overrides in `.nightshift/settings/<name>.json`, a rules file holding only
 what they change, and selects it for one shift with `ns start-shift --plan <plan> --host <host>

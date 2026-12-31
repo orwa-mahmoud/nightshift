@@ -110,7 +110,7 @@ starts one.
 **A paused shift stays whole.** One that stopped with items left, whatever stopped it, keeps its folder,
 contract and receipts, and Start [goes on with it in place](shift-lifecycle.md#pause-and-resume). An open
 item can be marked already done by the owner, and that mark taken back, until the shift is archived. Archive moves
-a finished shift's whole folder, contract included, and a new plan starts from the shipped contract.
+a finished shift's whole folder, contract included, and a new plan starts from the contract its profile picks.
 
 When a shift has open items, Start asks nothing but, in a big conversation, whether to work them in a fresh
 session; otherwise it offers the plans and drafts that wait.

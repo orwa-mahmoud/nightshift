@@ -100,19 +100,18 @@ fn a_profile_with_a_receipt_and_checks_changes_those_two_and_nothing_else() {
         "no setting of the project moved"
     );
     let with_checks = new_plan(&f, "After", &[]);
-    let differ: Vec<(&str, &str)> = plain
-        .lines()
-        .zip(with_checks.lines())
-        .filter(|(a, b)| a != b)
-        .collect();
+    assert!(!plain.contains("cargo"), "{plain}");
     assert!(
-        differ
-            .iter()
-            .any(|(was, is)| was.contains("None configured") && is.contains("cargo")),
-        "the plan takes the checks: {differ:?}"
+        with_checks.contains("## Gates\n\n- Item gate: `cargo"),
+        "the plan takes the checks: {with_checks}"
     );
-    assert_eq!(differ.len(), 2, "its title and its checks: {differ:?}");
-    assert_eq!(plain.lines().count(), with_checks.lines().count());
+    let (above, below) = with_checks.split_once("## Gates\n").expect("it has gates");
+    let items = below.split_once("## Items\n").expect("it has items").1;
+    assert_eq!(
+        format!("{above}## Items\n{items}").replace("After", "Before"),
+        plain,
+        "its title and its checks are all that differs"
+    );
 }
 
 #[test]
@@ -242,8 +241,8 @@ fn a_waiting_plan_takes_the_checks_of_the_profile_it_is_given_and_keeps_its_own(
         "# Careful\n\nChecks: languages/rust\n",
     );
     new_plan(&f, "Bare", &[]);
-    let own = new_plan(&f, "Own", &[]).replace("_None configured._", "- `make check`");
-    f.file("plans/own/punch-list.md", &own);
+    new_plan(&f, "Own", &[]);
+    f.file("plans/own/gates.md", "# Gates\n\n- `make check`\n");
     for (name, wants) in [("bare", "cargo"), ("own", "- `make check`")] {
         ran(
             &f,

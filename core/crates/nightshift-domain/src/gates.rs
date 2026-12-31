@@ -451,7 +451,12 @@ pub fn filled(plan: &str, key: &str, entry: &str) -> Option<String> {
     let mut lines: Vec<&str> = block.split_terminator('\n').collect();
     let none = lines
         .iter()
-        .position(|l| l.trim() == crate::plan_edit::NO_GATES)?;
+        .position(|l| l.trim() == crate::plan_edit::NO_GATES);
+    let Some(none) = none else {
+        return crate::own_parts::gates_of(plan)
+            .is_empty()
+            .then(|| crate::plan_edit::section(plan, crate::plan_edit::GATES, &line).ok())?;
+    };
     lines[none] = &line;
     Some(plan.replacen(&block, &(lines.join("\n") + "\n"), 1))
 }

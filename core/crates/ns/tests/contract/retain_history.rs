@@ -755,7 +755,7 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
     let (out, _, code) = ns(&clone, &["--restore", &archive], &[]);
     assert_eq!(code, 0);
     assert!(
-        out.contains("restored 0 of 5") && out.contains("already there, unchanged"),
+        out.contains("restored 0 of 6") && out.contains("already there, unchanged"),
         "{out}"
     );
 }

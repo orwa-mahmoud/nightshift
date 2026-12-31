@@ -22,16 +22,16 @@ use crate::{
     repositories, shift_choices, side_by_side,
 };
 use item_body::{lead_of, rewritten};
-use sections::{gates, move_section, opening, rename_section, section, words};
+use sections::{gates, move_section, opening, rename_section, words};
 
 pub use item_body::{
     body_text, item_sections, names_a_check, parts, template_fields, template_own_parts, Part,
     Parts, Section,
 };
-pub(crate) use sections::section_at;
 pub use sections::{
     lacks, opening_text, own_names, section_names, section_text, words_text, Lack, GATES, NO_GATES,
 };
+pub(crate) use sections::{section, section_at};
 
 const INDENT: &str = "  ";
 

@@ -154,7 +154,7 @@ way. Automatic filing does not delete old history.
 
 ## Start the next shift
 
-A new plan starts from the shipped contract, so nothing of the last shift's contract binds it. Open decisions
+A new plan starts from the contract its profile picks, so nothing of the last shift's contract binds it. Open decisions
 wait in the project's inbox, unfinished work in the drafts, and the plan room walks you through both. Use
 [Start](commands.md#command-reference) for a waiting plan, or [Hunt and Quality](shift-modes.md#shift-modes)
 to compose the next shift. Earlier evidence can inform that work; a filed action is not permission to repeat it.

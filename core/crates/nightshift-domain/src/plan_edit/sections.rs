@@ -79,7 +79,7 @@ pub(super) fn words(text: &str, name: &str, to: &str) -> Result<String, Refused>
 }
 
 /// The list with `to` under the heading `name`.
-pub(super) fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
+pub(crate) fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
     let name = heading_ok(name)?;
     if to.lines().any(opens_section) {
         return Err(Refused::Invalid(

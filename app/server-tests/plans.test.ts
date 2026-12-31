@@ -297,7 +297,7 @@ describe("plans and decisions", () => {
     expect(workers.agents.builder).toEqual({ host: "", connection: "", model: "", effort: "" });
     const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as TemplatesResponse;
     expect(templates.contracts.map((entry) => [entry.key, entry.inUse])).toEqual([["recommended", true]]);
-    expect(templates.contracts[0]?.text.startsWith("## Never idle")).toBe(true);
+    expect(templates.contracts[0]?.text.startsWith("## What done means")).toBe(true);
     expect(templates.contracts[0]?.text).not.toContain("When to use");
     expect(templates.items.map((entry) => entry.key)).toEqual(["recommended"]);
     const missing = await call("GET", `/api/projects/${harborId}/plans/no-such-plan`);
@@ -366,7 +366,7 @@ describe("plans and decisions", () => {
     const rules = ".nightshift/plans/delta/rules.json";
     const text = await readList(join(project, list));
     expect(text).toContain("## Reviews\n\n- Review each item before its tick.\n\n## Items");
-    expect(text).not.toContain("Never idle");
+    expect(text).not.toContain("What done means");
     expect(text).toBe(await readList(join(direct, list)));
     expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({ plan: { contract: "strict", itemTemplate: "recommended" } });
     const unknown = await call("POST", `/api/projects/${projectId}/plans`, { name: "Epsilon", contract: "lenient" });

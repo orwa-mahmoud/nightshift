@@ -76,7 +76,8 @@ the command in step 1 brings it with the current gates, so a mid-shift change to
 gates are `$SHIFT/gates.md`, and who works the shift is among its settings; a shift begun on an earlier
 version says both in its contract, under `## Gates` and `## Shift`, and the same commands work on it. The contract binds YOU for the whole
 shift: **never edit, trim, or reword it, and never delete an item** on your own — not even to end the
-shift. When the owner asks for the list to change mid-shift, change exactly what they asked, with
+shift. If either was altered, put it back, and tick only what is complete. It holds the person's own rules,
+as free text, and may be empty: everything in this skill holds beside it. When the owner asks for the list to change mid-shift, change exactly what they asked, with
 `ns plan-item` as the shift's page does, then carry on. The gate refuses no change to the contract
 or the items: it records each in the shift log and on the morning page.
 
@@ -124,14 +125,16 @@ Top to bottom, one item:
 
   It prints the gates and the first still-open item verbatim, `none` when nothing is open.
   `item <id>` names one instead, which is how a revived session picks its own back up.
-2. **Build** it fully — production-ready, no stubs, no "documented for later". If you can do it now,
-  do it now. Effort is never a reason to defer; only correctness justifies narrowing an item.
+2. **Build** it fully — production-ready, no stubs, no "future feature", no "documented for later", no
+  trivial-only edits. If you can do it now, do it now. Size, difficulty or hours already spent never justify
+  a stub, a narrower item or a split for later, and no item "deserves its own session": this is that session.
+  Only correctness justifies narrowing one. There is always a next concrete edit.
 3. **Gate** — at `per-item`, run the gates right before the commit or artifact
   receipt, and require green. At `custom`, run them when a `checks: due` notice says so, or on the cadence the punch list
   states, and once more before clock-out. At `final`,
   run them once before clock-out instead. At `none`, run nothing and record that nothing ran.
-  Whenever a gate does run, it must be green, and no suppression goes in without a written reason
-  beside it.
+  Whenever a gate does run, it must be green. Fix the root cause: no suppression goes in without a
+  written reason beside it.
 4. **Close it in one shell call**, chained with `&&` so a refusal stops the rest: commit, write the
   item's receipt at `$SHIFT/receipts/<NN>-<slug>-<id>.md` however short the item was, run
   `ns tick <item>`, then `ns punch-list next`. With `neverCommitPatterns` or `protectedDirs` set, stage,
@@ -348,13 +351,13 @@ prints `unavailable` you carry on from the records.
 
 ## Ending the shift
 
-You may stop only when every box is `- [x]`, or the owner issues a stop-work order
-(`$SHIFT/STOP`). While every open item is with an agent or waits for one, the turn may end and the
+You may stop only when every box is `- [x]`, or `- [-]` for an item stopped at its hard budget, or the owner issues a stop-work order
+(`$SHIFT/STOP`). The boxes are what counts, and no sentence of yours ends a shift. While every open item is with an agent or waits for one, the turn may end and the
 shift stays armed. If a shift must end mid-work, clock out orderly: a
 `wip:` commit in repository mode, or the item's receipt under `$SHIFT/receipts/` marked in progress in
 artifact mode, plus one handover line in `$SHIFT/runtime/shift-log.md`, then
 stop. History is append-only on shift — no `reset --hard`, `amend`, or force operations, and no
-`rebase` except to catch up with the base branch when the contract says so; the night's receipts
+`rebase`. Catch up with the base branch by a merge, or by a rebase when the contract says so; the night's receipts
 must survive to morning. No decision may still say `waiting for owner` when you stop;
 close each as "Asking by phone" in
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/owner-live.md` says.
