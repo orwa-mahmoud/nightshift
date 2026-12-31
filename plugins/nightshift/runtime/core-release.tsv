@@ -3,12 +3,12 @@
 # {version} in place of the version, and per platform the asset's file name and its SHA-256, which
 # the installer checks before the asset ever runs. The core is released on its own, and these rows
 # move to a core release once its published assets are verified.
-version	0.13.0
+version	0.14.0
 source	https://github.com/orwa-mahmoud/nightshift/releases/download/core-v{version}
-contract	8223eea72d4663b49c1302b2740a57b9a1fbb1d9dd7933cab586e2cc26fd2308
-asset	darwin-arm64	ns-darwin-arm64	b1162f92cf871f05f14d28e32b59690079ce0df83156af0666cf791b78e92408
-asset	darwin-x64	ns-darwin-x64	7e5d251af038620f038d4f1ca34e0a59cfa0ae785fcaed1d1487d0e2a28beac4
-asset	linux-arm64	ns-linux-arm64	1eb66fec27e343c74bdec0621ba4f85234ef385f21cbdd7cc3c911e885f63356
-asset	linux-x64	ns-linux-x64	72a960dcd1c4144ffbb134e588e9cb1a7636b7a239f81f40bde66fe069accfdc
-asset	windows-arm64	ns-windows-arm64.exe	72f48bf93e8eb96b975de0f62f0e52f6126d2e66aeb170a255d633a4bdb9626e
-asset	windows-x64	ns-windows-x64.exe	c88585e10adadde86355bc128a25a1dbaadacf8d5d4442161e1cbfcf8047538f
+contract	3fe7dff7d248ee905534c468b5779aae38e21a47e42573d7dca84fb47049fd2b
+asset	darwin-arm64	ns-darwin-arm64	855c74f358b8642fafc27e37cbe054ac1fcc39ddc4f0f55dbbe4920ae54dd4dc
+asset	darwin-x64	ns-darwin-x64	a05f41fe89d5422eff86537fb8f75fd7468cd1f3eb191b5a9b55ac427ee6c49c
+asset	linux-arm64	ns-linux-arm64	6aab179c7e4c5b1a9b474f05187175ce35aed48034cc832a31e9395ec18ac562
+asset	linux-x64	ns-linux-x64	0ba90a7fc472334be880061d3b355ec4cadeec0d584e1a739e51902dc185534c
+asset	windows-arm64	ns-windows-arm64.exe	a884cca3990d8cfbbae89cc39d2962d2883ff42c817669c84741468bef564d3a
+asset	windows-x64	ns-windows-x64.exe	a9bc1571f5f89fd879185bff307d577728bb063659645e4a8c707500d56c6c90
