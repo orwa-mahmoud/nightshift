@@ -11,6 +11,7 @@ use std::time::Duration;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Kind};
 
 use crate::crew::tool_selection;
+use crate::host::cli;
 use crate::host::prompt::{self, Prompt};
 use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
@@ -145,6 +146,13 @@ pub fn run_child(site: &Site, r: &Revival<'_>, attend: &mut dyn FnMut(u32)) -> C
     let mut argv = r.argv.clone();
     argv.extend(flags);
     argv.extend(tool_flags(site, r.host, &r.argv));
+    if !r.is_owners {
+        let own = cli::found(r.host);
+        match (own.path, argv.first_mut()) {
+            (Some(path), Some(program)) => *program = path.display().to_string(),
+            _ => return not_started(&own.warning.unwrap_or_default()),
+        }
+    }
     let whole = r.prompt.whole();
     if let Some(why) = prompt::refused(r.host, &whole) {
         return not_started(&format!("it cannot be given this prompt, which {why}"));
