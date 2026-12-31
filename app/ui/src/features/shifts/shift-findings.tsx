@@ -52,6 +52,9 @@ interface Props {
   readonly onLayout?: (view: string) => void;
 }
 
+/** A cell of how a finding stands. */
+const stateCell = (entry: SnagEntry): ReactNode => <FindingStateBadge disposition={entry.disposition} />;
+
 /** The findings of a shift on the project's own finding cards, or as a table. Each opens in the window the project's page opens, with its actions while it is open. */
 export const ShiftFindings = ({ projectId, shift, only, onOpenItem, layout, onLayout }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -85,7 +88,7 @@ export const ShiftFindings = ({ projectId, shift, only, onOpenItem, layout, onLa
   const columns = useMemo<ColumnInput<SnagEntry>[]>(
     () => [
       { key: "title", header: shared.name, sortable: true, sortValue: (entry) => entry.title, accessor: nameCell((entry: SnagEntry) => entry.title) },
-      { key: "state", header: t("listColumns.state"), sortable: true, sortValue: stateWords, accessor: (entry) => <FindingStateBadge disposition={entry.disposition} /> },
+      { key: "state", header: t("listColumns.state"), sortable: true, sortValue: stateWords, accessor: stateCell },
       { key: "evidence", header: tFindings("columns.evidence"), sortable: true, sortValue: (entry) => entry.evidence || null, accessor: wordsCell((entry: SnagEntry) => entry.evidence, 240) },
       { key: "settled", header: tFindings("view.done"), sortable: true, sortValue: (entry) => entry.disposition ?? null, accessor: wordsCell((entry: SnagEntry) => entry.disposition ?? "", 160) },
       ...(onOpenItem === undefined ? [] : [{ key: "items", header: t("listColumns.item"), sortable: true, sortValue: (entry: SnagEntry) => itemsNamed(entry, shift.items)[0]?.number ?? null, accessor: place }]),
@@ -106,6 +109,7 @@ export const ShiftFindings = ({ projectId, shift, only, onOpenItem, layout, onLa
     [entries, logPath, place, deeds, projectId],
   );
   if (entries.length === 0) return <StateView state={{ kind: "empty", message: t("noFindings") }} />;
+  const kept = onLayout === undefined ? {} : { onLayout };
   return (
     <Stack gap="sm" data-testid="shift-findings">
       {layout === undefined ? (
@@ -127,7 +131,7 @@ export const ShiftFindings = ({ projectId, shift, only, onOpenItem, layout, onLa
           card={card}
           toolsIn="list"
           layout={layout}
-          {...(onLayout === undefined ? {} : { onLayout })}
+          {...kept}
         />
       )}
       <RecordReader projectId={projectId} entries={records} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />

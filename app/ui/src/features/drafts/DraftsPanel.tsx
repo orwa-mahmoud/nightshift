@@ -5,7 +5,7 @@ import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { Draft, DraftsResponse, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { toggled } from "@core/lists";
+import { toggled, without } from "@core/lists";
 import type { ColumnInput } from "@adapttable/mantine";
 import { Checkbox, Stack } from "@mantine/core";
 import { useClicksOn } from "@shared/catalog/use-clicks-on";
@@ -134,6 +134,8 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     [actionsOf, every, labels, pick, problemsOf, rankOf],
   );
 
+  const actionsCell = useCallback((draft: Draft) => <Stack gap={4}>{actionsOf(draft)}<Problems messages={problemsOf(draft)} /></Stack>, [actionsOf, problemsOf]);
+
   const shared = useListColumns();
   const columns = useMemo<ColumnInput<Draft>[]>(
     () => [
@@ -143,9 +145,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       { key: "after", header: t("columns.after"), sortable: true, sortValue: (draft) => format.names(waitsFor(draft, every).map((other) => other.title)) || null, accessor: nameCell((draft) => format.names(waitsFor(draft, every).map((other) => other.title))) },
       shared.created({ at: (draft) => draft.created }),
       shared.updated({ at: (draft) => draft.updated }),
-      { key: "actions", header: tCommon("columns.actions"), accessor: (draft) => <Stack gap={4}>{actionsOf(draft)}<Problems messages={problemsOf(draft)} /></Stack> },
+      { key: "actions", header: tCommon("columns.actions"), accessor: actionsCell },
     ],
-    [problemsOf, actionsOf, every, format, labels, pick, rankOf, shared, t, tCommon],
+    [actionsCell, every, format, labels, pick, rankOf, shared, t, tCommon],
   );
 
   const entries = useMemo<readonly RecordEntry[]>(
@@ -162,7 +164,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const left = (to: Leaving["to"], drafts: readonly Draft[]) => {
     const moved = drafts.map((draft) => draft.id);
     setOpenKey((now) => (now !== null && moved.includes(now) ? null : now));
-    setChosen((now) => now.filter((id) => !moved.includes(id)));
+    setChosen((now) => without(now, moved));
     setLeaving({ to, drafts: moved });
   };
   /** Shows the list the drafts that just moved are in now; null while it is shown already. */

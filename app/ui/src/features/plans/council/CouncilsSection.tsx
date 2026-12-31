@@ -2,7 +2,7 @@ import { useShown } from "@shared/hooks/use-shown";
 import type { CouncilSettings, CouncilSettingsChange, CouncilSummary, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { toggled } from "@core/lists";
+import { toggled, without } from "@core/lists";
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
@@ -250,7 +250,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
         try {
           for (const id of wanted) await deleteCouncil(id);
         } finally {
-          setChosen((now) => now.filter((id) => !wanted.includes(id)));
+          setChosen((now) => without(now, wanted));
           await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(projectId) });
         }
         return { deleted: wanted.length };

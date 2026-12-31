@@ -106,14 +106,15 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   // A paused shift is there to go on with, so closing it waits behind its menu.
   const pausedMenu = useCallback((shift: ShiftSummary) => <PausedMenu shift={shift} disabled={stateOf(shift).busy} onArchive={() => { ask([shift]); }} onDelete={() => { askToDelete(shift); }} />, [ask, askToDelete, stateOf]);
   const archiveOne = useCallback((shift: ShiftSummary) => isPaused(shift) ? null : <ArchiveButton shift={shift} size="xs" loading={stateOf(shift).busy} onArchive={() => { ask([shift]); }} />, [ask, stateOf]);
+  const actionsCell = useCallback((shift: ShiftSummary) => <Stack gap={4}>{archiveOne(shift) ?? pausedMenu(shift)}<ArchivingLine state={stateOf(shift)} /></Stack>, [archiveOne, pausedMenu, stateOf]);
   const shared = useListColumns();
   const columns = useMemo(
     () => [
       { key: "pick", header: t("archiving.pick"), accessor: pick },
       ...shiftColumns(t, format, shared, standingColumn(t, works)),
-      { key: "actions", header: tCommon("columns.actions"), accessor: (shift: ShiftSummary) => <Stack gap={4}>{archiveOne(shift) ?? pausedMenu(shift)}<ArchivingLine state={stateOf(shift)} /></Stack> },
+      { key: "actions", header: tCommon("columns.actions"), accessor: actionsCell },
     ],
-    [t, tCommon, format, shared, works, pick, archiveOne, pausedMenu, stateOf],
+    [t, tCommon, format, shared, works, pick, actionsCell],
   );
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
   const shiftCard = useCallback(

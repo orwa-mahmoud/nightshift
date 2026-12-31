@@ -49,7 +49,10 @@ export const Subjects = ({ branches, most, ...at }: PlaceProps & Readonly<{ bran
   const groups = heldGroups(branches);
   const [chosen, setChosen] = useState<Subject>(MOST);
   /** How many settings of a branch differ from what they start from. */
-  const changedIn = ({ setting, under }: Branch): number => under.reduce((sum, each) => sum + changedIn(each), (at.place.kind === "project" ? isChangedByProject(setting) : setting.differs) ? 1 : 0);
+  const changedIn = ({ setting, under }: Branch): number => {
+    const differs = at.place.kind === "project" ? isChangedByProject(setting) : setting.differs;
+    return under.reduce((sum, each) => sum + changedIn(each), differs ? 1 : 0);
+  };
   const open = groups.find(({ group }) => group === chosen) ?? (most === null ? groups[0] : undefined);
   const shown: Subject = open?.group ?? MOST;
   const subjects: readonly { readonly subject: Subject; readonly name: string; readonly changed: number }[] = [

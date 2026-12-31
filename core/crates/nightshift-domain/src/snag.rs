@@ -67,6 +67,15 @@ fn word_of(done: &str, whole: &str) -> &'static str {
         .unwrap_or("answered")
 }
 
+/// Takes the day `parts` end with, when they do.
+fn last_day(parts: &mut Vec<&str>) -> String {
+    if parts.len() > 1 && parts.last().is_some_and(|p| finding::is_day(p)) {
+        parts.pop().map_or_default(str::to_owned)
+    } else {
+        String::new()
+    }
+}
+
 impl Snag {
     /// An open one: what was `found`, and the evidence.
     #[must_use]
@@ -93,14 +102,6 @@ impl Snag {
             .join("\n");
         let words = words.strip_prefix("- ").unwrap_or(&words).trim();
         let mut parts: Vec<&str> = PARTS.split(words).collect();
-        let last_day = |parts: &mut Vec<&str>| {
-            let is_one = parts.len() > 1 && parts.last().is_some_and(|p| finding::is_day(p));
-            if is_one {
-                parts.pop().map_or_default(str::to_owned)
-            } else {
-                String::new()
-            }
-        };
         let mut created = last_day(&mut parts);
         let mut closed = String::new();
         let mut done = String::new();

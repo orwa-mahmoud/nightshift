@@ -90,6 +90,12 @@ fn usage_error(message: &str) -> u8 {
     2
 }
 
+/// The value written after the option at `at`.
+fn value_of(args: &[String], at: usize) -> Result<&String, u8> {
+    args.get(at + 1)
+        .ok_or_else(|| usage_error(&format!("{} needs a value", args[at])))
+}
+
 fn parse(args: &[String]) -> Result<Opts, u8> {
     let mut o = Opts {
         project: super::host_project(),
@@ -109,33 +115,22 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             _ => None,
         };
         if let Some(slot) = slot {
-            let Some(v) = args.get(i + 1) else {
-                return Err(usage_error(&format!("{a} needs a value")));
-            };
-            v.clone_into(slot);
+            value_of(args, i)?.clone_into(slot);
             i += 2;
             continue;
         }
         match a {
             "--host" => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(usage_error("--host needs a value"));
-                };
-                super::take_place(v, &mut o.host, &mut o.connection);
+                super::take_place(value_of(args, i)?, &mut o.host, &mut o.connection);
                 i += 2;
             }
             "--project" => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(usage_error("--project needs a value"));
-                };
-                o.project = PathBuf::from(v);
+                o.project = PathBuf::from(value_of(args, i)?);
                 i += 2;
             }
             "--hours" | "--until" => {
-                let Some(v) = args.get(i + 1) else {
-                    return Err(usage_error(&format!("{a} needs a value")));
-                };
-                let length = super::extend::length_of(a, v).map_err(|e| usage_error(&e))?;
+                let length =
+                    super::extend::length_of(a, value_of(args, i)?).map_err(|e| usage_error(&e))?;
                 if o.length.replace(length).is_some() {
                     return Err(usage_error("give --hours or --until, once"));
                 }

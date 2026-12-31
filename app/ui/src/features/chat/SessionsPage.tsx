@@ -6,7 +6,7 @@ import type { ChatSessionSummary } from "@contracts/chat";
 import { SESSION_STATES } from "@contracts/chat";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { toggled } from "@core/lists";
+import { toggled, without } from "@core/lists";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useWaitingSessions, WAITS_COLOR } from "@shared/approval/asks";
@@ -275,7 +275,7 @@ export const SessionsPage = () => {
             panel.drop(id);
           }
         } finally {
-          setChosen((now) => now.filter((id) => !wanted.includes(id)));
+          setChosen((now) => without(now, wanted));
           await refresh();
         }
         return { deleted: wanted.length };

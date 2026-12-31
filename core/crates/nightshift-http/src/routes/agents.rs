@@ -50,9 +50,12 @@ fn text_or_null(body: &Value, key: &str) -> Result<Option<String>, Answer> {
     }
 }
 
-/// What a person writes about an agent: its connections, their models, and its defaults.
-fn configured(call: &Call, path: &str) -> Option<Answer> {
-    if path == value("AGENT_PATHS", "scheduleDefault") && call.method == "PUT" {
+/// What a person chooses for an agent: which one a schedule takes, its connection, its program.
+fn chosen(call: &Call, path: &str) -> Option<Answer> {
+    if call.method != "PUT" {
+        return None;
+    }
+    if path == value("AGENT_PATHS", "scheduleDefault") {
         return Some(match text_or_null(&body(call), "seat") {
             Ok(seat) => answered(
                 "setting the schedule default",
@@ -61,10 +64,7 @@ fn configured(call: &Call, path: &str) -> Option<Answer> {
             Err(answer) => answer,
         });
     }
-    if let (true, Some(h)) = (
-        call.method == "PUT",
-        path_match(value("AGENT_PATHS", "defaultConnection"), path),
-    ) {
+    if let Some(h) = path_match(value("AGENT_PATHS", "defaultConnection"), path) {
         return Some(match text_or_null(&body(call), "connection") {
             Ok(connection) => answered(
                 "choosing an agent's default connection",
@@ -73,10 +73,7 @@ fn configured(call: &Call, path: &str) -> Option<Answer> {
             Err(answer) => answer,
         });
     }
-    if let (true, Some(h)) = (
-        call.method == "PUT",
-        path_match(value("AGENT_PATHS", "program"), path),
-    ) {
+    if let Some(h) = path_match(value("AGENT_PATHS", "program"), path) {
         return Some(match text_or_null(&body(call), "path") {
             Ok(path) => answered(
                 "naming an agent's program",
@@ -84,6 +81,14 @@ fn configured(call: &Call, path: &str) -> Option<Answer> {
             ),
             Err(answer) => answer,
         });
+    }
+    None
+}
+
+/// What a person writes about an agent: its choices, its connections and their models.
+fn configured(call: &Call, path: &str) -> Option<Answer> {
+    if let Some(answer) = chosen(call, path) {
+        return Some(answer);
     }
     if let Some(h) = path_match(value("AGENT_PATHS", "connectionKey"), path) {
         return key(call, &h[0], &h[1]);

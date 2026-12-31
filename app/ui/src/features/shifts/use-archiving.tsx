@@ -47,6 +47,12 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
   const ask = useCallback((some: readonly ShiftSummary[]) => { setAsked(some); setAsking(true); }, []);
   const archivableIds = archivable.map((shift) => shift.id);
 
+  /** Keeps why the archiving of one of `wanted` stopped, for its card, and says it to whoever asked. */
+  const stopped = (cause: unknown, wanted: readonly string[]): never => {
+    const stop = stopOf(cause, wanted[0] ?? "", wanted, []);
+    setStops((now) => ({ ...now, [stop.shiftId]: stop }));
+    throw cause instanceof ArchiveStopped ? (cause.cause ?? cause) : cause;
+  };
   useAction(
     () => ({
       descriptor: {
@@ -83,11 +89,7 @@ export const useArchiving = (projectId: string, archivable: readonly ShiftSummar
         if (wanted.length === 0 || not !== "") throw new Error(`shiftIds must name finished or paused shifts of the project ${projectId}${not}`);
         // What was archived before a refusal stays archived, so every list is read again either way.
         return archiveShifts(projectId, wanted, requestsArgument(args.choices), addFiled)
-          .catch((cause: unknown) => {
-            const stop = stopOf(cause, wanted[0] ?? "", wanted, []);
-            setStops((now) => ({ ...now, [stop.shiftId]: stop }));
-            throw cause instanceof ArchiveStopped ? (cause.cause ?? cause) : cause;
-          })
+          .catch((cause: unknown) => stopped(cause, wanted))
           .finally(() => {
             for (const id of wanted) settled(id);
             refreshAfterArchiving(queryClient, projectId);

@@ -103,6 +103,14 @@
   column-gap: 12px;
 }
 
+.models > :where(thead, tbody) { display: contents; }
+
+:where(.models) :where(th, td) {
+  padding: 0;
+  font-weight: inherit;
+  text-align: start;
+}
+
 .modelsHead,
 .model {
   display: grid;
