@@ -73,6 +73,8 @@ impl Project {
     fn tree(&self) -> BTreeMap<String, String> {
         let root = self.state();
         let place = root.to_string_lossy().into_owned();
+        // JSON writes each backslash of a Windows path twice.
+        let place_in_json = place.replace('\\', "\\\\");
         let mut out = BTreeMap::new();
         let mut stack = vec![root.clone()];
         while let Some(dir) = stack.pop() {
@@ -95,7 +97,8 @@ impl Project {
                     let text = if rel.ends_with(".plan-id") {
                         "an identity".to_owned()
                     } else {
-                        text.replace(&place, "<state>")
+                        text.replace(&place_in_json, "<state>")
+                            .replace(&place, "<state>")
                     };
                     out.insert(rel, text);
                 }
@@ -1117,6 +1120,21 @@ fn earlier_contract(p: &Project, title: &str) -> String {
     )
 }
 
+/// Gives a list's contract and gates the same time, as two files written one after the other have where a
+/// file system counts in milliseconds.
+fn written_at_once(folder: &Path) {
+    let written = std::time::SystemTime::now();
+    for file in ["contract.md", "gates.md"].map(|name| folder.join(name)) {
+        if file.is_file() {
+            fs::File::options()
+                .write(true)
+                .open(&file)
+                .and_then(|file| file.set_modified(written))
+                .expect("the time is set");
+        }
+    }
+}
+
 /// A waiting plan and a paused shift of an earlier version keep every word a person wrote, and work by the
 /// same gates and agents, wherever an apply ends; a finished shift is left as it was.
 #[test]
@@ -1196,20 +1214,8 @@ fn an_earlier_contract_keeps_the_persons_words_gates_and_agents() {
     for at in 0..changes {
         let p = made();
         assert!(!p.apply(at), "it ends at change {at}");
-        // Two files written one after the other have the same time where a file system counts in
-        // milliseconds.
-        let written = std::time::SystemTime::now();
         for folder in folders {
-            let folder = p.state().join(folder);
-            for file in ["contract.md", "gates.md"].map(|name| folder.join(name)) {
-                if file.is_file() {
-                    fs::File::options()
-                        .write(true)
-                        .open(&file)
-                        .and_then(|file| file.set_modified(written))
-                        .expect("the time is set");
-                }
-            }
+            written_at_once(&p.state().join(folder));
         }
         assert!(p.apply(usize::MAX), "it is finished from change {at}");
         // Each project names its own folder.
