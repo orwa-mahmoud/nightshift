@@ -55,7 +55,10 @@ export const removeFolder = (folder: string): Promise<void> => rm(folder, { recu
  * Whether `name` is a lock a running command holds for a moment: `.lock.d`, `.settings.lock.d` and
  * their like, or the folder beside one, such as `.lock.d.8976-2`, that it is made in and removed from.
  */
-export const isLock = (name: string): boolean => /\.lock\.d(?:\.\d+-\d+)?$/.test(name);
+const isLock = (name: string): boolean => /\.lock\.d(?:\.\d+-\d+)?$/.test(name);
+
+/** Whether `name` is there for a moment only: a lock, or a file on its way to its place, such as `..list-seen.8976-1.part`. */
+export const isPassing = (name: string): boolean => isLock(name) || /^\..+\.\d+-\d+\.part$/.test(name);
 
 /** Every person, as Windows names them in a file's rights. */
 const EVERYBODY = "*S-1-1-0";

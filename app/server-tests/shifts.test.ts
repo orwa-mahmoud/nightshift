@@ -10,7 +10,7 @@ import type { RuleSettingsResponse } from "../contracts/plans.js";
 import { DIFF_PROBLEMS, ITEM_SECTIONS, ITEM_STATES, SHIFT_ERROR_CODES, SHIFT_OUTCOMES, SHIFT_PATHS } from "../contracts/shifts.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, ShiftActionReceipt, ShiftDetail, ShiftDiffResponse, ShiftsResponse } from "../contracts/shifts.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
-import { followed, isLock, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, heardOnceWritten, type RunningServer } from "./support/server.js";
+import { followed, isPassing, nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, heardOnceWritten, type RunningServer } from "./support/server.js";
 import { CONTRACT, ITEMS, readList, writeList } from "./support/lists.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -53,7 +53,7 @@ const listing = async (root: string): Promise<[string, string][]> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       // `.shift-log-own` is a digest of log lines with their times, which differ between two calls.
       // `.list-seen` and `.list-start` are the app's own view of a list it was asked to show.
-      if ([".DS_Store", ".shift-log-own", ".list-seen", ".list-start"].includes(entry.name) || isLock(entry.name)) continue;
+      if ([".DS_Store", ".shift-log-own", ".list-seen", ".list-start"].includes(entry.name) || isPassing(entry.name)) continue;
       const abs = join(dir, entry.name);
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);

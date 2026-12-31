@@ -110,8 +110,13 @@ fn hosts_matches_the_shell_runtime() {
         shell.arg(&script).args(&args);
         let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
         native.arg("hosts").args(&args);
+        let (mut out, said, code) = run(native, &path, &project);
+        if cfg!(windows) {
+            // The recorded answers name the programs of a computer that gives them no ending.
+            out = out.replace(".cmd\n", "\n");
+        }
         assert_eq!(
-            run(native, &path, &project),
+            (out, said, code),
             run(shell, &path, &project),
             "ns hosts {args:?}"
         );
@@ -480,15 +485,17 @@ fn a_person_names_the_program_of_a_host_and_another_tools_is_refused() {
         run(native, &path_of(&[&first]), &root.join("project"))
     };
     let real = file(&own, "cursor-agent");
+    // An answer is read with one kind of slash on every system.
+    let told = format!("path {}\n", real.replace('\\', "/"));
     let (out, err, code) = hosts(&["cursor", "--program", &real]);
     assert_eq!((code, err.as_str()), (0, ""), "{out}");
-    assert!(out.contains(&format!("path {real}\n")), "{out}");
+    assert!(out.contains(&told), "{out}");
 
     let (_, err, code) = hosts(&["cursor", "--program", &file(&first, "agent")]);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("is not Cursor's CLI"), "{err}");
     let (out, _, _) = hosts(&["cursor"]);
-    assert!(out.contains(&format!("path {real}\n")), "{out}");
+    assert!(out.contains(&told), "{out}");
     assert!(out.contains("signed-in yes"), "{out}");
 
     let (out, _, code) = hosts(&["cursor", "--program", ""]);
