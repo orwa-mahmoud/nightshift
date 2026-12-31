@@ -25,9 +25,6 @@ import { countMoved } from "./moved-work";
 import surfaces from "@shared/ui/surfaces.module.css";
 import classes from "./shift.module.css";
 
-/** The smallest part of the time saved by working at once that is worth a word: less reads as none. */
-const LEAST_SAVED = 0.01;
-
 const PERCENT = 100;
 
 /** From so many items on, the count in the ring is written smaller, to stay inside it. */
@@ -148,8 +145,8 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
   /** What stands where the time would, for a shift nobody worked. */
   const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
   const sequential = pace.oneAfterAnotherSeconds;
-  // Two times that read the same have nothing to compare, whatever the seconds behind them say.
-  const saving = took !== null && sequential !== null && 1 - took / sequential >= LEAST_SAVED && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
+  // Whenever items were worked side by side, however little that saved.
+  const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
   const timeNotes = [
     ...(took !== null && standingOf(shift) === SHIFT_STATES.ended ? [t("hero.startToFinish")] : []),
     ...(pace.peak > 1 ? [t("hero.atOnce", { count: pace.peak })] : []),
