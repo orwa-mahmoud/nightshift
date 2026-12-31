@@ -30,6 +30,9 @@ const LEAST_SAVED = 0.01;
 
 const PERCENT = 100;
 
+/** From so many items on, the count in the ring is written smaller, to stay inside it. */
+const THREE_DIGITS = 100;
+
 /** Everyone at work on the shift at this moment: who each is and the item it holds, counted by role once they are several. */
 const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -106,7 +109,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
               roundCaps
               sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
               label={
-                <Text ta="center" fw={700} fz="lg" aria-label={t("hero.ticked", { ticked: done, total })}>
+                <Text className={classes.count} fw={700} fz={total < THREE_DIGITS ? "lg" : "sm"} aria-label={t("hero.ticked", { ticked: done, total })}>
                   <bdi dir="ltr">{`${format.number(done)}/${format.number(total)}`}</bdi>
                 </Text>
               }

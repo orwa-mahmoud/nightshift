@@ -40,6 +40,10 @@
 
 /* A name on two lines leaves the mark beside it its whole size. */
 .root :global([data-adapttable-part="table"] thead th button) { text-align: start; }
+
+/* A column's name and a short state break between words only, so a Chinese or Japanese word stays whole. */
+.root :global([data-adapttable-part="table"] thead th),
+.root :global([data-adapttable-part="table"] tbody td [data-short]) { word-break: keep-all; }
 .root :global([data-adapttable-part="table"] thead th button svg) { flex: none; }
 
 .root :global([data-adapttable-part="table"] tbody tr:last-child td) {

@@ -54,7 +54,7 @@ export const ItemStanding = ({ projectId, size = "xs", ...standing }: Readonly<S
     return item.state === ITEM_STATES.open && !started ? t("item.notStarted") : t(`item.${item.state}`);
   };
   return (
-    <Text size={size} fw={600} c={standingColour(standing)} style={{ flex: "none" }}>
+    <Text size={size} fw={600} c={standingColour(standing)} data-short style={{ flex: "none" }}>
       {standsAs()}
     </Text>
   );

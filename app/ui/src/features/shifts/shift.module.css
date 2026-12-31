@@ -88,13 +88,16 @@
 
 .kinds {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
   gap: var(--mantine-spacing-xs);
   margin: 0;
 }
 
 .kinds dt { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
-.kinds dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kinds dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The count in the ring stays on one line and in the middle, however many digits it has. */
+.count { display: flex; justify-content: center; white-space: nowrap; }
 
 /* One grid holds every model, so the same kind of number stands in the same column for each. */
 .models {
