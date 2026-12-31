@@ -3,6 +3,22 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.73.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.72.0...v0.73.0) (2026-12-31)
+
+
+### Features
+
+* keep every action with the thing it was clicked on ([ea52506](https://github.com/orwa-mahmoud/nightshift/commit/ea52506b368a45ebc2546f9e9e5ba11908e7a430))
+* run core 0.13.0 ([#533](https://github.com/orwa-mahmoud/nightshift/issues/533)) ([d6e4e78](https://github.com/orwa-mahmoud/nightshift/commit/d6e4e78476df343f8e8e836cd721342091dba05f))
+* show an item its own findings, whatever its receipt says ([7588ad8](https://github.com/orwa-mahmoud/nightshift/commit/7588ad8f248d72d6f2fd65348150705ba8cbbea0))
+* show Codex the fresh-session offer from the hooks ([0765269](https://github.com/orwa-mahmoud/nightshift/commit/0765269574e820f926a229f86f4d49f5fae2d4b3))
+
+
+### Bug Fixes
+
+* run the real Cursor CLI and honour a plan's own helper ([2cdbfe8](https://github.com/orwa-mahmoud/nightshift/commit/2cdbfe870d495b13bfdb1a279df5a8fda5073de0))
+* start the only waiting plan without asking ([3d0482c](https://github.com/orwa-mahmoud/nightshift/commit/3d0482cf470dd8650de63c8977ac66c945d638c2))
+
 ## [0.72.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.71.0...v0.72.0) (2026-12-30)
 
 
