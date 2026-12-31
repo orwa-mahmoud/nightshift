@@ -20,6 +20,7 @@ import { useLabels } from "@shared/labels/use-labels";
 import { recordFileUrl, recordLinks } from "@shared/records/paths";
 import { useRecordFileClick } from "@shared/records/RecordFileLink";
 import { parseBlocks, plainWords } from "@shared/markdown/parse";
+import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { InlineText } from "@shared/markdown/InlineText";
 import { useFormat } from "@shared/format";
 
@@ -50,7 +51,7 @@ const BODY_FOLD = 150;
 /** What a part says on its line: Markdown where it is written as such. */
 const PartSays = ({ text, markdown }: Readonly<{ text: string; markdown: boolean }>) => (
   <Text component="div" size="sm" lineClamp={3} dir="auto">
-    {markdown ? <Blocks blocks={parseBlocks(text)} /> : text}
+    {markdown ? <Blocks blocks={parseBlocks(text)} /> : <InlineText text={text} />}
   </Text>
 );
 
@@ -184,7 +185,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
           ))}
           <ItemAgents item={item} opened={isAgentPart(editing) ? editing : null} onOpen={setEditing} problem={competing.problem} />
           {isOpen && plan.gatesText.text !== "" && (
-            <ItemLine icon={IconChecklist} label={t("gates.label")} about={about} part="gates" opened={false} onOpen={onGates} says={<>{plan.gates.length > 0 ? <Text size="sm" lineClamp={2} ff="monospace" dir="ltr">{plan.gates.join(" · ")}</Text> : <Text size="sm" lineClamp={2} dir="auto">{plainWords(plan.gatesText.text)}</Text>}<Beside>{t("item.fromPlan")}</Beside></>} />
+            <ItemLine icon={IconChecklist} label={t("gates.label")} about={about} part="gates" opened={false} onOpen={onGates} says={<>{plan.gates.length > 0 ? <Text size="sm" lineClamp={2} ff="monospace" dir="ltr">{plan.gates.join(" · ")}</Text> : <Text size="sm" lineClamp={2} dir="auto">{plainWords(readableMarkdown(plan.gatesText.text))}</Text>}<Beside>{t("item.fromPlan")}</Beside></>} />
           )}
           {hasRepositories && <ItemRepositories item={item} opened={editing === "repositories"} onOpen={toggle("repositories")} />}
         </div>

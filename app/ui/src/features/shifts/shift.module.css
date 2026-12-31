@@ -99,6 +99,8 @@
   .kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* The figures stand on one line, also where a name takes two. */
+.kinds > div { display: flex; flex-direction: column; justify-content: space-between; }
 .kinds dt { display: flex; align-items: center; gap: 6px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
 .kinds dd { margin: 0; padding-inline-start: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 

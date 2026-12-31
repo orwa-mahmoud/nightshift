@@ -13,6 +13,9 @@ const PERCENT = 100;
 
 const SWATCH = 9;
 
+/** A figure of more characters than this, such as one with its unit as a word, is written smaller to stay inside the ring. */
+const SHORT_FIGURE = 6;
+
 /** The kinds of tokens, in the order every row and total shows them. */
 const TOKEN_KINDS = ["input", "cacheWrite", "cacheRead", "output"] as const;
 
@@ -38,13 +41,14 @@ export const ShiftTokens = ({ models }: Readonly<{ models: readonly ModelTotal[]
   const sum = sumOfModels(models);
   const total = allTokens(sum);
   if (total === 0) return null;
+  const said = format.compact(total);
   return (
     <div className={classes.tokens} data-testid="shift-tokens">
       <Stack gap={6} align="center" className={classes.ring}>
         <RingProgress
           {...RING}
           sections={TOKEN_KINDS.map((kind) => ({ value: (sum.tokens[kind] / total) * PERCENT, color: KIND_COLOURS[kind] }))}
-          label={<Text className={classes.count} fw={700} fz="lg" title={format.number(total)}>{format.compact(total)}</Text>}
+          label={<Text className={classes.count} fw={700} fz={said.length > SHORT_FIGURE ? "sm" : "lg"} title={format.number(total)}>{said}</Text>}
         />
         <Text size="sm" fw={600}>{t("hero.tokens")}</Text>
       </Stack>

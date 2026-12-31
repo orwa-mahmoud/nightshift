@@ -34,18 +34,20 @@ const PERCENT = 100;
 const THREE_DIGITS = 100;
 
 /** Everyone at work on the shift at this moment: who each is and the item it holds, counted by role once they are several. */
-const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast }>) => {
+const WorkingNow = ({ shift, work, cast, named }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast; /** The models under it already name who works. */ named: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
   const helperName = useHelperName();
+  const numberOf = (worker: FloorWorker): number | undefined => shift.items.find((item) => item.id === worker.itemId)?.number;
   const placeOf = (worker: FloorWorker): string => {
-    const number = shift.items.find((item) => item.id === worker.itemId)?.number;
+    const number = numberOf(worker);
     return number === undefined ? workerName(worker) : t("floor.onItem", { who: workerName(worker), number });
   };
   const [only, ...others] = work.agents;
   // One agent is counted by its own line, and its model by the line under it.
   if (only !== undefined && only.helper === undefined && others.length === 0 && work.subagents === 0) {
+    if (named && numberOf(only) === undefined) return null;
     return (
       <Text size="sm" data-testid="agent-at-work">
         {placeOf(only)}
@@ -173,7 +175,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
         <ShiftWhen shift={shift} pace={pace} />
       </Section>
       <Section title={t("hero.agents")}>
-        {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} />}
+        {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} named={worked.length > 0} />}
         {worked.length === 0 && shift.state !== SHIFT_STATES.armed && (
           <Text size="sm" c="dimmed">
             {t(unrecorded ? "hero.noAgentRecorded" : "hero.noAgent")}

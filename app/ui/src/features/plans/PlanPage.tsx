@@ -191,11 +191,12 @@ const OnePlan = () => {
           </Part>
           <Part shown={view === VIEWS.contract}>
             <Section>
-              <Group justify="space-between" gap="xs">
-                <SectionLabel>{t("contract")}</SectionLabel>
-                {plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
-              </Group>
-              <ContractEditor list={planEdited(projectId, planKey)} opening={plan.data.plan.opening} sections={plan.data.plan.sections} />
+              <ContractEditor
+                list={planEdited(projectId, planKey)}
+                opening={plan.data.plan.opening}
+                sections={plan.data.plan.sections}
+                head={{ name: <SectionLabel>{t("contract")}</SectionLabel>, actions: plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} /> }}
+              />
             </Section>
           </Part>
           <Part shown={view === VIEWS.council}>

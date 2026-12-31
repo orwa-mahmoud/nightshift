@@ -7,7 +7,7 @@ export interface ChangedPart {
 }
 
 const FENCE = /^\s*(```|~~~)/;
-const HEADING = /^## +(.+?)\s*$/;
+const HEADING = /^## +(\S.*)$/;
 
 /** The text under each heading of a contract, and what stands above the first. */
 const partsOf = (text: string): ReadonlyMap<string | null, string> => {
@@ -18,7 +18,7 @@ const partsOf = (text: string): ReadonlyMap<string | null, string> => {
   const keep = () => { parts.set(heading, lines.join("\n").trim()); };
   for (const line of text.split("\n")) {
     if (FENCE.test(line)) isFenced = !isFenced;
-    const named = isFenced ? undefined : HEADING.exec(line)?.[1];
+    const named = isFenced ? undefined : HEADING.exec(line)?.[1]?.trimEnd();
     if (named === undefined) {
       lines.push(line);
       continue;
