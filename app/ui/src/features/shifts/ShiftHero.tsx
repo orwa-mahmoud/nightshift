@@ -66,6 +66,9 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
   );
 };
 
+/** The most models whose rows are no taller than the cards beside them. */
+const BESIDE = 5;
+
 /** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
 export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -90,7 +93,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
   // The figure says how many are open, unless it says how many moved; a stopped one always needs its own word.
   const saysRest = left.stopped > 0 || (left.moved > 0 && left.open > 0);
   return (
-    <div className={classes.hero}>
+    <div className={classes.hero} data-many={worked.length > BESIDE}>
       {shift.parentId === null ? (
         <Section title={t("hero.items")}>
           <Group gap="lg" wrap="nowrap">

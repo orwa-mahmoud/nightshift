@@ -15,7 +15,7 @@ const TOKEN_KINDS = ["input", "cacheWrite", "cacheRead", "output"] as const;
 /** What an agent told that no figure can hold, said once and in plain words. */
 const Missing = ({ says }: Readonly<{ says: readonly string[] }>) =>
   says.length === 0 ? null : (
-    <Text size="xs" c="dimmed" data-testid="tokens-missing">
+    <Text size="xs" c="dimmed" className={classes.wholeLine} data-testid="tokens-missing">
       {says.join(" ")}
     </Text>
   );
@@ -29,10 +29,8 @@ export const ShiftTokens = ({ models }: Readonly<{ models: readonly ModelTotal[]
   if (total === 0) return null;
   return (
     <div className={classes.tokens} data-testid="shift-tokens">
-      <div>
-        <Text size="xs" c="dimmed">{t("hero.tokens")}</Text>
-        <Text fz={scaledText(TYPE_SCALE.figure)} fw={600} title={format.number(total)}>{format.compact(total)}</Text>
-      </div>
+      <Text size="xs" c="dimmed" className={classes.wholeLine}>{t("hero.tokens")}</Text>
+      <Text fz={scaledText(TYPE_SCALE.figure)} fw={600} title={format.number(total)}>{format.compact(total)}</Text>
       <dl className={classes.kinds}>
         {TOKEN_KINDS.map((kind) => (
           <div key={kind} data-kind={kind}>
