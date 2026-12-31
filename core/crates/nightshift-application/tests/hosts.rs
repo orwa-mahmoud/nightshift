@@ -7296,6 +7296,14 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     made(
         json!({ "op": "add", "title": "Ring the bell", "what": "- After item 1.", "verify": "it rings", "place": 2 }),
     );
+    // What is missing is named once the project asks for it, and not before.
+    let quiet = extras(&project, "evening-work").expect("it reads");
+    assert_eq!(quiet.lacks, json!([]));
+    std::fs::write(
+        project.join(".nightshift/rules.json"),
+        r#"{ "planWarnings": { "noGates": "on", "noEvidence": "on" } }"#,
+    )
+    .unwrap();
     let before = extras(&project, "evening-work").expect("it reads");
     let (lacks, text) = (before.lacks, before.text);
     assert_eq!(

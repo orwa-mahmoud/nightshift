@@ -122,10 +122,11 @@ describe("a plan's view", () => {
   it("shows every item of a staged draft before any has an id", async () => {
     items = UNTAGGED;
     start();
-    await waitFor(() => { expect(screen.getAllByTestId("plan-item")).toHaveLength(26); });
-    const cards = screen.getAllByTestId("plan-item");
-    expect(cards.map((card) => card.getAttribute("data-number"))).toEqual(UNTAGGED.map((entry) => String(entry.number)));
-    expect(cards[25]).toHaveTextContent("26. Staged item");
+    // The page opens with the first of a long plan's items, and the others follow.
+    await screen.findAllByTestId("plan-item");
+    const numbers = () => screen.getAllByTestId("plan-item").map((card) => card.getAttribute("data-number"));
+    await waitFor(() => { expect(numbers()).toEqual(UNTAGGED.map((entry) => String(entry.number))); });
+    expect(screen.getAllByTestId("plan-item")[25]).toHaveTextContent("26. Staged item");
     // Reading the plan asks for nothing that writes.
     expect(posts).toEqual([]);
   });

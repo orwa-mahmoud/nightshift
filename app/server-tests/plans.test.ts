@@ -507,6 +507,11 @@ describe("plans and decisions", () => {
   it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {
     const path = `/api/projects/${projectId}/plans/alpha`;
     const folder = join(project, ".nightshift/plans/alpha");
+    const quiet = ((await (await call("GET", path)).json()) as { plan: Plan }).plan;
+    expect(quiet.lacks).toEqual([]);
+    const rules = join(project, ".nightshift/rules.json");
+    const said = JSON.parse(await readFile(rules, "utf8")) as Record<string, unknown>;
+    await writeFile(rules, `${JSON.stringify({ ...said, planWarnings: { noGates: "on", noEvidence: "on" } }, null, 2)}\n`);
     const checks = async () => {
       const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
       expect(plan.lacks.map((lack) => lack.kind)).toEqual([PLAN_LACKS.gates, PLAN_LACKS.evidence]);

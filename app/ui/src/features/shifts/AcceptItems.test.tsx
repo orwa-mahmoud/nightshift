@@ -50,6 +50,7 @@ describe("accepting finished items together", () => {
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "2. Wire" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept (1)" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/night/receipts/r1/review", body: { action: "accept" } }]); });
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
   });
 
   it("leaves an item that finishes while the list is open for the person to tick", async () => {

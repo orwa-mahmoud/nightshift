@@ -39,6 +39,9 @@ const withoutSnagIds = (text: string): string => text.replace(/(snags\/[a-z0-9-]
 const OWN_LINES = "/.shift-log-own";
 /** The timeline's picture is drawn to scale up to the stop, so two stops a second apart draw every place a little differently, and may name two minutes. */
 const PICTURE = ".svg";
+/** The record of a shift's contract and gates. The app begins it with its first view of the list; only a line that says who changed them is a change. */
+const CONTRACT_RECORD = "contract-history.jsonl";
+const changesOf = (record: string): string => record.split("\n").filter((line) => line !== "" && "by" in (JSON.parse(line) as object)).join("\n");
 const contentOf = (path: string, text: string): string => {
   if (path.endsWith(OWN_LINES)) return text.replace(/^[0-9a-f]{16}$/gm, "DIGEST");
   return withoutSnagIds(normalize(path.endsWith(PICTURE) ? text.replace(/\d+\.\d{2}(?=")/g, "PLACE").replace(/(?<=–)\d{2}:\d{2}\b/g, "CLOCK") : text));
@@ -58,7 +61,11 @@ const listing = async (root: string): Promise<[string, string][]> => {
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
       else if (entry.isDirectory()) await walk(abs);
-      else if (entry.isFile()) out.push([path, contentOf(path, await readFile(abs, "utf8"))]);
+      else if (entry.isFile()) {
+        const text = await readFile(abs, "utf8");
+        const kept = entry.name === CONTRACT_RECORD ? changesOf(text) : text;
+        if (entry.name !== CONTRACT_RECORD || kept !== "") out.push([path, contentOf(path, kept)]);
+      }
     }
   };
   await walk(root);
