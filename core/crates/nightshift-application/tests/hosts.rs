@@ -6310,11 +6310,16 @@ fn the_sequence_flags_a_cycle_and_an_unmet_dependency_and_reordering_rewrites_no
         nightshift_domain::punch::item_ids(&now),
         ["bb22", "aa11", "cc33", "dd44"]
     );
-    let mut lines: Vec<&str> = now.lines().collect();
-    let mut was: Vec<&str> = plan.lines().collect();
-    lines.sort_unstable();
-    was.sort_unstable();
-    assert_eq!(lines, was, "every line is kept as written");
+    // The titles count the places, and what waits for an item follows it.
+    for line in [
+        "**1. Fetch.**",
+        "**2. Build.**",
+        "  - After item 1.",
+        "  - After items 3 and 7.",
+    ] {
+        assert!(now.contains(line), "{line} in {now}");
+    }
+    assert_eq!(now.lines().count(), plan.lines().count(), "{now}");
     assert_eq!(
         fetched["sequence"]["unmet"],
         json!([
