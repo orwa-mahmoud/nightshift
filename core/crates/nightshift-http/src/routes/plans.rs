@@ -267,6 +267,8 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         let of_item = by_item.iter().find(|(n, _)| *n == number);
         assigned_json(&of_item.map_or_default(|(_, a)| *a))
     };
+    let ids: Vec<Option<String>> = p.items.iter().map(|i| i.id.clone()).collect();
+    let paths = plans::item_paths(project, &p.key, &ids).unwrap_or_default();
     json!({
         "key": p.key,
         "assigned": assigned_json(&all),
@@ -287,10 +289,11 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "gatesText": extras.as_ref().map_or_else(|| json!({ "heading": "", "text": "", "revision": "" }), |e| e.words.gates.clone()),
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
         "roles": roles_json(&Written::by_plan(p), &reads),
-        "items": p.items.iter().map(|i| (i, roles_json(&Written::by_item(i), &reads))).map(|(i, roles)| {
+        "items": p.items.iter().enumerate().map(|(at, i)| (at, i, roles_json(&Written::by_item(i), &reads))).map(|(at, i, roles)| {
             let mut item = json!({
             "id": i.id,
             "number": i.number,
+            "path": paths.get(at),
             "title": i.title,
             "body": plan_edit::body_text(&i.body),
             "state": item_state(i.state),

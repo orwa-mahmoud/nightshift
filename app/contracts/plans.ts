@@ -107,6 +107,8 @@ export interface PlanItem {
   readonly id: string | null;
   /** The item's place in the list, from 1. */
   readonly number: number;
+  /** Its own file, relative to the project; null where it has none, and undefined from a core that does not say. */
+  readonly path?: string | null;
   readonly title: string;
   /** What the item says under its line, as Markdown, without its Worker, Review and Fallback lines. */
   readonly body: string;

@@ -73,7 +73,8 @@
     "remove": "移除",
     "cancel": "取消",
     "back": "返回",
-    "clearOf": "清除{{name}}"
+    "clearOf": "清除{{name}}",
+    "open": "打开"
   },
   "states": {
     "loading": "正在加载…",

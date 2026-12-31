@@ -147,6 +147,10 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   evidence. Both are off until someone turns them on, for all their projects or for one, whose choice wins. An
   item that waits for one that is missing or comes later is always said. None keeps a shift from starting. →
   `ns set-rule planWarnings.noGates`, docs knobs.md, app: Settings, Shifts, and a project's settings
+- **plan-at-a-glance** — Above its items a plan's page says in one line each how the items are worked (how many at
+  once, in turn or waiting) and what it recommends; each opens in full, with a suggested model for every item on
+  request. An item says what it waits for and what is missing on its own card, and its menu opens its own file. →
+  app: a plan's page
 - **contract-kept-in-mind** — The agent that works a shift, and each helper, is given the contract and the gates as
   text when its work begins and again after its conversation was compacted, and is told what changed when the person
   changes one. On Antigravity, which tells of no compaction, they come with each item. → `ns punch-list --help`

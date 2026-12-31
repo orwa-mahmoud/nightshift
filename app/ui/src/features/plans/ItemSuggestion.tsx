@@ -1,8 +1,9 @@
 import type { WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { Inset } from "@shared/ui/Inset";
 import { StateView } from "@shared/ui/StateView";
 import { IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -20,7 +21,7 @@ export const ItemSuggestion = ({ projectId, planKey, suggestion }: Readonly<{ pr
   const problem = taking.problem ?? ignoring.problem;
   const empty = suggestion.seat === null && suggestion.files.length === 0;
   return (
-    <Paper withBorder radius="md" p="sm" data-testid="item-suggestion">
+    <Inset data-testid="item-suggestion">
       <Stack gap={6}>
         <Group gap="xs" justify="space-between" wrap="nowrap" align="flex-start">
           <Group gap="xs" wrap="nowrap" align="flex-start">
@@ -48,6 +49,6 @@ export const ItemSuggestion = ({ projectId, planKey, suggestion }: Readonly<{ pr
         )}
         {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
       </Stack>
-    </Paper>
+    </Inset>
   );
 };

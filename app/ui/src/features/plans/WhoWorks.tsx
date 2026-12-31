@@ -6,8 +6,11 @@ import { Button, Group, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useProjectSession } from "@shared/chat/use-project-session";
 import { useFormat } from "@shared/format";
+import { Dialog } from "@shared/ui/Dialog";
+import { LineCard } from "@shared/ui/LineCard";
 import { StateView } from "@shared/ui/StateView";
-import { IconArrowsSplit2, IconHelpCircle, IconHourglass, IconListNumbers, IconSparkles, type Icon } from "@tabler/icons-react";
+import { IconArrowsSplit2, IconHelpCircle, IconHourglass, IconListNumbers, IconRoute, IconSparkles, type Icon } from "@tabler/icons-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
 import { useAgentTitle } from "@shared/agents/use-agents";
@@ -92,11 +95,24 @@ const History = ({ projectId, history }: Readonly<{ projectId: string; history: 
   );
 };
 
+/** What the order comes to in a few words: how many items each kind of line holds. */
+const useOrderSaid = (order: PlanOrder): readonly string[] => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const format = useFormat();
+  const kinds = [
+    { label: t("order.together.label"), items: order.together.length < 2 ? 0 : order.together.length },
+    { label: t("order.inTurn.label"), items: new Set(order.inTurn.flat()).size },
+    { label: t("order.waiting.label"), items: order.waiting.length },
+    { label: t("order.unclear.label"), items: order.unclear.length },
+  ];
+  return kinds.filter(({ items }) => items > 0).map(({ label, items }) => `${label}: ${format.number(items)}`);
+};
+
 /**
  * How the items are worked: what can run at the same time and why, how each model did before, and an
  * agent's suggestion of a model for each item. Nothing suggested reaches the plan until it is taken.
  */
-export const WhoWorks = ({ projectId, plan, work, onNameFiles }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; /** Opens an item where the files it touches are written. */ onNameFiles: (item: number) => void }>) => {
+const WhoWorks = ({ projectId, plan, work, onNameFiles, onAsked }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; /** Opens an item where the files it touches are written. */ onNameFiles: (item: number) => void; /** An agent was asked for suggestions, in a conversation that is open now. */ onAsked: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("suggest.needsAgent"), { plugin: false });
   const taking = useActionClick(PLAN_ACTIONS.accept);
@@ -110,7 +126,7 @@ export const WhoWorks = ({ projectId, plan, work, onNameFiles }: Readonly<{ proj
       <Order order={work.order} onNameFiles={onNameFiles} />
       <History projectId={projectId} history={work.history} />
       <Group gap="xs">
-        <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={start.isPending} disabled={isEmpty} onClick={() => { start.mutate(t("suggest.message", { name: plan.name, key: plan.key })); }}>
+        <Button size="xs" variant="light" leftSection={<IconSparkles size={14} />} loading={start.isPending} disabled={isEmpty} onClick={() => { start.mutate(t("suggest.message", { name: plan.name, key: plan.key }), { onSuccess: onAsked }); }}>
           {t(waiting ? "suggest.again" : "suggest.ask")}
         </Button>
         {waiting && (
@@ -129,5 +145,27 @@ export const WhoWorks = ({ projectId, plan, work, onNameFiles }: Readonly<{ proj
       </Text>
       {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
     </Stack>
+  );
+};
+
+/** How the items are worked, as a low line that says it in counts and opens the whole of it. */
+export const WhoWorksLine = ({ projectId, plan, work, onNameFiles }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; onNameFiles: (item: number) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
+  const [opened, setOpened] = useState(false);
+  const order = useOrderSaid(work.order);
+  const close = () => { setOpened(false); };
+  const title = t("order.title");
+  const nothing = t(plan.items.length === 0 ? "start.noItems" : "order.none");
+  const said = [...order, ...(work.suggestions.length === 0 ? [] : [t("suggest.toSee", { count: work.suggestions.length })])];
+  return (
+    <>
+      <LineCard icon={IconRoute} title={title} action={tCommon("actions.open")} about={title} onOpen={() => { setOpened(true); }} data-testid="who-works-line">
+        <Text size="sm" c="dimmed">{said.length === 0 ? nothing : said.join(" · ")}</Text>
+      </LineCard>
+      <Dialog opened={opened} onClose={close} title={title} size="xl">
+        <WhoWorks projectId={projectId} plan={plan} work={work} onAsked={close} onNameFiles={(item) => { close(); onNameFiles(item); }} />
+      </Dialog>
+    </>
   );
 };

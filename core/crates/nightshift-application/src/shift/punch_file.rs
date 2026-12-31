@@ -750,12 +750,21 @@ fn resolved(here: &str, dir: &str) -> String {
 /// or holds no item of that id.
 #[must_use]
 pub fn item_file(path: &Path, id: &str) -> PathBuf {
-    let own = has_item_files(path) && !id.is_empty();
-    let folder = items_folder(path);
-    own.then(|| item_names(&folder).ok())
+    file_of(&item_files(path), id).map_or_else(|| path.to_path_buf(), Path::to_path_buf)
+}
+
+/// The one of `files`, a list's item files, that is of the item `id`.
+#[must_use]
+pub fn file_of<'a>(files: &'a [PathBuf], id: &str) -> Option<&'a Path> {
+    let named = |file: &&PathBuf| {
+        file.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| is_named_by(name, id))
+    };
+    (!id.is_empty())
+        .then(|| files.iter().find(named))
         .flatten()
-        .and_then(|names| names.into_iter().find(|name| is_named_by(name, id)))
-        .map_or_else(|| path.to_path_buf(), |name| folder.join(name))
+        .map(PathBuf::as_path)
 }
 
 /// Where the item `id` of the list at `path` is, for a link: its own file, or its place in the one

@@ -73,7 +73,8 @@
     "remove": "إزالة",
     "cancel": "إلغاء",
     "back": "رجوع",
-    "clearOf": "مسح {{name}}"
+    "clearOf": "مسح {{name}}",
+    "open": "فتح"
   },
   "states": {
     "loading": "جارٍ التحميل…",

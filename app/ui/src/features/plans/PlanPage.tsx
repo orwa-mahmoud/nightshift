@@ -1,14 +1,14 @@
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
-import type { MisreadLine, WorkSuggestion } from "@contracts/plans";
+import type { MisreadLine, PlanOrder, WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Stack, Text } from "@mantine/core";
+import { Button, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { isNotThere } from "@shared/api/client";
 import { projectShiftPath, projectTabPath } from "@shared/project-tabs";
 import { schedulePlanPath } from "@shared/schedules/paths";
 import { InPageBar, PageAction, PageHeading, PrimaryButton, SecondLink } from "@shared/ui/PageActions";
 import { InReadyProject } from "@shared/projects/InReadyProject";
 import { useProjectTrail } from "@shared/projects/project-trail";
-import { Section } from "@shared/ui/Section";
+import { Section, SectionLabel } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { useShown } from "@shared/hooks/use-shown";
 import { useSteady } from "@shared/hooks/use-steady";
@@ -22,7 +22,7 @@ import { useNavigate, useParams } from "react-router";
 import { usePlan, usePlanAgents, usePlanWork } from "./api";
 import { OldCopies } from "@shared/profiles/OldCopies";
 import { PlanView } from "@shared/records/PlanView";
-import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 
@@ -45,7 +45,7 @@ import { usePlanStart } from "./use-plan-start";
 import { StartedUnwatched } from "./StartedUnwatched";
 import { TalkItThrough } from "./TalkItThrough";
 import { TABS, usePlanView, VIEWS } from "./views";
-import { WhoWorks } from "./WhoWorks";
+import { WhoWorksLine } from "./WhoWorks";
 
 /** What stands in the way of who the plan names, above everything else it says; nothing when nothing does. */
 const ProblemsSection = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; onPick: (place: ProblemPlace) => void }>) => {
@@ -66,6 +66,9 @@ const VIEW_ICONS: Readonly<Record<(typeof TABS)[number], ReactNode>> = {
 };
 
 const NO_SUGGESTIONS: readonly WorkSuggestion[] = [];
+const NO_ORDER: PlanOrder["items"] = [];
+/** The height of a low line, held while what it says is read. */
+const LINE_HEIGHT = 46;
 
 /** One part of the page. A part not shown stays, so its actions and what was typed in it do. */
 const Part = ({ shown, children }: Readonly<{ shown: boolean; children: ReactNode }>) => (
@@ -176,20 +179,22 @@ const OnePlan = () => {
           {plan.data.plan.profileChanged === true && plan.data.plan.profile != null && <OldCopies projectId={projectId} profile={plan.data.plan.profile} ofPlan />}
           <ViewSwitch label={plan.data.plan.name} value={view} onChange={show} options={TABS.map((value) => ({ value, label: t(`views.${value}`), icon: VIEW_ICONS[value] }))} />
           <Part shown={view === VIEWS.items}>
-            <EveryItem picked={picked !== null && "every" in picked.place ? { part: picked.place.every, ask: picked.ask } : null} />
-            <PlanItems picked={picked} suggestions={work.data?.work.suggestions ?? NO_SUGGESTIONS} onGates={openGates} />
-            <Section title={t("order.title")}>
-              <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
-                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} onNameFiles={(item) => { pick({ item, part: "touches" }); }} />}
-              </QueryState>
-            </Section>
+            <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()} skeleton={<Skeleton height={LINE_HEIGHT} radius="lg" />}>
+              {work.data !== undefined && <WhoWorksLine projectId={projectId} plan={plan.data.plan} work={work.data.work} onNameFiles={(item) => { pick({ item, part: "touches" }); }} />}
+            </QueryState>
             <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
+            <EveryItem picked={picked !== null && "every" in picked.place ? { part: picked.place.every, ask: picked.ask } : null} />
+            <PlanItems picked={picked} suggestions={work.data?.work.suggestions ?? NO_SUGGESTIONS} order={work.data?.work.order.items ?? NO_ORDER} onGates={openGates} />
           </Part>
           <Part shown={view === VIEWS.settings}>
             <PlanSettings projectId={projectId} planKey={planKey} held={plan.data.plan.profile ?? null} choices={roleChoices} />
           </Part>
           <Part shown={view === VIEWS.contract}>
-            <Section title={t("contract")}>
+            <Section>
+              <Group justify="space-between" gap="xs">
+                <SectionLabel>{t("contract")}</SectionLabel>
+                {plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
+              </Group>
               <ContractEditor list={planEdited(projectId, planKey)} opening={plan.data.plan.opening} sections={plan.data.plan.sections} />
             </Section>
           </Part>

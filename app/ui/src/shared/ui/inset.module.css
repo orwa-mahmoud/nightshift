@@ -1,0 +1,6 @@
+.inset {
+  min-inline-size: 0;
+  padding-block: 2px;
+  padding-inline-start: var(--mantine-spacing-sm);
+  border-inline-start: 2px solid var(--mantine-color-default-border);
+}

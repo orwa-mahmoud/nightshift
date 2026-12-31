@@ -1,7 +1,8 @@
 import type { ExtraHistoryRules as Extra } from "@contracts/templates";
 import { HISTORY_RULES_ACTIONS } from "@contracts/templates";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, Stack, Text, Textarea } from "@mantine/core";
+import { Inset } from "@shared/ui/Inset";
 import { useFailureText } from "@shared/api/failure";
 import { ChangedSince } from "@shared/ui/ChangedSince";
 import { PathText } from "@shared/ui/PathText";
@@ -34,7 +35,7 @@ export const ExtraHistoryRules = ({ projectId, extra }: Readonly<{ projectId: st
     });
   };
   return (
-    <Paper withBorder radius="md" p="sm" data-testid="extra-history-rules">
+    <Inset data-testid="extra-history-rules">
       <Stack gap="sm">
         <Text size="sm" fw={600}>
           {t("historyRules.extra.title")}
@@ -67,6 +68,6 @@ export const ExtraHistoryRules = ({ projectId, extra }: Readonly<{ projectId: st
           </Button>
         </Group>
       </Stack>
-    </Paper>
+    </Inset>
   );
 };

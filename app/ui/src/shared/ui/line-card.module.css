@@ -10,7 +10,7 @@
 
 .says {
   display: flex;
-  flex: 1 1 16rem;
+  flex: 1 1 10rem;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--mantine-spacing-sm);

@@ -1,11 +1,10 @@
-import type { PlanItem, WorkSuggestion } from "@contracts/plans";
+import type { PlanItem, PlanLack, PlanOrder, WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Stack } from "@mantine/core";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
-import { OpenFileLink } from "@shared/records/RecordReader";
 import { Section, SectionLabel } from "@shared/ui/Section";
 import { IconPlus } from "@tabler/icons-react";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { usePlanInHand } from "./assignments/context";
@@ -30,7 +29,13 @@ const AddItem = ({ open, onOpen, onAdded }: Readonly<{ open: boolean; onOpen: (o
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan } = usePlanInHand();
   const addButton = useOpenerFocus(open);
-  if (open) return <ItemEditor list={planList(projectId, plan.key)} item={null} fields={plan.itemFields} before={plan.items} onAdded={onAdded} onClose={() => { onOpen(false); }} />;
+  if (open) {
+    return (
+      <Section title={t("edit.add")}>
+        <ItemEditor list={planList(projectId, plan.key)} item={null} fields={plan.itemFields} before={plan.items} onAdded={onAdded} onClose={() => { onOpen(false); }} />
+      </Section>
+    );
+  }
   return (
     <Group>
       <Button ref={addButton} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { onOpen(true); }}>
@@ -40,23 +45,22 @@ const AddItem = ({ open, onOpen, onAdded }: Readonly<{ open: boolean; onOpen: (o
   );
 };
 
-/** Who the plan's items are assigned to, and the plan's own file. */
-const AboutItems = () => {
-  const { projectId, plan } = usePlanInHand();
-  return (
-    <Group gap="md" align="center">
-      {/* The Coordinator alone is no news: who works says the rest. */}
-      {assignedInAll(plan.assigned) > 1 && <AssignedAgents assigned={plan.assigned} />}
-      {plan.path !== null && <OpenFileLink projectId={projectId} path={plan.path} />}
-    </Group>
-  );
-};
+const NO_LACKS: readonly PlanLack[] = [];
+const NOTHING: readonly number[] = [];
+
+/** What the plan is said to lack about each item, by its number. The same until the plan changes, so an item is drawn again only then. */
+const useLacksByItem = (lacks: readonly PlanLack[]): ReadonlyMap<number, readonly PlanLack[]> =>
+  useMemo(() => {
+    const numbers = [...new Set(lacks.flatMap(({ items }) => items))];
+    return new Map(numbers.map((number) => [number, lacks.filter(({ items }) => items.includes(number))]));
+  }, [lacks]);
 
 /** The items of the plan in hand, each to read and change, and a way to add another. */
-export const PlanItems = ({ picked, suggestions, onGates }: Readonly<{ picked: Picked | null; suggestions: readonly WorkSuggestion[]; /** Opens the gates, which hold for every item. */ onGates: () => void }>) => {
+export const PlanItems = ({ picked, suggestions, order, onGates }: Readonly<{ picked: Picked | null; suggestions: readonly WorkSuggestion[]; /** What each open item waits for. */ order: PlanOrder["items"]; /** Opens the gates, which hold for every item. */ onGates: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan } = usePlanInHand();
   const { items } = plan;
+  const lacks = useLacksByItem(plan.lacks);
   const whole = useDeferredValue(true, false);
   /** The form for another item is open; null until the person decides, and then a plan with nothing in it opens it. */
   const [adding, setAdding] = useState<boolean | null>(null);
@@ -71,21 +75,24 @@ export const PlanItems = ({ picked, suggestions, onGates }: Readonly<{ picked: P
     return added !== null && added === id ? { part: AGENT_PARTS.builder, ask: 0 } : null;
   };
   return (
-    <Section>
+    <Stack component="section" gap="sm">
       <Group justify="space-between" gap="xs">
         <SectionLabel>{t("items")}</SectionLabel>
-        <AboutItems />
+        {/* The Coordinator alone is no news: who works says the rest. */}
+        {assignedInAll(plan.assigned) > 1 && <AssignedAgents assigned={plan.assigned} />}
       </Group>
       {(whole ? items : items.slice(0, FIRST_DRAWN)).map((item) => (
-        <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item)} suggestion={suggestions.find((each) => each.item === item.id) ?? null} onLost={setLost} onGates={onGates} />
+        <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item)} suggestion={suggestions.find((each) => each.item === item.id) ?? null} waitsFor={order.find((each) => each.number === item.number)?.waitsFor ?? NOTHING} lacks={lacks.get(item.number) ?? NO_LACKS} onLost={setLost} onGates={onGates} />
       ))}
       {lost !== null && (
-        <Stack gap="xs" data-testid="lost-item">
-          <Alert color="yellow" variant="light" role="alert">{t("edit.goneMeanwhile")}</Alert>
-          <ItemEditor list={planList(projectId, plan.key)} item={null} words={lost} fields={plan.itemFields} onClose={() => { setLost(null); }} />
-        </Stack>
+        <Section>
+          <Stack gap="xs" data-testid="lost-item">
+            <Alert color="yellow" variant="light" role="alert">{t("edit.goneMeanwhile")}</Alert>
+            <ItemEditor list={planList(projectId, plan.key)} item={null} words={lost} fields={plan.itemFields} onClose={() => { setLost(null); }} />
+          </Stack>
+        </Section>
       )}
       <AddItem open={adding === true} onOpen={setAdding} onAdded={setAdded} />
-    </Section>
+    </Stack>
   );
 };

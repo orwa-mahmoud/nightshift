@@ -1,6 +1,7 @@
 import type { RuleSetting, RuleSettingField } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, NumberInput, Paper, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Group, NumberInput, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Inset } from "@shared/ui/Inset";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { withKeys } from "@shared/ui/keys";
 import { useClearButton } from "@shared/ui/use-clear-button";
@@ -70,7 +71,7 @@ const EntryForm = ({ setting, entry, others, disabled, onSave, onCancel }: FormP
     if (Object.values(found).every((problem) => problem === null)) onSave({ name: isNamed ? name.trim() : null, value: entryOf(setting.fields, typed) });
   };
   return (
-    <Paper withBorder p="xs" data-testid="setting-entry-form">
+    <Inset data-testid="setting-entry-form">
       <Stack gap="xs">
         <Group gap="xs" align="flex-start">
           {isNamed && <TextInput label={t("rules.list.name")} description={t("rules.list.nameHint")} size="xs" w={FIELD_WIDTH} withAsterisk value={name} error={problems[NAME]} disabled={disabled} onChange={(event) => { setName(event.currentTarget.value); }} />}
@@ -87,7 +88,7 @@ const EntryForm = ({ setting, entry, others, disabled, onSave, onCancel }: FormP
           </Button>
         </Group>
       </Stack>
-    </Paper>
+    </Inset>
   );
 };
 

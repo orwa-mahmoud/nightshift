@@ -175,8 +175,8 @@ describe("a plan's view", () => {
     start();
     const gates = await screen.findByTestId("plan-gates");
     expect(within(gates).getAllByTestId("plan-gate").map((gate) => [gate.textContent, gate.closest("[data-category]")?.getAttribute("data-category")])).toEqual([["npm run lint", "formatLint"], ["npm test", "tests"]]);
-    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/staging/plans/draft.md");
     await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/staging/plans/draft.md");
     const contract = screen.getByTestId("plan-contract");
     expect(within(contract).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Opening", "Plan"]);
     expect(await within(contract).findByRole("cell", { name: "Records" })).toBeInTheDocument();

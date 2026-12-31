@@ -11,14 +11,19 @@ export interface RecordFile {
 /** Opens a record's file in a window over the page; null where the app has no such window. */
 export const RecordFileContext = createContext<((file: RecordFile) => void) | null>(null);
 
-/** The link to a record's file: a click opens it over the page, and the browser's own ways to a new tab still work. */
-export const RecordFileLink = ({ projectId, path, children, ...look }: Readonly<RecordFile & AnchorProps & { children: ReactNode }>) => {
+/** What a click on a link to a record's file does: it opens the file over the page, and the browser's own ways to a new tab still work. */
+export const useRecordFileClick = () => {
   const open = use(RecordFileContext);
-  const onClick = (event: MouseEvent): void => {
+  return (file: RecordFile) => (event: MouseEvent): void => {
     if (open === null || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    open({ projectId, path });
+    open(file);
   };
+};
+
+/** The link to a record's file. */
+export const RecordFileLink = ({ projectId, path, children, ...look }: Readonly<RecordFile & AnchorProps & { children: ReactNode }>) => {
+  const onClick = useRecordFileClick()({ projectId, path });
   return (
     <Anchor {...look} href={recordFileUrl(projectId, path)} target="_blank" rel="noreferrer" onClick={onClick}>
       {children}

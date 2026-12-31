@@ -640,7 +640,9 @@
     "addGates": "Add checks",
     "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
     "later": "Item {{item}} waits for item {{other}}, which comes after it.",
-    "evidenceHeading": "Missing evidence requirements"
+    "evidenceHeading": "Missing evidence requirements",
+    "count_one": "{{count}} recommendation",
+    "count_other": "{{count}} recommendations"
   },
   "shift": {
     "label": "How the shift works",
@@ -800,7 +802,8 @@
       "label": "Not enough to tell",
       "why": "No file is named, so they may touch the same ones.",
       "name": "Name the files of item {{item}}"
-    }
+    },
+    "none": "Nothing to put in order."
   },
   "earlier": {
     "label": "Earlier items on this project",
@@ -820,7 +823,9 @@
     "files": "Likely touches {{files}}",
     "note": "A suggestion changes nothing until you use it.",
     "needsAgent": "Install an agent and sign in to ask for suggestions.",
-    "message": "Suggest who works on what in the plan \"{{name}}\" ({{key}}). Read it with plan.work, and look in the project for the files each item will touch. For each open item suggest a model by how hard it is and how it can be checked, using how earlier items went when there are enough. When there is not enough to tell, say so and what is missing. Show them with plan.suggest, change nothing in the plan, and end with two or three sentences on what can run at the same time and why."
+    "message": "Suggest who works on what in the plan \"{{name}}\" ({{key}}). Read it with plan.work, and look in the project for the files each item will touch. For each open item suggest a model by how hard it is and how it can be checked, using how earlier items went when there are enough. When there is not enough to tell, say so and what is missing. Show them with plan.suggest, change nothing in the plan, and end with two or three sentences on what can run at the same time and why.",
+    "toSee_one": "{{count}} suggestion to look at",
+    "toSee_other": "{{count}} suggestions to look at"
   },
   "agents": {
     "assigned_one": "{{count}} agent assigned",

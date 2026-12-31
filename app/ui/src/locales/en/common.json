@@ -73,7 +73,8 @@
     "remove": "Remove",
     "cancel": "Cancel",
     "back": "Back",
-    "clearOf": "Clear {{name}}"
+    "clearOf": "Clear {{name}}",
+    "open": "Open"
   },
   "states": {
     "loading": "Loading…",

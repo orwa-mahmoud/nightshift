@@ -91,6 +91,7 @@ describe("writing a plan on its page", () => {
 
   it("says what is missing, and one click opens where it is written", async () => {
     start();
+    await userEvent.click(within(await screen.findByTestId("plan-lacks-line")).getByRole("button"));
     const lacks = await screen.findByTestId("plan-lacks");
     expect(await within(lacks).findByTestId("asks-first")).toHaveTextContent("/home/mina/.codex/config.toml");
     await waitFor(() => { expect(within(lacks).getByTestId("try-agent")).toHaveAttribute("data-standing", "signed-out"); });
@@ -374,6 +375,7 @@ describe("writing a plan on its page", () => {
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => { expect(edits[2]).toEqual({ op: "remove", item: "be2l", revision: "r1" }); });
 
+    await userEvent.click(within(screen.getByTestId("plan-lacks-line")).getByRole("button"));
     await userEvent.click(screen.getByRole("button", { name: "Add checks" }));
     await userEvent.type(await field("Gates"), "- `npm test`{Enter}- Read the page once");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
