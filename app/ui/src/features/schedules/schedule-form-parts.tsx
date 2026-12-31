@@ -157,7 +157,7 @@ export const MoreFields = ({ values, problems, saving, onChange, offer, opened, 
               <Textarea label={t("form.context")} description={t("form.contextHint")} value={values.context} onChange={(event) => { onChange({ context: event.currentTarget.value }); }} readOnly={saving} error={said(problems.context)} dir="auto" autosize minRows={2} />
             </>
           )}
-          {isTimed(values.cadence) && <ZoneField zone={values.timezone} onChange={(timezone) => { onChange({ timezone }); }} />}
+          {isTimed(values.cadence) && <ZoneField zone={values.timezone} onChange={onChange} />}
           {prompting && <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={values.overlap} onChange={(value) => { if (value !== null) onChange({ overlap: value }); }} allowDeselect={false} />}
           <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={values.missed} onChange={(value) => { if (value !== null) onChange({ missed: value }); }} allowDeselect={false} />
           {prompting && <NumberInput label={t("form.limit")} description={t("form.limitHint")} min={1} max={WHOLE_MAX} allowDecimal={false} value={values.limit} onChange={(limit) => { onChange({ limit }); }} error={said(problems.limit)} />}
