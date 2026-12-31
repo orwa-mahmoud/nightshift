@@ -18,7 +18,6 @@ export const LineCard = ({ icon: Mark, color, title, action, about, onOpen, chil
   onOpen: () => void;
   children: ReactNode;
   "data-testid"?: string;
-  "data-terms"?: string;
 }>) => (
   <Paper className={classNames(classes.card, surfaces.glass)} data-panel {...data}>
     <Mark size={16} style={{ flex: "none" }} {...(color === undefined ? {} : { color })} aria-hidden />
