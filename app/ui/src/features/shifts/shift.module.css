@@ -1,13 +1,9 @@
 /* A shift at a glance: three summary panels, then one section at a time. */
 .hero {
   display: grid;
-  grid-template-columns: minmax(300px, 1.3fr) minmax(240px, 1fr) minmax(320px, 1.6fr);
+  grid-template-columns: minmax(410px, 1.3fr) minmax(240px, 1fr) minmax(460px, 1.7fr);
   gap: var(--mantine-spacing-md);
 }
-
-/* Many models have a row of their own under the other cards, which stay as short as they are. */
-.hero[data-many="true"] { grid-template-columns: minmax(300px, 1.3fr) minmax(240px, 1fr); }
-.hero[data-many="true"] > :last-child { grid-column: 1 / -1; }
 
 .panel {
   border-radius: var(--mantine-radius-lg);
@@ -74,27 +70,37 @@
   font-size: var(--mantine-font-size-xs);
 }
 
-/* The tokens of the whole shift: the total, then each kind in a column of its own. */
-.tokens {
+/* The items done and the tokens used, a ring each, side by side in the middle of the card; under them the kinds of tokens. */
+.glance {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: end;
-  gap: 4px var(--mantine-spacing-lg);
-  padding-top: var(--mantine-spacing-sm);
-  border-top: 1px solid var(--mantine-color-default-border);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+  margin-block: auto;
 }
+
+.ring { text-align: center; }
+.ring:only-child { grid-column: 1 / -1; }
+
+/* The tokens' ring stands beside the items', and the rest takes the lines under both. */
+.tokens { display: contents; }
 
 .wholeLine { grid-column: 1 / -1; }
 
 .kinds {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, auto));
+  grid-column: 1 / -1;
   gap: var(--mantine-spacing-xs);
   margin: 0;
 }
 
-.kinds dt { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
-.kinds dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* On a phone the four kinds stand two by two. */
+@media (max-width: 480px) {
+  .kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.kinds dt { display: flex; align-items: center; gap: 6px; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+.kinds dd { margin: 0; padding-inline-start: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* The count in the ring stays on one line and in the middle, however many digits it has. */
 .count { display: flex; justify-content: center; white-space: nowrap; }
@@ -106,7 +112,7 @@
   column-gap: 12px;
 }
 
-.models > :where(thead, tbody) { display: contents; }
+.models > :where(thead, tbody, tfoot) { display: contents; }
 
 :where(.models) :where(th, td) {
   padding: 0;
@@ -184,8 +190,14 @@
   border-radius: 50%;
 }
 
-@media (max-width: 1100px) {
-  .hero, .hero[data-many="true"] { grid-template-columns: minmax(0, 1fr); }
+/* Without room for three cards side by side, the models take a row of their own, where each still has one line. */
+@media (max-width: 1250px) {
+  .hero { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .hero > :last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 800px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Where the figures of a model do not fit on one line, they stand under its name, each with its own word. */
@@ -197,17 +209,25 @@
   .model { align-items: center; }
   .model > *, .modelsHead > * { grid-row: 1; }
   .modelMore { grid-column: 2; }
-  .modelsHead > :first-child { grid-column: 1 / span 2; }
+  .modelsHead > :first-child, .whole > :first-child { grid-column: 1 / span 2; }
   .model > :nth-child(2) { grid-column: 3; }
 }
 
-@container (max-width: 470px) {
+/* In a card, a model keeps its one line: the text and the gaps get smaller, and a long heading takes two lines. */
+@container (max-width: 520px) {
+  .models { column-gap: 8px; }
+  .figure { font-size: var(--mantine-font-size-xs); }
+}
+
+/* A phone has no room for that line. */
+@container (max-width: 380px) {
   .models { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .modelsHead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .model { row-gap: 8px; }
   .modelName { grid-column: 1 / -1; }
   .modelMore { padding-inline-start: 0; }
   .figure { display: grid; text-align: start; }
+  .figure:empty { display: none; }
   .figure::before { content: attr(data-label); font-size: var(--mantine-font-size-xs); font-weight: 400; color: var(--mantine-color-dimmed); white-space: normal; }
 }
 

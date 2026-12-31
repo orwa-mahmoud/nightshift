@@ -29,25 +29,31 @@ const Fact = ({ icon, name, note, children, ...data }: Readonly<{ icon: ReactNod
   </div>
 );
 
-/** When a shift ran: since when while it runs, else from when to when; nothing for one nobody worked. */
+/** When a shift ran, since when while it runs, else from when to when, and when it was archived; nothing for one nobody worked or archived. */
 export const ShiftWhen = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: ShiftPace }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  if (pace.startAt === null || pace.endAt === null || neverWorked(shift)) return null;
+  const ran = pace.startAt === null || pace.endAt === null || neverWorked(shift) ? null : { from: pace.startAt, to: pace.endAt };
   const running = shift.state === SHIFT_STATES.armed && shift.gone === undefined;
   return (
     <dl className={classes.facts} data-testid="shift-when">
-      <Fact icon={<IconCalendarTime size={FACT_ICON} />} name={t("facts.when")}>
-        {running ? t("item.since", { time: format.dateTime(pace.startAt) }) : format.range(pace.startAt, pace.endAt)}
-      </Fact>
+      {ran !== null && (
+        <Fact icon={<IconCalendarTime size={FACT_ICON} />} name={t("facts.when")}>
+          {running ? t("item.since", { time: format.dateTime(ran.from) }) : format.range(ran.from, ran.to)}
+        </Fact>
+      )}
+      {shift.place === SHIFT_PLACES.filed && (
+        <Fact icon={<IconArchive size={FACT_ICON} />} name={t("archived")} data-testid="archived">
+          {shift.filedOn === null ? t("facts.noDate") : format.calendarDate(shift.filedOn)}
+        </Fact>
+      )}
     </dl>
   );
 };
 
-/** A shift's branch, its watchman and when it was archived, each under its own name; nothing for one that has none of them. */
+/** A shift's branch and its watchman, each under its own name; nothing for one that has none of them. */
 export const ShiftFacts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const format = useFormat();
   const hostName = useHostName();
   return (
     <dl className={classes.facts} data-testid="shift-facts">
@@ -64,11 +70,6 @@ export const ShiftFacts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
       {shift.watch === SHIFT_WATCH.off && (
         <Fact icon={<IconEyeOff size={FACT_ICON} />} name={t("facts.watchman")} data-testid="shift-watchman">
           {t("facts.watchmanOff")}
-        </Fact>
-      )}
-      {shift.place === SHIFT_PLACES.filed && (
-        <Fact icon={<IconArchive size={FACT_ICON} />} name={t("archived")} data-testid="archived">
-          {shift.filedOn === null ? t("facts.noDate") : format.calendarDate(shift.filedOn)}
         </Fact>
       )}
     </dl>

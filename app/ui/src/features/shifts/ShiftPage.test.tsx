@@ -1,5 +1,5 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, PAUSE_REASONS, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
+import { MODEL_RUNS, DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, PAUSE_REASONS, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { PLAN_PATHS } from "@contracts/plans";
@@ -394,6 +394,19 @@ describe("a shift no agent has worked yet", () => {
     expect(screen.queryByText("Model not recorded")).toBeNull();
     // With nothing parked on it there is nothing to review yet.
     expect(screen.queryByText("Morning review")).toBeNull();
+  });
+
+  it("opens every model and the sum of their tokens when more worked than the card shows", async () => {
+    const work = (model: string, output: number) => ({ ran: MODEL_RUNS.own, host: "claude", connection: null, model, agents: 1, seconds: 60, tokens: { input: 1000, cacheWrite: 0, cacheRead: 2000, output, reasoning: 0 }, unsplitTokens: 0, untold: 0, untimed: 0 });
+    const shift: ShiftDetail = { ...SHIFT, state: SHIFT_STATES.ended, agents: [], work: [work("claude-haiku", 1000), work("claude-opus", 3000), work("claude-sonnet", 2000)], messages: null };
+    stubFetch(({ url }) => (url.endsWith("/shifts/tidy-logs") ? json(shift) : new Response(null, { status: 204 })));
+    const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: ["/projects/p1/shifts/tidy-logs"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Show all 3" }));
+    const dialog = await screen.findByRole("dialog", { name: "Agents" });
+    expect(within(dialog).getAllByTestId("model-row")).toHaveLength(3);
+    const figures = within(within(dialog).getByTestId("models-sum")).getAllByRole("cell").map((cell) => cell.textContent);
+    expect(figures).toEqual(["", "3K", "0", "6K", "6K", "15K"]);
   });
 
   it("reads as finished once its items are all done, though no run of it is on record", async () => {

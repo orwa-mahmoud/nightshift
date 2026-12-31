@@ -1,16 +1,26 @@
+import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
-import { scaledText, TYPE_SCALE } from "@core/theme";
-import { Text } from "@mantine/core";
+import { Button, ColorSwatch, getThemeColor, Group, RingProgress, Stack, Text, useMantineTheme } from "@mantine/core";
 import { useHostName } from "@shared/agents/use-host-name";
 import { useFormat } from "@shared/format";
+import { Dialog } from "@shared/ui/Dialog";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { allTokens, type ModelTotal, sumOfModels, type WorkedAs } from "./shift-insights";
 import classes from "./shift.module.css";
 
 const PERCENT = 100;
 
+const SWATCH = 9;
+
 /** The kinds of tokens, in the order every row and total shows them. */
 const TOKEN_KINDS = ["input", "cacheWrite", "cacheRead", "output"] as const;
+
+/** The colour of each kind of tokens, in the ring and beside its name. */
+const KIND_COLOURS = { input: "blue.6", cacheWrite: "violet.5", cacheRead: "cyan.5", output: "orange.6" } as const satisfies Record<(typeof TOKEN_KINDS)[number], string>;
+
+/** The rings at the top of a shift are of one size: its items, and its tokens beside them. */
+export const RING = { size: 116, thickness: 12 } as const;
 
 /** What an agent told that no figure can hold, said once and in plain words. */
 const Missing = ({ says }: Readonly<{ says: readonly string[] }>) =>
@@ -24,17 +34,24 @@ const Missing = ({ says }: Readonly<{ says: readonly string[] }>) =>
 export const ShiftTokens = ({ models }: Readonly<{ models: readonly ModelTotal[] }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
+  const theme = useMantineTheme();
   const sum = sumOfModels(models);
   const total = allTokens(sum);
   if (total === 0) return null;
   return (
     <div className={classes.tokens} data-testid="shift-tokens">
-      <Text size="xs" c="dimmed" className={classes.wholeLine}>{t("hero.tokens")}</Text>
-      <Text fz={scaledText(TYPE_SCALE.figure)} fw={600} title={format.number(total)}>{format.compact(total)}</Text>
-      <dl className={classes.kinds}>
+      <Stack gap={6} align="center" className={classes.ring}>
+        <RingProgress
+          {...RING}
+          sections={TOKEN_KINDS.map((kind) => ({ value: (sum.tokens[kind] / total) * PERCENT, color: KIND_COLOURS[kind] }))}
+          label={<Text className={classes.count} fw={700} fz="lg" title={format.number(total)}>{format.compact(total)}</Text>}
+        />
+        <Text size="sm" fw={600}>{t("hero.tokens")}</Text>
+      </Stack>
+      <dl className={classes.kinds} aria-label={t("hero.tokens")}>
         {TOKEN_KINDS.map((kind) => (
           <div key={kind} data-kind={kind}>
-            <dt>{t(`receipt.tokens.${kind}`)}</dt>
+            <dt><ColorSwatch size={SWATCH} color={getThemeColor(KIND_COLOURS[kind], theme)} withShadow={false} aria-hidden />{t(`receipt.tokens.${kind}`)}</dt>
             <dd title={format.number(sum.tokens[kind])}>{format.compact(sum.tokens[kind])}</dd>
           </div>
         ))}
@@ -50,13 +67,21 @@ interface ModelsProps {
   readonly own: Readonly<{ role: WorkedAs; said: string }>;
 }
 
-/** The models that worked a shift, one under the other: the same kind of number stands in the same column for each, and a bar of one length for all shows how long each worked. */
-export const ShiftModelsTable = ({ models, own }: ModelsProps) => {
+/** The most models the card shows, so it stays as short as the cards beside it. */
+const BESIDE = 2;
+
+/** Wide enough for each model to take one line of the table. */
+const TABLE_WIDTH = 1000;
+
+/** The first of the models that worked a shift, or every one of them with their sum, one under the other: the same kind of number stands in the same column for each, and a bar of one length for all shows how long each worked. */
+const ModelsTable = ({ models, own, first }: ModelsProps & { readonly first?: number }) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const hostName = useHostName();
   const format = useFormat();
   const longest = Math.max(1, ...models.map((model) => model.seconds));
-  const { untimed } = sumOfModels(models);
+  const shown = models.slice(0, first);
+  const { untimed } = sumOfModels(shown);
+  const sum = sumOfModels(models);
   /** A figure, or a dash for one nobody recorded. */
   const cell = (key: string, label: string, value: string | null, exact?: string) => (
     <td key={key} className={classes.figure} data-label={label} data-column={key} title={value === null ? t("notRecorded") : exact}>
@@ -72,7 +97,7 @@ export const ShiftModelsTable = ({ models, own }: ModelsProps) => {
         </tr>
         </thead>
         <tbody>
-        {models.map((model) => {
+        {shown.map((model) => {
           const total = allTokens(model);
           // No tokens counted after real work means none were recorded, not that none were used.
           const told = total > 0;
@@ -96,8 +121,45 @@ export const ShiftModelsTable = ({ models, own }: ModelsProps) => {
           );
         })}
         </tbody>
+        {first === undefined && allTokens(sum) > 0 && (
+          <tfoot>
+            <tr className={classNames(classes.model, classes.whole)} data-testid="models-sum">
+              <th scope="row" className={classes.modelName}><Text fw={600} size="sm">{t("hero.tokens")}</Text></th>
+              {/* The agents worked side by side, so their times add up to nothing the shift took. */}
+              <td className={classes.figure} />
+              {TOKEN_KINDS.map((kind) => cell(kind, t(`receipt.tokens.${kind}`), format.compact(sum.tokens[kind]), format.number(sum.tokens[kind])))}
+              {cell("total", t("hero.total"), format.compact(allTokens(sum)), format.number(allTokens(sum)))}
+            </tr>
+          </tfoot>
+        )}
       </table>
       <Missing says={untimed > 0 ? [t("hero.untimed", { count: untimed })] : []} />
     </div>
+  );
+};
+
+/** The models that worked a shift: the ones that used the most, and where there are more, the whole table in a dialog. At the foot of the card, what stands beside the way to it. */
+export const ShiftModels = ({ models, own, beside }: ModelsProps & { readonly beside: ReactNode }) => {
+  const { t } = useTranslation([NAMESPACES.shifts, NAMESPACES.common]);
+  const [opened, setOpened] = useState(false);
+  return (
+    <>
+      {models.length > 0 && <ModelsTable models={models} own={own} first={BESIDE} />}
+      {(models.length > BESIDE || beside !== null) && (
+        <div className={classes.foot}>
+          <Group justify="space-between" gap="xs">
+            {beside}
+            {models.length > BESIDE && (
+              <Button variant="light" size="xs" ms="auto" aria-haspopup="dialog" onClick={() => { setOpened(true); }}>
+                {t("longText.all", { ns: NAMESPACES.common, count: models.length })}
+              </Button>
+            )}
+          </Group>
+        </div>
+      )}
+      <Dialog opened={opened} onClose={() => { setOpened(false); }} title={t("hero.agents")} size={TABLE_WIDTH}>
+        <ModelsTable models={models} own={own} />
+      </Dialog>
+    </>
   );
 };
