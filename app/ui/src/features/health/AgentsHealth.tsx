@@ -31,7 +31,8 @@ const HooksSteps = ({ agent, account }: Readonly<Row>) => {
 
 /** What sets one problem of an agent right, where the page can do it or say how. */
 const REMEDIES: Readonly<Record<AgentProblem, (row: Row) => ReactNode>> = {
-  signedOut: ({ agent, account }) => <SignInAgent agent={agent} connection={account} />,
+  /** Its button stands at the end of the agent's own line; a command to copy takes a line under it. */
+  signedOut: ({ agent, account }) => (agentOn(agent, account).signingIn.startable ? null : <SignInAgent agent={agent} connection={account} />),
   hooks: (row) => <HooksSteps {...row} />,
   /** Its own dialog installs or updates it, or says how. */
   plugin: () => null,
@@ -42,7 +43,7 @@ const AgentRow = ({ agent, account }: Readonly<Row>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const connectionName = useConnectionName();
   const problems = agentProblems(agent, account);
-  const { plugin } = agentOn(agent, account);
+  const { plugin, signingIn } = agentOn(agent, account);
   const page = AGENTS_PAGE_PATHS.one(agent.host, account?.id);
   const title = account === undefined ? agent.title : `${agent.title} · ${connectionName(account)}`;
   const said = [
@@ -65,6 +66,7 @@ const AgentRow = ({ agent, account }: Readonly<Row>) => {
               {t("whatToDo")}
             </Button>
           )}
+          {problems.includes("signedOut") && signingIn.startable && <SignInAgent agent={agent} connection={account} />}
         </Group>
       </Group>
       {problems.map((problem) => <Fragment key={problem}>{REMEDIES[problem]({ agent, account })}</Fragment>)}

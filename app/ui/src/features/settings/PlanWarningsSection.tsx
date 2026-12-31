@@ -1,6 +1,6 @@
 import { PLAN_WARNINGS } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { Group, Switch } from "@mantine/core";
+import { Switch } from "@mantine/core";
 import { useClick } from "@shared/catalog/use-click";
 import { usePlanWarnings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
@@ -17,11 +17,7 @@ export const PlanWarningsSection = () => {
     <Section title={t("planWarnings.title")}>
       {PLAN_WARNINGS.map((warning) => (
         <SettingRow key={warning} label={t(`planWarnings.${warning}.label`)} hint={t(`planWarnings.${warning}.hint`)}>
-          {(labelId) => (
-            <Group justify="flex-end">
-              <Switch aria-labelledby={labelId} checked={wanted[warning]} onChange={(event) => { call("planWarnings.set", { warning, on: event.currentTarget.checked }); }} />
-            </Group>
-          )}
+          {(labelId) => <Switch aria-labelledby={labelId} checked={wanted[warning]} onChange={(event) => { call("planWarnings.set", { warning, on: event.currentTarget.checked }); }} />}
         </SettingRow>
       ))}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
