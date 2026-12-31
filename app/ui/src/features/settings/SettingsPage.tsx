@@ -37,6 +37,7 @@ import { SettingRow } from "./SettingRow";
 import { TextScaleSlider } from "./TextScaleSlider";
 import { VoiceSection } from "./VoiceSection";
 import { ProjectSettings } from "./ProjectSettings";
+import { PlanWarningsSection } from "./PlanWarningsSection";
 import { ReviewSection } from "./ReviewSection";
 import { ScheduleAgentSection } from "./ScheduleAgentSection";
 import { ContextSection } from "./ContextSection";
@@ -297,6 +298,7 @@ export const SettingsPage = () => {
     [GROUPS.shifts]: (
       <>
         <ProjectSettings />
+        <PlanWarningsSection />
         <ReviewSection commentKind={current.commentKind} />
         <ScheduleAgentSection />
       </>

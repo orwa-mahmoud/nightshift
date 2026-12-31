@@ -341,6 +341,17 @@
     "none": "No project is set up for Nightshift yet. Add one, or set one up, first.",
     "open": "Open the projects"
   },
+  "planWarnings": {
+    "title": "Planning",
+    "noGates": {
+      "label": "Warn when a plan has no gates",
+      "hint": "Shown on the plan's page and when its shift starts. A project's own choice wins."
+    },
+    "noEvidence": {
+      "label": "Warn when an item has no evidence",
+      "hint": "Shown on the plan's page and when its shift starts. A project's own choice wins."
+    }
+  },
   "scheduleAgent": {
     "title": "Schedules",
     "label": "The agent a schedule runs on",

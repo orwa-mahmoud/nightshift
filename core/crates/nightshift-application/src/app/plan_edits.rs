@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 
 use crate::crew::cast;
 use crate::planning::plan_choice;
+use crate::planning::plan_warnings;
 use crate::project::site::Site;
 use crate::rules::rules_loader;
 use nightshift_domain::agent_edit::{self, Line};
@@ -966,10 +967,12 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
     )))
 }
 
-/// What a plan's text lacks, as the contract's `PlanLack` shapes each.
-#[must_use]
-pub fn lacks_json(text: &str) -> Value {
-    plan_edit::lacks(text)
+/// What the text of a plan of `project` lacks and is said, as the contract's `PlanLack` shapes each.
+///
+/// # Errors
+/// The layout table cannot be read.
+pub fn lacks_json(project: &Path, text: &str) -> Result<Value, PlansError> {
+    Ok(plan_warnings::said(&site(project)?, text)
         .iter()
         .map(|lack| match lack {
             Lack::Evidence(items) => json!({ "kind": "evidence", "items": items }),
@@ -981,7 +984,7 @@ pub fn lacks_json(text: &str) -> Value {
                 json!({ "kind": "later", "items": [place], "waitsFor": waits_for })
             }
         })
-        .collect()
+        .collect())
 }
 
 /// Who works the shift of the list `text` and who commits what Builders make, each line as written.
@@ -1051,7 +1054,7 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     let now = read(project, key)?;
     Ok(Extras {
         words: Words::of(&now.text),
-        lacks: lacks_json(&now.text),
+        lacks: lacks_json(project, &now.text)?,
         shift: shift_json(project, key, &now.text),
         team: team_json(&of_plan(project, key)?, &now.text),
         item_fields: item_fields(project, key)?,

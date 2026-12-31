@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_identity::{connection_id_ok, SEAT_PARTS};
 use nightshift_domain::ask::{Mode, OnTimeout};
+use nightshift_domain::plan_warnings::ProjectSays;
 use nightshift_domain::rule_schema::Rule;
 use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::secret_text;
@@ -132,6 +133,7 @@ fn of_its_reader(name: &str) -> Option<Value> {
         "loopGuard.stopAt" => loop_guard::DEFAULT_STOP_AT.into(),
         "loopGuard.warnAt" => loop_guard::DEFAULT_WARN_AT.into(),
         "notifyCommand" | "receipts.evidence.kindTemplatePath" | "watchAgent" => "".into(),
+        "planWarnings.noGates" | "planWarnings.noEvidence" => ProjectSays::default().word().into(),
         "planRoom.blockedCommands" => plan_room::BLOCKED_COMMANDS_DEFAULT.into(),
         "schedule.accessNote" => {
             hosts::field(hosts::schedule_host()?, "SCHEDULE_ACCESS_NOTE")?.into()

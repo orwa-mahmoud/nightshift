@@ -1330,6 +1330,16 @@
           "hint": "A pattern. Empty closes none."
         }
       },
+      "planWarnings": {
+        "noGates": {
+          "name": "Warn when a plan has no gates",
+          "hint": "Shown on the plan's page and when its shift starts. It never keeps the shift from starting."
+        },
+        "noEvidence": {
+          "name": "Warn when an item has no evidence",
+          "hint": "Shown on the plan's page and when its shift starts. It never keeps the shift from starting."
+        }
+      },
       "signing": {
         "require": {
           "name": "Actions that need a signature",
@@ -1924,7 +1934,8 @@
       "changed-only": "Only when something changed",
       "inherit-recorded-scope": "As it was started",
       "host-grant": "As the agent grants",
-      "host-default": "The agent's own"
+      "host-default": "The agent's own",
+      "person": "What each person chose"
     },
     "ended": "This shift has ended. These settings were in force, and they no longer change.",
     "profileDecides": "The project's profile decides this. Pick another profile to change it.",

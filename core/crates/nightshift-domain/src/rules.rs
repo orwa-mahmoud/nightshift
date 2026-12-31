@@ -85,6 +85,7 @@ const SETTINGS_BLOCKS: &[&str] = &[
     "recovery",
     "receipts",
     "planRoom",
+    "planWarnings",
     "plan",
     "team",
     "catalogs",

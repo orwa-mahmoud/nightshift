@@ -878,6 +878,23 @@
         }
       }
     },
+    "planWarnings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which warnings about a plan its page and Start show in this project. Neither keeps a shift from starting. An item that waits for one the plan does not have, or for one that comes after it, is always said.",
+      "properties": {
+        "noGates": {
+          "type": "string",
+          "enum": ["person", "on", "off"],
+          "description": "Warn when a plan has no gates. person: each person's own choice in the app's settings counts, off unless they turned it on. on and off win over it."
+        },
+        "noEvidence": {
+          "type": "string",
+          "enum": ["person", "on", "off"],
+          "description": "Warn when an item has no evidence. person: each person's own choice in the app's settings counts, off unless they turned it on. on and off win over it."
+        }
+      }
+    },
     "plan": {
       "type": "object",
       "additionalProperties": false,

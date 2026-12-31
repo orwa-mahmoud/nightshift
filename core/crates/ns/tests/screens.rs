@@ -8,6 +8,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
+/// The header a call of the app itself carries.
+const KEY: &str = "x-nightshift-key";
 const START_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// A person's folders and a plugin copy, empty, under a folder of their own.
@@ -36,9 +38,17 @@ impl Home {
     }
 
     fn command(&self, args: &[&str]) -> Command {
+        let mut all = vec!["ui"];
+        all.extend_from_slice(args);
+        let mut command = self.ns(&all);
+        command.stdin(Stdio::null()).stderr(Stdio::piped());
+        command
+    }
+
+    /// `ns` with `args`, for the person this home is of.
+    fn ns(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
         command
-            .arg("ui")
             .args(args)
             .env_remove("NIGHTSHIFT_APP_UI_ROOT")
             .env("NIGHTSHIFT_PLUGIN_ROOT", self.root.join("plugin"))
@@ -47,9 +57,7 @@ impl Home {
             .env("XDG_DATA_HOME", self.root.join("data"))
             .env("LOCALAPPDATA", self.root.join("data"))
             .env("XDG_CONFIG_HOME", self.root.join("config"))
-            .env("APPDATA", self.root.join("config"))
-            .stdin(Stdio::null())
-            .stderr(Stdio::piped());
+            .env("APPDATA", self.root.join("config"));
         command
     }
 
@@ -151,6 +159,35 @@ impl App {
             panic!("no body in: {answer}");
         };
         body.to_owned()
+    }
+}
+
+impl App {
+    /// The JSON the app answers one of its own calls with.
+    fn call(&self, method: &str, path: &str) -> serde_json::Value {
+        self.send(method, path, "")
+    }
+
+    fn send(&self, method: &str, path: &str, sent: &str) -> serde_json::Value {
+        let key = self
+            .printed
+            .lines()
+            .find_map(|l| l.split_once(&format!("{KEY}: ")))
+            .unwrap_or_else(|| panic!("no key in:\n{}", self.printed))
+            .1
+            .trim();
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        write!(
+            stream,
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{KEY}: {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sent}",
+            self.port,
+            sent.len()
+        )
+        .unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        let body = answer.split_once("\r\n\r\n").unwrap().1;
+        serde_json::from_str(body).unwrap_or_else(|e| panic!("{e} in: {answer}"))
     }
 }
 
@@ -292,12 +329,107 @@ fn screens_replaced_while_the_app_runs_never_meet_a_core_they_were_not_built_for
     assert_eq!(chosen.page("/"), "<title>screens 0.3.0</title>");
 }
 
+/// A project with one plan and one shift of the same list: it has no gates, its item no evidence, and
+/// that item waits for one the list does not have.
+fn project_with_a_bare_plan(home: &Home) -> PathBuf {
+    let project = home.root.join("project");
+    let records = project.join(".nightshift");
+    std::fs::create_dir_all(records.join("runtime")).unwrap();
+    for folder in ["plans/later", "shifts/night"] {
+        let items = records.join(folder).join("items");
+        std::fs::create_dir_all(&items).unwrap();
+        std::fs::write(
+            items.with_file_name("contract.md"),
+            "# Punch List — Later\n",
+        )
+        .unwrap();
+        std::fs::write(
+            items.join("01-lamp-aa11.md"),
+            "# 1. Lamp.\n\n- [ ] Done <!-- id: aa11 -->\n\n- After item 9.\n",
+        )
+        .unwrap();
+    }
+    std::fs::write(records.join("state-version"), "5\n").unwrap();
+    std::fs::write(records.join("runtime/work-mode"), "artifact\n").unwrap();
+    project
+}
+
+#[test]
+fn a_plan_warns_as_its_person_chose_unless_its_project_says_otherwise() {
+    let home = Home::new("warnings");
+    let ours = home.contract();
+    install(&home.shipped(), "0.2.0", &ours);
+    let project = project_with_a_bare_plan(&home);
+    let ns = |args: &[&str]| {
+        let out = home
+            .ns(args)
+            .arg("--project")
+            .arg(&project)
+            .env("NIGHTSHIFT_SHIFT", "night")
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    ns(&["projects", "add"]);
+    let app = App::start(&home, &[]);
+    let listed = app.call("GET", "/api/projects");
+    let id = listed["projects"][0]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no project in {listed}"))
+        .to_owned();
+
+    // Each warning's own setting, what the page calls it, and how the start words it.
+    let warnings = [
+        ("noGates", "gates", "the plan has no gates"),
+        ("noEvidence", "evidence", "what shows the work of item 1"),
+    ];
+    for (setting, kind, words) in warnings {
+        let choose = |on: bool| {
+            app.send(
+                "PUT",
+                "/api/settings",
+                &format!(r#"{{"planWarnings":{{"{setting}":{on}}}}}"#),
+            )
+        };
+        for (person, says, wanted) in [
+            (false, "person", false),
+            (true, "person", true),
+            (true, "off", false),
+            (false, "on", true),
+        ] {
+            choose(person);
+            std::fs::write(
+                project.join(".nightshift/rules.json"),
+                format!(r#"{{"planWarnings":{{"{setting}":"{says}"}}}}"#),
+            )
+            .unwrap();
+            let page = app.call("GET", &format!("/api/projects/{id}/plans/later"));
+            let shown: Vec<&str> = page["plan"]["lacks"]
+                .as_array()
+                .unwrap_or_else(|| panic!("no lacks in {page}"))
+                .iter()
+                .filter_map(|lack| lack["kind"].as_str())
+                .collect();
+            let start = ns(&["start-preflight", "--host", "claude", "--dry-run"]);
+            let case = format!("{setting}: person {person}, project {says}\n{shown:?}\n{start}");
+            assert_eq!(shown.contains(&kind), wanted, "{case}");
+            assert_eq!(start.contains(words), wanted, "{case}");
+            // The other warning is off, and one about a waiting item is no choice.
+            assert_eq!(shown.len(), 1 + usize::from(wanted), "{case}");
+            assert!(shown.contains(&"missing"), "{case}");
+            assert!(
+                start.contains("warn plan item 1 waits for item 9"),
+                "{case}"
+            );
+        }
+        choose(false);
+    }
+}
+
 /// Releases of the screens on a mirror made of files, and what the registry says is published.
 #[cfg(unix)]
 mod published {
     use super::*;
-
-    const KEY: &str = "x-nightshift-key";
 
     impl Home {
         fn mirror(&self) -> PathBuf {
@@ -389,35 +521,6 @@ mod published {
                     ("NIGHTSHIFT_UPDATES_INDEX", &format!("{mirror}/{{package}}")),
                 ],
             )
-        }
-    }
-
-    impl App {
-        /// The JSON the app answers one of its own calls with.
-        fn call(&self, method: &str, path: &str) -> serde_json::Value {
-            self.send(method, path, "")
-        }
-
-        fn send(&self, method: &str, path: &str, sent: &str) -> serde_json::Value {
-            let key = self
-                .printed
-                .lines()
-                .find_map(|l| l.split_once(&format!("{KEY}: ")))
-                .unwrap_or_else(|| panic!("no key in:\n{}", self.printed))
-                .1
-                .trim();
-            let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
-            write!(
-                stream,
-                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{KEY}: {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sent}",
-                self.port,
-                sent.len()
-            )
-            .unwrap();
-            let mut answer = String::new();
-            stream.read_to_string(&mut answer).unwrap();
-            let body = answer.split_once("\r\n\r\n").unwrap().1;
-            serde_json::from_str(body).unwrap_or_else(|e| panic!("{e} in: {answer}"))
         }
     }
 

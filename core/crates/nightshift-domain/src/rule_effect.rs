@@ -65,6 +65,7 @@ const REACH: &[(&str, Reach)] = &[
     ("plan", Reach::Start),
     ("plan.profile", Reach::Shift),
     ("planRoom", Reach::Project),
+    ("planWarnings", Reach::Project),
     ("protectedDirs", Reach::Shift),
     ("receipts", Reach::Shift),
     ("receipts.evidence.kindTemplatePath", Reach::Project),

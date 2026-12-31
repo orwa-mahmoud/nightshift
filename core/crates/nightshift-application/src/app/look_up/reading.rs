@@ -127,8 +127,10 @@ pub(super) fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Resu
             let markdown = records::list_text(&folder.join(path))
                 .map_err(|e| unreadable(project, "plan", e))?
                 .ok_or_else(|| format!("{link} names a plan that is no longer waiting"))?;
+            let lacks = crate::app::plan_edits::lacks_json(folder, &markdown)
+                .map_err(|e| unreadable(project, "plan", e))?;
             Ok(
-                json!({ "plan": clipped(&markdown), "planKey": key, "projectId": project.id, "lacks": crate::app::plan_edits::lacks_json(&markdown) }),
+                json!({ "plan": clipped(&markdown), "planKey": key, "projectId": project.id, "lacks": lacks }),
             )
         }
         (None, Some((kind, id))) if kind == Kind::Decision.key() => {

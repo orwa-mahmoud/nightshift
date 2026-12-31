@@ -119,6 +119,7 @@ pub mod person;
 pub mod plan;
 pub mod plan_edit;
 pub mod plan_records;
+pub mod plan_warnings;
 pub mod policy;
 pub mod ports;
 pub mod preflight_needs;

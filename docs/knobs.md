@@ -100,7 +100,7 @@ where it belongs.
 
 | It counts for | Settings |
 |---|---|
-| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `conversations`, `disk`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
+| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `conversations`, `disk`, `edgeCases`, `gates`, `planRoom`, `planWarnings`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
 | The project, and a plan that waits | `baselineGates`, `shift.hours`, `shift.isolation`, `shift.prepare` |
 | The project, a plan and a running shift | Every other setting of this page |
 
@@ -414,6 +414,17 @@ own files, and the planning conversation cannot change `rules.json`.
   "blockedTools": ["mcp__slack__*"],
   "blockedCommands": "git (commit|push|tag)|npm publish"
 }
+```
+
+**Plan warnings.** Two warnings about a plan are off unless someone turns them on: `planWarnings.noGates` warns when
+a plan has no gates, and `planWarnings.noEvidence` when an item has no evidence. A warning that is on shows on the
+plan's page and again when its shift starts, and never keeps the shift from starting. Each person chooses for all
+their projects in the app, in Settings, Shifts. A project that says `on` or `off` wins over that; `person`, the
+shipped value, leaves it to each person. An item that waits for one the plan does not have, or for one that comes
+after it, is always said.
+
+```json
+"planWarnings": { "noGates": "person", "noEvidence": "on" }
 ```
 
 **Conversations.** `conversations.recordDecisions` is `true` unless you change it: a conversation, one that

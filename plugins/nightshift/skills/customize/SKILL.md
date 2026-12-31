@@ -67,6 +67,9 @@ line of meaning. Nothing is asked line by line.
   `prepareBuilder` and `teardown` commands, copy-in files, item budget, `baselineGates` (run the gates once
   before arming), and `freshSessionAboveTokens` (how big the conversation Start runs in may grow before
   Start offers a fresh session).
+- **Plan warnings** — `planWarnings.noGates` and `planWarnings.noEvidence` (`person`, `on`, `off`): whether a
+  plan's page and its start warn that it has no gates, or that an item has no evidence. `person`, as shipped,
+  leaves it to each person's own choice in the app, off unless they turned it on.
 - **Agents** — `agents.coordinator`, `agents.builder` and `agents.reviewer`: the host, model, effort and
   ordered fallback of that role, used when a plan's lines do not say. Empty leaves the choice to the launch.
   `agents.coordinator.waitMinutes` (default 20) is how long a usage limit is waited out before the

@@ -1318,6 +1318,16 @@
           "hint": "一个模式。留空则不关闭。"
         }
       },
+      "planWarnings": {
+        "noGates": {
+          "name": "计划没有门禁时提醒",
+          "hint": "显示在计划页面上，并在班次开始时再次显示。不会阻止班次开始。"
+        },
+        "noEvidence": {
+          "name": "条目没有证据要求时提醒",
+          "hint": "显示在计划页面上，并在班次开始时再次显示。不会阻止班次开始。"
+        }
+      },
       "signing": {
         "require": {
           "name": "需要签名的操作",
@@ -1912,7 +1922,8 @@
       "changed-only": "仅在有变化时",
       "inherit-recorded-scope": "与启动时相同",
       "host-grant": "按智能体授予",
-      "host-default": "智能体自己的权限"
+      "host-default": "智能体自己的权限",
+      "person": "按每个人自己的选择"
     },
     "ended": "此班次已结束。这些是当时生效的设置，不会再改变。",
     "profileDecides": "这由项目的配置方案决定。要更改，请选择其他配置方案。",

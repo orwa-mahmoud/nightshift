@@ -3,11 +3,13 @@
 //! take is the app contract's.
 
 use crate::system::app_store::{self, AppStore};
+use crate::system::fs::OnDisk as _;
 use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::delegation::AskBefore;
+use nightshift_domain::plan_warnings::{self, Wanted};
 
 use super::contract::{list, number, number_in, pattern, value, values};
 
@@ -29,6 +31,8 @@ const VOICE: &str = "voice";
 const MODELS: &str = "models";
 /// Which of an agent's changes the person is asked about first.
 const ASK_BEFORE: &str = "askBefore";
+/// Which warnings about a plan the person wants, where the project leaves it to them.
+const PLAN_WARNINGS: &str = plan_warnings::BLOCK;
 /// The parts of the model choices whose entries are keyed one level further down.
 const MODELS_BY: [&str; 2] = ["roles", "projects"];
 const VOICE_KEYED: [&str; 2] = ["voices", "consent"];
@@ -81,6 +85,7 @@ pub fn defaults() -> Value {
         MODELS: { "connections": {}, "roles": {}, "projects": {} },
         ATTACHMENTS: { "maxBytes": null },
         CHARACTERS: { "plain": false },
+        PLAN_WARNINGS: { plan_warnings::NO_GATES: false, plan_warnings::NO_EVIDENCE: false },
         CHAT: {
             "idleStopMinutes": number_in("DEFAULT_CHAT", "idleStopMinutes"),
             "handoffChars": number_in("DEFAULT_CHAT", "handoffChars"),
@@ -299,6 +304,9 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
             k == "maxBytes" && (f.is_null() || whole(f, 1, u64::MAX).is_some())
         }),
         CHARACTERS => nested(CHARACTERS, v, |k, f| k == "plain" && f.is_boolean()),
+        PLAN_WARNINGS => nested(PLAN_WARNINGS, v, |k, f| {
+            matches!(k, plan_warnings::NO_GATES | plan_warnings::NO_EVIDENCE) && f.is_boolean()
+        }),
         CHAT => nested(CHAT, v, |k, f| {
             matches!(k, "idleStopMinutes" | "handoffChars") && whole(f, 0, u64::MAX).is_some()
         }),
@@ -373,7 +381,7 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
             (MODELS, Some(Value::Object(kept))) => apply_models(kept, v),
             (
                 "dock" | "colors" | CHAT_PANELS | CONTEXT_THRESHOLDS | ATTACHMENTS | CHARACTERS
-                | CHAT,
+                | CHAT | PLAN_WARNINGS,
                 Some(Value::Object(kept)),
             ) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
@@ -573,6 +581,23 @@ pub fn is_image_type(content_type: &str) -> bool {
         .iter()
         .any(|t| t == content_type)
         && extension(content_type).is_some()
+}
+
+/// The warnings about a plan the person turned on. A person who has not opened the app has no
+/// settings yet and wants none; asking makes no file.
+///
+/// # Errors
+/// The settings are there but cannot be read.
+pub fn plan_warnings() -> Result<Wanted, String> {
+    if !folder()?.join(app_store::FILE).holds_file() {
+        return Ok(Wanted::default());
+    }
+    let settings = read()?.settings;
+    let on = |name: &str| settings[PLAN_WARNINGS][name] == json!(true);
+    Ok(Wanted {
+        no_gates: on(plan_warnings::NO_GATES),
+        no_evidence: on(plan_warnings::NO_EVIDENCE),
+    })
 }
 
 /// The person's own background, if they set one.
