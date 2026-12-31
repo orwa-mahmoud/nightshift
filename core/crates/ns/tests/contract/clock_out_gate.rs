@@ -774,7 +774,7 @@ fn a_shift_whose_list_is_damaged_is_held_and_told_which_line() {
     let f = Fixture::new("gate-damaged-list");
     done_shift(&f, written(), &one_ticked());
     let list = f.project.join(".nightshift/shifts/night/contract.md");
-    let item = nightshift_application::shift::punch_file::files(&list).remove(1);
+    let item = nightshift_application::shift::punch_file::item_files(&list).remove(0);
     let mut bytes = std::fs::read(&item).expect("the item's file");
     let line = bytes.split(|b| *b == b'\n').count();
     bytes.push(0xe2);

@@ -1773,7 +1773,7 @@ fn a_length_in_a_waiting_plans_own_rules_brings_the_offer_to_open_ended_work() {
     assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
 }
 
-/// A waiting plan's own rules that are not JSON may name the plan's characters, so the start refuses
+/// A waiting plan's own rules that are not JSON may name who works it, so the start refuses
 /// them before any offer, and the plan stays where it waits.
 #[test]
 fn a_waiting_plans_own_rules_that_are_not_json_are_refused_before_any_offer() {
@@ -1784,14 +1784,17 @@ fn a_waiting_plans_own_rules_that_are_not_json_are_refused_before_any_offer() {
         panic!("{said:?}");
     };
     assert!(
-        refused.starts_with("refuse character ")
+        refused.starts_with("refuse plan ")
             && refused.ends_with(
                 "/.nightshift/plans/bank-file/rules.json is not JSON: key must be a string at \
                  line 1 column 3"
             ),
         "{refused}"
     );
-    assert_eq!(repair, "repair fix what it names, then run this again");
+    assert_eq!(
+        repair,
+        "repair mend that file in place, and write no new list in its place"
+    );
     assert_eq!(goes_on(&f, &BANK_FILE_HERE), (false, refusal(&said)));
 }
 
@@ -2058,6 +2061,8 @@ fn a_length_added_to_the_plan_brings_the_offer_to_a_shift_that_was_refused_for_w
     refused(&f, &[&BANK_FILE_HERE[..], &["--no-offer"]].concat());
     refused(&f, &BANK_FILE_HERE);
     f.file(list, &open_ended("- Length: 5 hours"));
+    // The shift's rules now say it, and the first command that reads them keeps its copy of them.
+    start_shift(&f, &BANK_FILE_HERE, IN_CLAUDE);
     let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
     assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
 

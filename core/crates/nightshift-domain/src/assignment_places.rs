@@ -320,7 +320,8 @@ struct Defaults {
 /// says nothing.
 fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> Specs {
     let mut out = Specs::default();
-    for found in lines.filter_map(|l| field.captures(l.trim_end_matches('\r'))) {
+    let said = lines.filter(|l| !crate::own_parts::is_words(l));
+    for found in said.filter_map(|l| field.captures(l.trim_end_matches('\r'))) {
         let (Some(word), Some(spec)) = (found.get(1), found.get(2)) else {
             continue;
         };

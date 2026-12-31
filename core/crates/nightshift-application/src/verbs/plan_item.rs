@@ -342,7 +342,7 @@ fn written(
 
 /// The shift `name` that has started and not ended, running or paused; `None` when the name is
 /// no such punch list.
-fn started_run(site: &Site, name: &str) -> Option<String> {
+pub(super) fn started_run(site: &Site, name: &str) -> Option<String> {
     named_run(site, name, false)
 }
 

@@ -17,23 +17,21 @@ names none works as it always has. The skills themselves are read only when the 
 
 ## Say who works
 
-Under `## Shift` in a plan, for the whole shift:
+On the plan's page, or with `ns plan-settings`, for the whole shift:
 
-```text
-## Shift
-
-- Main: claude model opus effort high
-- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex
+```bash
+ns plan-settings --plan "Night work" --main "claude model opus effort high" \
+  --builders "at most 3 at once: 2 × cursor model grok; 1 × codex"
 ```
 
 `Main` is the Coordinator. `Builders` is how many may work at the same time and, after the colon, which ones;
 `none` means the Coordinator works alone. Reviewers, Judges and the Builders of a competition are outside
 that number.
 
-The Coordinator works too, beside its Builders, and merges each one's work as soon as it ends. With a line
-`- Coordinator: directs only` it builds nothing itself, and waits while as many Builders work as allowed.
+The Coordinator works too, beside its Builders, and merges each one's work as soon as it ends. With
+`--coordinator "directs only"` it builds nothing itself, and waits while as many Builders work as allowed.
 
-On one item, or for every item when the line stands in the contract:
+On one item, or for every item with `--builder`, `--review` and `--fallback`:
 
 ```text
 # 1. Stream the export endpoint.
@@ -100,7 +98,7 @@ only when its fallback list names it.
 
 Nothing can be written in a worktree while a review reads it. A finding can be left as it is, with the
 reason (`ns review set-aside`), and a review that cannot be made can be skipped, with the reason
-(`--without-review`); both stay on record. With `- Commits: coordinator` under `## Shift`, Builders leave
+(`--without-review`); both stay on record. With `--commits coordinator`, Builders leave
 their edits uncommitted and the Coordinator commits them once they are reviewed.
 
 Work merged by hand needs the same review: `ns integrate` says so before the item is ticked. A commit the

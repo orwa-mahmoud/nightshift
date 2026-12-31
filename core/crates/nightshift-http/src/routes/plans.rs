@@ -276,7 +276,8 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "name": p.name,
         "created": p.created,
         "updated": p.updated,
-        "contract": p.contract,
+        "contract": nightshift_domain::own_parts::taken_apart(&p.contract).0,
+        "gatesText": extras.as_ref().map_or_else(|| json!({ "heading": "", "text": "", "revision": "" }), |e| e.gates.clone()),
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
         "roles": roles_json(&Written::by_plan(p), &reads),
         "items": p.items.iter().map(|i| (i, roles_json(&Written::by_item(i), &reads))).map(|(i, roles)| {

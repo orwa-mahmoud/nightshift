@@ -17,6 +17,7 @@ export const toldOf = (projectId: string, plan: Plan) => ({
   ...namedAs(projectId, plan),
   items: plan.items.map(itemTold),
   gates: plan.gates,
+  gatesText: plan.gatesText,
   sections: plan.sections.map((section) => section.heading),
   lacks: plan.lacks,
   shift: shiftTold(plan.shift),

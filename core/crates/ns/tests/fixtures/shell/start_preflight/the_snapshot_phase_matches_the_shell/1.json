@@ -25,7 +25,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-aa11.md) | open |  |\n| [2. Two.](items/02-two-jrtm.md) | open |  |\n"
+        "text": "# night\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-aa11.md) | open |  |\n| [2. Two.](items/02-two-jrtm.md) | open |  |\n"
       }
     },
     {

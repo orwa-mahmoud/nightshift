@@ -145,7 +145,7 @@ With no shift armed, write through the existing commands, and nothing else:
   has it. A plan's profile answers first, then the project's profile, then the project's own rules. A
   plan's or a shift's own setting answers over every profile. The three lines on what is kept from the
   agent add to what the project keeps already; a profile never takes away something the project keeps.
-  `Checks:` names the checks to run: a plan whose `## Gates` names none takes the entry's item gate
+  `Checks:` names the checks to run: a plan whose gates name none takes the entry's item gate
   when it is made or takes the profile, as commands, or as a line naming the entry when its words
   depend on the project. A plan that names its own checks keeps them. Choose one for the project with
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset` to

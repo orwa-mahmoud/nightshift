@@ -1,10 +1,13 @@
 ns plan-settings — how a waiting plan's shift works: its questions, checks, length, profile,
-whether its work is committed and pushed, and which bugs it fixes.
+whether its work is committed and pushed, which bugs it fixes, and who works it.
 
   ns plan-settings --project DIR --plan NAME
   ns plan-settings --project DIR --plan NAME [--questions WORDS] [--checks WORDS] [--length WORDS]
                    [--commit WORDS] [--push WORDS] [--bugs WORDS]
                    [--profile KEY]
+                   [--main AGENT] [--coordinator WORDS] [--builders WORDS] [--commits WORDS]
+                   [--builder AGENT] [--review AGENTS] [--fallback AGENTS]
+                   [--reviewing WORDS] [--review-rounds WORDS] [--review-message WORDS]
 
 Keeps the settings in the plan's own rules.json, beside its contract.md, and never in the plan's
 text: a plan holds only its contract's own words. Start moves the file with the plan, so it is the
@@ -12,7 +15,7 @@ shift's own rules from then on, and the length the plan chose becomes the shift'
 
 --questions is what happens to a decision only the owner can make: `use the default and go on`, or
 `ask, wait N minutes, then` one of `use the default`, `leave it open and go on` and `keep
-waiting`. --checks is when the `## Gates` commands run: `never`, `once, at the end`, `after each
+waiting`. --checks is when the gates run: `never`, `once, at the end`, `after each
 item`, `after every N items` or `every N minutes`. --length is `N hours` or `no limit`. --commit is
 `commit` or `leave uncommitted`; how many commits is the agent's to decide unless the contract says.
 --push is `push` or `do not push`. --bugs is `fix`, for every bug found on the way, or `note`: a bug
@@ -30,9 +33,17 @@ and item template it was made with. `project` follows the project's again and ta
 A plan made before the copy keeps only the profile's name and still reads the catalog. The app's
 Start copies a profile the same way when a plan that had none chooses one.
 
+Who works the shift is kept there too. --main is the agent that coordinates it, such as `claude model
+opus effort high`. --coordinator is `directs only`, for one that builds nothing itself, or `works
+too`. --builders is `none`, or how many may work at once and then which: `at most 3 at once: 2 × cursor
+model grok; 1 × codex`. --commits is who commits a Builder's work: `builders`, or `coordinator` once it was
+reviewed. --builder, --review and --fallback are for every item that names nobody of its own, and
+--reviewing, --review-rounds and --review-message say how reviews go. For these alone --plan may also
+name a shift that runs or is paused. `project` takes a line off.
+
 While a shift works, its settings in force are told to the agent with each item and whenever one
 changes; that shift's settings change with the set-rule and extend verbs, not with this one.
 
 Prints one line a setting, `Name: words`, or `Name: the project's` where the plan chose none, then
-`Profile: KEY` the same way.
+`Profile: KEY` the same way, then a line for each thing the plan says of who works it.
 Exit: 0 printed · 1 usage · 2 refused

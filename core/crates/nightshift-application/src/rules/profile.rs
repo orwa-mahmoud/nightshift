@@ -188,7 +188,7 @@ pub struct OwnHeld {
 /// The rules or the copy cannot be read or written.
 pub fn take_own_off(folder: &Path) -> Result<Option<OwnHeld>, String> {
     let rules_file = folder.join("rules.json");
-    let rules = crate::planning::plan_choice::read_rules(&rules_file)?;
+    let rules = crate::rules::own_rules::read_rules(&rules_file)?;
     let copy = read_copy(folder)?.map(|(text, _)| text);
     let applied = read_applied(folder)?;
     if named_in(&rules).is_none() && copy.is_none() {
@@ -206,7 +206,7 @@ pub fn take_own_off(folder: &Path) -> Result<Option<OwnHeld>, String> {
             next.remove(BLOCK);
         }
     }
-    crate::planning::plan_choice::write_rules(&rules_file, &next)
+    crate::rules::own_rules::write_rules(&rules_file, &next)
         .map_err(|e| format!("{} was not written: {e}", rules_file.display()))?;
     drop_copy(folder)?;
     Ok(Some(held))
@@ -221,7 +221,7 @@ pub fn put_own_back(folder: &Path, held: &OwnHeld) -> Result<(), String> {
         return Ok(());
     }
     let rules_file = folder.join("rules.json");
-    crate::planning::plan_choice::write_rules(&rules_file, &held.rules)
+    crate::rules::own_rules::write_rules(&rules_file, &held.rules)
         .map_err(|e| format!("{} was not written: {e}", rules_file.display()))?;
     if let Some(text) = &held.copy {
         write::replace(&copy_file(folder), text)
@@ -294,7 +294,7 @@ pub fn folder_of(site: &Site) -> Option<PathBuf> {
 /// The profile `folder`'s own rules name; `None` when they name none.
 pub(crate) fn named_in_folder(folder: &Path) -> Option<String> {
     let rules = folder.join("rules.json");
-    crate::planning::plan_choice::read_rules(&rules)
+    crate::rules::own_rules::read_rules(&rules)
         .ok()
         .and_then(|rules| named_in(&rules))
 }
@@ -485,7 +485,7 @@ pub fn of_project(site: &Site) -> Option<String> {
 pub fn chosen(site: &Site, plan: Option<&str>) -> Result<Option<String>, String> {
     if let Some(plan) = plan {
         if let Some(file) = crate::planning::plan_choice::rules_file(site, plan) {
-            if let Some(key) = named_in(&crate::planning::plan_choice::read_rules(&file)?) {
+            if let Some(key) = named_in(&crate::rules::own_rules::read_rules(&file)?) {
                 return Ok(Some(key));
             }
         }

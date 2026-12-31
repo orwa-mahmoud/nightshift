@@ -6,10 +6,11 @@ use regex::Regex;
 use crate::competition::in_body;
 use crate::competition_edit::{self, said_as, INDENT};
 use crate::fits::{BUILDER_ENTRY, FALLBACK, REVIEWER};
+use crate::own_parts::is_words;
 use crate::plan_edit::{
     change_shift_lines, section_at, section_text, with_body, Lines, Refused, ShiftLine, ITEMS,
 };
-use crate::plan_records::{ITEM_FIELD, PLAN_FIELD};
+use crate::plan_records::{plan_field, ITEM_FIELD, PLAN_FIELD};
 use crate::shift_choices::HEADING;
 use crate::team::{
     at_once, builder_entries, builders_said, counted, with_at_once, BUILDERS, EARLIER_BUILDERS,
@@ -59,7 +60,7 @@ fn role_line(
     role: Role,
 ) -> Option<(usize, std::ops::Range<usize>)> {
     lines.iter().enumerate().rev().find_map(|(at, line)| {
-        let found = field.captures(line)?;
+        let found = field.captures(line).filter(|_| !is_words(line))?;
         let words = found.get(2)?.as_str().trim();
         (Role::named(&found[1]) == Some(role)).then(|| {
             let said = within(line, words);
@@ -124,7 +125,7 @@ fn on_contract(text: &str, role: Role, words: &str) -> Result<String, Refused> {
         return Ok(text.to_owned());
     }
     let line = format!("{}: {words}", role.label());
-    if let Some(at) = contract.iter().rposition(|l| PLAN_FIELD.is_match(l)) {
+    if let Some(at) = contract.iter().rposition(|l| plan_field(l).is_some()) {
         let mut out = contract.to_vec();
         // As a bullet beside a bullet.
         let lead = contract[at]

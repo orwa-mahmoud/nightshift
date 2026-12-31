@@ -20,7 +20,7 @@ repository its open items work in. With --branch a new branch starts from each r
 remote default branch, as last fetched; a repository where that is missing or ambiguous is named
 before anything moves or is made. Starting again goes on from the worktrees already there.
 
-Without --host the shift starts on the agent the plan's `Main:` line names, under `## Shift`, with the
+Without --host the shift starts on the agent the plan's `Main:` line names, with the
 model and effort written there: `- Main: claude model opus effort high`. --host, --model and --effort
 win over that line. `claude/work`, there or as --host, is the connection `work` of that host, such as a
 second account of the agent. A paused shift whose plan names none goes on with the agent that worked it.

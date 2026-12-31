@@ -1,6 +1,7 @@
-//! A punch list kept as files: `contract.md` with everything that stands above the items, and one
-//! file for each item in `items/`. Every reader works on the list as one text, the contract, then
-//! `## Items`, then the items; the two ways between that text and the files are here, so nothing
+//! A punch list kept as files: `contract.md` with the person's own words, `gates.md` with the gates,
+//! `rules.json` with who works it, and one file for each item in `items/`. A list written earlier has
+//! its gates and who works it in `contract.md`. Every reader works on the list as one text, the
+//! contract, then `## Shift` and `## Gates`, then `## Items`, then the items; the two ways between that text and the files are here, so nothing
 //! else knows how the files are written.
 //!
 //! An item's file opens with its title, then one box that is its state and carries its permanent id,
@@ -13,11 +14,12 @@ use std::fmt::Write as _;
 use crate::archive::{has_scheme, links};
 use crate::fence::Fences;
 use crate::naming::{slug, title};
+use crate::own_parts::{put_together, taken_apart, OwnParts};
 use crate::path_text::is_absolute;
 use crate::punch::{self, ItemState};
 use crate::{line_ends, nav};
 
-/// The file with everything above the items.
+/// The file with the contract.
 pub const CONTRACT_FILE: &str = "contract.md";
 /// The file an earlier layout kept the whole list in.
 pub const ONE_FILE_LIST: &str = "punch-list.md";
@@ -44,6 +46,8 @@ pub struct ItemFile {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ListFiles {
     pub contract: String,
+    /// The gates and who works the list; `None` for a list that has both in its contract.
+    pub own: Option<OwnParts>,
     pub items: Vec<ItemFile>,
 }
 
@@ -351,8 +355,11 @@ pub fn damage(name: &str, text: &str) -> Option<(String, &'static str)> {
 /// The list as one text: the contract, the heading, then every item in the order of its file's name.
 #[must_use]
 pub fn composed(files: &ListFiles) -> String {
-    let mut out = plain(&files.contract).trim_end().to_owned();
-    out.push('\n');
+    let contract = plain(&files.contract);
+    let mut out = match &files.own {
+        Some(own) => put_together(&contract, own),
+        None => contract.trim_end().to_owned() + "\n",
+    };
     if !has_items_heading(&out) {
         put!(out, "\n{ITEMS_HEADING}\n");
     }
@@ -573,9 +580,20 @@ fn without_guidance<'a>(lines: &[&'a str]) -> Vec<&'a str> {
 /// The files a list written as one text is kept in.
 #[must_use]
 pub fn split(text: &str) -> ListFiles {
+    let mut files = split_whole(text);
+    let (contract, own) = taken_apart(&files.contract);
+    files.contract = contract;
+    files.own = Some(own);
+    files
+}
+
+/// As [`split`], with everything above the items left in the contract, as it is written.
+#[must_use]
+pub fn split_whole(text: &str) -> ListFiles {
     let (contract, items) = parts(text);
     ListFiles {
         contract,
+        own: None,
         items: items
             .iter()
             .enumerate()
@@ -598,7 +616,7 @@ mod tests {
 
     #[test]
     fn a_list_reads_the_same_from_its_files() {
-        let files = split(LIST);
+        let files = split_whole(LIST);
         assert_eq!(composed(&files), LIST);
         let names: Vec<&str> = files.items.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(
@@ -657,7 +675,7 @@ mod tests {
     #[test]
     fn a_code_block_and_a_point_that_does_not_stand_in_keep_their_shape() {
         let list = "# Night\n\n## Items\n\n- [ ] **1. Run.** <!-- id: a1b2 -->\n  - Run:\n\n```yaml\n## steps\n- tags: one\n  after.\n- [ ] nor this\n```\n\n- Verify: it runs.\n  - Twice.\n\n- [ ] **2. Paint.** <!-- id: c3d4 -->\n";
-        let files = split(list);
+        let files = split_whole(list);
         assert_eq!(files.items.len(), 2);
         assert_eq!(files.contract, "# Night\n");
         assert_eq!(
@@ -671,7 +689,7 @@ mod tests {
     #[test]
     fn a_link_reaches_the_same_file_from_the_list_and_from_the_file_of_its_item() {
         let list = "# Night\n\n## Items\n\n- [ ] **1. As [asked](inbox/a.md).** <!-- id: a1b2 -->\n  - From [a draft](../../staging/drafts/b.md#top), after [this](items/02-c.md).\n\n  - See [the site](https://a.b/c) and `[x](y.md)`.\n";
-        let files = split(list);
+        let files = split_whole(list);
         assert_eq!(
             files.items[0].text,
             "# 1. As [asked](../inbox/a.md).\n\n- [ ] Done <!-- id: a1b2 -->\n\n- From [a draft](../../../staging/drafts/b.md#top), after [this](02-c.md).\n\n- See [the site](https://a.b/c) and `[x](y.md)`.\n"
@@ -687,6 +705,7 @@ mod tests {
         };
         let files = ListFiles {
             contract: "# Night\n".to_owned(),
+            own: None,
             items: ["100-c.md", "02-a.md", "note.md", "11-b.md"]
                 .map(file)
                 .to_vec(),
@@ -715,7 +734,7 @@ mod tests {
     #[test]
     fn no_line_of_a_list_is_lost_in_its_files() {
         let text = "# Punch List — A\n\n> Rules.\n\n## Items\n\nA word first.\n\n- [X] **1. One** <!-- id: ab12 -->\n  - Verify: [it](./x.md)\n    - [ ] a nested box\n\n  ```\n  code\n  ```\nText between.\n- [-] Two\n\n## Notes\n\nLast words.\n";
-        let files = split(text);
+        let files = split_whole(text);
         assert_eq!(files.items.len(), 2);
         assert_eq!(lost(text, &composed(&files)), Vec::<String>::new());
         let mut short = files.clone();

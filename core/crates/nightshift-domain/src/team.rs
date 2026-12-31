@@ -1,5 +1,5 @@
 //! Who works a plan's shift: the agent that coordinates it, how many agents may work at once and
-//! which agents they are. Each is a line under the contract's `## Shift`, so a plan starts with the
+//! which agents they are. Each is a line under the list's `## Shift`, so a plan starts with the
 //! same people from the app, a conversation and a terminal.
 
 use std::fmt;
@@ -12,17 +12,22 @@ use serde_json::{json, Value};
 use crate::agent_identity::{Seat, SEAT_PARTS};
 use crate::assignment::{Assignment, Switch, Unreadable};
 use crate::assignment_places::written_json;
+use crate::commit_policy::Commits;
 use crate::plan_edit::{self, Edit, ShiftLine};
 use crate::shift_choices::{said, HEADING};
-use crate::worker_seats::{self, Who};
+use crate::worker_seats::{self, Role, Who};
 use crate::written_list;
 
 pub(crate) const MAIN: &str = "Main";
 pub(crate) const BUILDERS: &str = "Builders";
 /// The line that says whether the coordinator works items beside its Builders.
 const COORDINATOR: &str = "Coordinator";
+/// The lines that say who works a list, by their names.
+pub(crate) const LINES: [&str; 4] = [MAIN, COORDINATOR, BUILDERS, crate::commit_policy::LINE];
 /// What that line says of one that builds nothing itself.
 const ONLY_DIRECTS: &str = "directs only";
+/// The words that take that back.
+const WORKS_TOO: &str = "works too";
 /// The word an earlier plan gives the line; read, and replaced when the line is written again.
 pub(crate) const EARLIER_BUILDERS: &str = "Helpers";
 
@@ -397,6 +402,68 @@ impl Change {
         }
         Edit::Shift { set }
     }
+}
+
+/// The line about who works a plan that the option `--<name>` of a command stands for; `None` when it
+/// is no such line.
+#[must_use]
+pub fn line_named(name: &str) -> Option<&'static str> {
+    LINES
+        .into_iter()
+        .chain(Role::ALL.into_iter().map(Role::label))
+        .find(|line| line.to_lowercase().replace(' ', "-") == name)
+}
+
+/// The edit that has the line `line`, as [`line_named`] gives it, say `words`; empty words take it off.
+/// `known` and `name_ok` are as [`Assignment::read`] takes them.
+///
+/// # Errors
+/// The line cannot say that, in words a person reads.
+pub fn line_edit(
+    line: &str,
+    words: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Result<Edit, String> {
+    let off = words.is_empty();
+    if let Some(role) = Role::ALL.into_iter().find(|role| role.label() == line) {
+        return Ok(Edit::Roles {
+            set: vec![(role, words.to_owned())],
+        });
+    }
+    let change = match line {
+        MAIN => Change {
+            main: Some(if off {
+                None
+            } else {
+                Some(Assignment::read(words, known, name_ok).map_err(|why| why.to_string())?)
+            }),
+            ..Change::default()
+        },
+        BUILDERS => Change {
+            builders: Some(if off {
+                None
+            } else {
+                Some(Builders::strict(words, known, name_ok).map_err(|why| why.to_string())?)
+            }),
+            ..Change::default()
+        },
+        COORDINATOR => Change {
+            only_directs: Some(match words {
+                "" | WORKS_TOO => false,
+                ONLY_DIRECTS => true,
+                _ => return Err(format!("write {ONLY_DIRECTS}, or {WORKS_TOO}")),
+            }),
+            ..Change::default()
+        },
+        _ if off => return Ok(Commits::edit(None)),
+        _ => {
+            return Commits::from_key(words)
+                .map(|who| Commits::edit(Some(who)))
+                .ok_or_else(|| "write builders, or coordinator".to_owned())
+        }
+    };
+    Ok(change.edit())
 }
 
 /// The plan `text` with `skills` as those its coordinator works with, whatever else the plan says of

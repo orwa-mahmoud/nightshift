@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use super::item_body::{parts, tells, Parts, LIST_ONLY};
 use super::{called, heading, Refused, ITEMS};
+use crate::own_parts::{guarded, is_own, marked, unguarded, unmarked};
 use crate::{item_order, plan_records, shift_choices};
 
 /// What a plan says instead of its gates when it has none.
@@ -51,12 +52,12 @@ fn words_replaced(all: &mut Vec<String>, range: Range<usize>, name: &str, to: &s
     false
 }
 
-/// A heading a section can take: one line, other than Items.
+/// A heading a section can take: one line.
 fn heading_ok(name: &str) -> Result<&str, Refused> {
     let name = name.trim();
-    if name.is_empty() || name.contains('\n') || name.eq_ignore_ascii_case(ITEMS) {
+    if name.is_empty() || name.contains('\n') {
         return Err(Refused::Invalid(
-            "a section needs a heading on one line, other than Items".into(),
+            "a section needs a heading on one line".into(),
         ));
     }
     Ok(name)
@@ -72,6 +73,12 @@ fn opens_section(line: &str) -> bool {
     heading(line).is_some() || is_title(line)
 }
 
+/// The contract with `to` as the person's own words under the heading `name`, whatever it is called.
+pub(super) fn words(text: &str, name: &str, to: &str) -> Result<String, Refused> {
+    section(text, &marked(name), &guarded(to))
+}
+
+/// The list with `to` under the heading `name`.
 pub(super) fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
     let name = heading_ok(name)?;
     if to.lines().any(opens_section) {
@@ -98,29 +105,59 @@ pub(super) fn section(text: &str, name: &str, to: &str) -> Result<String, Refuse
         }
         all.splice(range, block);
     } else if !block.is_empty() {
-        // Before the gates, which are the last thing the contract says.
-        let at = section_at(&all, GATES)
-            .or_else(|| section_at(&all, ITEMS))
-            .map_or(all.len(), |r| r.start);
+        // A section of the contract goes before who works and the gates, which go before the items.
+        let after: &[&str] = if name == shift_choices::HEADING {
+            &[GATES, ITEMS]
+        } else {
+            &[shift_choices::HEADING, GATES, ITEMS]
+        };
+        let at = after
+            .iter()
+            .filter_map(|name| section_at(&all, name))
+            .map(|r| r.start)
+            .min()
+            .unwrap_or(all.len());
         all.splice(at..at, block);
     }
     Ok(all.join("\n") + "\n")
 }
 
-/// The text under one heading of the contract, trimmed; `None` when the contract has no such
-/// section.
+/// The person's own words under one heading of the contract, trimmed; `None` when the contract has no
+/// such section.
+#[must_use]
+pub fn words_text(text: &str, name: &str) -> Option<String> {
+    section_text(text, &marked(name)).map(|said| unguarded(&said))
+}
+
+/// The text under one heading of the list, trimmed; `None` when it has no such section. Under
+/// [`GATES`] and the heading about the shift it is Nightshift's part, never the contract's.
 #[must_use]
 pub fn section_text(text: &str, name: &str) -> Option<String> {
     let all: Vec<String> = text.lines().map(str::to_owned).collect();
     section_at(&all, name).map(|r| all[r.start + 1..r.end].join("\n").trim().to_owned())
 }
 
-/// The headings of the contract, in order, without the one its items are under.
-#[must_use]
-pub fn section_names(text: &str) -> Vec<String> {
+/// The headings above the items, in order.
+fn headings(text: &str) -> impl Iterator<Item = &str> {
     text.lines()
         .map_while(|l| (heading(l) != Some(ITEMS)).then_some(l))
         .filter_map(heading)
+}
+
+/// The headings of the contract, in order: the person's own, without the gates and who works.
+#[must_use]
+pub fn section_names(text: &str) -> Vec<String> {
+    headings(text)
+        .filter(|name| !is_own(name))
+        .map(|name| unmarked(name).to_owned())
+        .collect()
+}
+
+/// The headings of the parts of the list that Nightshift works by, those it has.
+#[must_use]
+pub fn own_names(text: &str) -> Vec<String> {
+    headings(text)
+        .filter(|name| is_own(name))
         .map(str::to_owned)
         .collect()
 }
@@ -142,15 +179,7 @@ fn opening_at(all: &[String]) -> Range<usize> {
 #[must_use]
 pub fn opening_text(text: &str) -> String {
     let all: Vec<String> = text.lines().map(str::to_owned).collect();
-    all[opening_at(&all)].join("\n").trim().to_owned()
-}
-
-/// Whether the shift reads this section of the contract by its heading.
-#[must_use]
-pub fn reads_by_shift(name: &str) -> bool {
-    name.eq_ignore_ascii_case(GATES)
-        || name.eq_ignore_ascii_case(shift_choices::HEADING)
-        || name.eq_ignore_ascii_case(shift_choices::EARLIER_HEADING)
+    unguarded(all[opening_at(&all)].join("\n").trim())
 }
 
 /// The contract with the words under its title, above its first section, as `to`.
@@ -167,7 +196,7 @@ pub(super) fn opening(text: &str, to: &str) -> Result<String, Refused> {
         if range.start > 0 {
             block.push(String::new());
         }
-        block.extend(to.trim().lines().map(str::to_owned));
+        block.extend(guarded(to.trim()).lines().map(str::to_owned));
     }
     if range.end < all.len() && (range.start > 0 || !block.is_empty()) {
         block.push(String::new());
@@ -178,21 +207,23 @@ pub(super) fn opening(text: &str, to: &str) -> Result<String, Refused> {
 
 /// The contract with the section `name` under the heading `to`.
 pub(super) fn rename_section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
-    let name = heading_ok(name)?;
-    let to = heading_ok(to)?;
+    let from = marked(heading_ok(name)?);
+    let named = marked(heading_ok(to)?);
     let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
-    let range = section_at(&all, name)
+    let range = section_at(&all, &from)
         .ok_or_else(|| Refused::Invalid(format!("the plan has no section called {name}")))?;
-    if !name.eq_ignore_ascii_case(to) && section_at(&all, to).is_some_and(|held| held != range) {
+    if !from.eq_ignore_ascii_case(&named)
+        && section_at(&all, &named).is_some_and(|held| held != range)
+    {
         return Err(Refused::Invalid(format!(
             "the plan already has a section called {to}"
         )));
     }
-    all[range.start] = format!("## {to}");
+    all[range.start] = format!("## {named}");
     Ok(all.join("\n") + "\n")
 }
 
-/// Where each section of the contract is, in order, without the one its items are under.
+/// Where each section above the items is, in order.
 fn contract_ranges(all: &[String]) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -214,20 +245,24 @@ fn contract_ranges(all: &[String]) -> Vec<Range<usize>> {
 
 /// The contract with the section `name` at `place`, counted from 1 among its sections.
 pub(super) fn move_section(text: &str, name: &str, place: usize) -> Result<String, Refused> {
-    let name = heading_ok(name)?;
+    let from = marked(heading_ok(name)?);
     let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
     let ranges = contract_ranges(&all);
-    let at = ranges
+    // The gates and who works stay where they are; only the person's own sections change places.
+    let words: Vec<usize> = (0..ranges.len())
+        .filter(|&n| heading(&all[ranges[n].start]).is_some_and(|name| !is_own(name)))
+        .collect();
+    let at = words
         .iter()
-        .position(|range| {
-            is_heading(&all[range.start], name) || {
-                name.eq_ignore_ascii_case(shift_choices::HEADING)
-                    && is_heading(&all[range.start], shift_choices::EARLIER_HEADING)
-            }
-        })
+        .position(|&n| is_heading(&all[ranges[n].start], &from))
         .ok_or_else(|| Refused::Invalid(format!("the plan has no section called {name}")))?;
-    let mut order: Vec<usize> = (0..ranges.len()).filter(|n| *n != at).collect();
-    order.insert(place.saturating_sub(1).min(order.len()), at);
+    let mut moved = words.clone();
+    let one = moved.remove(at);
+    moved.insert(place.saturating_sub(1).min(moved.len()), one);
+    let mut order: Vec<usize> = (0..ranges.len()).collect();
+    for (slot, section) in words.into_iter().zip(moved) {
+        order[slot] = section;
+    }
     let first = ranges.first().map_or(all.len(), |range| range.start);
     let last = ranges.last().map_or(first, |range| range.end);
     let mut next = all[..first].to_vec();
@@ -343,7 +378,7 @@ pub fn lacks(text: &str) -> Vec<Lack> {
             .map(|i| i.number)
             .collect()
     };
-    if crate::morning_read::gate_commands(text).is_empty() && !crate::gates::names_entry(text) {
+    if crate::own_parts::gates_of(text).is_empty() {
         out.push(Lack::Gates);
     }
     let unshown = without(|p| p.evidence);

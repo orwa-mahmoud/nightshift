@@ -165,7 +165,7 @@ the current one, and changes nothing.
 | `ns workers`, `--role helper` | `ns agents`, `--role builder` |
 | `ns attempts` | `ns competition` |
 | `--run <name>`, `NIGHTSHIFT_RUN` | `--shift <name>`, `NIGHTSHIFT_SHIFT` |
-| `Worker:`, `Helpers:`, `Attempts:`, `## Run` in a plan | `Builder:`, `Builders:`, `Candidates:`, `## Shift` |
+| `Worker:`, `Helpers:`, `Attempts:`, `## Run` in a plan | `Builder:`, `Builders:`, `Candidates:`, and the plan's settings |
 
 Plans with the old lines are still read. Scripts of your own and scheduled entries need the new names: Doctor
 reads the entries registered with launchd, cron, systemd or Task Scheduler, and names each one that no longer

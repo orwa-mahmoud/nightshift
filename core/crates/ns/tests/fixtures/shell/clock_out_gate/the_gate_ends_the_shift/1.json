@@ -43,7 +43,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- State: ended\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Ended: 2026-12-12 02:07 (UTC+04:00)\n- Items: 1 done, 1 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done one.](items/01-done-one-aa11.md) | done | [receipt](receipts/01-done-one-aa11.md) |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-12-12.md)\n"
+        "text": "# night\n\n- State: ended\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Ended: 2026-12-12 02:07 (UTC+04:00)\n- Items: 1 done, 1 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done one.](items/01-done-one-aa11.md) | done | [receipt](receipts/01-done-one-aa11.md) |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-12-12.md)\n"
       }
     },
     {

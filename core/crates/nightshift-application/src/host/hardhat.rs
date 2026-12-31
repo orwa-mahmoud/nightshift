@@ -21,6 +21,7 @@ use nightshift_domain::hardhat_place::{by_default_name, taken, Records};
 use nightshift_domain::hardhat_text::{self as text, normalize};
 use nightshift_domain::layout::{LINK_FILE, STATE_FOLDER};
 use nightshift_domain::list_files::{CONTRACT_FILE, ITEMS_FOLDER, ONE_FILE_LIST};
+use nightshift_domain::own_parts::GATES_FILE;
 use regex::Regex;
 
 use crate::project::projects::{list_file, LIST_FILE};
@@ -485,8 +486,10 @@ impl<'a> Guard<'a> {
             }
         }
         c.items.extend(
-            site.path("shift-items")
-                .and_then(|dir| self.canon(&dir.display().to_string())),
+            ["shift-items", "shift-gates"]
+                .iter()
+                .filter_map(|key| site.path(key))
+                .filter_map(|path| self.canon(&path.display().to_string())),
         );
         let Some(run) = run else {
             return;
@@ -599,7 +602,8 @@ impl<'a> Guard<'a> {
         let mut parts = target.trim_end_matches('/').rsplit('/');
         let leaf = parts.next().unwrap_or("");
         of_records
-            && (leaf == CONTRACT_FILE || leaf == ITEMS_FOLDER || parts.next() == Some(ITEMS_FOLDER))
+            && ([CONTRACT_FILE, GATES_FILE, ITEMS_FOLDER].contains(&leaf)
+                || parts.next() == Some(ITEMS_FOLDER))
     }
 
     fn control_write_hit(&self, target: &str, full: &str) -> bool {
@@ -612,7 +616,7 @@ impl<'a> Guard<'a> {
             if leaf == ONE_FILE_LIST || self.names_list_file(target, full) {
                 return DELETE_VERB.is_match(full);
             }
-            if leaf == CONTRACT_FILE {
+            if [CONTRACT_FILE, GATES_FILE].contains(&leaf) {
                 return false;
             }
             return control_key(leaf).is_some();
@@ -924,6 +928,7 @@ impl<'a> Guard<'a> {
             "wrapup" => &[
                 "receipts",
                 "punch-list",
+                "shift-gates",
                 "shift-items",
                 "parking-lot",
                 "parked",
@@ -1030,7 +1035,7 @@ pub fn control_key(name: &str) -> Option<&'static str> {
         "sign-asks" => "sign-asks",
         "shift-policy.json" => "shift-policy",
         "shift-defaults.json" => "shift-defaults",
-        CONTRACT_FILE | ONE_FILE_LIST => "punch-list",
+        CONTRACT_FILE | GATES_FILE | ONE_FILE_LIST => "punch-list",
         _ => return None,
     })
 }

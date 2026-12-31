@@ -365,7 +365,7 @@ describe("plans and decisions", () => {
     const list = ".nightshift/plans/delta";
     const rules = ".nightshift/plans/delta/rules.json";
     const text = await readList(join(project, list));
-    expect(text).toContain("## Reviews\n\n- Review each item before its tick.\n\n## Gates");
+    expect(text).toContain("## Reviews\n\n- Review each item before its tick.\n\n## Items");
     expect(text).not.toContain("Never idle");
     expect(text).toBe(await readList(join(direct, list)));
     expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({ plan: { contract: "strict", itemTemplate: "recommended" } });
@@ -682,9 +682,10 @@ describe("plans and decisions", () => {
       review: "after evidence",
     });
     expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "Tools", profile: "tools" })).status).toBe(200);
-    expect(await readList(join(project, ".nightshift/plans/tools"))).toContain("- Main: with personal/charts");
+    const mainOf = async (key: string): Promise<unknown> => JSON.parse(await readFile(join(project, `.nightshift/plans/${key}/rules.json`), "utf8"));
+    expect(await mainOf("tools")).toMatchObject({ team: { Main: "with personal/charts" } });
     expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "More", profile: "tools", skills: [{ source: "house", key: "tidy" }] })).status).toBe(200);
-    expect(await readList(join(project, ".nightshift/plans/more"))).toContain("- Main: with personal/charts with house/tidy");
+    expect(await mainOf("more")).toMatchObject({ team: { Main: "with personal/charts with house/tidy" } });
   });
 
   it("asks Start for a profile when the plan has none, and previews what a choice would change", async () => {

@@ -11,16 +11,18 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "../action-keys";
 import classes from "./contract.module.css";
-import { isSameHeading, ITEMS_HEADING } from "./section";
+import { isSameHeading } from "./section";
 
 /** A line that opens a section of its own, which the text of another cannot hold. */
 const OWN_HEADING = /^##? /m;
 
-/** What a part of the contract is written as: the words above its sections, a section it has, or one it gets. */
-export type SectionPart = "opening" | "section" | "new";
+/** What is written: the words above the contract's sections, a section it has, one it gets, or the plan's gates. */
+export type SectionPart = "opening" | "section" | "new" | "gates";
+
+const ACTION_OF = { opening: PLAN_ACTIONS.opening, section: PLAN_ACTIONS.section, new: PLAN_ACTIONS.section, gates: PLAN_ACTIONS.gates } as const;
 
 /**
- * Writes one part of a plan's contract, with how it will read beside it. A part someone else changed
+ * Writes one part of a plan's contract, or its gates, with how it will read beside it. A part someone else changed
  * meanwhile shows both, and what the plan could not hold is said beside its field, before it is sent.
  */
 export const SectionForm = ({ projectId, planKey, part, section, taken, onClose }: Readonly<{ projectId: string; planKey: string; part: SectionPart; section: PlanSection; /** The headings the contract has, none of which another section can take. */ taken: readonly string[]; onClose: () => void }>) => {
@@ -33,19 +35,21 @@ export const SectionForm = ({ projectId, planKey, part, section, taken, onClose 
   /** The heading is still being typed, and may go on past the name of another. */
   const [isNaming, setNaming] = useState(false);
   const { setTyped, done, close, question } = useUnsaved(onClose);
-  const saving = useActionClick(part === "opening" ? PLAN_ACTIONS.opening : PLAN_ACTIONS.section, done);
+  const saving = useActionClick(ACTION_OF[part], done);
   const read = useDeferredValue(text);
   const blocks = useMemo(() => parseBlocks(read), [read]);
   const isNew = part === "new";
+  /** The opening and the gates have no heading of their own, and may be empty. */
+  const isHeaded = part === "section" || isNew;
   const isTyped = text !== from.text || heading !== from.heading;
   useEffect(() => { setTyped(isTyped); }, [setTyped, isTyped]);
   const changedSince = !isNew && !saving.underway && section.revision !== from.revision;
-  const called = [ITEMS_HEADING, ...taken].find((each) => !saving.underway && isSameHeading(each, heading) && !isSameHeading(each, from.heading));
+  const called = taken.find((each) => !saving.underway && isSameHeading(each, heading) && !isSameHeading(each, from.heading));
   const holdsHeading = OWN_HEADING.test(text);
-  const isWhole = part === "opening" || (heading.trim() !== "" && text.trim() !== "");
+  const isWhole = !isHeaded || (heading.trim() !== "" && text.trim() !== "");
   const startFromNow = () => { setFrom(section); };
   const said = (): Readonly<Record<string, unknown>> => {
-    if (part === "opening") return { text, revision: from.revision };
+    if (!isHeaded) return { text, revision: from.revision };
     if (isNew) return { heading: heading.trim(), text };
     return { heading: from.heading, text, revision: from.revision, ...(heading.trim() === from.heading ? {} : { to: heading.trim() }) };
   };
@@ -58,7 +62,7 @@ export const SectionForm = ({ projectId, planKey, part, section, taken, onClose 
     >
       <Stack gap="sm" data-testid="plan-text-editor">
         {changedSince && <ChangedSince now={section.text} onTheirs={() => { startFromNow(); setText(section.text); }} onMine={startFromNow} />}
-        {part !== "opening" && (
+        {isHeaded && (
           <TextInput
             label={t("edit.heading")}
             value={heading}
@@ -66,7 +70,6 @@ export const SectionForm = ({ projectId, planKey, part, section, taken, onClose 
             readOnly={saving.pending}
             onFocus={() => { setNaming(true); }}
             onBlur={() => { setNaming(false); }}
-            {...(section.reads === true && !isSameHeading(heading, from.heading) ? { description: t("section.renamesRead") } : {})}
             error={called === undefined || isNaming ? undefined : t("edit.headingTaken", { heading: called })}
             required
             autoFocus={isNew}
@@ -75,9 +78,10 @@ export const SectionForm = ({ projectId, planKey, part, section, taken, onClose 
         )}
         <div className={classes.sides}>
           <Textarea
-            label={t("edit.text")}
+            label={t(part === "gates" ? "gates.label" : "edit.text")}
+            {...(part === "gates" ? { description: t("edit.hints.gates", { mark: "`" }), placeholder: t("edit.hints.gatesExample") } : {})}
             error={holdsHeading ? t("edit.ownHeading") : undefined}
-            required={part !== "opening"}
+            required={isHeaded}
             value={text}
             onChange={(event) => { setText(event.currentTarget.value); }}
             readOnly={saving.pending}

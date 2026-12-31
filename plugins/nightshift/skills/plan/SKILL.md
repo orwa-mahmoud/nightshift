@@ -119,13 +119,13 @@ picked, and `--skills "with SOURCE/KEY"` only for skills the owner chose on top 
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>" --contract <key> --item-template <key>
 ```
 
-It makes `$NS/plans/<key>/` with a lasting identity and writes that contract's sections and an empty
-gates block into its `contract.md` under `# Punch List — <name>`; a plan that already has that name
+It makes `$NS/plans/<key>/` with a lasting identity, writes that contract's sections into its
+`contract.md` under `# Punch List — <name>`, and leaves the checks for `gates.md` beside it; a plan that already has that name
 is kept. Use the keys the app chose when it started this conversation. Change the title line when the
 name settles: leaving the room renames each folder to its title, and Start moves the whole folder into
 the shift. Write this plan's own
-contract and gates there from the planning conversation: its branch, what it may commit or push,
-and the checks it runs. The last shift's contract is not this plan's. `ns plan rename|duplicate|delete` and `ns plan-item`, which moves an item to
+contract there from the planning conversation, such as its branch and what it may commit or push,
+and the checks it runs in `gates.md`. The last shift's contract is not this plan's. `ns plan rename|duplicate|delete` and `ns plan-item`, which moves an item to
 another plan or keeps it as a draft, are the only ways to rearrange plans. `--from` may name a shift
 that runs or is paused. A draft the plan takes up goes in with
 `ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
@@ -251,10 +251,10 @@ agreement with an idea is not, and nothing reaches the plan without a yes.
 
 The ready shifts are items to offer too: run `ns catalog-index` and offer each entry that fits, one line with
 its ending. Read one in full only when the owner might take it. On a yes, paste its item into its own file in
-`items/`, and write into `## Gates` what the entry says to. A closing item is pasted last.
+`items/`, and write into `gates.md` what the entry says to. A closing item is pasted last.
 
 Keep the plan's notes in a `## Plan` section at the end of `contract.md`, written with its first item and
-kept current as the plan grows. Keep the contract and gates above it as the planning
+kept current as the plan grows. Keep the contract above it and the gates as the planning
 conversation settled them, and never touch another plan's file. The contract's history line says how
 the branch catches up with its base before a pull request: a merge as shipped, or a rebase when the
 owner writes so. Change it only on the owner's word:
@@ -286,7 +286,9 @@ An item's file, `items/01-<title>.md`:
 - Receipt: <only when this item's receipt takes another shape: a key of the receipts catalog>
 ```
 
-An item takes the parts the plan item template in use lists: the shipped one is the title and what to build. The checks every item must pass go in `## Gates`.
+An item takes the parts the plan item template in use lists: the shipped one is the title and what to build. The checks every item must pass go in the plan's `gates.md`:
+one on a line, a command in backticks, or plain words for a check no command makes. No heading in
+`contract.md` is read as gates or settings; a section there is only text the agent follows.
 
 How this plan's shift works is its settings, never words in the plan. Set only those the owner
 decides; one left out keeps the project's:
@@ -296,30 +298,27 @@ decides; one left out keeps the project's:
   --questions "ask, wait 10 minutes, then use the default" --length "5 hours"
 ```
 
-Who works the shift goes under a `## Shift` heading above
-`## Plan`, only the lines the owner decides:
+Who works the shift is a setting too, only what the owner decides:
 
-```text
-## Shift
-
-- Main: claude model opus effort high
-- Builders: at most 3 at once: 2 × cursor model <name>; 1 × codex
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-settings --plan "<name>" --main "claude model opus effort high" \
+  --builders "at most 3 at once: 2 × cursor model <name>; 1 × codex"
 ```
 
 An agent the owner signed in to more than once is named with the account, `claude/work`, wherever a line
 names an agent; `ns agents --help` shows more.
 
-The Coordinator works too, unless you add `- Coordinator: directs only`. Give each item a
+The Coordinator works too, unless you add `--coordinator "directs only"`. Give each item a
 `Touches: <file>, <folder>/` line: items that share no file are handed out together. Builders commit on
-their own branches; `- Commits: coordinator` leaves that to the Coordinator, once reviewed.
+their own branches; `--commits coordinator` leaves that to the Coordinator, once reviewed.
 
 In a workspace of several repositories, an item names the ones it works in, `- Repositories: web, api`, by
 the names `ns status` shows; without the line it may touch them all. A check of one repository goes in
-`## Gates` as `- web: ` with its command in backticks, and runs when an item changed that repository.
+`gates.md` as `- web: ` with its command in backticks, and runs when an item changed that repository.
 
 The catalogs are one set for every project: shipped entries and the owner's own, with any a
 project's team keeps. A plan takes from them per item: `Evidence:` lines from the evidence kinds,
-the Gates section from the gate stacks, and a `Receipt:` key from the receipt templates when an
+the gates from the gate stacks, and a `Receipt:` key from the receipt templates when an
 item's receipt takes another shape.
 
 - **Commits follow the owner's contract.** Under the shipped contract each item is one commit, so an

@@ -25,7 +25,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# \n\n- Items: 1 done, 3 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Hold me.](items/01-hold-me-aa11.md) | open |  |\n| [2. Park me.](items/02-park-me-bb22.md) | open |  |\n| [3. Note me.](items/03-note-me-cc33.md) | done | [receipt](receipts/03-note-me-cc33.md) |\n"
+        "text": "# \n\n- Items: 1 done, 3 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Hold me.](items/01-hold-me-aa11.md) | open |  |\n| [2. Park me.](items/02-park-me-bb22.md) | open |  |\n| [3. Note me.](items/03-note-me-cc33.md) | done | [receipt](receipts/03-note-me-cc33.md) |\n"
       }
     },
     {

@@ -168,8 +168,8 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
             </ItemLine>
           ))}
           <ItemAgents item={item} opened={isAgentPart(editing) ? editing : null} onOpen={setEditing} problem={competing.problem} />
-          {isOpen && plan.gates.length > 0 && (
-            <ItemLine icon={IconChecklist} label={t("gates.label")} about={about} part="gates" opened={false} onOpen={onGates} says={<><Text size="sm" lineClamp={2} ff="monospace" dir="ltr">{plan.gates.join(" · ")}</Text><Beside>{t("item.fromPlan")}</Beside></>} />
+          {isOpen && plan.gatesText.text !== "" && (
+            <ItemLine icon={IconChecklist} label={t("gates.label")} about={about} part="gates" opened={false} onOpen={onGates} says={<>{plan.gates.length > 0 ? <Text size="sm" lineClamp={2} ff="monospace" dir="ltr">{plan.gates.join(" · ")}</Text> : <Text size="sm" lineClamp={2} dir="auto">{plainWords(plan.gatesText.text)}</Text>}<Beside>{t("item.fromPlan")}</Beside></>} />
           )}
           {hasRepositories && <ItemRepositories item={item} opened={editing === "repositories"} onOpen={toggle("repositories")} />}
         </div>

@@ -302,7 +302,7 @@
     },
     "baselineGates": {
       "type": "boolean",
-      "description": "When true, Start runs each `## Gates` command once in the work target before arming and records a red one in the shift log as red before the shift. The shift still arms. Default false: Start runs no gate. Missing is treated as false."
+      "description": "When true, Start runs each command of the gates once in the work target before arming and records a red one in the shift log as red before the shift. The shift still arms. Default false: Start runs no gate. Missing is treated as false."
     },
     "revivalPrompt": {
       "type": "string",
@@ -347,7 +347,7 @@
             "strict",
             "custom"
           ],
-          "description": "How often the punch list's ## Gates block runs. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence verificationEvery names, or else the one the punch list itself names. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
+          "description": "How often the punch list's gates run. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence verificationEvery names, or else the one the punch list itself names. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
         },
         "verificationEvery": {
           "type": "string",
@@ -895,6 +895,13 @@
           "type": "string",
           "description": "The key of the plan-items entry the plan's items take, which its item form offers."
         }
+      }
+    },
+    "team": {
+      "type": "object",
+      "description": "Who works a plan's shift, in the plan's own rules file alone: each line by its name (Main, Coordinator, Builders, Commits, Builder, Review, Fallback, Reviewing, Review rounds or Review message) with its words. Start moves the file with the plan, so the shift's own rules keep them.",
+      "additionalProperties": {
+        "type": "string"
       }
     },
     "catalogs": {

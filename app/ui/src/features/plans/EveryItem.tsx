@@ -16,7 +16,7 @@ import { Agents, Beside } from "./assignments/ItemAgents";
 import { reviewersOf } from "./assignments/lines";
 import { Reviewers } from "./assignments/Reviewers";
 import { EVERY_PARTS, type EveryPart } from "./every-parts";
-import { GatesEditor } from "./GatesEditor";
+import { SectionForm } from "./contract/SectionForm";
 import { AddParts, ItemLine } from "@shared/items/ItemLine";
 import parts from "@shared/items/item-parts.module.css";
 import { PlanSkills, usePlanSkills } from "./PlanSkills";
@@ -59,7 +59,7 @@ export const EveryItem = ({ picked }: Readonly<{ /** The line a click elsewhere 
     { part: EVERY_PARTS.reviewers, icon: IconUserCheck, label: t("reviewers.label"), said: reviewers.length > 0 || roles.review.length > 0 },
     { part: EVERY_PARTS.fallback, icon: IconArrowsExchange, label: t("fallback"), said: roles.fallback.length > 0 },
     { part: EVERY_PARTS.skills, icon: IconSchool, label: t("skills.label"), said: using.length > 0 },
-    { part: EVERY_PARTS.gates, icon: IconChecklist, label: t("gates.label"), said: plan.gates.length > 0 },
+    { part: EVERY_PARTS.gates, icon: IconChecklist, label: t("gates.label"), said: plan.gatesText.text !== "" },
   ] as const;
   const isShown = (part: EveryPart): boolean => opened === part || optional.some((each) => each.part === part && each.said);
   return (
@@ -116,7 +116,7 @@ export const EveryItem = ({ picked }: Readonly<{ /** The line a click elsewhere 
         )}
         {isShown(EVERY_PARTS.gates) && (
           <ItemLine icon={IconChecklist} label={t("gates.label")} {...on(EVERY_PARTS.gates)} says={<PlanGates plan={plan} />}>
-            <GatesEditor projectId={projectId} plan={plan} onClose={() => { setOpened(null); }} />
+            <SectionForm projectId={projectId} planKey={plan.key} part="gates" section={plan.gatesText} taken={[]} onClose={() => { setOpened(null); }} />
           </ItemLine>
         )}
       </div>

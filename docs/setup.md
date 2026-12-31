@@ -116,9 +116,9 @@ Answer with:
 - **edit** to add, remove or replace commands with your own (any shell command is a valid check), or
 - **none** to go without workspace gates.
 
-Each plan writes these commands in the `## Gates` block of its `contract.md`. Edited ones are kept
+Each plan writes these commands in its `gates.md`. Edited ones are kept
 as the project's own stack in `.nightshift/catalogs/gates/`, where every later plan finds them. Choose
-a verification profile on the defaults screen to decide when that block runs. The verification
+a verification profile on the defaults screen to decide when they run. The verification
 profile `fast` skips workspace gates. Choose `balanced` to run them before clock-out, or `strict` to run them
 before each tick and again before clock-out. Items can still have their own `Verify:` checks.
 

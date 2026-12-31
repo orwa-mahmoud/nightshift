@@ -809,6 +809,8 @@ mod tests {
         let of = |name: &str| all.iter().find(|l| l.name == name);
         let mut there = Vec::new();
         names(&schema, "", &mut there);
+        // Who works a list is no setting: the page of the plan or the shift draws it.
+        there.retain(|name| name != crate::own_parts::TEAM_RULE);
         for name in there {
             // The three parts of a seat are given together, under the block's name.
             let seat = name

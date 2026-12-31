@@ -172,6 +172,12 @@ pub(super) fn begin(
         if !w.dir.holds_folder() {
             return Ok(None);
         }
+        if let Some(damage) = crate::shift::punch_file::unread(&list) {
+            return Err(crate::verbs::refuse(
+                &format!("plan {} cannot be read: {}", list.display(), damage.why),
+                Some(damage.repair),
+            ));
+        }
         return Err(crate::verbs::refuse(
             &format!("plan could not read {}", list.display()),
             Some("check that the plan is readable, then run this again"),

@@ -9,7 +9,6 @@ use serde_json::Value;
 
 use crate::checkout::work_target;
 use crate::host::accounts;
-use crate::planning::plan_choice;
 use crate::project::site::Site;
 use crate::record::records;
 use crate::record::said::{said, Said};
@@ -122,7 +121,7 @@ fn isolation(site: &Site) -> String {
     ) else {
         return prefs::pref(site, "shift", "isolation");
     };
-    let own_says = plan_choice::read_rules(&own).is_ok_and(|rules| {
+    let own_says = crate::rules::own_rules::read_rules(&own).is_ok_and(|rules| {
         rules
             .get("shift")
             .and_then(|s| s.get("isolation"))

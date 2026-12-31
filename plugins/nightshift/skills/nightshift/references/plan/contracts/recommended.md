@@ -44,7 +44,7 @@ to the agent with each item.
 - Effort is never a reason to defer. "This deserves a focused session" — this IS the focused
   session. Size, difficulty, or hours already spent never justify a stub, a narrowed scope, or
   splitting an item for later. Only correctness does.
-- Run the checks, the commands of the `## Gates` block below, when the Checks setting in force
+- Run the checks, the shift's gates, when the Checks setting in force
   says. A check that runs must be green.
 - No suppression — fix root causes. No lint disables without a written reason next to them.
 - In repository mode, commit as the Commit setting in force says: conventional commits, as many
@@ -64,4 +64,4 @@ to the agent with each item.
 ## Immutable
 
 This file is the contract. It binds the agent for the shift — never modify, trim, or reword it. The
-owner may edit the `## Gates` block anytime, so re-read it each item. Only the items change.
+owner may edit the gates anytime, so re-read it each item. Only the items change.

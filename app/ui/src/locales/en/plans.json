@@ -104,7 +104,7 @@
   "openOfTotal": "{{open}} open of {{total}} items",
   "gates": {
     "label": "Gates",
-    "none": "The contract names no gate command."
+    "none": "This plan has no gates."
   },
   "contractEmpty": "This plan has no contract text.",
   "contractOpening": "Opening",
@@ -615,7 +615,6 @@
     "budget": "Budget",
     "heading": "Heading",
     "text": "Text",
-    "commands": "Commands",
     "addSection": "Add a section",
     "hints": {
       "what": "One bullet for each thing. \"After item 2.\" says what it waits for.",
@@ -624,12 +623,12 @@
       "commit": "Optional.",
       "touches": "Paths with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time.",
       "budget": "The most this item may use. Leave everything empty to go by the project's own. Its tokens leave out the text an agent keeps and reads again, so they are far fewer than the total on a receipt.",
-      "commands": "One command on each line, as you would type it.",
+      "gates": "Commands or plain words, one on each line. Put a command between {{mark}} marks, so the shift knows to run it.",
+      "gatesExample": "- `npm test`\n- Open the page and read it once",
       "receipt": "The form its receipt takes. Empty: the one the project uses."
     },
     "headingTaken": "The plan already has a section called {{heading}}. Change that one, or write another heading.",
     "ownHeading": "No line can start with \"# \" or \"## \", since that opens another section. Start a heading inside this one with \"### \".",
-    "commandMark": "A command cannot hold the mark {{mark}}. Write it without.",
     "receipt": "Receipt"
   },
   "lacks": {
@@ -2151,18 +2150,9 @@
     "preview": "How it will read",
     "previewEmpty": "Nothing written yet.",
     "empty": "Nothing is written in this section.",
-    "renamesRead": "The shift finds this section by its heading. Under another one it no longer reads it.",
-    "reads": {
-      "gates": "The shift runs these checks",
-      "settings": "The shift takes settings from this"
-    },
     "delete": "Delete",
     "deleteTitle": "Delete the section {{heading}}?",
-    "loses": {
-      "rules": "Its rules no longer bind the shift. The other sections stay as they are.",
-      "gates": "The shift then runs no checks of this plan before it closes an item. The other sections stay as they are.",
-      "settings": "What this section says about who works and how is gone, and the shift goes by the project's settings. The other sections stay as they are."
-    }
+    "loses": "Its rules no longer bind the shift. The other sections stay as they are."
   },
   "skills": {
     "label": "Skills",

@@ -15,7 +15,8 @@ which sets the project up first when it is new.
 
 A **shift** is a stretch of autonomous work with a punch list you cannot walk away from. It lives in
 one folder, `.nightshift/shifts/<name>/`. Its punch list is `contract.md`, which binds you for the
-whole night, and `items/`, one file for each task: its box, what to build and what done looks like.
+whole night, `gates.md`, the checks the work must pass, and `items/`, one file for each task: its box,
+what to build and what done looks like.
 The clock-out gate holds you until every box is `- [x]` with its records, a stop-work order lands, or
 the whistle blows.
 
@@ -25,7 +26,7 @@ production default and a written note, so the morning is a review rather than a 
 **What the owner reads in the morning**, in the shift's folder:
 
 - `README.md` — links the contract and every item, with its state and its receipt.
-- `contract.md` and `items/<NN>-<title>-<id>.md` — what was agreed.
+- `contract.md`, `gates.md` and `items/<NN>-<title>-<id>.md` — what was agreed.
 - `receipts/` — what the night delivered, one file per item, written as the work happens.
 - `inbox/decisions/` — one file per parked decision; `inbox/parking-lot.md` is the table `ns pages`
   builds from them.
@@ -71,9 +72,9 @@ no force operation runs.
 ## The contract
 
 Read `$SHIFT/contract.md` in full once, when the shift starts and before the first item. After that, read only the item in hand:
-the command in step 1 brings it with the current `## Gates` block, so a mid-shift change to the gates
-reaches you. A shift begun on an earlier version has both in one file, `$SHIFT/punch-list.md`,
-items under `## Items`; the same commands work on it. The contract binds YOU for the whole
+the command in step 1 brings it with the current gates, so a mid-shift change to them reaches you. The
+gates are `$SHIFT/gates.md`, and who works the shift is among its settings; a shift begun on an earlier
+version says both in its contract, under `## Gates` and `## Shift`, and the same commands work on it. The contract binds YOU for the whole
 shift: **never edit, trim, or reword it, and never delete an item** on your own — not even to end the
 shift. When the owner asks for the list to change mid-shift, change exactly what they asked, with
 `ns plan-item` as the shift's page does, then carry on. The gate refuses no change to the contract
@@ -87,7 +88,7 @@ Read the resolved policy once at the start of the shift and follow it:
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy resolve --table
 ```
 
-Two rows decide how the loop below runs. `verificationLevel` is the gate cadence: `none` runs the `## Gates` block never,
+Two rows decide how the loop below runs. `verificationLevel` is the gate cadence: `none` runs the gates never,
 `final` once before clock-out, `per-item` before every tick, and `custom` on the cadence the
 `shift.verificationEvery` row names ("3 items", "45 minutes"), or the one the punch list names when
 that row is empty. On a cadence a `checks: due` notice says when; the gates run once more before
@@ -114,18 +115,18 @@ rather than calling the item verified.
 
 Top to bottom, one item:
 
-1. **Read** the item and the current `## Gates` block — one call, and the only punch-list read an
+1. **Read** the item and the current gates — one call, and the only punch-list read an
   item needs:
 
   ```bash
   "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" punch-list next
   ```
 
-  It prints the gates block and the first still-open item verbatim, `none` when nothing is open.
+  It prints the gates and the first still-open item verbatim, `none` when nothing is open.
   `item <id>` names one instead, which is how a revived session picks its own back up.
 2. **Build** it fully — production-ready, no stubs, no "documented for later". If you can do it now,
   do it now. Effort is never a reason to defer; only correctness justifies narrowing an item.
-3. **Gate** — at `per-item`, run the `## Gates` commands right before the commit or artifact
+3. **Gate** — at `per-item`, run the gates right before the commit or artifact
   receipt, and require green. At `custom`, run them when a `checks: due` notice says so, or on the cadence the punch list
   states, and once more before clock-out. At `final`,
   run them once before clock-out instead. At `none`, run nothing and record that nothing ran.
@@ -157,7 +158,7 @@ is reached; a spent hard budget closes the item as stopped, `- [-]`, never as ti
 ## Agents
 
 You are the shift's **Coordinator**, and you work alone unless the contract allows
-other agents in so many words ("use at most one Builder", a `- Builders:` line under `## Shift`) or
+other agents in so many words ("use at most one Builder", a `Builders` line among who works the shift) or
 asks for a review of each finished item. A **Builder** makes one item, a **Reviewer** examines
 finished work, and a **Judge** compares the candidates of a competition. Read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/agents.md` before the first item when the
@@ -165,7 +166,7 @@ contract allows or asks for one, when an item has a `Builder:`, `Review:` or `Ca
 when your own prompt says you are one of them.
 
 You work too, beside the agents the plan allows: hand out first, then
-take an item yourself, unless `## Shift` says `- Coordinator: directs only`. An agent commits on its own
+take an item yourself, unless the plan has the Coordinator direct only. An agent commits on its own
 branch, and only the Coordinator merges, with `ns integrate`, and ticks. Waiting for agents never holds
 the turn, so the owner's messages are answered: work another item, or let `ns wait-agents` wait as that page says.
 

@@ -25,7 +25,7 @@ follows that folder.
 
 | Term | File / mechanism | Meaning |
 |---|---|---|
-| **punch list** | `contract.md` and `items/` in `.nightshift/shifts/<shift>/` | the approved work: the shift's own contract, and one file for each item with its box |
+| **punch list** | `contract.md`, `gates.md` and `items/` in `.nightshift/shifts/<shift>/` | the approved work: the shift's own contract, the checks it must pass, and one file for each item with its box |
 | **state workspace** | `.nightshift/` | the folder that holds the shifts, the rules and the project's records; may sit beside or above the work target |
 | **storage location** | `.nightshift/`, or [the folder you chose](setup.md#keep-the-records-in-another-folder) | the folder a project's shifts, rules and records are in; its name and place are yours to set |
 | **work target** | `.nightshift/runtime/work-target` | where the work happens: a Git repository in repository mode, the chosen repositories in workspace mode, a persistent folder without Git in artifact mode |
@@ -58,7 +58,9 @@ follows that folder.
 | **plan room** | `/nightshift:plan` + `.nightshift/runtime/plan-room` | a planning conversation, each with a room of its own, reminded on each owner message that it builds nothing; its edit tools write only the plan, and the owner's `planRoom` lists block what they name; only the owner leaves it, by typing `/nightshift:plan-exit` or `/nightshift:start` or running `ns plan-exit` |
 | **planning discussion** | `.nightshift/plans/<name>/discussion.md` | the plan room's notebook — decisions, rejected options, open questions and where the discussion stands, so a new conversation resumes; an entry closes as captured or dropped |
 | **plan record** | `.nightshift/plans/<name>/plan-record.md` | who proposed, approved, started and reviewed the plan, and at which revision |
-| **shift lines** | `## Shift` in a plan | how that plan's own shift works: when checks run, what happens to a question, how long it lasts, the Coordinator and the Builders |
+| **contract** | `contract.md` of a plan or shift | your own rules for the work, as free text; no heading in it changes what Nightshift does |
+| **gates** | `gates.md` of a plan or shift | the checks the work must pass: commands, plain words, or a command for one repository |
+| **plan settings** | `rules.json` of a plan or shift | how that shift works: when checks run, what happens to a question, how long it lasts, the Coordinator and the Builders |
 | **touches** | `Touches:` line of an item | the files an item changes, so items that share none can be worked side by side |
 | **fallback** | `Fallback:` line of an item | who takes the item over when its Builder drops out |
 | **item budget** | `Budget:` sub-bullet, `shift.itemBudget` | a soft and/or hard limit in working time and/or tokens (new input and output, without cached text); soft tells the agent once to finish up, hard allows only wrap-up |

@@ -79,7 +79,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 
 - **plans** — Work waits as named plans, any number at once, each with its own rules, checks, settings, agents and
   items. On a plan's page the contract is read and changed one section at a time: add, rename, move or delete a
-  section, and write the opening. An item's form writes every part it can hold, its budget, receipt, priority and evidence among them. Rename, duplicate or delete one, or start one as a shift. The plan of a review is named
+  section, and write the opening. The contract is the person's own words alone: no heading in it changes a
+  setting, who works, or what is checked. An item's form writes every part it can hold, its budget, receipt, priority and evidence among them. Rename, duplicate or delete one, or start one as a shift. The plan of a review is named
   `Follow up - <the reviewed shift's name>` and takes what the same review adds later; going through the open
   decisions and snags of no one shift makes `Cleanup <date>`; a name the owner gives is used as given. → `ns plan --help`, `ns plan-new --help`,
   `ns plan-settings --help`, app: a project's Plans
@@ -140,7 +141,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **bugs-on-the-way** — Chooses whether a shift fixes every bug it finds or only notes the ones outside its own work.
   As shipped it fixes them. → `ns plan-settings --help`, setting `shift.fixBugs`
 - **checks** — The project's own test, lint and build commands run never, once at the end, after each item, or
-  every few items or minutes. → `ns plan-settings --help`, ref compose/gates-catalog.md
+  every few items or minutes. A plan's gates are a file of their own, `gates.md`: commands, plain words, or a
+  command for one repository, written on the plan's page or by hand. → `ns plan-settings --help`, ref compose/gates-catalog.md
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
   chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
   commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.

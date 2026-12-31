@@ -4,7 +4,7 @@ The scaffolded rules file carries every supported key. Optional guards are off u
 the three explicit question-tool entries default to parking so an unattended shift does not wait
 for the owner.
 
-The contract is yours too: the shift's `contract.md` and the rules file's
+The contract is yours too: the shift's `contract.md`, free text that no setting is read from, and the rules file's
 `clockOutMessage` are your words. Whether the agent commits and pushes its work is a setting,
 `shift.commit` and `shift.push`, not a sentence of the contract: by default it commits, as many
 commits as the work calls for unless your contract says, and pushes nothing. Turn `commit` off and
@@ -540,7 +540,7 @@ the default in the table.
 
 | Key | Default | Values |
 |---|---|---|
-| `verificationProfile` | `fast` | `fast` never runs the punch list's `## Gates`, `balanced` runs them once before clock-out, `strict` before every tick and once at the end, `custom` is the cadence `verificationEvery` names, or the punch list itself when it is empty |
+| `verificationProfile` | `fast` | `fast` never runs the punch list's gates, `balanced` runs them once before clock-out, `strict` before every tick and once at the end, `custom` is the cadence `verificationEvery` names, or the punch list itself when it is empty |
 | `verificationEvery` | `""` | With `custom`, how often the gates run: `3 items` after every three items, `45 minutes` by the clock, and once more at the end. The shift is told when they are due, and the shift's page shows when they ran |
 | `hours` | `null` | A whole number of hours for a composed shift, or `null` to be asked. A finite punch list can still end at its last tick with no clock |
 | `execution` | `run-direct` | `review-first` shows the composed shift before it runs; `run-direct` starts it. Neither widens what the shift may do |
@@ -639,7 +639,7 @@ The sections stand in two groups: for the plan (`Plan item:`, `Plan contract:`, 
 | Line | Values |
 |---|---|
 | `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. A line left out stays as the project has it |
-| `Checks:` | The key of an entry of the gates catalog, such as `languages/rust`. A plan whose `## Gates` names none takes that entry's item gate when it is made or takes the profile: its commands, or a line that names the entry when its words depend on the project. A plan that names its own checks keeps them |
+| `Checks:` | The key of an entry of the gates catalog, such as `languages/rust`. A plan whose gates name none takes that entry's item gate when it is made or takes the profile: its commands, or a line that names the entry when its words depend on the project. A plan that names its own checks keeps them |
 | `Checks run:` | `never`, `once, at the end`, `after each item`, `after every <n> items`, or `every <n> minutes` |
 | `Skills:` | The skills the shift's Coordinator works with, as `with SOURCE/KEY` for each, the same words as `ns plan-new --skills`. A plan made with the profile, or that takes one later, takes them; skills the plan already names stay, one switched off by hand stays off, and choosing another profile does not take skills off |
 | `Brainstorming:` | `none`, or one or more of `edge-cases`, `pre-mortem`, `ordering` and `research`. The plan room does not ask again what the profile answers |
@@ -686,27 +686,25 @@ an entry its catalog does not hold, the recommended one is used and the person i
 profile in Settings, on standard error when a plan starts, in the item's start notice for a
 receipt template, and at the top of the morning report for its sections.
 
-Who works the shift is the plan's own text, under a `## Shift` heading above its items:
+Who works the shift is kept there too, set on the plan's page or with the same command:
 
-```text
-## Shift
-
-- Main: claude model opus effort high
-- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex
+```bash
+ns plan-settings --plan "Night work" --main "claude model opus effort high" \
+  --builders "at most 3 at once: 2 × cursor model grok; 1 × codex"
 ```
 
 `Main` is the Coordinator: the agent the shift starts on when the command names none. `Builders` is
 how many may work at the same time and, after the colon, which agents they are; `none` works alone.
-The Coordinator works too, beside them, unless the section says `- Coordinator: directs only`: then it
+The Coordinator works too, beside them, unless `--coordinator` is `directs only`: then it
 hands out, merges and checks, and its turn may end while as many Builders work as the plan allows.
-`- Commits: coordinator` leaves Builders' edits for the Coordinator to commit once they are reviewed.
+`--commits coordinator` leaves Builders' edits for the Coordinator to commit once they are reviewed.
 An item's own `Touches:` line names the files it changes, so items that share none can be worked side
 by side. A plan written before its settings were kept beside it may still say `Checks:`,
-`Questions:` and `Length:` there: Start reads them, and the first change from the app or
+`Questions:` and `Length:` in its text: Start reads them, and the first change from the app or
 `ns plan-settings` moves them into the plan's own rules.
 
 `baselineGates`, at the top level of `rules.json`, defaults to `false`. Set it to `true` and Start
-runs each `## Gates` command once in the work target before arming: a green gate is reported, and a
+runs each command of the gates once in the work target before arming: a green gate is reported, and a
 red one is a warning recorded in `shift-log.md` as red before the shift, so it is not read as a
 failure of the night's work. The shift still arms.
 

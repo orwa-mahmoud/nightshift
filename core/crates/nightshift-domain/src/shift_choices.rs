@@ -24,6 +24,8 @@ pub(crate) const EARLIER_HEADING: &str = "Run";
 const CHECKS: &str = "Checks";
 const QUESTIONS: &str = "Questions";
 const LENGTH: &str = "Length";
+/// The lines a plan written earlier says these settings in, by their names.
+pub(crate) const LINES: [&str; 3] = [CHECKS, QUESTIONS, LENGTH];
 const COMMIT: &str = "Commit";
 const PUSH: &str = "Push";
 const BUGS: &str = "Bugs";
@@ -401,7 +403,7 @@ impl Choices {
     #[must_use]
     pub fn lines_off() -> Edit {
         Edit::Shift {
-            set: [CHECKS, QUESTIONS, LENGTH]
+            set: LINES
                 .into_iter()
                 .map(|name| ShiftLine {
                     name,

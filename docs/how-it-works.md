@@ -21,7 +21,7 @@ Setup creates a local `.nightshift/` workspace. Each shift keeps one folder in i
 Markdown:
 
 - `README.md` — the home page, which links the contract and every item in order, with its state and its receipt; a closed item shows **already done** or **not needed**, and one that became a draft shows **moved to drafts**;
-- `contract.md` and `items/` — the punch list: what binds the work, and one file for each item with its box;
+- `contract.md`, `gates.md` and `items/` — the punch list: your rules for the work, the checks it must pass, and one file for each item with its box;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
 - `inbox/decisions/` — one file per decision made without blocking the shift, saying whether the person decided or the agent did; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snags/` — one file per finding; `inbox/snag-log.md` is the table of them;
@@ -164,7 +164,7 @@ and each elevation category with whether it is allowed permanently, for one shif
 Preflight compares punch-list needs against that view before arming.
 
 **Verification profiles** (`fast`, `balanced`, `strict`, `custom`) decide when the punch list's
-`## Gates` run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict`
+gates run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict`
 before every tick and once at the end, and `custom` on the cadence the punch list names. Owner
 rules remain authoritative.
 

@@ -2,7 +2,7 @@ import type { PlanSection } from "@contracts/plans";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
 import { REMOVES } from "@core/theme";
-import { ActionIcon, Badge, Group, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Group, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
 import { Blocks, PROSE } from "@shared/markdown/Blocks";
@@ -17,7 +17,6 @@ import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "../action-keys";
 import planItem from "../plan-item.module.css";
 import { useFresh } from "../use-fresh";
-import { GATES_HEADING, isSameHeading } from "./section";
 import { SectionForm } from "./SectionForm";
 
 const ICON = 14;
@@ -55,22 +54,13 @@ export const SectionCard = ({ projectId, planKey, section, place, taken, editing
   const name = place === null ? t("contractOpening") : plainWords(section.heading);
   const named = { projectId, planKey, heading: section.heading, revision: section.revision };
   const problem = moving.problem ?? taking.problem;
-  /** What the shift does with a section it reads; null for one it does not. */
-  const read = (): "gates" | "settings" | null => {
-    if (section.reads !== true) return null;
-    return isSameHeading(section.heading, GATES_HEADING) ? "gates" : "settings";
-  };
-  const use = read();
   return (
     <Paper p="md" radius="lg" className={classNames(surfaces.solid, fresh ? planItem.fresh : "")} data-testid="plan-section" data-heading={section.heading}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Group gap="xs" miw={0}>
-            <Text component="h3" fw={600} size="md" m={0} style={{ overflowWrap: "anywhere" }}>
-              {place === null ? name : <InlineText text={section.heading} />}
-            </Text>
-            {use !== null && <Badge variant="light" tt="none">{t(`section.reads.${use}`)}</Badge>}
-          </Group>
+          <Text component="h3" fw={600} size="md" m={0} miw={0} style={{ overflowWrap: "anywhere" }}>
+            {place === null ? name : <InlineText text={section.heading} />}
+          </Text>
           {!editing && (
             <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
               {place !== null && place.of > 1 && (
@@ -95,7 +85,7 @@ export const SectionCard = ({ projectId, planKey, section, place, taken, editing
           </Spoiler>
         )}
       </Stack>
-      <ConfirmDialog opened={removing} title={t("section.deleteTitle", { heading: name })} body={t(use === null ? "section.loses.rules" : `section.loses.${use}`)} action={t("section.delete")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send(named); }} />
+      <ConfirmDialog opened={removing} title={t("section.deleteTitle", { heading: name })} body={t("section.loses")} action={t("section.delete")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send(named); }} />
     </Paper>
   );
 };

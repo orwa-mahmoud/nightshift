@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use crate::attestation;
 use crate::crew::cast;
 use crate::host::hosts;
-use crate::planning::plan_choice;
 use crate::planning::plan_record;
 use crate::planning::starting;
 use crate::project::person;
@@ -328,7 +327,7 @@ impl Run<'_> {
     /// says. A file that cannot be read gives none here; the start refuses it once it goes on.
     fn plans_choices(&self) -> Choices {
         let held = rules_loader::shift_file_path(&self.site)
-            .and_then(|file| plan_choice::read_rules(&file).ok())
+            .and_then(|file| crate::rules::own_rules::read_rules(&file).ok())
             .unwrap_or_default();
         Choices::from_rules(&held).or(Choices::of(&self.snapshot))
     }

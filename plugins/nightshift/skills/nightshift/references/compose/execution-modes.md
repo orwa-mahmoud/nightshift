@@ -5,7 +5,7 @@ the clock starts, and how several entries become one shift.
 
 ## State map
 
-The punch list, `contract.md` and `items/`, is owner-approved work active in this shift; a draft in `staging/drafts/` is
+The punch list, `contract.md`, `gates.md` and `items/`, is owner-approved work active in this shift; a draft in `staging/drafts/` is
 known work staged for a later shift, by the owner or at the owner's request; `parking-lot.md` is the table of unresolved
 owner decisions and the default that kept work moving; `inbox/snags/` holds every bug a shift found
 and fixed, and `snag-log.md` is the table of them; `work-orders.md` holds timed catalog work composed through Hunt. Ordinary known

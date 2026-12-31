@@ -136,7 +136,7 @@ impl Plan<'_> {
         let record = crate::system::fs::read_to_string(self.abs(&before(map, &record))).ok()?;
         let text = punch_file::read(&self.abs(rel)).ok()?;
         let was = plan_record::revision(&text);
-        let is = plan_record::revision(&composed(&list_files::split(&text)));
+        let is = plan_record::revision(&composed(&list_files::split_whole(&text)));
         (was != is && plan_record::is_approved(&record, &was)).then(|| {
             format!("{folder} was approved as revision {was}, and its new files read as {is}: approve the plan again")
         })
@@ -230,7 +230,7 @@ impl Plan<'_> {
         }
         let contract = self.abs(&before(map, &beside(now, CONTRACT_FILE)));
         let made = entry(&contract);
-        let files = list_files::split(&text);
+        let files = list_files::split_whole(&text);
         let kept = if made {
             // An earlier run, another clone or an agent wrote them.
             punch_file::read(&contract).map_err(|e| e.to_string())?
@@ -276,9 +276,8 @@ impl Plan<'_> {
 
     /// The items' files that are beside `contract` already.
     fn items_of(contract: &std::path::Path) -> ListFiles {
-        let items = punch_file::files(contract)
+        let items = punch_file::item_files(contract)
             .iter()
-            .skip(1)
             .filter_map(|file| {
                 Some(list_files::ItemFile {
                     name: file.file_name()?.to_string_lossy().into_owned(),
@@ -288,6 +287,7 @@ impl Plan<'_> {
             .collect();
         ListFiles {
             contract: String::new(),
+            own: None,
             items,
         }
     }
@@ -351,7 +351,7 @@ pub(super) fn take(disk: &Disk<'_>, file: &str) -> io::Result<()> {
     let path = disk.abs(&contract);
     if !entry(&path) {
         let (above, _) = parts(&text);
-        for item in list_files::split(&text).items {
+        for item in list_files::split_whole(&text).items {
             let to = under(&beside(file, ITEMS_FOLDER), &item.name);
             // One that an apply cut short wrote already.
             let is_there =

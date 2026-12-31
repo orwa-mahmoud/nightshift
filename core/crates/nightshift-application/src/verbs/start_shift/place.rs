@@ -6,7 +6,6 @@ use std::path::Path;
 
 use crate::checkout::work_target;
 use crate::filing::archive;
-use crate::planning::plan_choice;
 use crate::project::scaffold;
 use crate::project::state_dir::is_plain_file;
 use crate::record::shared_text;
@@ -134,7 +133,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
         ));
     };
     let run_rules = r.ns().join(run_rel(r)).join(rules_rel);
-    let held = plan_choice::read_rules(&run_rules).map_err(|why| {
+    let held = crate::rules::own_rules::read_rules(&run_rules).map_err(|why| {
         crate::verbs::refuse(
             &format!("rules {why}"),
             Some("fix the file, then run this again"),
@@ -172,7 +171,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     if rules == held {
         return Ok(());
     }
-    plan_choice::write_rules(&run_rules, &rules).map_err(|e| {
+    crate::rules::own_rules::write_rules(&run_rules, &rules).map_err(|e| {
         crate::verbs::refuse(
             &format!("rules could not write {}: {e}", run_rules.display()),
             Some(&crate::verbs::write_again(&r.site)),

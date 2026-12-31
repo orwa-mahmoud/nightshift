@@ -13,13 +13,15 @@ use crate::project::workspace::workspace_root;
 use crate::system::write;
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
+use nightshift_domain::own_parts::GATES_FILE;
 
 const PROVISION_USAGE: &str = include_str!("../../usage/provision.txt");
 const RECOVER_USAGE: &str = include_str!("../../usage/provision-recover.txt");
 
 /// The owner's state files, never a write surface.
-const LOCKED: [&str; 9] = [
+const LOCKED: [&str; 10] = [
     CONTRACT_FILE,
+    GATES_FILE,
     ONE_FILE_LIST,
     "parking-lot.md",
     "drafting-table.md",

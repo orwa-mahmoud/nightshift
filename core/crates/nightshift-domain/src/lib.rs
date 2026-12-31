@@ -107,6 +107,7 @@ pub mod observed;
 pub mod old_list;
 pub mod out_of_git;
 pub mod outage;
+pub mod own_parts;
 pub mod owner_request;
 pub mod owner_words;
 pub mod path_text;

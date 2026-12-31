@@ -227,7 +227,7 @@ fn held(site: &Site, place: &Place) -> Result<Held, String> {
         ..Held::default()
     };
     if let Place::Plan(key) = place {
-        held.own = plan_choice::read_rules(&plan_file(site, key)?)?;
+        held.own = crate::rules::own_rules::read_rules(&plan_file(site, key)?)?;
     }
     if matches!(place, Place::Shift(_)) {
         let own = rules_loader::shift_file_path(site);
@@ -607,7 +607,7 @@ fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result
     let (rule, value) = rule_change::wanted(site, schema, name, text, At::Plan)?;
     let file = plan_file(site, key)?;
     let _held = rule_change::hold(site)?;
-    let before = plan_choice::read_rules(&file)?;
+    let before = crate::rules::own_rules::read_rules(&file)?;
     let mut rules = before.clone();
     rule.put(&mut rules, value.as_ref())?;
     let same = rules == before;
@@ -624,7 +624,7 @@ fn plan_change(site: &Site, key: &str, name: &str, text: Option<&str>) -> Result
                 &own,
             )?;
         }
-        plan_choice::write_rules(&file, &rules)
+        crate::rules::own_rules::write_rules(&file, &rules)
             .map_err(|e| format!("{} was not written: {e}", file.display()))?;
     }
     if !same && name == profile::RULE {

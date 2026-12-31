@@ -107,8 +107,8 @@ yourself or invent a time budget the owner did not give.
 
 ## 2. The punch list is the shift
 
-**Inspect capabilities in the skill.** Read manifests, lockfiles, and `## Gates` in the work
-target. `$NS/runtime/capabilities.json` is a cache the model may update after a successful tooling commit
+**Inspect capabilities in the skill.** Read the manifests and lockfiles of the work
+target, and the shift's gates. `$NS/runtime/capabilities.json` is a cache the model may update after a successful tooling commit
 only; no detector is required.
 
 **Permission gaps are parked, never asked.** Run
@@ -160,7 +160,7 @@ with a `warn passed-deadline` line first for a paused shift whose end passed. Re
 `refuse` and `repair` line of that refusal as printed, and ask nothing for them, then stop.
 
 - **A finished shift is not started again.** The same plan written anew starts as another shift.
-- **Who works.** Pass your own host, unless the plan has a `- Main:` line: then leave `--host` out, since it
+- **Who works.** Pass your own host, unless the plan names its Main agent: then leave `--host` out, since it
   would win over the plan's choice. What the owner names wins over that line: pass the host, model and effort
   they gave, with your own host beside a model given without one. Without another host, what that line
   already names adds nothing. When the shift's agent is then on another host than yours, say so and start it

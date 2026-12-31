@@ -94,7 +94,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/README.md",
       "bytes": {
-        "text": "# Night Work\n\n- Items: 0 done, 1 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-aa11.md) | open |  |\n"
+        "text": "# Night Work\n\n- Items: 0 done, 1 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-aa11.md) | open |  |\n"
       }
     },
     {
@@ -102,6 +102,13 @@
       "path": ".nightshift/shifts/night-work-shift-2/contract.md",
       "bytes": {
         "text": "# Punch List — Night Work\n\n<!-- nightshift:nav -->\n[Home](README.md) · [First item: 1. One.](items/01-one-aa11.md)\n<!-- /nightshift:nav -->\n\n## Shift contract\n\nWork it.\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night-work-shift-2/gates.md",
+      "bytes": {
+        "text": "# Gates\n\n_None configured._\n"
       }
     },
     {
@@ -231,6 +238,11 @@
     {
       "root": 0,
       "path": ".nightshift/plans/night-work/contract.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/night-work/gates.md",
       "removed": true
     },
     {

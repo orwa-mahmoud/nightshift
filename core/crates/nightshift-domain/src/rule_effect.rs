@@ -87,6 +87,8 @@ const REACH: &[(&str, Reach)] = &[
     ("stallWarnEvery", Reach::Shift),
     ("takeOutSecrets", Reach::Shift),
     ("toolDeny", Reach::Shift),
+    // Who works the shift, which its own page changes.
+    ("team", Reach::Shift),
     ("useOwnSecretList", Reach::Shift),
     ("watchAfterUsageLimit", Reach::Shift),
     ("watchAgent", Reach::Shift),

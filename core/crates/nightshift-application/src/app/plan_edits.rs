@@ -20,6 +20,7 @@ use nightshift_domain::competition_edit::Change as CompetitionChange;
 use nightshift_domain::evidence::{self, Shows};
 use nightshift_domain::fits::ITEM;
 use nightshift_domain::judging::Strategy;
+use nightshift_domain::own_parts;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
@@ -636,7 +637,7 @@ fn section_edit(
     now: &str,
 ) -> Result<(Edit, Option<String>), PlansError> {
     let heading = needed(f, "heading")?;
-    let part = plan_edit::section_text(now, &heading);
+    let part = plan_edit::words_text(now, &heading);
     let edit = match op {
         "move-section" => Edit::MoveSection {
             heading,
@@ -705,11 +706,13 @@ fn asked(
             (Edit::Remove { id }, part)
         }
         "gates" => {
-            let commands = texts(f, "commands")?;
-            (
-                Edit::Gates { commands },
-                plan_edit::section_text(now, plan_edit::GATES),
-            )
+            let edit = match text(f, "text")? {
+                Some(text) => Edit::GatesText { text },
+                None => Edit::Gates {
+                    commands: texts(f, "commands")?,
+                },
+            };
+            (edit, Some(own_parts::gates_of(now)))
         }
         "opening" => (
             Edit::Opening {
@@ -1001,6 +1004,8 @@ pub struct Extras {
     pub opening: Value,
     /// The contract's sections, with what each is at.
     pub sections: Value,
+    /// The gates as they are written, with what they are at.
+    pub gates: Value,
     pub lacks: Value,
     /// How its shift would work.
     pub shift: Value,
@@ -1019,21 +1024,22 @@ pub struct Extras {
 pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     let now = read(project, key)?;
     let opening = plan_edit::opening_text(&now.text);
+    let gates = own_parts::gates_of(&now.text);
     let sections: Value = plan_edit::section_names(&now.text)
         .into_iter()
         .map(|heading| {
-            let part = plan_edit::section_text(&now.text, &heading).unwrap_or_default();
+            let part = plan_edit::words_text(&now.text, &heading).unwrap_or_default();
             json!({
                 "heading": heading,
                 "text": part,
                 "revision": revision(&part),
-                "reads": plan_edit::reads_by_shift(&heading),
             })
         })
         .collect();
     Ok(Extras {
         opening: json!({ "heading": "", "text": opening, "revision": revision(&opening) }),
         sections,
+        gates: json!({ "heading": "", "text": gates, "revision": revision(&gates) }),
         lacks: lacks_json(&now.text),
         shift: shift_json(project, key, &now.text),
         team: team_json(project, key, &now.text)?,

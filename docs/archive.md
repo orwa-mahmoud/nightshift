@@ -18,6 +18,7 @@ A shift is finished when every item is done and the session clocked out. Its who
 archive/night-work/
 ├── README.md                the home page: the contract, every item with its state and its receipt, and the pauses
 ├── contract.md              the contract as the shift ended
+├── gates.md                 the gates as the shift ended
 ├── items/                   one file for each item, with its box
 ├── plan-record.md           who proposed, approved and started it
 ├── receipts/                every receipt, the morning page, the timeline, and an index

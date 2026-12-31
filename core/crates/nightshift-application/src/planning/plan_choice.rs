@@ -8,14 +8,11 @@
 //! one. The profile a plan chooses is kept here too, beside the entries it took.
 
 use crate::system::fs;
-use crate::system::fs::OnDisk as _;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
 use nightshift_domain::gates;
-use nightshift_domain::line_ends::without_mark;
 use nightshift_domain::plan;
 use nightshift_domain::plan_edit::{self, NO_GATES};
 use nightshift_domain::punch;
@@ -23,9 +20,8 @@ use nightshift_domain::shift_choices::{Choices, Setting};
 use nightshift_domain::team::Team;
 
 use crate::project::site::Site;
-use crate::project::state_dir::is_plain_file;
 use crate::rules::catalog;
-use crate::system::write;
+use crate::rules::own_rules;
 
 /// The block of a plan's own rules that names the catalog entries it took.
 const BLOCK: &str = "plan";
@@ -146,57 +142,17 @@ pub fn rules_file(site: &Site, key: &str) -> Option<PathBuf> {
     crate::planning::plans::path_in(site, "plan-rules", key)
 }
 
-/// What the rules file at `file` holds; empty when there is none.
-///
-/// # Errors
-/// The file is there but is not a JSON object, in words that name it.
-pub fn read_rules(file: &Path) -> Result<Map<String, Value>, String> {
-    if !file.is_named() {
-        return Ok(Map::new());
-    }
-    if !is_plain_file(file) {
-        return Err(format!("{} is not a plain file", file.display()));
-    }
-    let text = fs::read_to_string(file)
-        .map_err(|e| format!("{} could not be read: {e}", file.display()))?;
-    match serde_json::from_str::<Value>(without_mark(&text)) {
-        Ok(Value::Object(rules)) => Ok(rules),
-        Ok(_) => Err(format!("{} is not a JSON object", file.display())),
-        Err(e) => Err(format!("{} is not JSON: {e}", file.display())),
-    }
-}
-
-/// Writes `rules` to `file`, or takes the file away when they hold nothing.
-///
-/// # Errors
-/// The file could not be written or removed.
-pub fn write_rules(file: &Path, rules: &Map<String, Value>) -> io::Result<()> {
-    if rules.is_empty() {
-        return match fs::remove_file(file) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        };
-    }
-    if let Some(dir) = file.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    write::replace(
-        file,
-        &(nightshift_domain::json::pretty(&Value::Object(rules.clone())) + "\n"),
-    )
-}
-
 /// What the plan `key`'s own rules hold; nothing in a layout that keeps none beside a plan.
 ///
 /// # Errors
 /// They cannot be read, in words that name the file.
 pub fn own_rules(site: &Site, key: &str) -> Result<Map<String, Value>, String> {
-    rules_file(site, key).map_or_else(|| Ok(Map::new()), |file| read_rules(&file))
+    rules_file(site, key).map_or_else(|| Ok(Map::new()), |file| own_rules::read_rules(&file))
 }
 
 fn plan_rules(site: &Site, key: &str) -> Result<(PathBuf, Map<String, Value>), String> {
     let file = rules_file(site, key).ok_or("this layout keeps no rules beside a plan")?;
-    let rules = read_rules(&file)?;
+    let rules = own_rules::read_rules(&file)?;
     Ok((file, rules))
 }
 
@@ -238,7 +194,8 @@ pub fn set_settings(site: &Site, key: &str, set: &Choices, off: &[Setting]) -> R
     for setting in off {
         setting.take_off(&mut rules);
     }
-    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
+    own_rules::write_rules(&file, &rules)
+        .map_err(|e| format!("{} was not written: {e}", file.display()))
 }
 
 /// The plan item template the plan `key` took; `None` when it names none.
@@ -276,7 +233,7 @@ pub fn shift_item_template_file(site: &Site, folder: &Path) -> Result<Option<Pat
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
     let rules = rules_file(site, &name)
         .and_then(|file| Some(folder.join(file.file_name()?)))
-        .map_or_else(|| Ok(Map::new()), |file| read_rules(&file))?;
+        .map_or_else(|| Ok(Map::new()), |file| own_rules::read_rules(&file))?;
     let taken = template_taken(&rules);
     Ok(pick(site, catalog::PLAN_ITEMS, taken.as_deref())
         .or_else(|_| pick(site, catalog::PLAN_ITEMS, None))
@@ -317,7 +274,8 @@ pub fn record_picks(
     {
         rules.remove(BLOCK);
     }
-    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
+    own_rules::write_rules(&file, &rules)
+        .map_err(|e| format!("{} was not written: {e}", file.display()))
 }
 
 /// Why a plan edit was refused, in words a person reads.
@@ -410,7 +368,8 @@ pub fn choose_profile(site: &Site, key: &str, profile: Option<&str>) -> Result<(
             }
         }
     }
-    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))?;
+    own_rules::write_rules(&file, &rules)
+        .map_err(|e| format!("{} was not written: {e}", file.display()))?;
     let folder = file
         .parent()
         .ok_or("this layout keeps no rules beside a plan")?;
@@ -631,25 +590,14 @@ fn bring_contract(
 }
 
 fn contract_differs(plan: &str, brought: &str) -> bool {
-    let wanted = catalog_sections(brought);
-    let held = catalog_sections(plan);
+    let wanted = plan_edit::section_names(brought);
+    let held = plan_edit::section_names(plan);
     if wanted != held {
         return true;
     }
     wanted
         .iter()
-        .any(|name| plan_edit::section_text(plan, name) != plan_edit::section_text(brought, name))
-}
-
-fn catalog_sections(text: &str) -> Vec<String> {
-    plan_edit::section_names(text)
-        .into_iter()
-        .filter(|name| {
-            !name.eq_ignore_ascii_case(nightshift_domain::shift_choices::HEADING)
-                && !name.eq_ignore_ascii_case(plan_edit::GATES)
-                && !name.eq_ignore_ascii_case("Run")
-        })
-        .collect()
+        .any(|name| plan_edit::words_text(plan, name) != plan_edit::words_text(brought, name))
 }
 
 fn replaced_contract(plan: &str, contract: &str) -> String {
@@ -751,5 +699,6 @@ fn set_evidence_check(site: &Site, key: &str, check: Option<&str>) -> Result<(),
         Some(check) => at.insert(name.to_owned(), Value::String(check.to_owned())),
         None => at.remove(name),
     };
-    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
+    own_rules::write_rules(&file, &rules)
+        .map_err(|e| format!("{} was not written: {e}", file.display()))
 }

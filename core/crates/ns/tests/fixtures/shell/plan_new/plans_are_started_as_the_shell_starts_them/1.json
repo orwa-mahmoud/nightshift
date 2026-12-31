@@ -38,7 +38,7 @@
       "root": 0,
       "path": ".nightshift/plans/night-work/README.md",
       "bytes": {
-        "text": "# Night work\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [2. Open one.](items/01-open-one-bb22.md) | open |  |\n| [4. Open two.](items/02-open-two-dd44.md) | open |  |\n"
+        "text": "# Night work\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [2. Open one.](items/01-open-one-bb22.md) | open |  |\n| [4. Open two.](items/02-open-two-dd44.md) | open |  |\n"
       }
     },
     {
@@ -46,6 +46,13 @@
       "path": ".nightshift/plans/night-work/contract.md",
       "bytes": {
         "text": "# Punch List — Night work\n\n<!-- nightshift:nav -->\n[Home](README.md) · [First item: 2. Open one.](items/01-open-one-bb22.md)\n<!-- /nightshift:nav -->\n\n## Shift contract\n\nBe careful.\n\n## Notes\n\nAfter the items.\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/night-work/gates.md",
+      "bytes": {
+        "text": "# Gates\n\n_None configured._\n"
       }
     },
     {
@@ -66,7 +73,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# Night work\n\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done.](items/01-done-aa11.md) | done |  |\n| [3. Stopped.](items/02-stopped-cc33.md) | stopped |  |\n"
+        "text": "# Night work\n\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done.](items/01-done-aa11.md) | done |  |\n| [3. Stopped.](items/02-stopped-cc33.md) | stopped |  |\n"
       }
     },
     {

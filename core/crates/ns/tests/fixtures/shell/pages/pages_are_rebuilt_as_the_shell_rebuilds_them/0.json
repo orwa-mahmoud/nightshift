@@ -57,7 +57,7 @@
       "root": 0,
       "path": ".nightshift/shifts/a/README.md",
       "bytes": {
-        "text": "# Alpha\n\n- State: not armed\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. First thing.](items/01-first-thing-aa11.md) | done | [receipt](receipts/01-first-thing-aa11.md) |\n| [2. Second thing.](items/02-second-thing-bb22.md) | open |  |\n\n## Open decisions\n\n- Which database? · Postgres or SQLite.\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Parking lot](inbox/parking-lot.md)\n"
+        "text": "# Alpha\n\n- State: not armed\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. First thing.](items/01-first-thing-aa11.md) | done | [receipt](receipts/01-first-thing-aa11.md) |\n| [2. Second thing.](items/02-second-thing-bb22.md) | open |  |\n\n## Open decisions\n\n- Which database? · Postgres or SQLite.\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Parking lot](inbox/parking-lot.md)\n"
       }
     },
     {
@@ -113,7 +113,7 @@
       "root": 0,
       "path": ".nightshift/shifts/b/README.md",
       "bytes": {
-        "text": "# Beta\n\n- State: not armed\n- Items: 0 done, 1 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Only.](items/01-only-cc33.md) | open |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
+        "text": "# Beta\n\n- State: not armed\n- Items: 0 done, 1 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Only.](items/01-only-cc33.md) | open |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
       }
     },
     {

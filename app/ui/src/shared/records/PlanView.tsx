@@ -7,7 +7,7 @@ import { useFormat } from "@shared/format";
 import { Blocks, PROSE } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import type { Block, RecordSection } from "@shared/markdown/parse";
-import { recordParts, sectionKey } from "@shared/markdown/parse";
+import { parseBlocks, recordParts } from "@shared/markdown/parse";
 import { useAssignmentName } from "@shared/agents/use-assignment-name";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,21 +15,16 @@ import { byCategory } from "./check-categories";
 import { RecordPart } from "./RecordPart";
 import { useLimitWords } from "./use-limit-words";
 
-/** The contract section that holds a plan's gates. */
-const GATES_SECTION = "gates";
-
 export const ITEM_STATE_COLOURS: Readonly<Record<ItemState, string>> = {
   [ITEM_STATES.open]: "gray",
   [ITEM_STATES.ticked]: "teal",
   [ITEM_STATES.stopped]: "orange",
 };
 
-/** A plan's contract taken apart: what it opens with, its gates section, and its other sections in order. */
-const planContractParts = (contract: string): { readonly sections: readonly RecordSection[]; readonly gates: RecordSection | null } => {
+/** A plan's contract taken apart: what it opens with and its sections in order. */
+const contractSections = (contract: string): readonly RecordSection[] => {
   const parts = recordParts(contract);
-  const lead: RecordSection[] = parts.lead.length === 0 ? [] : [{ heading: "", blocks: parts.lead }];
-  const gates = parts.sections.find((section) => sectionKey(section.heading) === GATES_SECTION) ?? null;
-  return { sections: [...lead, ...parts.sections.filter((section) => section !== gates)], gates };
+  return parts.lead.length === 0 ? parts.sections : [{ heading: "", blocks: parts.lead }, ...parts.sections];
 };
 
 /** Whether `block` is a list of commands that `commands` already holds, each item one code span. */
@@ -37,20 +32,22 @@ const listsOnly = (block: Block, commands: readonly string[]): boolean =>
   block.kind === "list" &&
   block.items.every((item) => item.children.length === 0 && item.inline.length === 1 && item.inline[0]?.kind === "code" && commands.includes(item.inline[0].text));
 
-/** A plan's gates: what the contract says about them, and each command it names by category. */
+/** A plan's gates: what they say in words, and each command they name by category. */
 export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
-  const { gates } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
-  // What the gates section says beyond the commands, which are listed below by category.
-  const said = (gates?.blocks ?? []).filter((block) => !listsOnly(block, plan.gates));
+  const blocks = useMemo(() => parseBlocks(plan.gatesText.text), [plan.gatesText.text]);
+  // What the gates say beyond the commands, which are listed below by category.
+  const said = blocks.filter((block) => !listsOnly(block, plan.gates));
   return (
     <Stack gap="sm" data-testid="plan-gates">
       {said.length > 0 && <Blocks blocks={said} context={PROSE} />}
       {plan.gates.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          {t("gates.none")}
-        </Text>
+        said.length === 0 && (
+          <Text size="sm" c="dimmed">
+            {t("gates.none")}
+          </Text>
+        )
       ) : (
         byCategory(plan.gates, (command) => command).map(([category, commands]) => (
           <Group key={category} gap="xs" align="baseline" wrap="nowrap" data-category={category}>
@@ -74,7 +71,7 @@ export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
 /** A plan's contract as its sections, each opened on its own, read as text and never as Markdown; with `onEdit`, each can be changed. */
 export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { sections } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
+  const sections = useMemo(() => contractSections(plan.contract), [plan.contract]);
   const keyOf = (section: RecordSection, index: number) => `${String(index)}-${section.heading}`;
   if (sections.length === 0) {
     return (
