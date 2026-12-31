@@ -243,7 +243,7 @@ fn those_who_stay(site: &Site) {
             (None, Some(host)) => {
                 format!("the conversation on {}", crate::host_registry::title(host))
             }
-            (None, None) => "the Coordinator".to_owned(),
+            (None, None) => agent_line::COORDINATOR.to_owned(),
         };
         say_staying(&who, one.running.as_ref());
     }

@@ -73,7 +73,8 @@
     "remove": "Убрать",
     "cancel": "Отмена",
     "back": "Назад",
-    "clearOf": "Очистить: {{name}}"
+    "clearOf": "Очистить: {{name}}",
+    "open": "Открыть"
   },
   "states": {
     "loading": "Загрузка…",

@@ -229,7 +229,7 @@ describe("who works on an item of a plan", () => {
     const card = await screen.findByTestId("plan-item");
     await openLine(card, "Several compete");
     await userEvent.click(within(card).getByRole("radio", { name: "One Builder" }));
-    const asked = await screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
+    const asked = await screen.findByRole("dialog", { name: "Take named agents out?" });
     expect(asked).toHaveTextContent(/Builder of candidate 1: .* and Judge 1: /);
     expect(posts).toEqual([]);
     await userEvent.click(within(asked).getByRole("button", { name: "Take them out" }));

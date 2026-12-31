@@ -170,7 +170,17 @@
     "changeShiftItem": "Change an item of a shift",
     "moveShiftItem": "Move an item of a shift",
     "removeShiftItem": "Remove an item from a shift",
-    "takeShiftItem": "Move an item out of a shift"
+    "takeShiftItem": "Move an item out of a shift",
+    "setShiftGates": "Set the checks a shift runs",
+    "setShiftSection": "Write a section of a shift's contract",
+    "setShiftOpening": "Write the opening of a shift's contract",
+    "moveShiftSection": "Move a section of a shift's contract",
+    "removeShiftSection": "Delete a section of a shift's contract",
+    "setShiftTeam": "Choose a shift's Coordinator and Builders",
+    "setShiftRoles": "Choose who works every item of a shift",
+    "setShiftAgent": "Choose one agent of a shift",
+    "setShiftAtOnce": "Set how many Builders of a shift work at once",
+    "setShiftCommits": "Choose who commits the work of a shift's Builders"
   },
   "facts": {
     "trustFolder": "This project's folder",

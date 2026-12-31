@@ -12,6 +12,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::list_files::{CONTRACT_FILE, ITEMS_FOLDER};
+use crate::own_parts::GATES_FILE;
 use crate::path_text::is_absolute;
 
 /// The newest layout this runtime writes.
@@ -648,8 +649,8 @@ fn shift_paths(table: &LayoutTable, shift: &str) -> Vec<(String, u32, Option<Str
     rows
 }
 
-/// The two parts of the shift's punch list by the names they have in its folder, and where layout
-/// `version` keeps them: an earlier one holds both in one file.
+/// The parts of the shift's punch list by the names they have in its folder, and where layout
+/// `version` keeps them: an earlier one holds them in one file.
 fn list_names(
     rows: &[(String, u32, Option<String>)],
     version: u32,
@@ -664,6 +665,7 @@ fn list_names(
     [
         (CONTRACT_FILE, list),
         (ITEMS_FOLDER, kept("shift-items").or(list)),
+        (GATES_FILE, kept("shift-gates").or(list)),
     ]
     .into_iter()
     .filter_map(|(name, to)| Some((name, to?)))

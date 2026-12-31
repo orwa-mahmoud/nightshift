@@ -2,7 +2,7 @@ import type { ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Box, Menu, Tooltip } from "@mantine/core";
 import { plainWords } from "@shared/markdown/parse";
-import { isPaused } from "@shared/shifts/standing";
+import { isArchivable, isPaused } from "@shared/shifts/standing";
 import { PageAction } from "@shared/ui/PageActions";
 import { IconArchive, IconDots, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
@@ -14,14 +14,13 @@ interface ClosingProps {
   readonly onDelete: () => void;
 }
 
-/** How a person closes a paused shift instead of going on with it, on its own page: archives it, or deletes it, in the page's menu. Nothing for any other shift. */
-export const PausedActions = ({ shift, onArchive, onDelete }: ClosingProps) => {
+/** How a person closes the shift whose page is open, in the page's menu: archives a finished or paused one, or deletes a paused one instead of going on with it. */
+export const ClosingActions = ({ shift, onArchive, onDelete }: ClosingProps) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  if (!isPaused(shift)) return null;
   return (
     <>
-      <PageAction label={t("pausedMenu.archive")} icon={<IconArchive size={16} />} onClick={onArchive} />
-      <PageAction label={t("pausedMenu.delete")} icon={<IconTrash size={16} />} destructive onClick={onDelete} />
+      {isArchivable(shift) && <PageAction label={t(isPaused(shift) ? "pausedMenu.archive" : "archiving.label")} icon={<IconArchive size={16} />} onClick={onArchive} />}
+      {isPaused(shift) && <PageAction label={t("pausedMenu.delete")} icon={<IconTrash size={16} />} destructive onClick={onDelete} />}
     </>
   );
 };

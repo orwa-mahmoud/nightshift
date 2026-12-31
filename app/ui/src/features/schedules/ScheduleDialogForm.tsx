@@ -9,7 +9,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { useHeldWords } from "@shared/ui/held-words";
 import { StateView } from "@shared/ui/StateView";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { scheduleKeyOf } from "./api";
 import { argumentsOf, type ChangeValues, doesOf, isOnProject, type PlanPreset, valuesOf, wrongWith } from "./form-values";
@@ -30,7 +30,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
   /** What the form opened with, which says what the person changed. */
   const [opening] = useState(() => valuesOf(schedule, preset));
   const [values, setValues] = useState(opening);
-  const change: ChangeValues = (changed) => { setValues((current) => ({ ...current, ...changed })); };
+  const change = useCallback<ChangeValues>((changed) => { setValues((current) => ({ ...current, ...changed })); }, []);
   const [more, setMore] = useState(false);
   /** How many times the person asked to save: what is wrong shows from the first. */
   const [asked, setAsked] = useState(0);

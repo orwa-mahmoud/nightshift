@@ -22,6 +22,7 @@ import { useRemoveBackground, useAskBefore, useSetBackground, useSettings } from
 import { memo, type ReactNode, Suspense, useCallback, useDeferredValue, useRef, useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { OnPage } from "@shared/ui/OnPage";
+import { HeldInView } from "@shared/ui/HeldInView";
 import { StateView } from "@shared/ui/StateView";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { SearchField } from "@shared/table/TableTools";
@@ -37,6 +38,7 @@ import { SettingRow } from "./SettingRow";
 import { TextScaleSlider } from "./TextScaleSlider";
 import { VoiceSection } from "./VoiceSection";
 import { ProjectSettings } from "./ProjectSettings";
+import { PlanWarningsSection } from "./PlanWarningsSection";
 import { ReviewSection } from "./ReviewSection";
 import { ScheduleAgentSection } from "./ScheduleAgentSection";
 import { ContextSection } from "./ContextSection";
@@ -119,9 +121,9 @@ const FoundGroups = memo(function FoundGroups({ parts, problem, group, search }:
           </div>
         )}
         {problem !== null && (
-          <div className={classes.problem}>
+          <HeldInView>
             <StateView state={{ kind: "failed", message: problem }} />
-          </div>
+          </HeldInView>
         )}
       </div>
     </SettingSearch.Provider>
@@ -296,9 +298,11 @@ export const SettingsPage = () => {
     [GROUPS.models]: <ModelsSection />,
     [GROUPS.shifts]: (
       <>
-        <ProjectSettings />
+        <PlanWarningsSection />
         <ReviewSection commentKind={current.commentKind} />
         <ScheduleAgentSection />
+        {/* The longest part comes last, so nothing waits below it. */}
+        <ProjectSettings />
       </>
     ),
     [GROUPS.chat]: (

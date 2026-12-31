@@ -6,7 +6,7 @@
     "4"
   ],
   "stdout": {
-    "text": ""
+    "text": "The contract says nothing of its own.\n\nThere are no gates.\n\n"
   },
   "stderr": {
     "text": "punch-list: there is no item named 4; items: 1. Done.\n"

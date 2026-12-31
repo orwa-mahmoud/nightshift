@@ -9,6 +9,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,7 +42,7 @@ export const waitsFor = (draft: Draft, drafts: readonly Draft[]): readonly Draft
 const REASON_MARK = " — ";
 
 /** One draft whole: what it is, what it holds, what it waits for, where it came from and what took it up. */
-export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority, actions }: Readonly<{ draft: Draft; drafts: readonly Draft[]; labels: LabelsResponse; projectId: string; onOpen: (id: string) => void; onPriority?: ((key: string) => void) | undefined; actions: ReactNode }>) => {
+export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority, actions, note }: Readonly<{ draft: Draft; drafts: readonly Draft[]; labels: LabelsResponse; projectId: string; onOpen: (id: string) => void; onPriority?: ((key: string) => void) | undefined; actions: ReactNode; /** Why the last thing pressed did not go through. */ note: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const format = useFormat();
   const links = useMemo(() => recordLinks(projectId, draft.path), [projectId, draft.path]);
@@ -86,7 +87,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
         )}
         {draft.closed !== "" && <Fact label={t("view.closed")}>{[format.dateTime(droppedAt), ...why].join(REASON_MARK)}</Fact>}
       </SimpleGrid>
-      {actions}
+      <DialogFooter justify="flex-start" note={note}>{actions}</DialogFooter>
     </Stack>
   );
 };

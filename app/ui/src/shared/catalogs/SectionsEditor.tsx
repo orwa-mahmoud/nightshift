@@ -4,7 +4,7 @@ import { IconPlus, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../ui/ConfirmButton";
-import classes from "./sections-editor.module.css";
+import { ListRow } from "../ui/listed";
 import type { SectionsEdit } from "./use-sections";
 
 const ICON = 14;
@@ -39,7 +39,7 @@ export const SectionsEditor = ({ edited, intro = true, checked = false, locked =
             <Textarea label={t("editor.intro")} value={parts.intro} readOnly={locked} onChange={(event) => { edited.setIntro(event.currentTarget.value); }} autosize minRows={2} dir="auto" />
           )}
           {parts.sections.map((section) => (
-            <div key={section.id} className={classes.section} data-testid="entry-section">
+            <ListRow key={section.id} testId="entry-section" gap="xs">
               <Group gap="xs" wrap="nowrap">
                 <TextInput aria-label={t("editor.heading")} placeholder={t("editor.heading")} value={section.heading} readOnly={locked} onChange={(event) => { edited.setSection(section.id, { heading: event.currentTarget.value }); }} style={{ flex: 1 }} fw={600} dir="auto" error={checked && section.heading.trim() === "" ? t("editor.headingNeeded") : undefined} />
                 <ActionIcon variant="subtle" color="red" aria-label={t("editor.removeSection", { heading: section.heading })} disabled={locked} onClick={() => { if (section.body.trim() === "") edited.removeSection(section.id); else setRemoving(section.id); }}>
@@ -47,7 +47,7 @@ export const SectionsEditor = ({ edited, intro = true, checked = false, locked =
                 </ActionIcon>
               </Group>
               <Textarea aria-label={t("editor.body", { heading: section.heading })} value={section.body} readOnly={locked} onChange={(event) => { edited.setSection(section.id, { body: event.currentTarget.value }); }} autosize minRows={3} dir="auto" />
-            </div>
+            </ListRow>
           ))}
           <Group>
             <Button size="compact-sm" variant="light" leftSection={<IconPlus size={ICON} />} disabled={locked} onClick={edited.addSection}>

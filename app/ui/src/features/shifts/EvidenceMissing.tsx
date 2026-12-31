@@ -1,8 +1,9 @@
 import type { ShiftSummary } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { List, Stack, Text } from "@mantine/core";
+import { Stack, Text } from "@mantine/core";
 import { plainWords } from "@shared/markdown/parse";
 import { owesEvidence } from "@shared/shifts/standing";
+import { Folded } from "@shared/ui/Folded";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
 
@@ -12,13 +13,15 @@ export const LackingEvidence = ({ shift }: Readonly<{ shift: ShiftSummary }>) =>
   return (
     <Stack gap="xs" data-testid="evidence-missing">
       <Text size="sm">{t("evidenceMissing.items")}</Text>
-      <List size="sm" spacing={4}>
-        {shift.evidenceMissing?.map((item) => (
-          <List.Item key={item}>
-            <bdi>{plainWords(item)}</bdi>
-          </List.Item>
-        ))}
-      </List>
+      <Stack gap={4}>
+        <Folded items={shift.evidenceMissing ?? []}>
+          {(item) => (
+            <Text key={item} size="sm">
+              <bdi>{plainWords(item)}</bdi>
+            </Text>
+          )}
+        </Folded>
+      </Stack>
       <Text size="sm" c="dimmed">
         {t(owesEvidence(shift) ? "evidenceMissing.resume" : "evidenceMissing.archive")}
       </Text>

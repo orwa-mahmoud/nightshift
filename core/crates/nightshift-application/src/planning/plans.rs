@@ -881,13 +881,16 @@ fn carry_rules(site: &Site, list: &Path, key: &str) -> Result<(), String> {
     }) else {
         return Ok(());
     };
-    let rules = crate::planning::plan_choice::read_rules(&from)?;
+    let rules = crate::rules::own_rules::read_rules(&from)?;
     if rules.is_empty() {
         return Ok(());
     }
+    let mut rules = rules;
     let to = crate::planning::plan_choice::rules_file(site, key)
         .ok_or("this layout keeps no rules beside a plan")?;
-    crate::planning::plan_choice::write_rules(&to, &rules)
+    // Who works the new plan came with its list.
+    rules.extend(crate::rules::own_rules::read_rules(&to)?);
+    crate::rules::own_rules::write_rules(&to, &rules)
         .map_err(|e| format!("{} was not written: {e}", to.display()))?;
     let from_dir = from
         .parent()

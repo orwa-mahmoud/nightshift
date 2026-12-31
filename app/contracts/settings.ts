@@ -144,6 +144,13 @@ export interface CharacterSettings {
 
 export const DEFAULT_CHARACTERS: CharacterSettings = { plain: false };
 
+/** The warnings about a plan the person can turn on. A project's own choice wins over theirs. */
+export const PLAN_WARNINGS = ["noGates", "noEvidence"] as const;
+export type PlanWarning = (typeof PLAN_WARNINGS)[number];
+export type PlanWarningSettings = Readonly<Record<PlanWarning, boolean>>;
+
+export const DEFAULT_PLAN_WARNINGS: PlanWarningSettings = { noGates: false, noEvidence: false };
+
 /** What a model picker is for: a conversation, or one of a shift's three roles. */
 export const MODEL_ROLES = { chat: "chat", coordinator: "coordinator", builder: "builder", reviewer: "reviewer" } as const;
 export type ModelRole = (typeof MODEL_ROLES)[keyof typeof MODEL_ROLES];
@@ -292,6 +299,8 @@ export interface AppSettings extends AppAppearance {
   readonly attachments: AttachmentSettings;
   readonly chat: ChatSettings;
   readonly characters: CharacterSettings;
+  /** Left out by a core that does not send it yet. */
+  readonly planWarnings?: PlanWarningSettings;
   readonly showToolCalls: boolean;
   readonly commentKind: DefaultCommentKind;
   readonly contextThresholds: ContextThresholds;
@@ -334,6 +343,7 @@ export interface SettingsPatch {
   readonly attachments?: Partial<AttachmentSettings>;
   readonly chat?: Partial<ChatSettings>;
   readonly characters?: Partial<CharacterSettings>;
+  readonly planWarnings?: Partial<PlanWarningSettings>;
 }
 
 /** The kinds of the person's own acts that can carry their signature. */

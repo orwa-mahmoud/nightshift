@@ -46,24 +46,20 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **profiles** — Named sets of choices for the plan (plan item, contract, checks, skills, brainstorming,
   evidence, review) and for the shift (receipt, morning report, permissions, when checks run, what is kept
   from the agent). A project uses one and a plan can pick another; the plan keeps a copy, so a later
-  change to the profile reaches new plans, and others only when the owner applies it. Saving a
-  profile that plans or shifts were made from says how many still use the old version; Review
-  shows what would change, and the owner ticks where to apply it. When a plan
-  has none, the app's Start asks whether to choose one. **No profile** lays none over the shift,
-  and what the owner set on this plan itself stays in force. A start nobody watches goes on with none.
-  Choosing a profile switches its skills on for the plan's Coordinator; skills already named stay.
-  Make your own to reuse the same way of working everywhere. → `ns catalog --help`, `ns profile-review --help`, ref profiles/, docs knobs.md, app: Settings
+  change to the profile reaches new plans, and others only where the owner ticks it in Review, which shows
+  what would change. Choosing a profile switches its skills on for
+  the plan's Coordinator. Make your own to reuse the same way of working everywhere. → `ns catalog --help`, `ns profile-review --help`, ref profiles/, docs knobs.md, app: Settings
 - **records-folder** — The project's records can be kept under another name or in another place, inside or outside
   the project, moved there whole, started fresh, or switched to a folder that already holds some.
   → `ns records-folder --help`, docs setup.md, app: the project's menu, Storage location
 - **sharing** — Shares plans, decisions, receipts, catalogs and rules with a team through Git, by category or by
-  file, and shows what is private, sensitive or names this computer before anything is shared. While a shift
-  whose records are shared runs, a password, key or token in those records is replaced with `…`. Older shared
-  files that seem to hold one are listed with the kind and the line, never the value, and cleaned only when
-  the owner names them. It lists the pages Nightshift draws and the person's own files the team gets; what is
-  not listed as shared stays with the person. It never commits.
+  file, and shows what is private, sensitive or names this computer before anything is shared. A password, key or token in
+  shared records is replaced with `…` while a shift runs; older files that seem to hold one are listed, never
+  with the value, and cleaned only when the owner names them. It never commits.
   → `ns share --help`, ref setup/sharing.md, docs setup.md, settings `takeOutSecrets`, `useOwnSecretList`, `alsoTakeOutSecrets`, `neverTakeOutSecrets`
-- **out-of-git** — Takes named files out of Git with the owner. It first finds, from the remote as it is now, whether any commit that holds them was pushed; on a yes it either takes them out of local commits that were never pushed, takes them out from now on, takes them out of the index when no commit holds them, or offers nothing when neither a commit nor the index holds them. It never rewrites a pushed commit, never force-pushes and never pushes. → ref setup/out-of-git.md, `ns untrack --help`, docs setup.md
+- **out-of-git** — Takes named files out of Git with the owner. It first finds, from the remote as it is now,
+  whether a commit that holds them was pushed; on a yes it takes them out of the commits never pushed, or only
+  from now on. It never pushes. → ref setup/out-of-git.md, `ns untrack --help`, docs setup.md
 - **several-repositories** — One shift can work across several repositories of a workspace, with a worktree and
   branch in each, items that name theirs, and checks per repository. → docs repositories.md, `ns work-target --help`
 - **plain-folders** — Works without Git too: for documents, research or notes a finished item leaves its files and a
@@ -79,7 +75,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 
 - **plans** — Work waits as named plans, any number at once, each with its own rules, checks, settings, agents and
   items. On a plan's page the contract is read and changed one section at a time: add, rename, move or delete a
-  section, and write the opening. An item's form writes every part it can hold, its budget, receipt, priority and evidence among them. Rename, duplicate or delete one, or start one as a shift. The plan of a review is named
+  section, and write the opening. It is the person's own words alone: no heading in it changes a setting, who
+  works, or what is checked. An item's form writes every part it can hold. Rename, duplicate or delete one, or start one as a shift. The plan of a review is named
   `Follow up - <the reviewed shift's name>` and takes what the same review adds later; going through the open
   decisions and snags of no one shift makes `Cleanup <date>`; a name the owner gives is used as given. → `ns plan --help`, `ns plan-new --help`,
   `ns plan-settings --help`, app: a project's Plans
@@ -92,7 +89,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   added to any plan later. It is an entry of the shifts catalog: save it there, then add it to a plan.
   → `ns catalog --help` (`new`, `save`, `use`), docs add-to-a-catalog.md, app: Catalogs
 - **saved-contracts** — The rules above a plan's items (how to commit, which agents, what done means) can be the
-  owner's own entry, and new plans start on it. → `ns catalog --help` with catalog plan-contracts, ref plan/contracts/
+  owner's own entry, and new plans start on it. The shipped one suggests one section, What done means. → `ns catalog --help` with catalog plan-contracts, ref plan/contracts/
 - **catalogs** — Libraries of short text entries: ready shifts, evidence, checks per stack, edge cases, receipts,
   plan items, contracts, morning reports, profiles, priorities and tags. Copy, change, hide or add entries, for a
   team or for yourself. → `ns catalog-index --help`, `ns catalog --help`, docs knobs.md, app: Catalogs
@@ -105,8 +102,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **drafts-and-ideas** — Keeps known later work, and ideas not worked out yet, with priority, tags and what each
   waits for; puts chosen ones into a plan. → `ns draft --help`, app: a project's Drafts
 - **import-issues** — Brings named GitHub issues in as drafts, quoted; never writes back. → skill import-issues
-- **evidence** — An item can ask for proof to look at: screenshots, recordings, figures, comparisons. The plan's
-  item form picks catalog kinds, words, or both. A missing file can block, be reported or be ignored.
+- **evidence** — An item can ask for proof to look at: screenshots, recordings, figures, comparisons. A missing file can block, be reported or be ignored.
   → ref evidence/catalog.md, docs evidence.md
 - **estimate** — Sizes a plan in time and tokens from the project's own past receipts. → `ns shift-estimate --help`
 - **plan-council** — Plans with several models in one place: each answers on its own or in turn, they comment on the
@@ -127,9 +123,12 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   shift where it was. → docs how-it-works.md, settings `watchMinutes`, `watchAfterUsageLimit`,
   `watchLimitMaxWaitHours`
 - **stop-and-pause** — Stops a shift, or one of its agents, once the running command has finished or at once, and keeps
-  everything for going on later. Stop writes the order, stands the watchman down, tells the agents, and returns after that; `--now` and an unattended clock-out still finish in the same call; the item's time and tokens settle after, however large the conversation.
+  everything for going on later. The item's time and tokens settle after.
   → skill stop, `ns stop-shift --help`, app: the shift's page
-- **shift-items** — While a shift runs or is paused, its items are added, edited, moved to a draft or a waiting plan, and deleted, from its page or with `ns plan-item`. A done item keeps its record. A move or a deletion of an item someone works on waits for confirmation; an agent is taken off and waited for, and the Coordinator is told at its next step. Without `--take-off`, `ns plan-item` refuses a held item; with it the holders are taken off first. Each change is written in the shift log and on the timeline, with who made it and when.
+- **shift-items** — While a shift runs or is paused, its items are added, edited, moved to a draft or a waiting
+  plan, and deleted, from its page or with `ns plan-item`. A done item keeps its record. Moving or deleting an
+  item someone works on waits for confirmation (`--take-off`), which takes the agent off first. Each change is
+  in the shift log and on the timeline, with who made it and when.
   → `ns plan-item --help`, docs app.md, app: the shift's page
 - **deadline** — A shift can have a length or an end time, moved later while it runs. → `ns extend --help`,
   `ns plan-settings --help`
@@ -140,7 +139,22 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **bugs-on-the-way** — Chooses whether a shift fixes every bug it finds or only notes the ones outside its own work.
   As shipped it fixes them. → `ns plan-settings --help`, setting `shift.fixBugs`
 - **checks** — The project's own test, lint and build commands run never, once at the end, after each item, or
-  every few items or minutes. → `ns plan-settings --help`, ref compose/gates-catalog.md
+  every few items or minutes. A plan's gates are a file of their own, `gates.md`: commands, plain words, or a
+  command for one repository, written on the plan's page or by hand. → `ns plan-settings --help`, ref compose/gates-catalog.md
+- **plan-warnings** — A plan's page and its start can warn that the plan has no gates or that an item has no
+  evidence. Both are off until someone turns them on, for all their projects or for one. None keeps a shift from starting. →
+  `ns set-rule planWarnings.noGates`, docs knobs.md, app: Settings, Shifts, and a project's settings
+- **plan-at-a-glance** — A plan's page says above its items how they are worked (how many at once, in turn or
+  waiting) and what it recommends, with a suggested model for every item on request. An item's card says what it
+  waits for and what is missing. → app: a plan's page
+- **contract-kept-in-mind** — Every agent of a shift is given the contract and the gates when its work begins, again
+  after its conversation was compacted, and when the person changes one. On Antigravity they come with each
+  item. → `ns punch-list --help`
+- **contract-on-the-shift-page** — A shift's page shows its contract and its gates, with how often each changed. While
+  the shift runs or is paused, both are changed there one section at a time, and who works it in its Settings.
+  → app: the shift's page; in a conversation `shift.read-contract`, `shift.set-section`, `shift.set-gates`
+- **contract-history** — Every change to a shift's contract and gates is kept with who made it, when, and the text
+  before and after, and filed with the shift. → the shift's `runtime/contract-history.jsonl`
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
   chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
   commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.
@@ -159,8 +173,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 ## Who works
 
 - **hosts** — Works on Claude Code, Codex, Cursor and Antigravity, and says which are installed and signed in, what
-  each can do and its models. A CLI another program hides is named by its full path. In Cursor, one installed copy does the work of each hook when the Claude Code copy
-  is also loaded; the other still refuses a call or holds a stop when that is the reply. → `ns hosts --help`, docs install.md, app: Agents
+  each can do and its models. A CLI another program hides is named by its full path. → `ns hosts --help`, docs install.md, app: Agents
 - **connections** — An agent can work on its subscription, any number of API keys, each with a name, or another
   provider, with models added by hand. What the app finds is added by itself; the page's button adds the
   rest. Keys stay in the system keychain. → `ns hosts --help`, app: Agents
@@ -207,7 +220,7 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **signatures** — Decisions, approvals and plan changes can be signed with a key of the device, checked in any
   clone, disputed or required. Sign what I do, off by default, signs a person's click at once and a chat yes
   to the question the command prints (`ns sign-ask --answered`). The first key a computer sees for a person is trusted unless the project
-  trusts only keys compared by hand; when one of that person's keys vouches for another, that first key is the one no other of theirs vouches for. → `ns sign --help`, `ns sign-ask --help`, `ns verify --help`, `ns keys --help`, setting `signing`, app: Signatures
+  trusts only keys compared by hand. → `ns sign --help`, `ns sign-ask --help`, `ns verify --help`, `ns keys --help`, setting `signing`, app: Signatures
 - **sync-to-repo** — Copies chosen records to the team's repository, for teammates who use another tool, or none: the
   decisions people approved, each with its owner and reason, and plans or receipts when the project's own
   instructions say so. It runs only when the owner asks, shows the list first, commits nothing, and refuses when the

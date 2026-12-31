@@ -20,7 +20,7 @@ const CHOOSE: i32 = 3;
 fn list(title: &str, item: &str, record: &str) -> String {
     let end = if record.is_empty() { "" } else { "\n" };
     let record = record.trim_end();
-    format!("# Punch List — {title}\n\n## Gates\n\n## Plan\n\n{record}{end}{end}## Items\n\n- [x] **1. {item}.** <!-- id: aa11 -->\n")
+    format!("# Punch List — {title}\n\n## Plan\n\n{record}{end}{end}## Items\n\n- [x] **1. {item}.** <!-- id: aa11 -->\n")
 }
 
 /// The plan as it was before Start gave its items their ids.

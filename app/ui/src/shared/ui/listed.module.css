@@ -1,0 +1,9 @@
+/* One of several in a card or a window: a line parts it from the one before. */
+.row {
+  min-inline-size: 0;
+}
+
+.row + .row {
+  padding-block-start: var(--mantine-spacing-sm);
+  border-block-start: 1px solid var(--mantine-color-default-border);
+}

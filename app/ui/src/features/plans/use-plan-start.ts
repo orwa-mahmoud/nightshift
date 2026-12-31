@@ -6,7 +6,8 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { readStartOptions, startPlan, startSeatOfChoice, withEffort } from "./api";
+import { startSeatOfChoice, withEffort } from "@shared/agents/seat-choice";
+import { readStartOptions, startPlan } from "./api";
 import type { UnwatchedStart } from "./StartedUnwatched";
 
 interface PlanToStart {

@@ -3,7 +3,9 @@ import type { HistoryRules as Rules, HistoryRulesChange, HistoryRulesCopy } from
 import { HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, TEMPLATE_STANDINGS } from "@contracts/templates";
 import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { Alert, Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { HeldInView } from "@shared/ui/HeldInView";
+import { Inset } from "@shared/ui/Inset";
 import { useFailureText } from "@shared/api/failure";
 import { SectionsEditor } from "@shared/catalogs/SectionsEditor";
 import { useSections } from "@shared/catalogs/use-sections";
@@ -99,14 +101,16 @@ const RulesForm = ({ rules, busy, onSave, onCancel }: Readonly<{ rules: Rules; b
           {t("historyRules.nothing")}
         </Text>
       )}
-      <Group justify="flex-end" gap="xs">
-        <Button size="compact-sm" variant="default" disabled={busy} onClick={close}>
-          {tCommon("actions.cancel")}
-        </Button>
-        <Button size="compact-sm" loading={busy} disabled={isEmpty || changedSince} onClick={() => { onSave(edited.text); }}>
-          {tCommon("actions.save")}
-        </Button>
-      </Group>
+      <HeldInView>
+        <Group justify="flex-end" gap="xs">
+          <Button size="compact-sm" variant="default" disabled={busy} onClick={close}>
+            {tCommon("actions.cancel")}
+          </Button>
+          <Button size="compact-sm" loading={busy} disabled={isEmpty || changedSince} onClick={() => { onSave(edited.text); }}>
+            {tCommon("actions.save")}
+          </Button>
+        </Group>
+      </HeldInView>
       {question}
     </Stack>
   );
@@ -121,7 +125,7 @@ const RulesInUse = ({ projectId, rules }: Readonly<{ projectId: string; rules: R
   const { copy, source } = rules;
   const make = (wanted: HistoryRulesChange, after: () => void = () => undefined) => { change.mutate(wanted, { onSuccess: after }); };
   return (
-    <Paper withBorder radius="md" p="sm" data-testid="history-rules" data-source={source}>
+    <Inset data-testid="history-rules" data-source={source}>
       <Stack gap="sm">
         <Group justify="space-between" gap="xs">
           <Group gap="xs">
@@ -166,7 +170,7 @@ const RulesInUse = ({ projectId, rules }: Readonly<{ projectId: string; rules: R
           <Blocks blocks={parseBlocks(rules.text)} context={PROSE} />
         )}
       </Stack>
-    </Paper>
+    </Inset>
   );
 };
 

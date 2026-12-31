@@ -32,7 +32,7 @@ definitions alone.
 ```text
 - [ ] **Clear quality debt — fix what the project's own tooling reports.**
   - Scan first: in data-quality mode record the owner-supplied domain rules before the scan. In
-    repository mode run the item-gate commands from `## Gates` in report mode (lint, types, tests),
+    repository mode run the item-gate commands of the gates in report mode (lint, types, tests),
     per top-level package in a monorepo. Unparsed tool output is unavailable, never "no findings".
     In artifact mode scan the supplied documents instead of inventing repository tools. Normalize
     findings into one receipt, dedupe by root cause while retaining every source, and rank into one

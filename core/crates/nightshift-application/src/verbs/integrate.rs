@@ -141,7 +141,7 @@ pub(super) fn gates_named(site: &Site, text: &str) -> Result<(), u8> {
 }
 
 /// What to do about a gate that names no repository.
-pub(super) const GATES_REPAIR: &str = "under ## Gates write a repository's check as - <repository>: with the command in backticks on the same line, and a check of the whole shift as the command alone";
+pub(super) const GATES_REPAIR: &str = "in the gates write a repository's check as - <repository>: with the command in backticks on the same line, and a check of the whole shift as the command alone";
 
 fn repository_names(site: &Site) -> Vec<String> {
     repositories::selected(site)

@@ -1,0 +1,45 @@
+/* The changes one under another, a line between them. */
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+.change + .change {
+  padding-block-start: var(--mantine-spacing-md);
+  border-block-start: 1px solid var(--mantine-color-default-border);
+}
+
+/* The old text and the new one, side by side where there is room. */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.text {
+  max-block-size: 24rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+/* The list of changes is a list itself: the bullets of a text keep the look they have outside it. */
+.text ul {
+  list-style-type: disc;
+}

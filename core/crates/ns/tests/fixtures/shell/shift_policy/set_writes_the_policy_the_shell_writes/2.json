@@ -24,7 +24,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-emnh.md) | open |  |\n| [2. Two.](items/02-two-eiec.md) | open |  |\n"
+        "text": "# night\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-emnh.md) | open |  |\n| [2. Two.](items/02-two-eiec.md) | open |  |\n"
       }
     },
     {
@@ -32,6 +32,13 @@
       "path": ".nightshift/shifts/night/contract.md",
       "bytes": {
         "text": "# Punch List — night\n\n<!-- nightshift:nav -->\n[Home](README.md) · [First item: 1. One.](items/01-one-emnh.md)\n<!-- /nightshift:nav -->\n\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/gates.md",
+      "bytes": {
+        "text": "# Gates\n\n_None configured._\n"
       }
     },
     {

@@ -1,6 +1,7 @@
 import { REVIEW_ABOUTS, REVIEW_EDIT_STATES, REVIEW_STATES, type ReviewAbout, type ReviewEdit, type ReviewFinding, type ReviewPlace, type ReviewResponse } from "@contracts/told";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { ListRow } from "../ui/listed";
 import { ActionIcon, Badge, Button, Code, Group, Loader, Stack, Text, Tooltip } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { useChatPanel } from "@shared/chat/panel";
@@ -117,7 +118,7 @@ const FindingCard = ({ sessionId, finding }: Readonly<{ sessionId: string; findi
   // A passage an edit replaces is shown with that edit.
   const beside = finding.places.filter((place) => !edited.has(placeKey(place)));
   return (
-    <Stack gap="xs" className={classes.finding ?? ""} data-testid="review-finding" data-about={finding.about}>
+    <ListRow testId="review-finding" gap="xs" data-about={finding.about}>
       <Badge size="sm" variant="light" tt="none" color={ABOUT_COLORS[finding.about]} style={{ alignSelf: "flex-start" }}>
         {t(`review.abouts.${finding.about}`)}
       </Badge>
@@ -135,7 +136,7 @@ const FindingCard = ({ sessionId, finding }: Readonly<{ sessionId: string; findi
           {t("review.noEdit")}
         </Text>
       )}
-    </Stack>
+    </ListRow>
   );
 };
 
@@ -172,14 +173,14 @@ const FindingsBody = ({ sessionId, onLeave }: Readonly<{ sessionId: string; onLe
   const panel = useChatPanel();
   return (
     <Stack gap="md">
-      <QueryState isPending={review.isPending} error={review.error} hasData={review.data !== undefined} onRetry={() => void review.refetch()}>
-        {review.data !== undefined && <Findings sessionId={sessionId} review={review.data} />}
-      </QueryState>
       {onLeave !== undefined && (
         <Button size="compact-sm" variant="subtle" leftSection={<IconMessages size={14} />} style={{ alignSelf: "flex-start" }} onClick={() => { panel.open({ sessionId, purpose: SESSION_PURPOSES.audit }); onLeave(); }}>
           {t("review.openConversation")}
         </Button>
       )}
+      <QueryState isPending={review.isPending} error={review.error} hasData={review.data !== undefined} onRetry={() => void review.refetch()}>
+        {review.data !== undefined && <Findings sessionId={sessionId} review={review.data} />}
+      </QueryState>
     </Stack>
   );
 };

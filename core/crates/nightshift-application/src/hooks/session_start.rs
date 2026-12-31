@@ -1,6 +1,6 @@
 //! The session-start hook. A conversation that owns the shift and was compacted or resumed gets a
 //! `.context-reset` marker for the next clock-out block, so it carries the whole contract again, and
-//! one line telling the model to reload the skill, the contract and its receipt. Every conversation in
+//! the contract and the gates themselves, with one line telling the model to reload the skill and its receipt. Every conversation in
 //! the project, one that works a shift included, is told once, and again after a compaction, where
 //! decisions and drafts are kept and how to record one, unless the project's `conversations.recordDecisions` is off. Every start puts the ready-made
 //! catalog entries of a newer copy where the person's other agents read them.
@@ -20,7 +20,6 @@ use crate::receipt::receipts;
 use crate::rules::prefs;
 use crate::shift::active;
 use crate::shift::shift_records;
-use crate::system::write;
 
 use super::Hook;
 
@@ -59,13 +58,9 @@ fn reloads(hook: &Hook) -> Option<String> {
         subagent_work::session_over(&site, session);
         super::cut_calls(hook, &site, Over::Session);
     }
-    if let Some(reset) = site.path("context-reset") {
-        if let Err(e) = write::marker(&reset, "") {
-            eprintln!("nightshift: {} was not written: {e}", reset.display());
-        }
-    }
+    super::shortened(&site);
     let mut line = String::from(
-        "nightshift: context was compacted — reload the nightshift skill, the contract of the punch list, and the active receipt under receipts/ before continuing.",
+        "nightshift: context was compacted — reload the nightshift skill and the active receipt under receipts/ before continuing.",
     );
     if let Some(item) = active::item(&site) {
         nightshift_domain::put!(
@@ -79,6 +74,10 @@ fn reloads(hook: &Hook) -> Option<String> {
         nightshift_domain::put!(line, " {}", pulse::STARTS_AGENTS);
     }
     line.push_str(&cast::reminder(&site));
+    let contract = pulse::contract::notice(&site, session, hook.host);
+    if !contract.is_empty() {
+        nightshift_domain::put!(line, "\n{contract}");
+    }
     Some(line)
 }
 

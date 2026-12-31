@@ -2,6 +2,7 @@ import { HTTP_STATUS } from "@contracts/api";
 import { fileAnswer } from "@shared/api/client";
 import { withPass } from "@shared/api/session";
 import { PathText } from "@shared/ui/PathText";
+import surfaces from "@shared/ui/surfaces.module.css";
 import { Button, Group, Image, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -90,7 +91,7 @@ const Frame = ({ src, label, fileName = "", namesFile = true, side, optional = f
   const name = label === "" ? fileName : label;
   const broken = isMissing || state === IMAGE_STATES.failed;
   return (
-    <Paper withBorder radius="md" p="sm" component="figure" m={0} data-testid="evidence-image" data-state={state}>
+    <Paper withBorder radius="md" p="sm" className={surfaces.onPage} component="figure" m={0} data-testid="evidence-image" data-state={state}>
       <Stack gap="xs">
         {side}
         {!broken && (

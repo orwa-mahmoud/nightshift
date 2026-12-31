@@ -1,16 +1,19 @@
 import { seatText } from "@contracts/agents";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { CONTEXT_THRESHOLDS, DEFAULT_COMMENT_KINDS, type DefaultCommentKind } from "@contracts/settings";
+import { CONTEXT_THRESHOLDS, DEFAULT_COMMENT_KINDS, PLAN_WARNINGS, type DefaultCommentKind, type PlanWarning } from "@contracts/settings";
+import { QUERY_KEYS } from "@core/constants";
 import { seatArgument, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useUpdateSettings } from "@shared/settings/use-settings";
+import { useQueryClient } from "@tanstack/react-query";
 import { bytesOf, isLimit } from "./attachment-limit";
 import { useModelActions } from "./use-model-actions";
 import { useSaveScheduleAgent, useScheduleSeatCheck } from "./use-schedule-agent";
 
 /** The settings an agent changes for the person, on every page: one action for each, with the checks its section makes. */
 export const SettingsActions = () => {
+  const queryClient = useQueryClient();
   const { mutateAsync: save } = useUpdateSettings();
   const { mutateAsync: saveScheduleAgent } = useSaveScheduleAgent();
   const asked = useSeatAsked("chat");
@@ -151,6 +154,33 @@ export const SettingsActions = () => {
       },
     }),
     [save],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "planWarnings.set",
+        kind: ACTION_KINDS.preference,
+        description:
+          "Turn a warning about a plan on or off for the person, in every project that leaves it to them: that a plan has no gates, or that an item has no evidence. It shows on the plan's page and when its shift starts, and never keeps the shift from starting. A project's own planWarnings setting wins over this one.",
+        arguments: {
+          type: "object",
+          properties: {
+            warning: { type: "string", enum: [...PLAN_WARNINGS], description: "noGates for a plan with no gates, noEvidence for an item with no evidence." },
+            on: { type: "boolean", description: "Whether the person wants it." },
+          },
+          required: ["warning", "on"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const { settings } = await save({ planWarnings: { [args.warning as PlanWarning]: args.on === true } });
+        // What each plan is said depends on it.
+        await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.everyPlan });
+        return { planWarnings: settings.planWarnings };
+      },
+    }),
+    [save, queryClient],
   );
 
   useAction(

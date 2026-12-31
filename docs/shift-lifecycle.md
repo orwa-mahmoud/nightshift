@@ -23,21 +23,22 @@ shift id instead.
 ```text
 .nightshift/shifts/night-work/
 ├── README.md            the home page: the contract, then every item with its state and its receipt; a closed item shows how it was closed
-├── contract.md          the rules of the work, the shift's settings in words and the gates
+├── contract.md          your rules for the work
+├── gates.md             the checks the work must pass
 ├── items/               one file for each item, 01-<title>-<id>.md
 ├── plan-record.md       who proposed, approved and started it
 ├── discussion.md        the planning discussion, with decisions/ beside it
 ├── receipts/            what each item delivered, the index and the morning receipt
 ├── inbox/               the decisions, findings and messages of this shift
 ├── agents/              one folder for each Builder, Reviewer and Judge
-├── rules.json           the rules that hold for this shift alone
+├── rules.json           the rules that hold for this shift alone, and who works it
 ├── profile.md           the profile the plan was made from, copied whole
 └── runtime/             the deadline, the shift log, usage, evidence and the runtime's own files
 ```
 
 Start reading at `README.md`. It links the contract and every item in order; an item links to the contract, the
 items before and after it and its receipt, and the receipt links back. The links lead to the files beside them,
-so they work in an editor, on GitHub, and in every place the folder moves to. A waiting plan has the same three.
+so they work in an editor, on GitHub, and in every place the folder moves to. A waiting plan has the same files.
 
 Those files are the punch list. The number in an item's file name is its place, and the id after the title never
 changes. Edit any of them by hand, then run `ns pages`: it renames the files that follow a new title or place,

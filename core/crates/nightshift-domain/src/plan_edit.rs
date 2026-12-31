@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::own_parts::gates_written;
 use crate::plan_records::PlanItem;
 use crate::worker_seats::Role;
 use crate::{
@@ -21,16 +22,16 @@ use crate::{
     repositories, shift_choices, side_by_side,
 };
 use item_body::{lead_of, rewritten};
-use sections::{gates, move_section, opening, rename_section, section};
+use sections::{gates, move_section, opening, rename_section, words};
 
 pub use item_body::{
     body_text, item_sections, names_a_check, parts, template_fields, template_own_parts, Part,
     Parts, Section,
 };
-pub(crate) use sections::section_at;
 pub use sections::{
-    lacks, opening_text, reads_by_shift, section_names, section_text, Lack, GATES, NO_GATES,
+    lacks, opening_text, own_names, section_names, section_text, words_text, Lack, GATES, NO_GATES,
 };
+pub(crate) use sections::{section, section_at};
 
 const INDENT: &str = "  ";
 
@@ -306,6 +307,10 @@ pub enum Edit {
     Gates {
         commands: Vec<String>,
     },
+    /// The gates as `text` says them: commands, plain words, or a command for one repository.
+    GatesText {
+        text: String,
+    },
     /// The text under one heading of its contract; an empty one takes the section out. `rename`
     /// gives it another heading.
     Section {
@@ -387,6 +392,7 @@ fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
         }),
         Edit::Shift { set } => change_shift_lines(text, set),
         Edit::Gates { commands } => gates(text, commands),
+        Edit::GatesText { text: to } => section(text, GATES, &gates_written(to)),
         Edit::Section {
             heading,
             text: to,
@@ -397,7 +403,7 @@ fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
                 None => text.to_owned(),
             };
             let name = rename.as_deref().unwrap_or(heading);
-            section(&written, name, to)
+            words(&written, name, to)
         }
         Edit::Opening { text: to } => opening(text, to),
         Edit::MoveSection { heading, place } => move_section(text, heading, *place),
@@ -747,7 +753,7 @@ pub fn item_written(text: &str, id: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::item_body::{tells, template_fields};
-    use super::sections::{lacks, opening_text, reads_by_shift, section_names, section_text, Lack};
+    use super::sections::{lacks, opening_text, section_names, section_text, words_text, Lack};
     use super::*;
     use crate::judging::Strategy;
 
@@ -1135,12 +1141,21 @@ mod tests {
         let site = done(PLAN, &edit("site", "- Stay ashore."));
         assert_eq!(site, PLAN.replace("Stay in the harbour", "Stay ashore"));
         let added = done(PLAN, &edit("Tides", "- Watch them."));
-        assert_eq!(section_names(&added), ["Site", "Tides", "Gates"]);
+        assert_eq!(section_names(&added), ["Site", "Tides"]);
         assert_eq!(done(&added, &edit("Tides", "")), PLAN);
-        assert!(matches!(
-            apply(PLAN, &edit("Items", "x")),
-            Err(Refused::Invalid(_))
-        ));
+        // A section of the contract is only text, whatever it is called.
+        for name in ["Items", "Gates", "Shift"] {
+            let named = done(PLAN, &edit(name, "- Main: codex\n- `make`"));
+            assert_eq!(section_names(&named), ["Site", name]);
+            assert_eq!(
+                words_text(&named, name).as_deref(),
+                Some("- Main: codex\n- `make`")
+            );
+            assert_eq!(section_text(&named, "Gates"), section_text(PLAN, "Gates"));
+            assert_eq!(section_text(&named, "Shift"), None);
+            assert_eq!(punch::items(&named), punch::items(PLAN));
+            assert_eq!(done(&named, &edit(name, "")), PLAN);
+        }
         assert!(matches!(
             apply(PLAN, &edit("Site", "## Items")),
             Err(Refused::Invalid(_))
@@ -1178,59 +1193,27 @@ mod tests {
                 rename: Some("Harbour".into()),
             },
         );
-        assert_eq!(section_names(&renamed), ["Harbour", "Gates"]);
+        assert_eq!(section_names(&renamed), ["Harbour"]);
         assert_eq!(
             section_text(&renamed, "Harbour").as_deref(),
             Some("- Stay in the harbour.")
         );
         assert!(renamed.contains("## After\n\nNotes.\n"));
-        let moved = done(
-            PLAN,
-            &Edit::MoveSection {
-                heading: "Gates".into(),
-                place: 1,
-            },
-        );
-        assert_eq!(section_names(&moved), ["Gates", "Site"]);
-        let back = done(
-            &moved,
-            &Edit::MoveSection {
-                heading: "Gates".into(),
-                place: 2,
-            },
-        );
-        assert_eq!(back, PLAN);
-        let apart = "# Harbour\n\n## Site\n\nStay.\n\n## Gates\n\n- `true`\n";
-        assert_eq!(
-            apply(
-                apart,
-                &Edit::MoveSection {
-                    heading: "Gates".into(),
-                    place: 1,
-                }
-            )
-            .ok(),
-            Some("# Harbour\n\n## Gates\n\n- `true`\n\n## Site\n\nStay.\n\n".to_owned())
-        );
-        assert_eq!(section_text(&moved, "Site"), section_text(PLAN, "Site"));
+        let two = done(PLAN, &edit("Tides", "- Watch them."));
+        let to = |place: usize| Edit::MoveSection {
+            heading: "Tides".into(),
+            place,
+        };
+        let moved = done(&two, &to(1));
+        assert_eq!(section_names(&moved), ["Tides", "Site"]);
         assert_eq!(section_text(&moved, "Gates"), section_text(PLAN, "Gates"));
-        assert!(matches!(
-            apply(PLAN, &edit("Items", "x")),
-            Err(Refused::Invalid(_))
-        ));
-        assert!(matches!(
-            apply(
-                PLAN,
-                &Edit::Section {
-                    heading: "Site".into(),
-                    text: "- Stay in the harbour.".into(),
-                    rename: Some("Gates".into()),
-                }
-            ),
-            Err(Refused::Invalid(_))
-        ));
-        assert!(reads_by_shift("Gates") && reads_by_shift("Shift") && reads_by_shift("Run"));
-        assert!(!reads_by_shift("Site"));
+        assert_eq!(done(&moved, &to(2)), two);
+        let taken = Edit::Section {
+            heading: "Site".into(),
+            text: "- Stay in the harbour.".into(),
+            rename: Some("Tides".into()),
+        };
+        assert!(matches!(apply(&two, &taken), Err(Refused::Invalid(_))));
         assert!(matches!(
             apply(
                 PLAN,
@@ -1241,7 +1224,7 @@ mod tests {
             Err(Refused::Invalid(_))
         ));
         let gone = done(PLAN, &edit("Site", ""));
-        assert_eq!(section_names(&gone), ["Gates"]);
+        assert_eq!(section_names(&gone), [""; 0]);
         assert_eq!(section_text(&gone, "Gates"), section_text(PLAN, "Gates"));
     }
 

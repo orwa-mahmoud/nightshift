@@ -1,12 +1,12 @@
 # An item of a plan or a punch list
 
-Each item is a file of its own in `items/`, beside the `contract.md` of its plan or shift: its title,
+Each item is a file of its own in `items/`, beside the `contract.md` and `gates.md` of its plan or shift: its title,
 one box, then the item's lines. Never a second checkbox among them: the box under the title is the
 item's state, so the gate counts one open item per task. A draft holds the same lines under its
 title, with no box.
 
 An item is its title and what the person wants, including what done looks like. The checks every
-item must pass belong in the plan's `## Gates`, and what shows the work belongs in its evidence. Done
+item must pass belong in the plan's `gates.md`, and what shows the work belongs in its evidence. Done
 may be plain words, or a `Done when:` sub-bullet with numbered criteria the receipt answers one by
 one.
 

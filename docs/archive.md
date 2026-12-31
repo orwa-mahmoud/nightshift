@@ -18,6 +18,7 @@ A shift is finished when every item is done and the session clocked out. Its who
 archive/night-work/
 ├── README.md                the home page: the contract, every item with its state and its receipt, and the pauses
 ├── contract.md              the contract as the shift ended
+├── gates.md                 the gates as the shift ended
 ├── items/                   one file for each item, with its box
 ├── plan-record.md           who proposed, approved and started it
 ├── receipts/                every receipt, the morning page, the timeline, and an index
@@ -153,7 +154,7 @@ way. Automatic filing does not delete old history.
 
 ## Start the next shift
 
-A new plan starts from the shipped contract, so nothing of the last shift's contract binds it. Open decisions
+A new plan starts from the contract its profile picks, so nothing of the last shift's contract binds it. Open decisions
 wait in the project's inbox, unfinished work in the drafts, and the plan room walks you through both. Use
 [Start](commands.md#command-reference) for a waiting plan, or [Hunt and Quality](shift-modes.md#shift-modes)
 to compose the next shift. Earlier evidence can inform that work; a filed action is not permission to repeat it.

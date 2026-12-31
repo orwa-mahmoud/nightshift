@@ -50,11 +50,7 @@ export const UpdatesSection = () => {
         )}
       </SettingRow>
       <SettingRow label={t("updates.automatic")} hint={t("updates.automaticHint")}>
-        {(labelId) => (
-          <Group justify="flex-end">
-            <Switch aria-labelledby={labelId} checked={looks} onChange={(event) => { call(UPDATE_ACTIONS.automatic, { on: event.currentTarget.checked }); }} />
-          </Group>
-        )}
+        {(labelId) => <Switch aria-labelledby={labelId} checked={looks} onChange={(event) => { call(UPDATE_ACTIONS.automatic, { on: event.currentTarget.checked }); }} />}
       </SettingRow>
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
     </Section>

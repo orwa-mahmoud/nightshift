@@ -64,6 +64,7 @@ impl Category {
                 "plans",
                 "plan-list",
                 "plan-items",
+                "plan-gates",
                 "plan-page",
                 "plan-history",
                 "plan-discussion",
@@ -86,6 +87,7 @@ impl Category {
                 "work-orders",
                 "punch-list",
                 "shift-items",
+                "shift-gates",
             ],
             Self::Decisions => &[
                 "decisions",

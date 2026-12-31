@@ -54,7 +54,7 @@
         "per-item",
         "custom"
       ],
-      "description": "Cadence for the ## Gates block: never, once before clock-out, before every tick, or the owner's own cadence. The block itself stays the only list of commands."
+      "description": "Cadence for the gates: never, once before clock-out, before every tick, or the owner's own cadence. The gates themselves stay the only list of commands."
     },
     "toolingPolicy": {
       "type": "string",
@@ -192,7 +192,7 @@
     "gatesDigest": {
       "type": "string",
       "pattern": "^([0-9a-f]{64})?$",
-      "description": "SHA-256 of the ## Gates block text as it stood when the policy was written. An owner edit is logged, re-digested, and re-resolved; it never freezes the night."
+      "description": "SHA-256 of the gates' text as it stood when the policy was written. An owner edit is logged, re-digested, and re-resolved; it never freezes the night."
     },
     "shift": {
       "type": "object",
@@ -207,7 +207,7 @@
             "strict",
             "custom"
           ],
-          "description": "How often the punch list's ## Gates block runs. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence the owner names in the punch list itself. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
+          "description": "How often the punch list's gates run. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence the owner names in the punch list itself. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
         },
         "hours": {
           "type": [
@@ -618,7 +618,7 @@
     "itemsDigest": {
       "type": "string",
       "pattern": "^([0-9a-f]{64})?$",
-      "description": "Digest of every item line and sub-bullet with the checkbox state flattened, so ticking a box changes nothing and rewording, deleting or inserting an item changes everything. The `## Gates` block is excluded: the owner may change it mid-shift by design."
+      "description": "Digest of every item line and sub-bullet with the checkbox state flattened, so ticking a box changes nothing and rewording, deleting or inserting an item changes everything. The gates are excluded: the owner may change it mid-shift by design."
     }
   }
 }

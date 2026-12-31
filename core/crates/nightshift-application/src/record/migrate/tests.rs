@@ -73,6 +73,8 @@ impl Project {
     fn tree(&self) -> BTreeMap<String, String> {
         let root = self.state();
         let place = root.to_string_lossy().into_owned();
+        // JSON writes each backslash of a Windows path twice.
+        let place_in_json = place.replace('\\', "\\\\");
         let mut out = BTreeMap::new();
         let mut stack = vec![root.clone()];
         while let Some(dir) = stack.pop() {
@@ -95,7 +97,8 @@ impl Project {
                     let text = if rel.ends_with(".plan-id") {
                         "an identity".to_owned()
                     } else {
-                        text.replace(&place, "<state>")
+                        text.replace(&place_in_json, "<state>")
+                            .replace(&place, "<state>")
                     };
                     out.insert(rel, text);
                 }
@@ -1094,4 +1097,162 @@ fn the_files_of_a_list_are_shared_as_the_list_was() {
         }
         done(&p, 0);
     }
+}
+
+/// The contract an earlier version wrote for `title`, with gates and agents in it, and with words of
+/// the person's own among Nightshift's.
+fn earlier_contract(p: &Project, title: &str) -> String {
+    let stop = p.state().join("shifts/night/STOP");
+    format!(
+        "# Punch List — {title}\n\n> The enforced to-do for this shift, and Mina reads it first.\n\n\
+         ## How the shift ends (and only these ways)\n\n\
+         - **Stop-work order** — `STOP` exists (the Nightshift Stop skill, or\n  `touch \"{0}\"` on POSIX, or\n  \
+         `New-Item -ItemType File -Force \"{0}\"` in native Windows\n  PowerShell). Open boxes stay\n  \
+         open as the record of where work stopped.\n\n\
+         ## Site discipline\n\n\
+         - **Pushing follows the Push setting in force** — without it, commits stay local and the owner\n  \
+         reviews and pushes; push only where an item explicitly says to. Never push with force.\n\
+         - Ask Mina before the schema changes.\n\n\
+         ## Colours\n\nBlue.\n\n\
+         ## Shift\n\n- Main: claude model opus\n- Builders: at most 2 at once: 2 × codex\n\n\
+         ## Gates\n\nRun from `core/`.\n\n- `make`\n- api: `make api`\n",
+        stop.display()
+    )
+}
+
+/// Gives a list's contract and gates the same time, as two files written one after the other have where a
+/// file system counts in milliseconds.
+fn written_at_once(folder: &Path) {
+    let written = std::time::SystemTime::now();
+    for file in ["contract.md", "gates.md"].map(|name| folder.join(name)) {
+        if file.is_file() {
+            fs::File::options()
+                .write(true)
+                .open(&file)
+                .and_then(|file| file.set_modified(written))
+                .expect("the time is set");
+        }
+    }
+}
+
+/// A waiting plan and a paused shift of an earlier version keep every word a person wrote, and work by the
+/// same gates and agents, wherever an apply ends; a finished shift is left as it was.
+#[test]
+fn an_earlier_contract_keeps_the_persons_words_gates_and_agents() {
+    let folders = ["plans/export", "shifts/night", "shifts/done"];
+    let made = || {
+        let p = Project::new("own-words");
+        p.file("state-version", &format!("{}\n", super::LAYOUT_VERSION));
+        for (folder, state) in folders.iter().zip([' ', ' ', 'x']) {
+            p.file(
+                &format!("{folder}/contract.md"),
+                &earlier_contract(&p, folder),
+            );
+            p.file(
+                &format!("{folder}/items/01-one-ab12.md"),
+                &format!("# 1. One\n\n- [{state}] Done <!-- id: ab12 -->\n\n- Words of it.\n"),
+            );
+        }
+        p.file(
+            "shifts/night/rules.json",
+            "{\n  \"shift\": {\"commit\": false}\n}\n",
+        );
+        crate::shift::list_history::note(&p.site().for_shift("night"))
+            .expect("the list is recorded");
+        p
+    };
+    let read = |p: &Project, folder: &str| {
+        crate::shift::punch_file::read(&p.state().join(folder).join("contract.md"))
+            .expect("it reads")
+    };
+    let works = |text: &str| {
+        (
+            nightshift_domain::own_parts::gates_of(text),
+            nightshift_domain::team::Team::of(text),
+            nightshift_domain::punch::items(text).len(),
+        )
+    };
+    let p = made();
+    let was = folders.map(|folder| read(&p, folder));
+    let changes = changes_of(&p);
+    let finished = p.tree();
+    for (folder, was) in folders.iter().zip(&was).take(2) {
+        assert_eq!(works(&read(&p, folder)), works(was), "{folder}");
+        let contract = &finished[&format!("{folder}/contract.md")];
+        for words in [
+            "Mina reads it first",
+            "- Ask Mina before",
+            "## Colours\n\nBlue.",
+        ] {
+            assert!(contract.contains(words), "{words}: {contract}");
+        }
+        for went in [
+            "Stop-work order",
+            "Pushing follows",
+            "## Gates",
+            "## Shift",
+            "How the shift ends",
+        ] {
+            assert!(!contract.contains(went), "{went}: {contract}");
+        }
+        assert!(finished[&format!("{folder}/gates.md")].contains("Run from `core/`."));
+    }
+    assert!(finished["shifts/night/rules.json"].contains("\"commit\": false"));
+    assert_eq!(
+        read(&p, folders[2]),
+        was[2],
+        "a finished shift stays as it was"
+    );
+    let shift = p.site().for_shift("night");
+    assert_eq!(
+        crate::shift::list_history::note(&shift),
+        Ok(false),
+        "what the migration wrote is no change the person made"
+    );
+    let again = plan(&p.site()).expect("the plan is made");
+    assert_eq!(again.steps.list, [], "a second run has nothing to do");
+    for at in 0..changes {
+        let p = made();
+        assert!(!p.apply(at), "it ends at change {at}");
+        for folder in folders {
+            written_at_once(&p.state().join(folder));
+        }
+        assert!(p.apply(usize::MAX), "it is finished from change {at}");
+        // Each project names its own folder.
+        let tree = p.tree();
+        for (rel, text) in finished
+            .iter()
+            .filter(|(rel, _)| !rel.starts_with("shifts/done") && !rel.ends_with(".list-start"))
+        {
+            assert_eq!(tree.get(rel), Some(text), "{rel} from change {at}");
+        }
+    }
+}
+
+/// Where Git shares a contract by a line of its own, it shares the gates that leave it.
+#[test]
+fn the_gates_are_shared_as_the_contract_was() {
+    let p = Project::new("shared-gates");
+    git(&p.0, &["init", "-q"]);
+    p.file("state-version", &format!("{}\n", super::LAYOUT_VERSION));
+    p.file(
+        ".gitignore",
+        "/*\n!/.gitignore\n!/shifts/\n/shifts/*/*\n!/shifts/*/contract.md\n!/shifts/*/items/\n",
+    );
+    p.file("shifts/night/contract.md", &earlier_contract(&p, "Night"));
+    p.file(
+        "shifts/night/items/01-one-ab12.md",
+        "# 1. One\n\n- [ ] Done <!-- id: ab12 -->\n",
+    );
+    assert!(p.apply(usize::MAX));
+    let shown = p.shown();
+    assert!(
+        shown.iter().any(|f| f == "shifts/night/gates.md"),
+        "{shown:?}"
+    );
+    assert!(
+        !shown.iter().any(|f| f == "shifts/night/rules.json"),
+        "{shown:?}"
+    );
+    assert_eq!(plan(&p.site()).expect("the plan is made").steps.list, []);
 }

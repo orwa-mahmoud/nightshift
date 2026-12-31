@@ -90,6 +90,9 @@ pub(super) enum Step {
         file: String,
         files: Vec<String>,
     },
+    /// A contract of an earlier version, left with only the person's words: its gates and who works it go
+    /// to files beside it.
+    Contract(String),
     /// A symbolic link pointed at its target's new place.
     Point {
         link: String,
@@ -366,6 +369,7 @@ impl Step {
                 }
             }
             Self::Split { file, .. } => super::split::take(disk, file),
+            Self::Contract(file) => super::own_words::take(disk, file),
             Self::Ignore { file, .. } => {
                 let path = disk.abs(file);
                 let text = if entry(&path) {
@@ -410,6 +414,7 @@ impl Step {
             | Self::Write { .. }
             | Self::Prune(_)
             | Self::Split { .. }
+            | Self::Contract(_)
             | Self::Point { .. } => None,
         })
     }
@@ -418,6 +423,7 @@ impl Step {
     fn pending(&self, root: &Path) -> bool {
         match self {
             Self::Move { from: file, .. } | Self::Split { file, .. } => entry(&root.join(file)),
+            Self::Contract(file) => super::own_words::is_left(root, file),
             Self::Write { file, .. } => !entry(&root.join(file)),
             Self::Prune(dir) => is_plain_folder(&root.join(dir)),
             Self::Point { link, old, .. } => {
@@ -469,10 +475,15 @@ impl Step {
                 .collect(),
             Self::Page { file, .. } => vec![Record::Page(file)],
             Self::Split { file, files } => vec![Record::Split(file, files)],
+            Self::Contract(file) => vec![Record::Contract(
+                file,
+                "its gates and who works it go to files of their own".to_owned(),
+            )],
             Self::Point { link, old, new } => vec![Record::Point(link, old, new)],
             Self::Schema { file, old, new } => vec![Record::Schema(file, old, new)],
             Self::Ignore { file, swaps, add } => swaps
                 .into_iter()
+                .filter(|s| s.new != s.old)
                 .map(|s| {
                     if s.keep {
                         Record::Ignore(file.clone(), s.new)
@@ -516,6 +527,7 @@ impl Step {
             }
             Self::Page { file, was, text } => json!(["page", file, was, text]),
             Self::Split { file, files } => json!(["split", file, files]),
+            Self::Contract(file) => json!(["contract", file]),
             Self::Point { link, old, new } => json!(["point", link, old, new]),
             Self::Schema { file, old, new } => json!(["schema", file, old, new]),
             Self::Ignore { file, swaps, add } => {
@@ -578,6 +590,7 @@ impl Step {
                 file: text(v, 1)?,
                 files: each(v.get(2)?, |f| f.as_str().map(str::to_owned))?,
             },
+            "contract" => Self::Contract(text(v, 1)?),
             "point" => Self::Point {
                 link: text(v, 1)?,
                 old: text(v, 2)?,

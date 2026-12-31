@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"contract: what binds you for this whole shift, in full. A notice like this one says when any of it changes.\\n\\nThe contract:\\n\\n# Punch List — night\\n\\nUse one helper at a time.\\n\\nThere are no gates.\\nsettings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to; Bugs: fix every bug you find on the way, and record it in the snag log with its fix. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -62,7 +62,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- State: armed\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Items: 1 done, 3 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done one.](items/01-done-one-aa11.md) | done | [receipt](receipts/01-done-one-aa11.md) |\n| [2. Open two.](items/02-open-two-bb22.md) | open | [receipt](receipts/02-open-two-bb22.md) |\n| [3. Open three.](items/03-open-three-cc33.md) | open |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
+        "text": "# night\n\n- State: armed\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Items: 1 done, 3 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Done one.](items/01-done-one-aa11.md) | done | [receipt](receipts/01-done-one-aa11.md) |\n| [2. Open two.](items/02-open-two-bb22.md) | open | [receipt](receipts/02-open-two-bb22.md) |\n| [3. Open three.](items/03-open-three-cc33.md) | open |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
       }
     },
     {
@@ -196,6 +196,13 @@
       "path": ".nightshift/shifts/night/runtime/usage/window",
       "bytes": {
         "text": "1798576569\t83356bc6ef4b458c\t\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/contract-told",
+      "bytes": {
+        "text": "s1\n# Punch List — night\n\nUse one helper at a time.\n"
       }
     }
   ]

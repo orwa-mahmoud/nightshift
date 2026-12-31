@@ -2,8 +2,9 @@ import type { ShiftDetail, ShiftMessage } from "@contracts/shifts";
 import { AGENT_ROLES, MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { Inset } from "@shared/ui/Inset";
 import { leftToSend } from "@core/left-to-send";
-import { Button, Divider, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Divider, Group, Stack, Text, Textarea } from "@mantine/core";
 import { requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -100,7 +101,6 @@ export const ShiftActions = ({ shift, projectId, work, otherwise = null }: Reado
   if (!live && messages.length === 0) return otherwise;
   return (
     <Section title={live ? t("actions.message") : t("sections.messages")}>
-      <MessageThread messages={messages} />
       {live && (
         <>
           <Textarea aria-label={t("actions.message")} value={message} onChange={(event) => { setMessage(event.currentTarget.value); }} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} dir="auto" />
@@ -118,32 +118,25 @@ export const ShiftActions = ({ shift, projectId, work, otherwise = null }: Reado
         </>
       )}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      <MessageThread messages={messages} />
     </Section>
   );
 };
 
-/** The shift's messages, the person's and the shift's replies, oldest first. */
+/** The shift's messages, the person's and the shift's replies, the newest first. */
 export const MessageThread = ({ messages }: Readonly<{ messages: readonly ShiftMessage[] }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   if (messages.length === 0) return null;
   return (
     <Stack gap="xs" data-testid="shift-messages">
-      {withKeys(messages, (message) => `${message.from} ${message.time}`).map(({ key, item: message }) => (
-        <Paper
-          key={key}
-          withBorder
-          p="xs"
-          radius="md"
-          style={{
-            borderInlineStart: `4px solid var(--mantine-color-${message.from === MESSAGE_SENDERS.owner ? "blue" : "teal"}-6)`,
-          }}
-        >
+      {withKeys(messages, (message) => `${message.from} ${message.time}`).toReversed().map(({ key, item: message }) => (
+        <Inset key={key} style={{ borderInlineStartColor: `var(--mantine-color-${message.from === MESSAGE_SENDERS.owner ? "blue" : "teal"}-6)` }}>
           <Text size="xs" c="dimmed">
             {t(`from.${message.from}`)} · {format.dateTime(message.time)}
           </Text>
           <Blocks blocks={parseBlocks(message.text)} />
-        </Paper>
+        </Inset>
       ))}
     </Stack>
   );

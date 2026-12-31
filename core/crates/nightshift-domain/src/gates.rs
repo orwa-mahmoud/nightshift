@@ -37,16 +37,22 @@ fn named<'a>(line: &'a str, known: &[&str]) -> Option<(Vec<String>, &'a str)> {
         .then_some((names, rest))
 }
 
+/// `text` without its comments.
+pub(crate) fn uncommented(text: &str) -> String {
+    let mut rest = text.to_owned();
+    while let Some((before, after)) = rest.split_once("<!--") {
+        let after = after.split_once("-->").map_or("", |(_, after)| after);
+        rest = format!("{before}{after}");
+    }
+    rest
+}
+
 /// Whether two lists have the same `## Gates` block, whatever comments and blank lines stand in it.
 #[must_use]
 pub fn same_block(one: &str, other: &str) -> bool {
     let said = |text: &str| -> Vec<String> {
-        let mut rest = crate::punch::gates_block(text);
-        while let Some((before, after)) = rest.split_once("<!--") {
-            let after = after.split_once("-->").map_or("", |(_, after)| after);
-            rest = format!("{before}{after}");
-        }
-        rest.lines()
+        uncommented(&crate::punch::gates_block(text))
+            .lines()
             .map(|line| line.trim_end().to_owned())
             .filter(|line| !line.is_empty())
             .collect()
@@ -417,14 +423,6 @@ pub fn wrong(punch: &str, known: &[&str]) -> Vec<String> {
 /// What the line of a plan that leaves its commands to an entry of the gates catalog opens with.
 const OF_ENTRY: &str = "- Run the checks this project has of the gates catalog's entry `";
 
-/// Whether the gates of `punch` are left to an entry of the gates catalog.
-#[must_use]
-pub fn names_entry(punch: &str) -> bool {
-    crate::punch::gates_block(punch)
-        .lines()
-        .any(|line| line.starts_with(OF_ENTRY))
-}
-
 /// `plan` with the checks of the gates catalog's entry `key`, whose text is `entry`, where its gates
 /// say that none are configured: the entry's item gate when it is commands alone, else a line that
 /// names the entry, whose words say which commands fit the project. `None` when the plan has gates of
@@ -453,7 +451,12 @@ pub fn filled(plan: &str, key: &str, entry: &str) -> Option<String> {
     let mut lines: Vec<&str> = block.split_terminator('\n').collect();
     let none = lines
         .iter()
-        .position(|l| l.trim() == crate::plan_edit::NO_GATES)?;
+        .position(|l| l.trim() == crate::plan_edit::NO_GATES);
+    let Some(none) = none else {
+        return crate::own_parts::gates_of(plan)
+            .is_empty()
+            .then(|| crate::plan_edit::section(plan, crate::plan_edit::GATES, &line).ok())?;
+    };
     lines[none] = &line;
     Some(plan.replacen(&block, &(lines.join("\n") + "\n"), 1))
 }
@@ -591,7 +594,7 @@ mod tests {
         let script = "# JS\n\n## Item gate\n\nThe project's own scripts:\n`npm run lint` or `pnpm run lint`.\n";
         let named = filled(plan, "languages/javascript", script).expect("it has none");
         assert_eq!(gate_commands(&named), Vec::<String>::new());
-        assert!(names_entry(&named));
+        assert!(named.contains("entry `languages/javascript`"));
 
         let none = "# None\n\n## Item gate\n\n\u{2014}\n";
         assert_eq!(filled(plan, "none", none), None);

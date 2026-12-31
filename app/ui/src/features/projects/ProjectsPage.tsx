@@ -152,6 +152,7 @@ const ProjectsList = () => {
       {notice !== null && <ProjectsNotice key={`${notice.kind} ${notice.name}`} notice={notice} onClose={() => { setNotice(null); }} />}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       {now.failed && projects.error === null && <StateView state={{ kind: "failed", message: t("now.failed"), onRetry: now.retry }} />}
+      <PluginMissing />
       <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data?.projects.length === 0 ? (
@@ -175,7 +176,6 @@ const ProjectsList = () => {
           )}
         </Stack>
       </QueryState>
-      <PluginMissing />
       <AddProjectDialog
         opened={adding}
         onClose={() => { setAdding(false); }}

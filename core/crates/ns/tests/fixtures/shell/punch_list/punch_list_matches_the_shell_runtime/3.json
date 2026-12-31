@@ -6,7 +6,7 @@
     "P03"
   ],
   "stdout": {
-    "text": "## Gates\n\nItem gate: `make test`\n- `npm run lint`\n\n- [ ] **P03 - Third**\n  - sub\n  A note\n"
+    "text": "The contract:\n\n# Punch List — night\n\n## Contract\nx\n\nThe gates:\n\nItem gate: `make test`\n- `npm run lint`\n\n- [ ] **P03 - Third**\n  - sub\n  A note\n"
   },
   "stderr": {
     "text": ""

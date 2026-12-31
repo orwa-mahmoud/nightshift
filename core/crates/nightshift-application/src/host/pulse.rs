@@ -5,6 +5,7 @@
 
 mod cadence;
 pub mod checks;
+pub mod contract;
 mod gone;
 mod owner;
 pub mod settings;
@@ -551,7 +552,7 @@ fn start_line(site: &Site, label: &str) -> String {
     let agent_run = agents::is_agent(site);
     if !agent_run && hands_out(site) {
         strip_dot(&mut sections);
-        nightshift_domain::put!(sections, "; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says. {STARTS_AGENTS}");
+        nightshift_domain::put!(sections, "; the plan allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says. {STARTS_AGENTS}");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
@@ -722,7 +723,7 @@ fn remember_pulse(
 
 /// Every notice for the session that owns the shift: an agent that is gone, messages, unanswered phone questions, the
 /// receipt lines, then a budget just spent.
-fn notices(site: &Site) -> String {
+fn notices(site: &Site, session: &str, host: &str) -> String {
     let when = |holds: bool, notice: &dyn Fn(&Site) -> String| {
         if holds {
             notice(site)
@@ -736,6 +737,7 @@ fn notices(site: &Site) -> String {
     let works = armed(site) && !exists(site.path("stop"));
     let coordinates = works && !agent;
     let checks_part = when(coordinates, &checks::notice);
+    let contract_part = when(works, &|site| contract::notice(site, session, host));
     let settings_part = when(works, &|site| settings::notice(site, agent));
     let gone_part = when(coordinates, &gone::notice);
     let worktrees = when(coordinates, &crate::checkout::worktree_choice::notice);
@@ -754,6 +756,7 @@ fn notices(site: &Site) -> String {
         ask,
         comments,
         verdicts,
+        contract_part,
         settings_part,
         receipts_part,
         checks_part,
@@ -767,7 +770,8 @@ fn notices(site: &Site) -> String {
 
 /// The notice for a stop-work order standing on a shift that has not ended, for the session that
 /// owns the shift or a worker holding its lease. Nothing for anyone else.
-fn stop_notice(site: &Site, session: &str, host: &str) -> String {
+#[must_use]
+pub fn stop_notice(site: &Site, session: &str, host: &str) -> String {
     let (Some(stop), Some(ended)) = (site.path("stop"), site.path("ended")) else {
         return String::new();
     };
@@ -804,7 +808,7 @@ pub fn last_messages(site: &Site) -> String {
 pub fn notices_for(site: &Site, session: &str, host: &str) -> String {
     let stop = stop_notice(site, session, host);
     let rest = if owner_ok(site, session) {
-        notices(site)
+        notices(site, session, host)
     } else {
         String::new()
     };

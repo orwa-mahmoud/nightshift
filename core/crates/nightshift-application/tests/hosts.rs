@@ -7296,6 +7296,14 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     made(
         json!({ "op": "add", "title": "Ring the bell", "what": "- After item 1.", "verify": "it rings", "place": 2 }),
     );
+    // What is missing is named once the project asks for it, and not before.
+    let quiet = extras(&project, "evening-work").expect("it reads");
+    assert_eq!(quiet.lacks, json!([]));
+    std::fs::write(
+        project.join(".nightshift/rules.json"),
+        r#"{ "planWarnings": { "noGates": "on", "noEvidence": "on" } }"#,
+    )
+    .unwrap();
     let before = extras(&project, "evening-work").expect("it reads");
     let (lacks, text) = (before.lacks, before.text);
     assert_eq!(
@@ -7376,18 +7384,22 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
 }
 
 #[test]
-fn a_plan_without_a_section_for_its_gates_takes_the_first_one() {
+fn a_plan_with_no_gates_takes_commands_and_plain_words() {
     use nightshift_application::app::plan_edits::edit;
     use nightshift_application::app::plans::PlansError;
     let computer = Computer::new("first-gate");
     let (project, file) = evening_work(&computer);
-    let no_section = json!({ "op": "section", "heading": "Gates", "text": "" });
-    edit(&project, "evening-work", &no_section).expect("the section goes");
-    let first = json!({ "op": "gates", "commands": ["npm test"], "revision": "" });
+    let none = json!({ "op": "gates", "text": "" });
+    edit(&project, "evening-work", &none).expect("the gates go");
+    let at = nightshift_application::app::plan_edits::revision("");
+    let first = json!({ "op": "gates", "text": "- `npm test`\n- Open the page and read it.", "revision": at });
     edit(&project, "evening-work", &first).expect("the first gate is written");
     let whole = lists::read_record(&file).unwrap();
-    assert!(whole.contains("## Gates\n\n- `npm test`\n"), "{whole}");
-    // A page that read the plan before the section was there writes nothing over it.
+    assert!(
+        whole.contains("## Gates\n\n- `npm test`\n- Open the page and read it.\n"),
+        "{whole}"
+    );
+    // A page that read the plan before it had gates writes nothing over it.
     match edit(&project, "evening-work", &first) {
         Err(PlansError::Changed(now)) => assert!(now.contains("npm test"), "{now}"),
         other => panic!("it was written over: {other:?}"),

@@ -160,7 +160,7 @@ fn a_new_plan_gives_its_coordinator_the_skills_it_is_asked_for() {
     };
     let (_, said, code) = new("Lamp", asked);
     assert_eq!(code, 0, "{said}");
-    let plan = std::fs::read_to_string(f.project.join(".nightshift/plans/lamp/contract.md"))
+    let plan = crate::support::read_record(f.project.join(".nightshift/plans/lamp/punch-list.md"))
         .expect("the plan is written");
     assert_eq!(
         plan.matches(&format!("- Main: {asked}\n")).count(),
@@ -196,7 +196,7 @@ fn a_new_plan_takes_the_skills_of_its_profile_and_then_the_ones_it_is_asked_for(
         ],
     );
     assert_eq!(code, 0, "{said}");
-    let plan = std::fs::read_to_string(f.project.join(".nightshift/plans/chart/contract.md"))
+    let plan = crate::support::read_record(f.project.join(".nightshift/plans/chart/punch-list.md"))
         .expect("the plan is written");
     assert_eq!(
         plan.matches("- Main: with personal/charts\n").count(),
@@ -218,7 +218,7 @@ fn a_new_plan_takes_the_skills_of_its_profile_and_then_the_ones_it_is_asked_for(
         ],
     );
     assert_eq!(code, 0, "{said}");
-    let plan = std::fs::read_to_string(f.project.join(".nightshift/plans/both/contract.md"))
+    let plan = crate::support::read_record(f.project.join(".nightshift/plans/both/punch-list.md"))
         .expect("the plan is written");
     assert_eq!(
         plan.matches("- Main: with personal/charts with house/tidy\n")

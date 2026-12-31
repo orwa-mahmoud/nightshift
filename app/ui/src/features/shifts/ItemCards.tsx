@@ -8,8 +8,9 @@ import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { lineCell, momentCell, nameCell } from "@shared/table/cells";
+import { momentCell, nameCell, wordsCell } from "@shared/table/cells";
 import { numberedTitle } from "@shared/records/receipt-label";
+import { InSectionBar } from "@shared/ui/SectionBar";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +33,7 @@ import classes from "./shift.module.css";
 
 /** The least room who worked an item takes, and what it used, in pixels: each goes on over a second line rather than widen the table. */
 const WHO_WIDTH = 110;
+const TIME_WIDTH = 90;
 const USAGE_WIDTH = 60;
 
 /** One agent on an item, as a small chip in its model's colour. */
@@ -56,10 +58,12 @@ const ItemCard = ({ projectId, shift, at, row }: Readonly<{ projectId: string; s
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { item, draft, work, chips, who, working, started, startedAt, endedAt, time, tokens, handovers, rounds } = row;
-  const when = [
-    ...(startedAt === undefined ? [] : [t("receiptCard.started", { when: format.dateTime(startedAt) })]),
-    ...(endedAt === undefined ? [] : [t("receiptCard.ended", { when: format.dateTime(endedAt) })]),
-  ];
+  const whenSaid = (): string => {
+    if (startedAt !== undefined && endedAt !== undefined) return format.range(startedAt, endedAt);
+    if (startedAt !== undefined) return t("receiptCard.started", { when: format.dateTime(startedAt) });
+    return endedAt === undefined ? "" : t("receiptCard.ended", { when: format.dateTime(endedAt) });
+  };
+  const when = whenSaid();
   const figures = [...(time === "" ? [] : [time]), ...(tokens === undefined ? [] : [t("receiptCard.usage", { tokens: format.compact(tokens) })])];
   return (
     <Stack gap={6} data-testid="shift-item" className={classes.itemCard} data-ribbon={laterKind(item) !== null} style={{ borderInlineStart: `3px solid var(--mantine-color-${standingColour({ item, draft, working })}-6)`, paddingInlineStart: 8 }}>
@@ -81,7 +85,7 @@ const ItemCard = ({ projectId, shift, at, row }: Readonly<{ projectId: string; s
         </Group>
       )}
       {chips.length === 0 && who !== "" && <Text size="xs" c="dimmed">{who}</Text>}
-      {when.length > 0 && <Text size="xs" c="dimmed">{when.join(" · ")}</Text>}
+      {when !== "" && <Text size="xs" c="dimmed">{when}</Text>}
       {figures.length > 0 && <Text size="xs" c="dimmed">{figures.join(" · ")}</Text>}
       {rounds !== undefined && <RoundNow all={rounds} />}
       {/* One agent is named by its chip; several are counted by role as well. */}
@@ -153,29 +157,29 @@ export const ItemCards = ({ projectId, shift, work, cast, timeline, pace, layout
         header: t("listColumns.time"),
         sortable: true,
         sortValue: (row) => row.seconds ?? null,
-        accessor: lineCell((row: ItemRow) => row.time),
+        // Time counted with another item is a sentence that names it, so it takes two lines at most; its window has it whole.
+        accessor: wordsCell((row: ItemRow) => row.time, TIME_WIDTH),
       },
       { key: "usage", align: "end", header: t("listColumns.usage"), sortable: true, sortValue: (row) => row.tokens ?? null, accessor: nameCell((row: ItemRow) => (row.tokens === undefined ? "" : t("receiptCard.usage", { tokens: format.compact(row.tokens) })), USAGE_WIDTH) },
       ...(canMarkItems(shift) || canChangeList(shift) ? [{ key: "actions", header: tCommon("columns.actions"), accessor: actionsCell(projectId, shift, work) }] : []),
     ],
     [format, projectId, shift, work, name, t, tCommon],
   );
-  if (shift.items.length === 0) return <Stack gap="sm"><StateView state={{ kind: "empty", message: t("noItems") }} /><AddItem projectId={projectId} shift={shift} /></Stack>;
+  const add = <AddItem projectId={projectId} shift={shift} />;
+  if (shift.items.length === 0) return <><InSectionBar alone={add}>{add}</InSectionBar><StateView state={{ kind: "empty", message: t("noItems") }} /></>;
   return (
-    <Stack gap="sm">
-      <CatalogTable<ItemRow>
-        tableId={`shift-items-${shift.id}`}
-        label={t("sections.items")}
-        rows={rows}
-        rowKey={(row) => row.item.id}
-        onRowClick={(row) => { onOpen(row.item.id); }}
-        columns={columns}
-        card={itemCard(projectId, shift, work)}
-        toolsIn="list"
-        layout={layout}
-        onLayout={onLayout}
-      />
-      <AddItem projectId={projectId} shift={shift} />
-    </Stack>
+    <CatalogTable<ItemRow>
+      tableId={`shift-items-${shift.id}`}
+      label={t("sections.items")}
+      rows={rows}
+      rowKey={(row) => row.item.id}
+      onRowClick={(row) => { onOpen(row.item.id); }}
+      columns={columns}
+      card={itemCard(projectId, shift, work)}
+      toolsIn="list"
+      layout={layout}
+      onLayout={onLayout}
+      adds={add}
+    />
   );
 };

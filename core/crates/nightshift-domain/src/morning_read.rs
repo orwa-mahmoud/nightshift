@@ -594,12 +594,8 @@ pub(crate) fn named_commands(text: &str) -> Vec<String> {
 pub fn gate_commands(punch: &str) -> Vec<String> {
     // A last line with no newline is not read, as a shell `read` loop leaves it.
     let complete = punch.rfind('\n').map_or("", |i| &punch[..=i]);
-    let is_gates = |line: &str| line.starts_with("## Gates");
-    let section = complete
-        .split_terminator('\n')
-        .skip_while(|line| !is_gates(line))
-        .filter(|line| !is_gates(line))
-        .take_while(|line| !line.starts_with("## "));
+    let block = crate::punch::gates_block(complete);
+    let section = block.split_terminator('\n').skip(1);
     let mut out = Vec::new();
     let mut fenced = false;
     for line in section {

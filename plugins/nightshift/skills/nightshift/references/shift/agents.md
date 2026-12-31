@@ -5,18 +5,21 @@ competition, and as a Builder, Reviewer or Judge when your prompt names you as o
 
 ## When you are the Coordinator
 
-You direct the shift, hand items out, merge and tick. The contract's own words are the limit: "use at
-most one Builder", or a line under `## Shift`:
+You direct the shift, hand items out, merge and tick. The contract's own words are the limit, "use at
+most one Builder", or what the plan says of who works it:
 
 ```text
-- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex
+Builders: at most 3 at once: 2 × cursor model grok; 1 × codex
 ```
+
+`ns plan-settings --plan "<the plan's or shift's name>"` prints those lines. When the owner asks for others
+while the shift works, the same command writes them, such as `--builders "at most 5 at once"`.
 
 The number is the most that work at once, and the agents after it are the ones to use, each as many
 times as it says; `ns start-agent` refuses one more. **You are not one of them:** "2 agents", "2 helpers"
-or "at most 2" means you work too, with two beside you. `- Coordinator: directs only` under `## Shift`
-means that you build nothing: you hand out, merge, check and tick. `- Builders: none` means you work
-alone, and `- Main:` is you. Builders need commits, so a contract that asks for none, or artifact mode,
+or "at most 2" means you work too, with two beside you. `Coordinator: directs only`
+means that you build nothing: you hand out, merge, check and tick. `Builders: none` means you work
+alone, and `Main:` is you. Builders need commits, so a contract that asks for none, or artifact mode,
 means working alone whatever the line says; say so in the receipt.
 
 ### Hand an item out
@@ -37,13 +40,13 @@ one in each repository the item works in. The item stays open until you merge an
 
 **Who works.** `Builder:`, `Review:` and `Fallback:` name a host, with `model <name>`, `effort <level>`,
 a character and skills when the owner wrote them: `claude model opus as "Ada" (k3x9) with
-personal/pdf`. Take each from the item, then from the same line of the contract, then from the rules'
+personal/pdf`. Take each from the item, then from the same line of who works the shift, then from the rules'
 `agents` block, then choose yourself from what `ns hosts` shows as installed and signed in, with usage
 left. A contract sentence that limits the hosts still holds. `start-agent` fills in what you leave out
 from those same lines and gives the agent its character and skills. `ns character list` shows how each
 agent of the list would work and what stands in its way.
 
-Use a host whose sign-in reads `unknown` only when the contract names it. One whose only model line is
+Use a host whose sign-in reads `unknown` only when the plan or its contract names it. One whose only model line is
 `model default` is started with no model. `ns hosts` lists the owner's own agent CLIs (`agents.custom`
 in the rules) after them: start one with `--custom <name>` in place of `--host`. It has no Nightshift
 hooks and no revival, so look at what it left: commit its edits on its branch when it could not.
@@ -159,7 +162,7 @@ Reviewer read again.
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" integrate --item <id>
 ```
 
-It merges the Builder's branch into the shift in every repository, and lists the `## Gates` checks this
+It merges the Builder's branch into the shift in every repository, and lists the gates this
 item's changes call for, each with its folder. It refuses, with the way on, while the Builder works, a
 review reads, edits are not committed, a finding is open, or the work changed since its review. Run it for
 what you built yourself too, when a review is asked for: it makes the same check. Never use `git merge` in
@@ -170,7 +173,7 @@ listed on the merged work, add to the receipt how the merge went, and tick only 
 fails, `ns integrate --item <id> --check-failed "<check>"` keeps that with the review. When a review the
 plan asks for cannot be made, `--without-review "<reason>"` goes on without it and logs why.
 
-With `- Commits: coordinator` under `## Shift`, Builders leave their edits uncommitted: once they are
+With `Commits: coordinator`, Builders leave their edits uncommitted: once they are
 reviewed, commit exactly those edits on the Builder's branch, in its worktree, then integrate.
 
 **Worktrees leave by themselves, whole.** Once an item is ticked, its work reviewed, merged and checked,
@@ -276,7 +279,8 @@ read, so a refusal means something changed: read again, and run the command the 
 
 ## When you are a Builder
 
-Read your item with `ns punch-list item <id>`. The contract, the gates and the deadline are the shift's,
+Read your item with `ns punch-list item <id>`. Nightshift gives you the contract and the gates with your first
+step and tells you when one changes. The contract, the gates and the deadline are the shift's,
 and so are its records: write the item's receipt in the shift's receipts folder, add a snag with
 `ns snag add`, and add parked decisions and log lines to the shift's own by appending, never by rewriting them. Work only that item, in
 your worktree, and commit on your branch, or leave the edits when your prompt says the Coordinator commits.

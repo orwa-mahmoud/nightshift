@@ -39,7 +39,7 @@
       "root": 0,
       "path": ".nightshift/plans/later-work/README.md",
       "bytes": {
-        "text": "# Later work\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [Do it later?](items/01-do-it-later-ujxs.md) | open |  |\n| [Another later?](items/02-another-later-ii7w.md) | open |  |\n"
+        "text": "# Later work\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [Do it later?](items/01-do-it-later-ujxs.md) | open |  |\n| [Another later?](items/02-another-later-ii7w.md) | open |  |\n"
       }
     },
     {

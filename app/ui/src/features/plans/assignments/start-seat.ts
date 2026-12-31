@@ -1,8 +1,8 @@
 import { seatText } from "@contracts/agents";
 import type { Plan, PlanAgent } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, PLAN_PLACES } from "@contracts/plans";
-import { seatSaid } from "./said";
-import { seatOfAgent } from "./use-words";
+import { seatSaid } from "@shared/team/said";
+import { seatOfAgent } from "@shared/team/use-words";
 
 const coordinatorOf = (agents: readonly PlanAgent[] | undefined): PlanAgent | undefined => agents?.find((agent) => agent.place === PLAN_PLACES.coordinator);
 

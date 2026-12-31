@@ -521,7 +521,7 @@ pub fn judging_text(j: &Judging) -> String {
     if let Some(s) = &j.settled {
         let by = match s.by {
             judging::Authority::Verdict => "the vote",
-            judging::Authority::Coordinator => "the Coordinator",
+            judging::Authority::Coordinator => crate::agent_line::COORDINATOR,
             judging::Authority::Owner => "the person",
         };
         put!(out, "\nDecided by {by}: candidate {}.\n", s.candidate);

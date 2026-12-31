@@ -17,8 +17,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useContractTemplates } from "./api";
 import { usePlanInHand } from "./assignments/context";
-import { characterSaid, namedIn, type ShownSkill, skillsShown, switching } from "./assignments/said";
-import { useLine } from "./assignments/use-line";
+import { characterSaid, namedIn, type ShownSkill, skillsShown, switching } from "@shared/team/said";
+import { useLine } from "@shared/team/use-line";
 
 const COORDINATOR = { place: PLAN_PLACES.coordinator } as const;
 
@@ -68,7 +68,7 @@ export const PlanSkills = ({ skills: { own, actsAs, character, shown } }: Readon
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan } = usePlanInHand();
   const profile = usePlanProfile(projectId, plan.key);
-  const { write, pending, problem } = useLine(projectId, plan);
+  const { write, pending, problem } = useLine();
   const { list, askFocus } = useListFocus(pending);
   const [importing, setImporting] = useState(false);
   const has = (skills: readonly SkillRef[] | undefined, skill: SkillRef): boolean => skills?.some((each) => sameSkill(each, skill)) ?? false;

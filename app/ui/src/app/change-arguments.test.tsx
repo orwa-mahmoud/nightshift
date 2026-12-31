@@ -42,6 +42,7 @@ import { AcceptItems } from "@features/shifts/AcceptItems";
 import { ArchiveShift } from "@features/shifts/ArchiveShift";
 import { NOBODY } from "@features/shifts/at-work";
 import { AskToDelete } from "@features/shifts/DeleteShift";
+import { ContractActions } from "@features/shifts/contract/ContractActions";
 import { ItemActions } from "@features/shifts/ItemActions";
 import { useItemMarks } from "@features/shifts/ItemMark";
 import { PausedShift } from "@features/shifts/PausedShift";
@@ -140,6 +141,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   ),
   "features/shifts/DeleteShift.tsx": <AskToDelete projectId="p1" shift={NIGHT} preview={{ name: "night", title: "night", atWork: null, worktrees: [], branches: [], stays: [] }} onClose={() => undefined} onDeleted={() => undefined} onReread={() => undefined} />,
   "features/shifts/ItemActions.tsx": <ItemActions />,
+  "features/shifts/contract/ContractActions.tsx": <ContractActions />,
   "features/shifts/ItemMark.tsx": <Offers useChanges={() => { useItemMarks("p1", NIGHT); }} />,
   "features/plans/ManagePlanActions.tsx": <ManagePlanActions />,
   "features/plans/use-default-seat.ts": <PlanPage />,
@@ -156,7 +158,7 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "features/schedules/use-schedule-actions.ts": <SchedulesPage />,
   "features/settings/SettingsActions.tsx": <SettingsActions />,
   "features/shifts/AcceptItems.tsx": <AcceptItems projectId="p1" shift={NIGHT} />,
-  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} work={NOBODY} asking={false} onAsking={() => undefined} />,
+  "features/shifts/ArchiveShift.tsx": <ArchiveShift projectId="p1" shift={NIGHT} asking={false} onAsking={() => undefined} />,
   "features/shifts/PausedShift.tsx": <PausedShift projectId="p1" shift={NIGHT} />,
   "features/shifts/use-archiving.tsx": <ShiftsPanel projectId="p1" />,
   "features/shifts/StoppingShift.tsx": <StoppingShift projectId="p1" shift={NIGHT} />,
@@ -177,7 +179,7 @@ const SOURCES = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../**/*.test.{ts
 /** The files that offer a change, by their paths from the app's sources. */
 const offering = (): readonly string[] =>
   Object.entries(SOURCES)
-    .filter(([, source]) => source.includes("useAction(") && /ACTION_KINDS\.(?:write|destructive)\b/.test(source))
+    .filter(([, source]) => /\buse(?:List)?Action\(/.test(source) && /ACTION_KINDS\.(?:write|destructive)\b|\b(?:contract|team)Edits\(/.test(source))
     .map(([path]) => new URL(path, "file:///app/").pathname.slice(1));
 
 const CHANGING: readonly ActionKind[] = [ACTION_KINDS.write, ACTION_KINDS.destructive];

@@ -170,7 +170,17 @@
     "changeShiftItem": "シフトの項目を変える",
     "moveShiftItem": "シフトの項目を移動する",
     "removeShiftItem": "シフトから項目を削除する",
-    "takeShiftItem": "項目をシフトの外へ移す"
+    "takeShiftItem": "項目をシフトの外へ移す",
+    "setShiftGates": "シフトで実行するチェックを設定する",
+    "setShiftSection": "シフトの契約のセクションを書く",
+    "setShiftOpening": "シフトの契約の冒頭を書く",
+    "moveShiftSection": "シフトの契約のセクションを移動",
+    "removeShiftSection": "シフトの契約のセクションを削除",
+    "setShiftTeam": "シフトのコーディネーターとビルダーを選ぶ",
+    "setShiftRoles": "シフトの全項目の担当を選ぶ",
+    "setShiftAgent": "シフトのエージェントを 1 つ選ぶ",
+    "setShiftAtOnce": "シフトで同時に作業するビルダーの数を決める",
+    "setShiftCommits": "シフトのビルダーの作業を誰がコミットするか選ぶ"
   },
   "facts": {
     "trustFolder": "このプロジェクトのフォルダー",

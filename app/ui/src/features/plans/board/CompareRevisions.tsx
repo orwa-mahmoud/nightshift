@@ -1,12 +1,12 @@
 import type { Proposal } from "@contracts/board";
 import type { CouncilParticipant } from "@contracts/council";
 import { NAMESPACES } from "@core/constants";
-import { Group, Paper, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Group, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks, plainWords } from "@shared/markdown/parse";
-import surfaces from "@shared/ui/surfaces.module.css";
+import { Inset } from "@shared/ui/Inset";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { nameIn } from "../council/requests";
@@ -33,7 +33,7 @@ const RevisionColumn = ({ proposal, number, planRevision, participants }: Readon
         <Text size="xs" c="dimmed">{t("board.compare.noResponses")}</Text>
       ) : (
         responses.map((response, index) => (
-          <Paper key={`${response.participant}-${response.stage}-${String(index)}`} p="xs" radius="sm" className={surfaces.solid} data-testid="board-response" data-flag={positionOf(response)}>
+          <Inset key={`${response.participant}-${response.stage}-${String(index)}`} data-testid="board-response" data-flag={positionOf(response)}>
             <Group gap={6} justify="space-between" wrap="nowrap">
               <Text size="xs" fw={600}>
                 {t("board.compare.response", { participant: nameIn(participants, response.participant), stage: t(`board.stages.${response.stage}`) })}
@@ -43,7 +43,7 @@ const RevisionColumn = ({ proposal, number, planRevision, participants }: Readon
             <Text component="div" size="xs" style={{ overflowWrap: "anywhere" }}>
               <Blocks blocks={parseBlocks(response.text)} />
             </Text>
-          </Paper>
+          </Inset>
         ))
       )}
     </Stack>

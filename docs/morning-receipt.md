@@ -37,7 +37,7 @@ brackets.
    check is never described as a passed one, and the owner is credited with disabling a check only
    when a shift policy set `verificationLevel` to `none`. A shift that wrote no policy runs on the
    built-in floor: a `Gates:` line names the
-   commands the punch list's `## Gates` section asked for, `Verified:` reads
+   commands the punch list's gates asked for, `Verified:` reads
    `none — no shift policy was written`, and `Disabled by owner:` reads `none`. A present but
    unreadable or schema-failing policy is named as malformed on both the `Policy record:` line and
    `Verified:`.

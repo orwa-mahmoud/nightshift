@@ -57,7 +57,7 @@ every repository, and a verdict or a ballot names the commit it read in each.
 
 ## Checks and merges
 
-In the `## Gates` block, a line that opens with a repository's name holds that repository's own checks, in
+In a plan's `gates.md`, a line that opens with a repository's name holds that repository's own checks, in
 backticks. Any other line is shared:
 
 ```text

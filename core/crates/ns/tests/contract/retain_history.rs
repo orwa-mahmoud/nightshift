@@ -430,7 +430,7 @@ fn condensed_shifts_are_candidates_without_a_policy_and_only_the_approved_ones_g
     );
     assert_eq!(named(&f, &p["protected"]), ["archive/2024-03-01"]);
     let first = find(&f, &p["candidates"], "archive/2024-01-01");
-    assert_eq!(first["contents"].as_array().map(Vec::len), Some(5));
+    assert_eq!(first["contents"].as_array().map(Vec::len), Some(6));
     assert_eq!(preview(&f)["candidates"], serde_json::json!([]));
     let approved = approve(&f, &p, "archive/2024-01-01");
     let (_, err, code) = ns(&f, &["--condensed", "--apply", "--approve", &approved], &[]);
@@ -730,7 +730,7 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
     let done: Value = serde_json::from_str(&out).unwrap();
     let archive = done["export"]["archive"].as_str().unwrap().to_owned();
     assert_eq!(done["export"]["verified"], true);
-    assert_eq!(done["export"]["files"], 5);
+    assert_eq!(done["export"]["files"], 6);
     assert!(archive.ends_with(".tar.gz") && Path::new(&archive).is_file());
     let left: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
@@ -746,7 +746,7 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
     let (out, err, code) = ns(&clone, &["--restore", &archive, "--json"], &[]);
     assert_eq!(code, 0, "{err}");
     let restored: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(restored["restored"].as_array().unwrap().len(), 5);
+    assert_eq!(restored["restored"].as_array().unwrap().len(), 6);
     assert_eq!(
         crate::support::read_record(at(&clone, "archive/2024-01-01/punch-list.md")).unwrap(),
         DONE
@@ -755,7 +755,7 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
     let (out, _, code) = ns(&clone, &["--restore", &archive], &[]);
     assert_eq!(code, 0);
     assert!(
-        out.contains("restored 0 of 5") && out.contains("already there, unchanged"),
+        out.contains("restored 0 of 6") && out.contains("already there, unchanged"),
         "{out}"
     );
 }

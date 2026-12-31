@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { keepRoomHistory, promoteRecord, useRoom } from "./api";
+import { Folded } from "@shared/ui/Folded";
 import { WrappedPath } from "@shared/ui/listed";
 import { Part } from "@shared/ui/parts";
 import { SensitiveList } from "./SensitiveList";
@@ -36,11 +37,13 @@ const PromoteView = ({ answer, where }: Readonly<{ answer: PromoteAnswer; where:
         </Text>
       ) : (
         <Part title={t("room.dependencies")}>
-          {answer.dependencies.map((path) => (
-            <Group key={path} data-testid="room-dependency">
-              <WrappedPath path={where(path)} />
-            </Group>
-          ))}
+          <Folded items={answer.dependencies}>
+            {(path) => (
+              <Group key={path} data-testid="room-dependency">
+                <WrappedPath path={where(path)} />
+              </Group>
+            )}
+          </Folded>
         </Part>
       )}
       <SensitiveList testId="room-sensitive" paths={answer.sensitive} where={where} />

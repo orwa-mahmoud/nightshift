@@ -24,6 +24,7 @@ import { type TreeFilter, buildTree, entriesUnder, parentOf } from "./tree";
 import { FolderBody, type MoveEntry, type Sort, SORTS } from "./CatalogTree";
 import { CatalogTools } from "./CatalogTools";
 import { SearchResults } from "./SearchResults";
+import classes from "./catalogs.module.css";
 
 const NO_FILTER: TreeFilter = { text: "", sources: [], showHidden: false };
 
@@ -199,7 +200,9 @@ export const CatalogBrowser = ({ place, catalogs, name, onName, ownOnly = false,
         catalog !== undefined &&
         root !== null && (
           <Stack gap="lg" data-testid="catalog-tree" data-catalog={catalog.name}>
-            <YourFolders catalog={catalog.name} place={place} />
+            <div className={classes.folders}>
+              <YourFolders catalog={catalog.name} place={place} />
+            </div>
             <Problems problems={catalog.problems} onOpen={(key) => { openNow({ catalog: catalog.name, key }); }} />
             {root.entries.length === 0 && root.folders.length === 0 ? (
               <StateView state={nothingShown(catalog)} />

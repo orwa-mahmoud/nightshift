@@ -41,7 +41,7 @@ A conflict stays in the shift's worktree: settle it, commit, and run this again.
 repositories are still merged. The receipt then lists the commits by repository, with who built
 each and who committed it.
 
-Last come the checks of the `## Gates` block this item's changes call for, each with the folder to
+Last come the checks of the gates this item's changes call for, each with the folder to
 run it in: the shared ones, and a repository's own, on a line `- <repository>: ` with the command in
 backticks, only where something changed, conflicts settled there included. A line that names no
 repository of the workspace is refused. When one of the checks fails, --check-failed keeps that with

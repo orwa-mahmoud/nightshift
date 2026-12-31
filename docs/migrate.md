@@ -34,6 +34,7 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 | `archive/<group>/runs/<name>/` | a folder of its own in the archive for each shift |
 | a plan's file in `staging/plans/`, and its records | `plans/<name>/` |
 | `runs` and `workers` in `rules.json` | `shifts` and `agents` |
+| the `## Gates` and `## Shift` sections of a contract, for a waiting plan and a shift with work left | `gates.md` beside the contract, and `team` in its `rules.json` |
 
 - It refuses while a shift is armed, a watchman is alive or a lock is held.
 - Nothing is deleted, and nothing is overwritten apart from the lists of
@@ -42,6 +43,9 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
   with the lines it could not place. Two files with different content for one
   place are a conflict: the whole move waits, and both are named. The agent
   [keeps both](#what-the-migration-leaves).
+- A contract in the new shape keeps every line you wrote or changed. Only text that still reads exactly as a version
+  of Nightshift wrote it goes: the agent has those rules from its skill. The preview says for each plan and shift
+  what goes where. A finished or filed shift keeps the contract it was worked by.
 - Cut short, it is finished by running it again. Run once more, it says there is nothing to do.
 - A signed record is never written again, so `ns verify` says the same before and after.
 - Filed shifts that cannot be told apart stay as they were filed, and are named for the
@@ -165,7 +169,7 @@ the current one, and changes nothing.
 | `ns workers`, `--role helper` | `ns agents`, `--role builder` |
 | `ns attempts` | `ns competition` |
 | `--run <name>`, `NIGHTSHIFT_RUN` | `--shift <name>`, `NIGHTSHIFT_SHIFT` |
-| `Worker:`, `Helpers:`, `Attempts:`, `## Run` in a plan | `Builder:`, `Builders:`, `Candidates:`, `## Shift` |
+| `Worker:`, `Helpers:`, `Attempts:`, `## Run` in a plan | `Builder:`, `Builders:`, `Candidates:`, and the plan's settings |
 
 Plans with the old lines are still read. Scripts of your own and scheduled entries need the new names: Doctor
 reads the entries registered with launchd, cron, systemd or Task Scheduler, and names each one that no longer

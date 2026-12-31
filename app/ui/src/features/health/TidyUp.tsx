@@ -10,6 +10,7 @@ import { useProjectStorage } from "@shared/projects/use-project-storage";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconEraser, IconHistory, IconStack2, type TablerIcon } from "@tabler/icons-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCleanPreview } from "./api";
 import classes from "./health.module.css";
@@ -52,6 +53,14 @@ const PartCard = ({ part, active, freeable, onOpen }: Readonly<{ part: TidyPart;
 /** Everything that gives room back, on one screen: the whole figure, what each part frees, and the part that is open. */
 export const TidyUp = ({ projectId, archiving }: Readonly<{ projectId: string; archiving: Archiving }>) => {
   const [open, show] = useViewParam<TidyPart>(PART_PARAM, Object.values(PARTS));
+  /** The part just pressed, to bring in sight: where the cards stand under each other it opens below the window. */
+  const [pressed, setPressed] = useState<TidyPart | null>(null);
+  const opened = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pressed === null) return;
+    setPressed(null);
+    if (opened.current !== null && opened.current.getBoundingClientRect().top > window.innerHeight / 2) opened.current.scrollIntoView({ block: "start" });
+  }, [pressed]);
   const projectPath = projectById(useProjects().data, projectId)?.path ?? null;
   const storage = useProjectStorage(projectId);
   const inFolders = freeableIn(useShiftRooms(projectId), useGives(projectId));
@@ -67,12 +76,14 @@ export const TidyUp = ({ projectId, archiving }: Readonly<{ projectId: string; a
     <Stack gap="md">
       <StorageOverview projectId={projectId} freeable={all} />
       <div className={classes.parts}>
-        {Object.values(PARTS).map((part) => <PartCard key={part} part={part} active={part === open} freeable={freeable[part]} onOpen={() => { show(part); }} />)}
+        {Object.values(PARTS).map((part) => <PartCard key={part} part={part} active={part === open} freeable={freeable[part]} onOpen={() => { show(part); setPressed(part); }} />)}
       </div>
+      <div ref={opened}>
       {/* Each part loads at once and stays while another shows, so its actions stay reachable. */}
       <div hidden={open !== PARTS.folders}><ShiftFolders projectId={projectId} archiving={archiving} /></div>
       <div hidden={open !== PARTS.leftovers}><Maintenance projectId={projectId} /></div>
       <div hidden={open !== PARTS.history}><Retention projectId={projectId} where={(path) => pathInProject(projectPath, path)} /></div>
+      </div>
     </Stack>
   );
 };

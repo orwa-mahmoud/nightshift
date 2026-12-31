@@ -41,7 +41,7 @@ const CouncilParticipants = ({ councilId, children }: Readonly<{ councilId: stri
   );
 };
 
-/** The board itself: its stages, its proposals in the person's order, those apart from it, the order the plan would run in, and approval and launch. */
+/** The board itself: its stages, its proposals in the person's order, those apart from it and the order the plan would run in, with approval and launch first, where no proposal hides them. */
 const BoardView = ({ projectId, board, participants, change }: Readonly<{ projectId: string; board: BoardDetail; participants: readonly CouncilParticipant[]; change: BoardChanger }>) => {
   const plan = usePlan(projectId, board.planKey);
   const { t } = useTranslation(NAMESPACES.plans);
@@ -56,19 +56,23 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
   /** The proposals picked to combine that are still on the board, in the order they were picked. */
   const combining = picked.flatMap((id) => shown.find((proposal) => proposal.id === id) ?? []);
   const canCombine = shown.length > 1;
+  const lastPicked = shown.findLast((proposal) => combining.includes(proposal));
   return (
     <Stack gap="md" data-testid="board" data-revision={board.revision}>
       <Text size="xs" c="dimmed">
         {board.councilId === null ? t("board.alone") : t("board.withCouncil")}
       </Text>
+      <Divider label={t("board.launch.label")} labelPosition="left" />
+      <LaunchPanel projectId={projectId} board={board} change={change} choices={choices} />
       <Divider label={t("board.workflow.label")} labelPosition="left" />
       <WorkflowEditor stages={board.workflow} name={t("board.workflow.board")} onChange={(stages) => { if (!workflow.pending) void workflow.run(() => change({ op: "workflow", stages })); }} />
       <BoardProblem error={workflow.error} />
       <Divider label={t("board.proposals")} labelPosition="left" />
+      <AddProposal parts={parts} change={change} />
       {board.proposals.length === 0 && <StateView state={{ kind: "empty", message: t("board.empty") }} />}
       {shown.length > 0 && (
         <Stack gap="xs" data-testid="board-proposals">
-          {shown.map((proposal, index) => (
+          {shown.flatMap((proposal, index) => [
             <ProposalCard
               key={proposal.id}
               board={board}
@@ -79,12 +83,12 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
               earlier={shown[index - 1] ?? null}
               later={shown[index + 1] ?? null}
               {...(canCombine ? { selected: combining.includes(proposal), onSelect: (selected: boolean) => { setPicked(selected ? [...picked, proposal.id] : picked.filter((id) => id !== proposal.id)); } } : {})}
-            />
-          ))}
+            />,
+            // Under the last one ticked, so the form is beside what it combines; its key keeps what is typed as it moves.
+            ...(canCombine && proposal === lastPicked ? [<CombineForm key="combine" picked={combining} change={change} onDone={() => { setPicked([]); }} />] : []),
+          ])}
         </Stack>
       )}
-      {canCombine && combining.length > 0 && <CombineForm picked={combining} change={change} onDone={() => { setPicked([]); }} />}
-      <AddProposal parts={parts} change={change} />
       {apart.length > 0 && (
         <>
           <Divider label={t("board.apart")} labelPosition="left" />
@@ -97,8 +101,6 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
       )}
       <Divider label={t("board.sequence.label")} labelPosition="left" />
       <SequencePreview sequence={board.sequence} items={plan.data?.plan.items ?? []} planRevision={board.planRevision} change={change} />
-      <Divider label={t("board.launch.label")} labelPosition="left" />
-      <LaunchPanel projectId={projectId} board={board} change={change} choices={choices} />
     </Stack>
   );
 };

@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 3; version 5 is the current layout\n  move      runs/night -> shifts/night\n  prune     runs/ (left empty by the moves above)\n  split     shifts/night/punch-list.md -> shifts/night/contract.md\n              shifts/night/README.md\n  marker    state-version 3 -> 5\nPreview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten, apart from each punch-list.md, which goes once its new files hold every line of it.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 3; version 5 is the current layout\n  move      runs/night -> shifts/night\n  prune     runs/ (left empty by the moves above)\n  split     shifts/night/punch-list.md -> shifts/night/contract.md\n              shifts/night/README.md\n  contract  shifts/night/contract.md: gates.md says that there are no gates\n  marker    state-version 3 -> 5\nPreview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten, apart from each punch-list.md, which goes once its new files hold every line of it, and each contract, which keeps every word you wrote and leaves out Nightshift's own.\n"
   },
   "stderr": {
     "text": ""

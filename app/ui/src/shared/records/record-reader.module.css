@@ -119,6 +119,11 @@
     bottom: 16px;
     transform: none;
   }
+
+  /* Clear of the buttons a record holds in view at the window's end. */
+  .step:has(~ * [data-testid="dialog-footer"]) {
+    bottom: 104px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

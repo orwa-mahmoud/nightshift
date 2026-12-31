@@ -7,6 +7,7 @@ use crate::system::process::Run as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
+use nightshift_domain::own_parts::GATES_FILE;
 use serde_json::Value;
 
 use crate::project::site::Site;
@@ -22,8 +23,9 @@ const STAGES: [&str; 7] = [
 ];
 
 /// The owner's own state files a transaction may never touch.
-const OWNER_FILES: [&str; 8] = [
+const OWNER_FILES: [&str; 9] = [
     CONTRACT_FILE,
+    GATES_FILE,
     ONE_FILE_LIST,
     "parking-lot.md",
     "drafting-table.md",

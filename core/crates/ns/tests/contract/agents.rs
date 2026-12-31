@@ -278,7 +278,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
             "none",
         ],
     );
-    let (_, code) = run(
+    let (said, code) = run(
         "agents",
         &[
             "--plan",
@@ -291,7 +291,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
             "",
         ],
     );
-    assert_eq!(code, 0);
+    assert_eq!(code, 0, "{said}");
     assert_eq!(
         crate::support::read_record(&file)
             .expect("the plan")

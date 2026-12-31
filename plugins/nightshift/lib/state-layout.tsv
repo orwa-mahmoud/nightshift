@@ -21,8 +21,10 @@
 # agents; the core reads those rows only to name the migration. Everything else is shared by every
 # shift.
 #
-# Layout 5 keeps a plan and a shift's list in files of its own: `contract.md` holds the rules, the
-# settings and the gates, and `items/` one file for each item. Layout 4 kept both in `punch-list.md`.
+# Layout 5 keeps a plan and a shift's list in files of its own: `contract.md` holds the person's
+# rules, `gates.md` the gates, `rules.json` who works it with its other settings, and `items/` one
+# file for each item. Layout 4 kept it all in `punch-list.md`. A list with no `gates.md` and no `team`
+# in its rules has its gates and who works it in `contract.md`.
 #
 # An optional fifth column, `parent`, marks a per-shift key an item's agent reads from the shift it
 # works for: an agent whose `agent` record names a parent resolves that key inside the parent's
@@ -36,6 +38,7 @@ punch-list	3	runs/*/punch-list.md	file	parent
 punch-list	4	shifts/*/punch-list.md	file	parent
 punch-list	5	shifts/*/contract.md	file	parent
 shift-items	5	shifts/*/items	dir	parent
+shift-gates	5	shifts/*/gates.md	file	parent
 rules	0	rules.json	file
 state-version	0	state-version	file
 migration-moves	4	.migration-moves	file
@@ -268,6 +271,7 @@ clock-out-reminder	0	.clock-out-reminder	file
 clock-out-reminder	2	run/.clock-out-reminder	file
 clock-out-reminder	3	runs/*/run/.clock-out-reminder	file
 clock-out-reminder	4	shifts/*/runtime/.clock-out-reminder	file
+contract-history	4	shifts/*/runtime/contract-history.jsonl	file
 context-reset	0	.context-reset	file
 context-reset	2	run/.context-reset	file
 context-reset	3	runs/*/run/.context-reset	file
@@ -303,13 +307,14 @@ plans	4	plans	dir
 plan-list	4	plans/*/punch-list.md	file
 plan-list	5	plans/*/contract.md	file
 plan-items	5	plans/*/items	dir
+plan-gates	5	plans/*/gates.md	file
 plan-page	5	plans/*/README.md	file
 plan-history	4	plans/*/plan-record.md	file
 plan-discussion	4	plans/*/discussion.md	file
 plan-threads	4	plans/*/decisions	dir
 plan-identity	4	plans/*/.plan-id	file
-# The plan's own rules: the catalog entries it started from and the settings it chose for its
-# shift. Start moves it with the folder, and it is the shift's own rules file from then on.
+# The plan's own rules: the catalog entries it started from, who works it and the settings it chose
+# for its shift. Start moves it with the folder, and it is the shift's own rules file from then on.
 plan-rules	4	plans/*/rules.json	file
 # The profile the plan was made from, copied whole. Start moves it with the folder.
 plan-profile	5	plans/*/profile.md	file

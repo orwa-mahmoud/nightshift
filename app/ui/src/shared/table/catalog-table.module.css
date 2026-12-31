@@ -7,18 +7,16 @@
   background: transparent;
   border: none;
   box-shadow: none;
-  padding: 0;
+  /* Its cards stand level with what is above them; a panel brings its own room round a table. */
+  padding: 0 !important;
 }
 
 .root :global([data-adapttable-part="toolbar"]) {
   display: none;
 }
 
-/* The table and its title stand on one panel, which brings the room round them. */
-.panel .root { padding: 0 !important; }
-
-/* In a section of a page the table stands on the section's own panel. */
-[data-panel] .panel {
+/* In a section of a page or in a window the table stands on what it is in. */
+:is([data-panel], [role="dialog"]) .panel {
   padding: 0;
   background: none;
   border: none;
@@ -40,6 +38,10 @@
 
 /* A name on two lines leaves the mark beside it its whole size. */
 .root :global([data-adapttable-part="table"] thead th button) { text-align: start; }
+
+/* A column's name and a short state break between words only, so a Chinese or Japanese word stays whole. */
+.root :global([data-adapttable-part="table"] thead th),
+.root :global([data-adapttable-part="table"] tbody td [data-short]) { word-break: keep-all; }
 .root :global([data-adapttable-part="table"] thead th button svg) { flex: none; }
 
 .root :global([data-adapttable-part="table"] tbody tr:last-child td) {
@@ -85,6 +87,20 @@
   background: var(--surface-card);
   border: var(--surface-border);
   box-shadow: var(--surface-shadow);
+}
+
+/* In a window each is a row of what the window holds, under a line: a card is never drawn inside another. */
+[role="dialog"] :is(.card, .root [data-adapttable-part="card"]) {
+  border: 0;
+  border-block-start: 1px solid var(--mantine-color-default-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+}
+
+[role="dialog"] .cardBody {
+  padding: var(--mantine-spacing-sm) 0;
 }
 
 /* The card's own content fills it edge to edge, so a press anywhere on the card lands on it. */

@@ -1,17 +1,20 @@
 //! `ns plan-settings`: how a waiting plan's shift works (its questions, checks, length, profile, and
-//! whether its work is committed and pushed), kept in the plan's own rules beside it and never in its
-//! text, as the app's plan page keeps them.
+//! whether its work is committed and pushed) and who works it, kept in the plan's own rules beside it and
+//! never in its text, as the app's plan page keeps them.
 
+use crate::crew::cast;
 use crate::planning::plan_choice;
 use crate::planning::plans;
 use crate::project::site::Site;
 use crate::project::workspace::workspace_root;
 use crate::system::lock::SHORT_WAIT;
-use nightshift_domain::plan_edit;
+use nightshift_domain::plan_edit::{self, Edit, Refused};
 use nightshift_domain::shift_choices::{
     bugs_said, bugs_words, commit_said, commit_words, length_hours, length_words, push_said,
     push_words, Checks, Choices, Questions, Setting,
 };
+use nightshift_domain::team;
+use nightshift_domain::worker_choice::name_ok;
 
 const USAGE: &str = include_str!("../../usage/plan-settings.txt");
 
@@ -28,6 +31,8 @@ struct Asked {
     project: String,
     plan: String,
     said: Vec<(Setting, String)>,
+    /// The lines about who works it, each with its words.
+    team: Vec<(&'static str, String)>,
     /// The profile the plan takes, or `project` to follow the project's.
     profile: Option<String>,
 }
@@ -37,6 +42,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         project: String::new(),
         plan: String::new(),
         said: Vec::new(),
+        team: Vec::new(),
         profile: None,
     };
     let mut i = 0;
@@ -47,7 +53,11 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             return Err(1);
         }
         let setting = arg.strip_prefix("--").and_then(Setting::parse);
-        if !matches!(arg, "--project" | "--plan" | "--profile") && setting.is_none() {
+        let line = arg.strip_prefix("--").and_then(team::line_named);
+        if !matches!(arg, "--project" | "--plan" | "--profile")
+            && setting.is_none()
+            && line.is_none()
+        {
             return Err(fail(&format!("unknown argument: {arg}"), 1));
         }
         let Some(value) = args.get(i + 1) else {
@@ -60,6 +70,8 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             (_, setting) => {
                 if let Some(setting) = setting {
                     asked.said.push((setting, value.trim().to_owned()));
+                } else if let Some(line) = line {
+                    asked.team.push((line, value.trim().to_owned()));
                 }
             }
         }
@@ -134,6 +146,46 @@ fn rewritten(
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 
+/// The edits the lines about who works the plan ask for.
+fn team_edits(site: &Site, lines: &[(&'static str, String)]) -> Result<Vec<Edit>, String> {
+    let known = |name: &str| cast::known(site, name);
+    lines
+        .iter()
+        .map(|(line, words)| {
+            let words = if words.eq_ignore_ascii_case(PROJECT) {
+                ""
+            } else {
+                words
+            };
+            team::line_edit(line, words, &known, &name_ok)
+                .map_err(|why| format!("{line} cannot be {words:?}: {why}"))
+        })
+        .collect()
+}
+
+/// Has the list at `list` say who works it as `edits` do.
+fn keep_team(site: &Site, list: &std::path::Path, edits: &[Edit]) -> Result<(), String> {
+    rewritten(site, list, |text| {
+        edits.iter().try_fold(text.to_owned(), |text, edit| {
+            plan_edit::apply(&text, edit).map_err(|why| match why {
+                Refused::Invalid(why) => why,
+                Refused::NoItem => format!("{} did not take the line", list.display()),
+            })
+        })
+    })
+}
+
+/// The lines the list at `list` has about who works it.
+fn report_team(list: &std::path::Path) -> Result<(), String> {
+    let text = crate::shift::punch_file::read(list)
+        .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
+    let (_, own) = nightshift_domain::own_parts::taken_apart(&text);
+    for (name, words) in own.team {
+        println!("{name}: {words}");
+    }
+    Ok(())
+}
+
 /// One line a setting: the plan's own words, or that the project's answer for it; then the
 /// profile.
 fn report(kept: &Choices, profile: Option<&str>) {
@@ -174,6 +226,26 @@ fn keep(
     Ok(())
 }
 
+/// Who works a shift that runs or is paused changes as a plan's does; its settings have verbs of their
+/// own. `why` is why no waiting plan has the name.
+fn of_shift(site: &Site, asked: &Asked, edits: &[Edit], why: &str) -> u8 {
+    let list = super::plan_item::started_run(site, asked.plan.trim())
+        .and_then(|shift| site.for_shift(&shift).path("punch-list"));
+    match list {
+        Some(list) if asked.said.is_empty() && asked.profile.is_none() => {
+            keep_team(site, &list, edits)
+                .and_then(|()| report_team(&list))
+                .map_or_else(|why| fail(&why, 2), |()| 0)
+        }
+        _ => fail(
+            &format!(
+                "{why}. The settings of a shift at work change with ns set-rule and ns extend"
+            ),
+            2,
+        ),
+    }
+}
+
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
         Ok(asked) => asked,
@@ -187,25 +259,25 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site.of_project(),
         Err(e) => return fail(&format!("{e}"), 1),
     };
+    let edits = match team_edits(&site, &asked.team) {
+        Ok(edits) => edits,
+        Err(why) => return fail(&why, 1),
+    };
     let plan = match plans::named(&site, asked.plan.trim()) {
         Ok(plan) => plan,
-        Err(why) => {
-            return fail(
-                &format!("{why}. A shift at work changes with ns set-rule and ns extend"),
-                2,
-            )
-        }
+        Err(why) => return of_shift(&site, &asked, &edits, &why),
     };
     let (set, off) = match choices(&asked.said) {
         Ok(found) => found,
         Err(why) => return fail(&why, 1),
     };
     let kept = keep(&site, &plan, &asked, (&set, &off))
+        .and_then(|()| keep_team(&site, &plan.list(&site), &edits))
         .and_then(|()| plan_choice::settings(&site, &plan.key));
     match kept {
         Ok(kept) => {
             report(&kept, plan_choice::profile(&site, &plan.key).as_deref());
-            0
+            report_team(&plan.list(&site)).map_or_else(|why| fail(&why, 2), |()| 0)
         }
         Err(why) => fail(&why, 2),
     }

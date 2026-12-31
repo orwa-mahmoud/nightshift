@@ -187,7 +187,7 @@ with no second round.
 | Shift worktree | no | a shift composed in a conversation also works in its own git worktree and branch, as one started from a plan always does, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
 | Remove merged worktrees | yes | a Builder's worktree is deleted whole once its item is ticked and its work reviewed, merged and checked, and the shift's own at Archive; agents are told so and keep what must stay in the shift's `keep/` folder. Branches, commits, receipts and votes stay, and changes nobody committed are put to the Coordinator first |
 | Site inspection | hourly | the heavier batch (coverage, dead code, Sonar) every N items or H hours; only when gates were accepted or edited |
-| Verification profile | `fast` | `fast`, `balanced`, `strict`, or `custom`: when the `## Gates` commands run |
+| Verification profile | `fast` | `fast`, `balanced`, `strict`, or `custom`: when the gates run |
 | Typical hours | none | the hours a composed shift gets when the owner names none |
 | Execution | `run-direct` | a composed shift starts at once; `review-first` shows it for approval first |
 | Tooling policy | `auto-add` | `auto-add` adds standard development tools the project selects; `review-missing` or `existing-tools` hold back |
@@ -218,8 +218,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 
 - the state move of section 1, when there is one: the `ns migrate-state` preview, applied only after an
   explicit yes;
-- keys this version added to the rules template that the owner's file lacks (section 5);
-- a contract restore, when the owner's punch-list contract differs from the shipped one (section 5).
+- keys this version added to the rules template that the owner's file lacks (section 5).
 
 ## 4. Applying the answers
 
@@ -236,7 +235,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  command (or the owner's), and `shift.copyIn` to question 4's answer, in `$NS/rules.json`.
 - **Remove merged worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in
  `$NS/rules.json`.
-- **Gates** — each plan and Hunt fill their own `## Gates` block from the gates catalog, so commands
+- **Gates** — each plan and Hunt fill their own `gates.md` from the gates catalog, so commands
  accepted as proposed need no file. Save edited ones, or an interval other than hourly, as a stack of that
  key ("Adding a stack" in the catalog), for whom the owner said: `ns catalog save --catalog gates --key <key>
  --from <file> --for me` for all their projects, `--for team` for this project alone. A shift
@@ -244,7 +243,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  several repositories, a check of one of them is a line `- <repository>: ` with its command in backticks,
  and runs when an item changed that repository. On none, write nothing.
  The owner may edit the block anytime, and run Setup again to re-detect after a
- stack change. The contract's immutability binds the agent, not the owner.
+ stack change.
 - **Verification profile, hours, execution, tooling** — persist with
  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set --verificationProfile <name> --hours <n|null> --toolingPolicy <name> --execution review-first|run-direct`.
  It writes the `shift` block of `$NS/rules.json` — the one file the owner edits — and
@@ -254,7 +253,7 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  (`recovery.launchScope`, `elevation.<category>.policy`, `receipts.evidence.check`,
  `receipts.evidence.unavailable`, `receipts.evidence.review`) into `$NS/rules.json`, keeping every
  other value byte for byte.
-- **State move, template keys, contract** — apply each only on the owner's explicit yes,
+- **State move, template keys** — apply each only on the owner's explicit yes,
  as section 1 and section 5 describe.
 
 ## 5. Permissions — configured by the owner
@@ -298,7 +297,7 @@ screen: the file is the one copy.
 
 **On a site that already has its rules file,** read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to
-offer the keys this version added and the template's contract. A value or wording
+offer the keys this version added. A value or wording
 the owner already has is never touched, and nothing is applied without an explicit yes.
 
 ## 7. Summarize

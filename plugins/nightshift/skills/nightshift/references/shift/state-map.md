@@ -3,7 +3,8 @@
 What each file under `.nightshift/` holds, who writes it, and where it goes. `ns path <key>` prints where
 one is, and `ns path --list` names every key.
 
-- `shifts/<shift>/contract.md` and `shifts/<shift>/items/` → the punch list: owner-approved work active in this shift.
+- `shifts/<shift>/contract.md`, `shifts/<shift>/gates.md` and `shifts/<shift>/items/` → the punch list:
+  owner-approved work active in this shift.
 - `staging/drafts/<slug>-<id>.md` → one draft or idea: known work for a later shift.
 - `staging/drafting-table.md` → the table of the drafts and ideas still open.
 - `shifts/<shift>/inbox/parking-lot.md` → unresolved owner decisions, as a table of the decision files, plus the default chosen so work continues.
@@ -25,12 +26,13 @@ A plan gets its folder at its first planning session, `plans/<key>/`. Start move
 otherwise. Inside a shift's folder:
 
 - `README.md`, the shift's home page, which links everything below in order;
-- `contract.md` and `items/`, the punch list: what binds the shift, and one file for each item;
+- `contract.md`, `gates.md` and `items/`, the punch list: what binds the shift, the checks it must pass, and
+  one file for each item;
 - what the plan brought: `plan-record.md`, `discussion.md`, `decisions/`, `.plan-id`;
 - `receipts/` — what it delivered; `inbox/` — what waits for the owner;
 - `agents/<role>-<item>/` — the record and output of each Builder, Reviewer and Judge;
 - `runtime/` — the runtime's own files: markers, lease, policy snapshot, usage, ledger, shift log;
-- `rules.json` — rules that hold for this shift alone, when it has any.
+- `rules.json` — rules that hold for this shift alone, and who works it, when it has any.
 - `profile.md` — the profile the plan was made from, copied whole; a later change to that catalog entry does not reach it.
 
 A file of one shift is found through `NIGHTSHIFT_SHIFT`, or is that of the only shift there is. What the
@@ -53,7 +55,8 @@ order, the deadline, the policy and the other markers below.
 
 | File | Written by | What to know |
 |---|---|---|
-| `shifts/<shift>/contract.md` | The owner; the agent through Plan, Start, Hunt or Quality | The contract, the shift's settings in words and the gates. While armed, it changes only when the owner asks |
+| `shifts/<shift>/contract.md` | The owner; the agent through Plan, Start, Hunt or Quality | The person's own rules for the work, as free text: no heading in it changes what Nightshift does. While armed, it changes only when the owner asks |
+| `shifts/<shift>/gates.md` | The same | The checks the work must pass, as free text: a command in backticks, `- <repository>: ` before one repository's, or plain words |
 | `shifts/<shift>/items/<NN>-<title>-<id>.md` | The same, and the agent to tick | One item: its title, its box, and all it says. The number is its place; the runtime adds the id, which never changes. `ns pages` puts names and links in order after an edit by hand |
 | `shifts/<shift>/README.md` | Rebuilt, from the files beside it | Home: the contract, then every item in order with its state and its receipt. A waiting plan has the same page |
 | `plans/<key>/` | The planning conversation, each item on the owner's yes; `ns plan-new` makes it | `discussion.md` is the plan's notebook and `decisions/<thread>.md` one open question each. A topic closes with ` · captured: contract.md` or ` · dropped: <why>` |
@@ -139,5 +142,6 @@ None is edited by hand, and those of a filed shift go with the filing.
 | `shifts/<shift>/runtime/.ended` | When the shift ended, and the archive folder claimed for it |
 | `shifts/<shift>/runtime/.pending-filing` | `archive.automatic` is on and this finished shift waits to be filed |
 | `shifts/<shift>/runtime/.list-start` | The punch list as it stood at the start. Written once; Archive files it with the shift. The page uses it to mark an item added after the start |
+| `shifts/<shift>/runtime/contract-history.jsonl` | The contract and the gates as the shift began with them, and after each change, with who made it and when. The runtime writes it; Archive files it with the shift |
 | `runtime/plan-room` | The open plan rooms, three lines for each planning conversation. Only the owner closes one |
 | Other names beginning with a dot in `runtime/` | Locks, counters and notices the runtime clears itself |

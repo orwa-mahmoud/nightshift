@@ -9,6 +9,8 @@ use serde_json::{json, Map, Value};
 
 use crate::crew::cast;
 use crate::planning::plan_choice;
+use crate::planning::plan_warnings;
+use crate::project::site::Site;
 use crate::rules::rules_loader;
 use nightshift_domain::agent_edit::{self, Line};
 use nightshift_domain::ask::{Mode, OnTimeout};
@@ -20,6 +22,7 @@ use nightshift_domain::competition_edit::Change as CompetitionChange;
 use nightshift_domain::evidence::{self, Shows};
 use nightshift_domain::fits::ITEM;
 use nightshift_domain::judging::Strategy;
+use nightshift_domain::own_parts;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
@@ -36,7 +39,7 @@ use super::plans::{self, PlansError};
 use super::verbs;
 
 /// The site of the waiting plan `key`, whose own rules name its helpers.
-fn of_plan(project: &Path, key: &str) -> Result<crate::project::site::Site, PlansError> {
+fn of_plan(project: &Path, key: &str) -> Result<Site, PlansError> {
     let site = site(project)?;
     let waiting = crate::planning::plans::named(&site, key).map_err(|_| PlansError::NotFound)?;
     Ok(site.for_waiting(&waiting.key, &waiting.dir))
@@ -234,7 +237,7 @@ pub(crate) fn catalog_parts(
 }
 
 /// That the catalog `name` holds `key`.
-fn hold_key(site: &crate::project::site::Site, name: &str, key: &str) -> Result<(), PlansError> {
+fn hold_key(site: &Site, name: &str, key: &str) -> Result<(), PlansError> {
     if crate::rules::catalog::entry_in_force(site, name, key).is_some() {
         return Ok(());
     }
@@ -464,8 +467,7 @@ fn agent_line(f: &Map<String, Value>, plan: &Plan) -> Result<Line, PlansError> {
 /// another one was added or taken out meanwhile, is found where it is now; one that says something
 /// else by now is refused with what it says.
 fn still_there(
-    project: &Path,
-    key: &str,
+    whose: &Site,
     f: &Map<String, Value>,
     line: Line,
     now: &str,
@@ -473,8 +475,7 @@ fn still_there(
     let Some(was) = f.get("was") else {
         return Ok(line);
     };
-    let site = of_plan(project, key)?;
-    let known = |name: &str| cast::known(&site, name);
+    let known = |name: &str| cast::known(whose, name);
     let takes_over = matches!(
         line,
         Line::Entry {
@@ -523,12 +524,12 @@ fn still_there(
 
 /// The edit that writes one agent of the plan, as the request says it.
 fn agent_edit_of(
-    project: &Path,
+    whose: &Site,
     f: &Map<String, Value>,
     plan: &Plan,
     now: &str,
 ) -> Result<Edit, PlansError> {
-    let line = still_there(project, &plan.key, f, agent_line(f, plan)?, now)?;
+    let line = still_there(whose, f, agent_line(f, plan)?, now)?;
     let none = super::contract::value("REVIEW_CHOICES", "none");
     let is_review = matches!(
         line,
@@ -595,14 +596,14 @@ fn repositories_edit(
 
 /// The edit `op` about who works the plan and who commits.
 fn who_edit(
-    project: &Path,
+    whose: &Site,
     f: &Map<String, Value>,
     plan: &Plan,
     now: &str,
     op: &str,
 ) -> Result<Edit, PlansError> {
     Ok(match op {
-        "agent" => agent_edit_of(project, f, plan, now)?,
+        "agent" => agent_edit_of(whose, f, plan, now)?,
         "commits" => {
             let to = match text(f, "commits")? {
                 None => None,
@@ -636,7 +637,7 @@ fn section_edit(
     now: &str,
 ) -> Result<(Edit, Option<String>), PlansError> {
     let heading = needed(f, "heading")?;
-    let part = plan_edit::section_text(now, &heading);
+    let part = plan_edit::words_text(now, &heading);
     let edit = match op {
         "move-section" => Edit::MoveSection {
             heading,
@@ -657,8 +658,10 @@ fn section_edit(
 }
 
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
-fn asked(
+/// `whose` is the waiting plan or the shift the list is of, whose own rules name its helpers.
+pub(super) fn asked(
     project: &Path,
+    whose: &Site,
     f: &Map<String, Value>,
     plan: &Plan,
     now: &str,
@@ -705,11 +708,13 @@ fn asked(
             (Edit::Remove { id }, part)
         }
         "gates" => {
-            let commands = texts(f, "commands")?;
-            (
-                Edit::Gates { commands },
-                plan_edit::section_text(now, plan_edit::GATES),
-            )
+            let edit = match text(f, "text")? {
+                Some(text) => Edit::GatesText { text },
+                None => Edit::Gates {
+                    commands: texts(f, "commands")?,
+                },
+            };
+            (edit, Some(own_parts::gates_of(now)))
         }
         "opening" => (
             Edit::Opening {
@@ -735,7 +740,7 @@ fn asked(
             let now = found.and_then(|i| i.competition.as_ref());
             (competition_edit(f, id, now)?, part)
         }
-        op => (who_edit(project, f, plan, now, op)?, None),
+        op => (who_edit(whose, f, plan, now, op)?, None),
     })
 }
 
@@ -743,9 +748,7 @@ fn asked(
 /// rules beside it, or the lines a plan written earlier says it in), the project's rules or the
 /// default every shift starts with.
 fn shift_json(project: &Path, key: &str, text: &str) -> Value {
-    let site = crate::project::site::Site::open(project, None)
-        .ok()
-        .map(|site| site.of_project());
+    let site = Site::open(project, None).ok().map(|site| site.of_project());
     let kept = site.as_ref().and_then(|site| {
         let folder = crate::planning::plans::find(site, key)?;
         plan_choice::settings(site, &folder.key)
@@ -828,7 +831,7 @@ fn switch_json(mine: Option<bool>, project: Option<&str>, built_in: bool) -> Val
 /// Refuses an edit made from words that have changed since: `part` is how they read now, `None`
 /// while the plan has none, and `read_at` the revision the edit was made from, when it names one. An
 /// empty revision is that of a part the plan did not have.
-fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
+pub(super) fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansError> {
     let now = part.as_deref().map_or_default(revision);
     match read_at {
         Some(read_at) if read_at != now => Err(PlansError::Changed(part.unwrap_or_default())),
@@ -837,7 +840,7 @@ fn unchanged(read_at: Option<String>, part: Option<String>) -> Result<(), PlansE
 }
 
 /// The id of the one item an edit is about.
-fn item_of(edit: Edit) -> Option<String> {
+pub(super) fn item_of(edit: &Edit) -> Option<String> {
     match edit {
         Edit::Add { id, .. }
         | Edit::Change { id, .. }
@@ -846,6 +849,7 @@ fn item_of(edit: Edit) -> Option<String> {
         | Edit::Repositories { id, .. }
         | Edit::Competition { id, .. }
         | Edit::NoCompetition { id }
+        | Edit::Remove { id }
         | Edit::Agent {
             line: Line::Candidate { item: id, .. } | Line::Judge { item: id, .. },
             ..
@@ -853,13 +857,13 @@ fn item_of(edit: Edit) -> Option<String> {
         | Edit::Agent {
             line: Line::Role { item: Some(id), .. } | Line::Entry { item: Some(id), .. },
             ..
-        } => Some(id),
+        } => Some(id.clone()),
         _ => None,
     }
 }
 
 /// Refuses words nobody can read that are not in the plan already: they are only ever kept.
-fn only_words_there(v: &Value, now: &str) -> Result<(), PlansError> {
+pub(super) fn only_words_there(v: &Value, now: &str) -> Result<(), PlansError> {
     match v {
         Value::Object(f) => {
             if let Some(words) = f.get("unread").and_then(|u| u["words"].as_str()) {
@@ -933,15 +937,16 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
     if f.get("op").and_then(Value::as_str) == Some("shift") {
         keep_shift(project, key, &shift_choices(f)?)?;
     }
+    let whose = of_plan(project, key)?;
     for _ in 0..TRIES {
         // An item still without an id gets one the way Start gives it, so it can be named.
         let plan = plans::assign_ids(project, key)?;
         let now = read(project, key)?;
-        let (edit, part) = asked(project, f, &plan, &now.text)?;
+        let (edit, part) = asked(project, &whose, f, &plan, &now.text)?;
         unchanged(text(f, "revision")?, part)?;
         only_words_there(body, &now.text)?;
         let next = plan_edit::apply(&now.text, &edit).map_err(refusal)?;
-        let item = item_of(edit);
+        let item = item_of(&edit).filter(|_| !matches!(edit, Edit::Remove { .. }));
         if next != now.text {
             super::plugin::found().map_err(PlansError::NoCopy)?;
             match NsPlans
@@ -962,10 +967,12 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
     )))
 }
 
-/// What a plan's text lacks, as the contract's `PlanLack` shapes each.
-#[must_use]
-pub fn lacks_json(text: &str) -> Value {
-    plan_edit::lacks(text)
+/// What the text of a plan of `project` lacks and is said, as the contract's `PlanLack` shapes each.
+///
+/// # Errors
+/// The layout table cannot be read.
+pub fn lacks_json(project: &Path, text: &str) -> Result<Value, PlansError> {
+    Ok(plan_warnings::said(&site(project)?, text)
         .iter()
         .map(|lack| match lack {
             Lack::Evidence(items) => json!({ "kind": "evidence", "items": items }),
@@ -977,13 +984,14 @@ pub fn lacks_json(text: &str) -> Value {
                 json!({ "kind": "later", "items": [place], "waitsFor": waits_for })
             }
         })
-        .collect()
+        .collect())
 }
 
-/// Who works the plan's shift and who commits what Builders make, each line as written.
-fn team_json(project: &Path, key: &str, text: &str) -> Result<Value, PlansError> {
-    let site = of_plan(project, key)?;
-    let known = |name: &str| cast::known(&site, name);
+/// Who works the shift of the list `text` and who commits what Builders make, each line as written.
+/// `whose` is the waiting plan or the shift it is of.
+#[must_use]
+pub fn team_json(whose: &Site, text: &str) -> Value {
+    let known = |name: &str| cast::known(whose, name);
     let commits = Commits::said(text);
     let source = if commits.is_some() {
         "plan"
@@ -992,15 +1000,41 @@ fn team_json(project: &Path, key: &str, text: &str) -> Result<Value, PlansError>
     };
     let mut out = team::as_written(text, &known, &name_ok);
     out["commits"] = json!({ "value": commits.unwrap_or_default().key(), "source": source });
-    Ok(out)
+    out
+}
+
+/// The contract and the gates of a list, each part with what it is at.
+pub struct Words {
+    /// The text above the contract's first section.
+    pub opening: Value,
+    /// The contract's sections.
+    pub sections: Value,
+    /// The gates as they are written.
+    pub gates: Value,
+}
+
+impl Words {
+    #[must_use]
+    pub fn of(list: &str) -> Self {
+        let part = |heading: &str, text: &str| json!({ "heading": heading, "text": text, "revision": revision(text) });
+        Self {
+            opening: part("", &plan_edit::opening_text(list)),
+            sections: plan_edit::section_names(list)
+                .into_iter()
+                .map(|heading| {
+                    let words = plan_edit::words_text(list, &heading).unwrap_or_default();
+                    part(&heading, &words)
+                })
+                .collect(),
+            gates: part("", &own_parts::gates_of(list)),
+        }
+    }
 }
 
 /// What a plan's page shows beyond the plan's own fields.
 pub struct Extras {
-    /// The text above the contract's first section, with what it is at.
-    pub opening: Value,
-    /// The contract's sections, with what each is at.
-    pub sections: Value,
+    /// The contract and the gates.
+    pub words: Words,
     pub lacks: Value,
     /// How its shift would work.
     pub shift: Value,
@@ -1018,25 +1052,11 @@ pub struct Extras {
 /// The plan cannot be read.
 pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     let now = read(project, key)?;
-    let opening = plan_edit::opening_text(&now.text);
-    let sections: Value = plan_edit::section_names(&now.text)
-        .into_iter()
-        .map(|heading| {
-            let part = plan_edit::section_text(&now.text, &heading).unwrap_or_default();
-            json!({
-                "heading": heading,
-                "text": part,
-                "revision": revision(&part),
-                "reads": plan_edit::reads_by_shift(&heading),
-            })
-        })
-        .collect();
     Ok(Extras {
-        opening: json!({ "heading": "", "text": opening, "revision": revision(&opening) }),
-        sections,
-        lacks: lacks_json(&now.text),
+        words: Words::of(&now.text),
+        lacks: lacks_json(project, &now.text)?,
         shift: shift_json(project, key, &now.text),
-        team: team_json(project, key, &now.text)?,
+        team: team_json(&of_plan(project, key)?, &now.text),
         item_fields: item_fields(project, key)?,
         text: now.text,
     })

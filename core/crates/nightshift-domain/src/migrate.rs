@@ -58,6 +58,9 @@ pub enum Record {
     /// A list kept in one file, `(file, new files)`, written as a contract and a file for each item. It
     /// goes once every line of it is in them.
     Split(String, Vec<String>),
+    /// A contract of an earlier version, `(file, what it comes to)`, left with only the person's words:
+    /// its gates and who works it go to files of their own, and Nightshift's own text goes.
+    Contract(String, String),
     /// One line of a file written again, `(file, old line, new line)`: a Git ignore line, a field of
     /// an agent's record or a row of a competition's record that names an old path or role.
     Line(String, String, String),
@@ -113,6 +116,7 @@ impl Record {
                 parts.extend(files.iter().map(String::as_str));
                 f(&parts)
             }
+            Self::Contract(a, b) => f(&["contract", a, b]),
             Self::Line(a, b, c) => f(&["line", a, b, c]),
             Self::Prune(a) => f(&["prune", a]),
             Self::Schema(a, b, c) => f(&["schema", a, b, c]),
@@ -196,6 +200,7 @@ fn line(r: &Record) -> Option<String> {
             let gap = "\n              ";
             format!("split     {a} -> {}", files.join(gap))
         }
+        Record::Contract(a, b) => format!("contract  {a}: {b}"),
         Record::Line(a, b, c) => format!("line      {a}: {b} -> {c}"),
         Record::Prune(a) => format!("prune     {a}/ (left empty by the moves above)"),
         Record::Unknown(a) => format!("unknown   {a} (no Nightshift file has this name; left in place)"),
@@ -252,6 +257,7 @@ fn apart(plan: &[Record]) -> String {
     };
     let split = plan.iter().any(|r| matches!(r, Record::Split(..)));
     let copied = plan.iter().any(|r| matches!(r, Record::Copied(..)));
+    let contract = plan.iter().any(|r| matches!(r, Record::Contract(..)));
     let said = [
         (
             page(false),
@@ -264,6 +270,10 @@ fn apart(plan: &[Record]) -> String {
         (
             split,
             "each punch-list.md, which goes once its new files hold every line of it",
+        ),
+        (
+            contract,
+            "each contract, which keeps every word you wrote and leaves out Nightshift's own",
         ),
         (
             copied,
@@ -292,9 +302,18 @@ fn catalog_entries(count: usize) -> String {
 pub struct Offer {
     /// In one line, ending with the command that previews it.
     pub text: String,
-    /// Whether all it does is give the decisions and snags that lists hold files of their own, so
-    /// every file is where the current layout keeps it.
-    pub only_entries: bool,
+    /// What it takes out of files that are already where the current layout keeps them; `None` when it
+    /// moves files too.
+    pub in_place: Option<InPlace>,
+}
+
+/// What a plan that moves no file takes out of the files it changes. Each reads well as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InPlace {
+    /// The decisions and snags that lists hold.
+    Entries,
+    /// The gates and who works a list, which its contract holds, and any entries beside them.
+    Contracts,
 }
 
 /// What so many `lists` and `logs` hold, in words.
@@ -310,6 +329,28 @@ fn held_in(lists: usize, logs: usize) -> String {
     .join(" and ")
 }
 
+/// What a plan does before all else: give what lists and logs hold, `held`, and what contracts hold places
+/// of their own when that is all it does, or move the files.
+fn opening(in_place: Option<InPlace>, held: &str, version: u32) -> String {
+    let parts = "give the gates and who works a list places of their own";
+    match in_place {
+        Some(InPlace::Entries) => format!("give {held} files of their own"),
+        Some(InPlace::Contracts) if held.is_empty() => parts.to_owned(),
+        Some(InPlace::Contracts) => format!("{parts}, and {held} files of their own"),
+        None => format!("move the state files into layout {version}"),
+    }
+}
+
+/// So many record lines or files a plan writes, in words.
+fn lines_written(count: usize) -> String {
+    let holders = if count == 1 {
+        "line or file"
+    } else {
+        "lines or files"
+    };
+    format!("; {count} record {holders} written")
+}
+
 /// The move a plan makes; `None` when the plan changes nothing.
 #[must_use]
 pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
@@ -318,6 +359,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     let some = |n: usize, said: String| if n > 0 { said } else { String::new() };
     let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
     let (mut written, mut pruned, mut entries, mut split) = (0, 0, 0, 0);
+    let mut contracts = 0;
     let (mut lists, mut logs) = (0, 0);
     for r in plan {
         match r {
@@ -333,6 +375,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
             Record::Page(a) if is_log(a) => logs += 1,
             Record::Page(..) => lists += 1,
             Record::Split(..) => split += 1,
+            Record::Contract(..) => contracts += 1,
             Record::Prune(..) => pruned += 1,
             Record::Schema(a, _, c) => put!(other, "; {a} $schema -> {c}"),
             Record::Marker(a, b) => marker = format!("; state-version {a} -> {b}"),
@@ -343,23 +386,19 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     if n == 0 {
         return None;
     }
-    let only_entries = n == entries + lists + logs;
-    let held = held_in(lists, logs);
-    let mut out = if only_entries {
-        format!("give {held} files of their own")
+    let of_entries = entries + lists + logs;
+    let in_place = if n == of_entries {
+        Some(InPlace::Entries)
     } else {
-        format!("move the state files into layout {version}")
+        (contracts > 0 && n == of_entries + contracts + written).then_some(InPlace::Contracts)
     };
+    let held = held_in(lists, logs);
+    let mut out = opening(in_place, &held, version);
     if !moves.is_empty() {
         put!(out, ": {}", moves.join(", "));
     }
     out.push_str(&other);
-    let holders = if written == 1 {
-        "line or file"
-    } else {
-        "lines or files"
-    };
-    let beside = if only_entries { 0 } else { lists + logs };
+    let beside = if in_place.is_some() { 0 } else { lists + logs };
     out.extend([
         some(
             settings,
@@ -376,13 +415,20 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
             paths,
             format!("; {} written again", counted(paths, "plain-text path")),
         ),
-        some(written, format!("; {written} record {holders} written")),
+        some(written, lines_written(written)),
         some(beside, format!("; {held} put into files of their own")),
         some(
             split,
             format!(
                 "; {} written as a contract and a file for each item",
                 counted(split, "punch list")
+            ),
+        ),
+        some(
+            contracts,
+            format!(
+                "; {} left with only your own words",
+                counted(contracts, "contract")
             ),
         ),
         some(
@@ -407,7 +453,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<Offer> {
     );
     Some(Offer {
         text: out,
-        only_entries,
+        in_place,
     })
 }
 

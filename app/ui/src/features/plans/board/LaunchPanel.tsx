@@ -9,9 +9,9 @@ import { usePendingCall } from "@shared/hooks/use-pending-call";
 import { withSaved } from "@shared/ui/choices";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { startSeatOfChoice } from "../api";
+import { startSeatOfChoice } from "@shared/agents/seat-choice";
 import { usePlanInHand } from "../assignments/context";
-import { SeatSelect } from "../assignments/SeatPick";
+import { SeatSelect } from "@shared/team/SeatPick";
 import { planSeatOf, projectSeatOf, startSeatHint } from "../assignments/start-seat";
 
 import { BoardProblem } from "./BoardProblem";

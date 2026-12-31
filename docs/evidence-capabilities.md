@@ -90,7 +90,7 @@ mode, and every elevation allowance with its provenance. The layers themselves a
 [How Nightshift works](how-it-works.md#three-policy-layers-and-one-resolved-view) and every
 individual key in [Owner knobs](knobs.md#owner-knobs).
 
-Verification profiles (`fast`, `balanced`, `strict`, `custom`) say when the punch list's `## Gates`
+Verification profiles (`fast`, `balanced`, `strict`, `custom`) say when the punch list's gates
 run. A profile of the profiles catalog can set when the checks run; the shipped No checks profile
 sets `Checks run: never`. A zero-gate `fast` shift is
 first-class: items and receipts land with no automated checks, and the receipt says so in the

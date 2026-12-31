@@ -7,6 +7,7 @@ pub mod elevation;
 pub mod freeze;
 pub mod history_rules;
 pub mod labels;
+pub mod own_rules;
 pub mod owner_request;
 pub mod policy_view;
 pub mod policy_write;

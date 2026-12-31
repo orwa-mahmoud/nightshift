@@ -260,28 +260,39 @@ const usePlanWordings = ({ plainly, agent }: ValueWords): Readonly<Record<string
   const moved = oneOf(DRAFT_MOVES, (move) => tDrafts(`actions.${move}`));
   const closed = oneOf(Object.values(ITEM_CLOSINGS), (closing) => tShifts(`closings.${closing}`));
   const itemUse: Wordings = { touches: { label: tPlans("edit.touches") }, budget: { label: tPlans("edit.budget") }, limits: { says: (value) => (isRecord(value) ? budgetWords({ soft: limitIn(value.soft), hard: limitIn(value.hard) }) : null) } };
+  /** What a waiting plan and a started shift take alike. */
+  const section: Wordings = { to: { label: t("facts.newHeading") } };
+  const team: Wordings = { onlyDirects: { label: tPlans("team.directs.label"), says: (value) => tPlans(`team.directs.${value === true ? "only" : "both"}`) } };
+  const agentLine: Wordings = {
+    at: { label: t("facts.role"), says: (value, { entry }) => oneOf(Object.values(PLAN_PLACES), (at) => tPlans(`agents.places.${at}`, { number: typeof entry === "number" ? entry : t("added") }))(value) },
+    entry: { says: () => "" },
+    to: { label: t("facts.seat"), says: agent },
+    count: { label: t("facts.builders") },
+  };
+  const atOnce: Wordings = { atOnce: { label: tPlans("team.builders.label"), says: (value) => (typeof value === "number" ? lines.helpers(value, []) : tPlans("team.builders.says.contract")) } };
+  const commits: Wordings = { commits: { label: tPlans("team.commits.label"), says: oneOf(Object.values(COMMIT_POLICIES), (who) => tPlans(`team.commits.${who}`)) } };
   const leaves: Wordings = { to: { label: tPlans("manage.item.plan") }, draft: { label: t("facts.toDraft") }, takeOff: { label: t("facts.takeOff") } };
   return {
     "agents.set": { role: { says: oneOf(Object.values(SEAT_ROLES), (role) => tPlans(`defaults.${role}`)) } },
     "plan.create": { contract: { label: tPlans("new.choose.contract") }, itemTemplate: { label: tPlans("new.choose.items") }, profile: { label: tPlans("new.choose.profile") }, skills: { label: tCharacters("fields.skills"), says: each((value) => (isRecord(value) ? plainly(value.key) : plainly(value)), ", ") } },
     "plan.add-item": itemUse,
     "plan.change-item": itemUse,
-    "plan.set-section": { to: { label: t("facts.newHeading") } },
+    "plan.set-section": section,
+    "shift.set-section": section,
     "shift.add-item": itemUse,
     "shift.change-item": itemUse,
     "shift.remove-item": leaves,
     "shift.item-to-plan": leaves,
-    "plan.set-team": { onlyDirects: { label: tPlans("team.directs.label"), says: (value) => tPlans(`team.directs.${value === true ? "only" : "both"}`) } },
+    "plan.set-team": team,
+    "shift.set-team": team,
     "plan.start": { settings: { label: tPlans("start.settings") }, profile: { label: tPlans("start.profile.label") } },
     "plan.set-shift": { commit: { label: tPlans("shift.commit.label") }, push: { label: tPlans("shift.push.label") }, bugs: { label: tPlans("shift.bugs.label") } },
-    "plan.set-agent": {
-      at: { label: t("facts.role"), says: (value, { entry }) => oneOf(Object.values(PLAN_PLACES), (at) => tPlans(`agents.places.${at}`, { number: typeof entry === "number" ? entry : t("added") }))(value) },
-      entry: { says: () => "" },
-      to: { label: t("facts.seat"), says: agent },
-      count: { label: t("facts.builders") },
-    },
-    "plan.set-builders-at-once": { atOnce: { label: tPlans("team.builders.label"), says: (value) => (typeof value === "number" ? lines.helpers(value, []) : tPlans("team.builders.says.contract")) } },
-    "plan.set-commits": { commits: { label: tPlans("team.commits.label"), says: oneOf(Object.values(COMMIT_POLICIES), (who) => tPlans(`team.commits.${who}`)) } },
+    "plan.set-agent": agentLine,
+    "shift.set-agent": agentLine,
+    "plan.set-builders-at-once": atOnce,
+    "shift.set-builders-at-once": atOnce,
+    "plan.set-commits": commits,
+    "shift.set-commits": commits,
     "plan.delete": { keepItems: { label: tPlans("manage.delete.keep") } },
     "plan.item-to-plan": { to: { label: tPlans("manage.item.plan") }, copy: { label: tPlans("manage.item.copy") } },
     "board.": {

@@ -13,15 +13,21 @@ export const LEVEL_ORDER: readonly HealthLevel[] = [HEALTH_LEVELS.broken, HEALTH
 /** Whether a finding is about the computer, such as an agent's hooks or its version of Nightshift, rather than the project. */
 const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks || finding.area === HEALTH_AREAS.versions;
 
+/** The command that changes how the project's records are kept: a window says what changes, and asks first. */
+const MIGRATE_VERB = "migrate-state";
+
+/** Whether a finding offers to change how the project's records are kept. */
+export const offersMigration = ({ fix }: HealthFinding): boolean => fix?.[0] === MIGRATE_VERB;
+
 /** Whether every shift's report repeats a finding that is about none of them. */
-const ofNoShift = (finding: HealthFinding): boolean => aboutComputer(finding) || finding.area === HEALTH_AREAS.templates || finding.choices.length > 0;
+const ofNoShift = (finding: HealthFinding): boolean => aboutComputer(finding) || finding.area === HEALTH_AREAS.templates || offersMigration(finding) || finding.choices.length > 0;
 
 /** What makes two findings the same: how grave, what was found, and what would put it right. */
 const sameAs = ({ level, area, text, words, fix, choices }: HealthFinding): string => JSON.stringify([level, area, text, words, fix, choices]);
 
 /**
  * Every finding of a project once, with the shifts it is about, the broken ones first and what works last, each level in Doctor's own order.
- * One that is about the computer, a template of the project, a choice the person has to make for the project, or that every one of several shifts reports, names no shift.
+ * One that is about the computer, a template of the project, how its records are kept, a choice the person has to make for the project, or that every one of several shifts reports, names no shift.
  */
 export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
   const found = new Map<string, { readonly finding: HealthFinding; readonly shifts: Set<string> }>();

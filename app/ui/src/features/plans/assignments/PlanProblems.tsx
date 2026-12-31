@@ -10,13 +10,13 @@ import { StateView } from "@shared/ui/StateView";
 import { IconAlertCircle } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { UnreadLine } from "./AssignmentRow";
+import { UnreadLine } from "@shared/team/AssignmentRow";
 import { usePlanInHand } from "./context";
 import { unknownRepositories } from "./ItemRepositories";
-import { lineFrom, type LineRef, reviewerSaid, sameLine, saidAt, widerThan } from "./lines";
-import { actingAs, switching } from "./said";
-import { useLine } from "./use-line";
-import { seatOfAgent, useAgentWords } from "./use-words";
+import { lineFrom, type LineRef, reviewerSaid, sameLine, saidAt, widerThan } from "@shared/team/lines";
+import { actingAs, switching } from "@shared/team/said";
+import { useLine } from "@shared/team/use-line";
+import { seatOfAgent, useAgentWords } from "@shared/team/use-words";
 
 /** An agent, a character or a skill the line asks for, which is not there to use. */
 interface MissingPart {
@@ -102,7 +102,7 @@ export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly M
   const { projectId, plan } = usePlanInHand();
   const words = useAgentWords(projectId);
   const lookup = useCharacterLookup();
-  const { write, pending, problem: failed } = useLine(projectId, plan);
+  const { write, pending, problem: failed } = useLine();
   const problems = usePlanProblems(misread);
   if (problems.none) return null;
   const who = (line: LineRef): string => {

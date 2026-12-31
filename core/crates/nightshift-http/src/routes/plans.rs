@@ -25,7 +25,6 @@ use nightshift_domain::review_limits::Limits;
 use nightshift_domain::reviewers::Agreement;
 use nightshift_domain::rule_effect::{Names, Need};
 use nightshift_domain::rule_schema::Field;
-use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
 
 use super::{internal, item_state, no_copy, Call};
@@ -213,20 +212,24 @@ fn plan_site(project: &Path, key: &str) -> Option<nightshift_application::projec
     Some(site.for_waiting(&waiting.key, &waiting.dir))
 }
 
+/// The team of a list that cannot be read: nobody is named.
+fn no_team() -> Value {
+    json!({ "coordinator": null, "onlyDirects": false, "builders": null, "commits": { "value": "builders", "source": "built-in" } })
+}
+
 /// Who a punch list plans to work: its Coordinator and Builders, the roles it gives every item, and
 /// those each item names itself.
 pub(super) fn planned_json(project: &Path, shift: &str, punch: &str) -> Value {
     let site =
         nightshift_application::project::site::Site::open(project, Some(shift.to_owned())).ok();
+    let team = site.as_ref().map(|site| plan_edits::team_json(site, punch));
     let known = known_in(site);
     let reads = |words: &str, needs_agent: bool| {
         assignment_places::written_json(words, &known, &name_ok, needs_agent)
     };
     let list = plan_records::plan("", punch, None);
-    let team = team::as_written(punch, &known, &name_ok);
-    json!({
-        "coordinator": team["coordinator"],
-        "builders": team["builders"],
+    let mut out = team.unwrap_or_else(no_team);
+    let more = json!({
         "roles": roles_json(&Written::by_plan(&list), &reads),
         "items": list.items.iter().map(|i| {
             let mut own = roles_json(&Written::by_item(i), &reads);
@@ -234,7 +237,11 @@ pub(super) fn planned_json(project: &Path, shift: &str, punch: &str) -> Value {
             own["competition"] = json!(i.competition.as_ref().map(|c| competition_json(c, &reads)));
             own
         }).collect::<Vec<_>>(),
-    })
+    });
+    if let (Value::Object(o), Value::Object(m)) = (&mut out, more) {
+        o.extend(m);
+    }
+    out
 }
 
 fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
@@ -260,29 +267,33 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         let of_item = by_item.iter().find(|(n, _)| *n == number);
         assigned_json(&of_item.map_or_default(|(_, a)| *a))
     };
+    let ids: Vec<Option<String>> = p.items.iter().map(|i| i.id.clone()).collect();
+    let paths = plans::item_paths(project, &p.key, &ids).unwrap_or_default();
     json!({
         "key": p.key,
         "assigned": assigned_json(&all),
         "repositories": &repositories,
         "path": plans::plan_path(project, &p.key).ok(),
-        "opening": extras.as_ref().map_or_else(|| json!({ "heading": "", "text": "", "revision": "" }), |e| e.opening.clone()),
-        "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
+        "opening": extras.as_ref().map_or_else(|| json!({ "heading": "", "text": "", "revision": "" }), |e| e.words.opening.clone()),
+        "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.words.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
         "itemFields": extras.as_ref().map_or_else(Vec::new, |e| e.item_fields.clone()),
         "shift": extras.as_ref().map(|e| e.shift.clone()),
-        "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "onlyDirects": false, "builders": null, "commits": { "value": "builders", "source": "built-in" } }), |e| e.team.clone()),
+        "team": extras.as_ref().map_or_else(no_team, |e| e.team.clone()),
         "profile": plans::held_profile(project, &p.key).unwrap_or(Value::Null),
         "profileChanged": plans::profile_changed(project, &p.key),
         "name": p.name,
         "created": p.created,
         "updated": p.updated,
-        "contract": p.contract,
+        "contract": nightshift_domain::own_parts::taken_apart(&p.contract).0,
+        "gatesText": extras.as_ref().map_or_else(|| json!({ "heading": "", "text": "", "revision": "" }), |e| e.words.gates.clone()),
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
         "roles": roles_json(&Written::by_plan(p), &reads),
-        "items": p.items.iter().map(|i| (i, roles_json(&Written::by_item(i), &reads))).map(|(i, roles)| {
+        "items": p.items.iter().enumerate().map(|(at, i)| (at, i, roles_json(&Written::by_item(i), &reads))).map(|(at, i, roles)| {
             let mut item = json!({
             "id": i.id,
             "number": i.number,
+            "path": paths.get(at),
             "title": i.title,
             "body": plan_edit::body_text(&i.body),
             "state": item_state(i.state),

@@ -22,6 +22,7 @@ import { DialogFooter } from "@shared/ui/DialogFooter";
 import { IconDots, IconMessagePlus, IconPencil, IconTrash, IconMessages } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { QueryState } from "@shared/ui/QueryState";
+import { PickedBar } from "@shared/ui/PickedBar";
 import { StateView } from "@shared/ui/StateView";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
@@ -307,13 +308,6 @@ export const SessionsPage = () => {
     <Stack gap="md">
       <PageHeading name={t("sessions")} />
       <PagePrimary label={t("newAssistant")} icon={<IconMessagePlus size={16} />} onClick={() => { panel.open({ sessionId: null }); }} />
-      {picked.length > 0 && (
-        <Group gap="xs" justify="flex-end" data-testid="picked">
-          <Text size="sm">{t("manage.count", { number: picked.length })}</Text>
-          <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>{t("manage.clear")}</Button>
-          <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={() => { setRemoving(picked); }}>{t("manage.delete")}</Button>
-        </Group>
-      )}
       <QueryState isPending={sessions.isPending} error={sessions.error} hasData={sessions.data !== undefined} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", icon: IconMessages, title: t("noSessionsTitle"), message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
@@ -330,6 +324,11 @@ export const SessionsPage = () => {
           />
         )}
       </QueryState>
+      {picked.length > 0 && (
+        <PickedBar count={t("manage.count", { number: picked.length })} clear={t("manage.clear")} onClear={() => { setChosen([]); }}>
+          <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} onClick={() => { setRemoving(picked); }}>{t("manage.delete")}</Button>
+        </PickedBar>
+      )}
       {renaming !== null && <RenameDialog session={renaming} onClose={() => { setRenaming(null); }} />}
       <ConfirmDialog
         opened={removing.length > 0}

@@ -971,6 +971,17 @@ pub fn list_view(text: &str) -> Vec<String> {
     out
 }
 
+/// `view`, a list as [`list_view`] recorded it, once Nightshift wrote the contract `was` as `is`: no change
+/// of what the list asks for. `None` when the view is of another contract, whose change is still to be told.
+#[must_use]
+pub fn view_rewritten(view: &[String], was: &str, is: &str) -> Option<Vec<String>> {
+    let (was, is) = (list_view(was).swap_remove(0), list_view(is).swap_remove(0));
+    let at = view.iter().position(|row| *row == was)?;
+    let mut view = view.to_vec();
+    view[at] = is;
+    Some(view)
+}
+
 static ID_TAIL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new(
         r"[[:space:]]*<!--[[:space:]]*id:[[:space:]]*[a-z0-9]+[[:space:]]*-->[[:space:]]*$",

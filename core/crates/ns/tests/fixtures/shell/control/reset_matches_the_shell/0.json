@@ -44,7 +44,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "# night\n\n- State: stopped\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Elapsed: 438h 7m, 0s of it paused\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-aa11.md) | done |  |\n| [2. Two.](items/02-two-bb22.md) | open | [receipt](receipts/02-two-bb22.md) |\n\n## Pauses\n\n| Paused | Resumed | Why |\n| --- | --- | --- |\n| 2026-12-12 00:47 (UTC+04:00) | not yet | stopped by the owner: reset by owner |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
+        "text": "# night\n\n- State: stopped\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Elapsed: 438h 7m, 0s of it paused\n- Items: 1 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. One.](items/01-one-aa11.md) | done |  |\n| [2. Two.](items/02-two-bb22.md) | open | [receipt](receipts/02-two-bb22.md) |\n\n## Pauses\n\n| Paused | Resumed | Why |\n| --- | --- | --- |\n| 2026-12-12 00:47 (UTC+04:00) | not yet | stopped by the owner: reset by owner |\n\n## Records\n\n- [Receipts](receipts/README.md)\n"
       }
     },
     {

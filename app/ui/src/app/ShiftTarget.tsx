@@ -1,15 +1,14 @@
-import { AGENT_ROLES, SHIFT_PATHS, type ShiftDetail } from "@contracts/shifts";
+import { AGENT_ROLES, type ShiftDetail } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { readNight } from "@features/shifts/api";
 import { type AtWork, atWork, headcount } from "@features/shifts/at-work";
 import { useWorkerName } from "@features/shifts/floor/FloorGlance";
 import { Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { getJson } from "@shared/api/client";
-import { fillPath } from "@shared/api/paths";
 import classes from "@shared/approval/approval.module.css";
 import type { ShiftTargetProps } from "@shared/approval/shift-target";
 import { plainWords } from "@shared/markdown/parse";
+import { readShift } from "@shared/records/api";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -24,9 +23,8 @@ interface Target {
 const STOPS: ReadonlySet<string> = new Set(["shift.stop", "assistant.shift.stop"]);
 
 const readTarget = async (projectId: string, shiftId: string): Promise<Target> => {
-  const read = (id: string) => getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId: id }));
-  const named = await read(shiftId);
-  const shift = named.parentId === null ? named : await read(named.parentId);
+  const named = await readShift(projectId, shiftId);
+  const shift = named.parentId === null ? named : await readShift(projectId, named.parentId);
   const timeline = await readNight(projectId, shift.id);
   return { shift, agent: named.role === AGENT_ROLES.coordinator ? null : named, working: atWork(shift, shift.items, timeline) };
 };

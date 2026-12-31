@@ -150,6 +150,10 @@
     "blockedTools": [],
     "blockedCommands": "git (commit|push|tag)"
   },
+  "planWarnings": {
+    "noGates": "person",
+    "noEvidence": "person"
+  },
   "agents": {
     "coordinator": {
       "host": "",

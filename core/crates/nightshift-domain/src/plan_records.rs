@@ -4,10 +4,11 @@
 use std::fmt;
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 
 use crate::agent_identity::Seat;
 use crate::fits::titled;
+use crate::own_parts;
 use crate::person::{Actor, COMPUTER};
 use crate::punch::{item_line, ItemState};
 use crate::review_limits::Limits;
@@ -28,6 +29,13 @@ pub(crate) static PLAN_FIELD: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .expect("compiles")
 });
+/// The name and the words of the line of the contract about the roles of every item, when `line` is
+/// one and not the person's own words.
+pub(crate) fn plan_field(line: &str) -> Option<Captures<'_>> {
+    PLAN_FIELD
+        .captures(line.trim_end_matches('\r'))
+        .filter(|_| !own_parts::is_words(line))
+}
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
 /// An item's own `- Priority: High` line, which it keeps from the draft it came from.
@@ -178,7 +186,9 @@ fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
 fn contract_roles(contract: &str) -> Roles {
     let mut roles = Roles::default();
     for line in contract.lines() {
-        apply_field(&mut roles, &PLAN_FIELD, line.trim_end_matches('\r'));
+        if !own_parts::is_words(line) {
+            apply_field(&mut roles, &PLAN_FIELD, line.trim_end_matches('\r'));
+        }
     }
     roles
 }
@@ -189,7 +199,7 @@ fn contract_roles(contract: &str) -> Roles {
 pub fn contract_lines(markdown: &str) -> worker_seats::Specs {
     let mut out: worker_seats::Specs = Default::default();
     for line in split(markdown).0.lines() {
-        if let Some(c) = PLAN_FIELD.captures(line.trim_end_matches('\r')) {
+        if let Some(c) = plan_field(line) {
             if let Some(role) = Role::named(&c[1]) {
                 c[2].trim().clone_into(&mut out[role as usize]);
             }
@@ -256,8 +266,10 @@ impl Lines<'_> {
     /// What the last line of `role` that `counts` takes says.
     fn last<T>(&self, role: Role, counts: impl Fn(&str) -> Option<T>) -> Option<T> {
         let own = self.own.iter().map(String::as_str);
-        last_said(&ITEM_FIELD, own, role, &counts)
-            .or_else(|| last_said(&PLAN_FIELD, self.contract.lines(), role, &counts))
+        last_said(&ITEM_FIELD, own, role, &counts).or_else(|| {
+            let lines = self.contract.lines().filter(|l| !own_parts::is_words(l));
+            last_said(&PLAN_FIELD, lines, role, &counts)
+        })
     }
 
     /// The words of the last line of `role`; empty when none has any.

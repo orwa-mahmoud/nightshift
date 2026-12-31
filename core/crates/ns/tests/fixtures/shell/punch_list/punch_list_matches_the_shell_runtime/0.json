@@ -5,7 +5,7 @@
     "next"
   ],
   "stdout": {
-    "text": "## Gates\n\nItem gate: `make test`\n- `npm run lint`\n\n- [ ] **2. Next one** — why <!-- id: bb22 -->\n  - Verify: it works\n\n  ```\n  code\n  ```\n"
+    "text": "The contract:\n\n# Punch List — night\n\n## Contract\nx\n\nThe gates:\n\nItem gate: `make test`\n- `npm run lint`\n\n- [ ] **2. Next one** — why <!-- id: bb22 -->\n  - Verify: it works\n\n  ```\n  code\n  ```\n"
   },
   "stderr": {
     "text": ""

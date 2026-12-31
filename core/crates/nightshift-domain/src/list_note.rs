@@ -1,9 +1,14 @@
 //! One punch-list change as the shift log writes it, and as a later reading takes it back.
 
+use crate::contract_history::Part;
+use crate::own_parts::TEAM_RULE;
 use crate::punch::ListChange;
 
 /// Who a later reading records when nobody wrote the change through a command.
 pub const HAND: &str = "hand";
+
+/// What a change can be of besides an item.
+const PARTS: [&str; 3] = [Part::Contract.key(), Part::Gates.key(), TEAM_RULE];
 
 /// The mark between two changes on one log line.
 const BETWEEN: &str = "; ";
@@ -35,8 +40,8 @@ fn quoted(text: &str) -> String {
 /// The log's words for one change, with who made it and, for a move away, where it went.
 #[must_use]
 pub fn written(change: &ListChange, who: &str, went_to: Option<&WentTo>) -> String {
-    if change.kind == "contract" {
-        return format!("the contract changed by {who}");
+    if PARTS.contains(&change.kind.as_str()) {
+        return format!("the {} changed by {who}", change.kind);
     }
     let mut out = format!("{} {}", change.kind, quoted(&change.label));
     if !change.key.is_empty() && change.key != change.label {
@@ -103,13 +108,14 @@ fn part(said: &str) -> Option<Noted> {
     if said == "the punch list is gone" {
         return None;
     }
-    if said.starts_with("the contract changed") {
-        let who = said
-            .strip_prefix("the contract changed by ")
-            .unwrap_or("")
-            .to_owned();
+    let changed = said
+        .strip_prefix("the ")
+        .and_then(|rest| rest.split_once(" changed"))
+        .filter(|(part, _)| PARTS.contains(part));
+    if let Some((part, who)) = changed {
+        let who = who.strip_prefix(" by ").unwrap_or("").to_owned();
         return Some(Noted {
-            kind: "contract".to_owned(),
+            kind: part.to_owned(),
             key: String::new(),
             label: String::new(),
             went_to: None,

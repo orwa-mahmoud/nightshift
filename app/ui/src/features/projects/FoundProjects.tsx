@@ -61,6 +61,11 @@ export const FoundProjects = ({ onAdd }: Readonly<{ onAdd: (projects: readonly F
         <Alert color="blue" variant="light" title={t("found.title")} data-testid="found-projects">
           <Stack gap="xs">
             <Text size="sm">{t("found.body")}</Text>
+            <Group>
+              <Button size="xs" loading={adding} disabled={chosen.length === 0} onClick={() => void addChosen()}>
+                {t("found.add")}
+              </Button>
+            </Group>
             {projects.map((project) => (
               <Checkbox
                 key={project.path}
@@ -74,11 +79,6 @@ export const FoundProjects = ({ onAdd }: Readonly<{ onAdd: (projects: readonly F
                 }
               />
             ))}
-            <Group>
-              <Button size="xs" loading={adding} disabled={chosen.length === 0} onClick={() => void addChosen()}>
-                {t("found.add")}
-              </Button>
-            </Group>
           </Stack>
         </Alert>
       )}

@@ -16,7 +16,7 @@ import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_TEMPLATES, NO_WORK } from "../../
 import { settingsAnswer } from "../../../test/rule-settings";
 
 const SEAT = { host: "", connection: "", model: "", effort: "" };
-const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
+const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 /** The contract's parts, as the core reads them. */
 const OPENING = { heading: "", text: "> The enforced to-do for this shift.", revision: "o1" };
 const SECTIONS = CONTRACT.split("## ").slice(1).map((part, at) => ({ heading: part.slice(0, part.indexOf("\n")), text: part.slice(part.indexOf("\n")).trim(), revision: `s${String(at)}` }));
@@ -34,7 +34,7 @@ const MIXED: readonly PlanItem[] = [
   item(4, "Read the list.", { fallback: [{ host: "codex" }] }),
 ];
 
-const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", updated: null, contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null, ...NOTHING_LACKS, opening: OPENING, sections: SECTIONS, team });
+const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", updated: null, contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null, ...NOTHING_LACKS, gatesText: { heading: "", text: "Item gate: `npm run lint` and `npm test`", revision: "g1" }, opening: OPENING, sections: SECTIONS, team });
 
 let items: readonly PlanItem[];
 let workers: AgentDefaults;
@@ -122,10 +122,11 @@ describe("a plan's view", () => {
   it("shows every item of a staged draft before any has an id", async () => {
     items = UNTAGGED;
     start();
-    await waitFor(() => { expect(screen.getAllByTestId("plan-item")).toHaveLength(26); });
-    const cards = screen.getAllByTestId("plan-item");
-    expect(cards.map((card) => card.getAttribute("data-number"))).toEqual(UNTAGGED.map((entry) => String(entry.number)));
-    expect(cards[25]).toHaveTextContent("26. Staged item");
+    // The page opens with the first of a long plan's items, and the others follow.
+    await screen.findAllByTestId("plan-item");
+    const numbers = () => screen.getAllByTestId("plan-item").map((card) => card.getAttribute("data-number"));
+    await waitFor(() => { expect(numbers()).toEqual(UNTAGGED.map((entry) => String(entry.number))); });
+    expect(screen.getAllByTestId("plan-item")[25]).toHaveTextContent("26. Staged item");
     // Reading the plan asks for nothing that writes.
     expect(posts).toEqual([]);
   });
@@ -175,10 +176,10 @@ describe("a plan's view", () => {
     start();
     const gates = await screen.findByTestId("plan-gates");
     expect(within(gates).getAllByTestId("plan-gate").map((gate) => [gate.textContent, gate.closest("[data-category]")?.getAttribute("data-category")])).toEqual([["npm run lint", "formatLint"], ["npm test", "tests"]]);
-    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/staging/plans/draft.md");
     await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
+    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/staging/plans/draft.md");
     const contract = screen.getByTestId("plan-contract");
-    expect(within(contract).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Opening", "Gates", "Plan"]);
+    expect(within(contract).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Opening", "Plan"]);
     expect(await within(contract).findByRole("cell", { name: "Records" })).toBeInTheDocument();
     expect(contract.querySelector("pre")).toBeNull();
     for (const mark of ["## ", "| ---", "# Punch List"]) expect(contract.textContent, mark).not.toContain(mark);

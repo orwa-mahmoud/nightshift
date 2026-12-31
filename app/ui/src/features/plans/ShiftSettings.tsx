@@ -7,7 +7,7 @@ import { useShiftLines } from "@shared/records/shift-lines";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./action-keys";
-import { Count, SettingRow } from "./SettingRow";
+import { Count, SettingRow } from "@shared/settings/SettingRow";
 
 const TIMES = Object.values(CHECK_TIMES);
 /** What a choice starts at when it needs a number: three items, half an hour. */

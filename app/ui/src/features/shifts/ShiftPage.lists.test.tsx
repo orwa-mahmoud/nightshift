@@ -206,7 +206,9 @@ describe("a shift's lists as cards and as a table", () => {
     const page = await screen.findByTestId("shift-page");
     const card = await within(page).findByTestId("shift-item");
     const facts = ["Coordinator · Claude Opus 5.6", "Dec 25, 2026", "2 min", "18.2M tokens"];
-    for (const fact of [...facts, "Started", "Ended"]) expect(card).toHaveTextContent(fact);
+    for (const fact of facts) expect(card).toHaveTextContent(fact);
+    // From when to when, the day said once.
+    expect(card).toHaveTextContent(/\d:\d\d.*–.*\d:\d\d/);
     await userEvent.click(within(page).getByRole("radio", { name: "Table" }));
     const table = await within(page).findByRole("table");
     for (const fact of facts) expect(table).toHaveTextContent(fact);

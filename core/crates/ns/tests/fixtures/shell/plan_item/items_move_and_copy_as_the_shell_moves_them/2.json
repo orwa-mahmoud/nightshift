@@ -27,7 +27,7 @@
       "root": 0,
       "path": ".nightshift/plans/other/README.md",
       "bytes": {
-        "text": "# Other\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Theirs.](items/01-theirs-dd44.md) | open |  |\n| [3. Open two.](items/02-open-two-a4li.md) | open |  |\n"
+        "text": "# Other\n\n- Items: 0 done, 2 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| [1. Theirs.](items/01-theirs-dd44.md) | open |  |\n| [3. Open two.](items/02-open-two-a4li.md) | open |  |\n"
       }
     },
     {

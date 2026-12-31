@@ -103,7 +103,7 @@ pub(super) fn notice(site: &Site) -> String {
     } else {
         (since(checks, at.items_since), "before the next item")
     };
-    format!("checks: due — {why}. Run the `## Gates` commands now, {then}, and fix what is red.")
+    format!("checks: due — {why}. Run the gates now, {then}, and fix what is red.")
 }
 
 /// How long it has been since the checks ran, as `checks` count it.

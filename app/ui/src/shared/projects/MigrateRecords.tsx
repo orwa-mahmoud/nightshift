@@ -81,7 +81,7 @@ const Preview = ({ preview, stopKey, picked, onPick }: Readonly<{ preview: Migra
   const { t } = useTranslation(NAMESPACES.projects);
   const [listed, setListed] = useState(false);
   const going = preview.copies.filter((copy) => isUnneeded(copy) && (!copy.forTeam || picked.includes(copy.id))).length;
-  const counts = [...(["moves", "lists", "settings", "links", "decisions", "snags"] as const).map((kind) => ({ kind, number: preview[kind] })), { kind: "copies" as const, number: going }].filter(({ number }) => number > 0);
+  const counts = [...(["moves", "lists", "contracts", "settings", "links", "decisions", "snags"] as const).map((kind) => ({ kind, number: preview[kind] })), { kind: "copies" as const, number: going }].filter(({ number }) => number > 0);
   return (
     <Stack gap="sm">
       {preview.atWork.length > 0 && (

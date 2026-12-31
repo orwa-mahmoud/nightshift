@@ -145,6 +145,7 @@ pub fn native_only(path: &Path) -> bool {
 pub fn of_a_list(path: &Path) -> bool {
     path.ends_with("punch-list.md")
         || path.ends_with(nightshift_domain::list_files::CONTRACT_FILE)
+        || path.ends_with(nightshift_domain::own_parts::GATES_FILE)
         || path.ends_with("README.md")
         || path.parent().is_some_and(|dir| dir.ends_with("items"))
 }
@@ -154,7 +155,11 @@ pub fn as_one_file(folder: &Path) {
     let list = folder.join("punch-list.md");
     let text = read_record(&list).expect("the list reads");
     fs::remove_dir_all(folder.join("items")).expect("its items go");
-    for drawn in [nightshift_domain::list_files::CONTRACT_FILE, "README.md"] {
+    for drawn in [
+        nightshift_domain::list_files::CONTRACT_FILE,
+        nightshift_domain::own_parts::GATES_FILE,
+        "README.md",
+    ] {
         fs::remove_file(folder.join(drawn)).expect("its page goes");
     }
     fs::write(&list, text).expect("the list is one file");

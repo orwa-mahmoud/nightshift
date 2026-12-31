@@ -166,13 +166,13 @@ pub fn begin(site: &Site, id: &str, who: Caller<'_>, what: &str) -> io::Result<(
     Ok(())
 }
 
-/// The call `id` ended. Whether it was on record.
+/// The call `id` ended. When it began, where it was on record.
 ///
 /// # Errors
 /// Its file could not be removed.
-pub fn end(site: &Site, id: &str, who: Caller<'_>) -> io::Result<bool> {
+pub fn end(site: &Site, id: &str, who: Caller<'_>) -> io::Result<Option<i64>> {
     let Some(dir) = folder(site) else {
-        return Ok(false);
+        return Ok(None);
     };
     let name = name_of(id);
     let call = if name.is_empty() {
@@ -183,11 +183,11 @@ pub fn end(site: &Site, id: &str, who: Caller<'_>) -> io::Result<bool> {
         Call::read(dir.join(name))
     };
     let Some(call) = call else {
-        return Ok(false);
+        return Ok(None);
     };
     match fs::remove_file(&call.file) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(true),
+        _ => Ok(Some(call.since)),
     }
 }
 

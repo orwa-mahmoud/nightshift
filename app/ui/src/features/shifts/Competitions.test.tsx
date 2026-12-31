@@ -39,6 +39,14 @@ const shiftWith = (competitions: readonly ItemCompetition[], over: Partial<Shift
     ...over,
   });
 
+/** The two places of the shift's page that show them: those that wait for the person above its items, the others below. */
+const renderCompetitions = (shift: ShiftDetail) => renderWithProviders(
+  <>
+    <Competitions projectId="p1" shift={shift} waiting />
+    <Competitions projectId="p1" shift={shift} />
+  </>,
+);
+
 describe("an item's competition on its shift's page", () => {
   afterEach(() => {
     cleanup();
@@ -46,12 +54,12 @@ describe("an item's competition on its shift's page", () => {
   });
 
   it("shows nothing for a shift whose items are each worked once", () => {
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([])} />);
+    renderCompetitions(shiftWith([]));
     expect(screen.queryByTestId("competitions")).toBeNull();
   });
 
   it("shows each candidate, the Judges and the recommendation, and says the item waits for the person", async () => {
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([COMPETITION])} />);
+    renderCompetitions(shiftWith([COMPETITION]));
     const item = within(await screen.findByTestId("item-competition"));
     expect(item.getByText("1. Speed up the export.")).toBeInTheDocument();
     expect(item.getByText("3 candidates, one after the other. Majority vote, judged by you, after claude · opus.")).toBeInTheDocument();
@@ -65,7 +73,7 @@ describe("an item's competition on its shift's page", () => {
 
   it("asks for no choice while nothing has been built or recommended", async () => {
     const waiting: ItemCompetition = { ...COMPETITION, verdicts: [], candidates: COMPETITION.candidates.map((candidate) => ({ ...candidate, state: CANDIDATE_STATES.waiting })) };
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([waiting])} />);
+    renderCompetitions(shiftWith([waiting]));
     expect(await screen.findByTestId("item-competition")).toBeInTheDocument();
     expect(screen.queryByTestId("competition-waits")).toBeNull();
   });
@@ -79,7 +87,7 @@ describe("an item's competition on its shift's page", () => {
       }
       return new Response(null, { status: 404 });
     });
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([COMPETITION])} />);
+    renderCompetitions(shiftWith([COMPETITION]));
     fireEvent.click(await screen.findByRole("button", { name: "Choose a candidate" }));
     const form = within(screen.getByTestId("competition-choice"));
     const confirm = form.getByRole("button", { name: "Record my choice" });
@@ -101,14 +109,14 @@ describe("an item's competition on its shift's page", () => {
 
   it("offers no candidate that is still being built", async () => {
     const building: ItemCompetition = { ...COMPETITION, verdicts: [], candidates: [candidate(1, { state: CANDIDATE_STATES.running }), candidate(2, { state: CANDIDATE_STATES.running })] };
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([building])} />);
+    renderCompetitions(shiftWith([building]));
     expect(await screen.findByTestId("item-competition")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Choose a candidate" })).toBeNull();
   });
 
   it("shows the choice that stands first, marks its candidate, and offers no choice on a filed shift", async () => {
     const chosen: ItemCompetition = { ...COMPETITION, verdicts: [...COMPETITION.verdicts, { take: 2, with: [1], by: "the person", standing: VERDICT_STANDINGS.chosen, at: "2026-12-13 10:20", why: "Simpler." }] };
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([chosen], { place: SHIFT_PLACES.filed, archive: "2026-12-13-night" })} />);
+    renderCompetitions(shiftWith([chosen], { place: SHIFT_PLACES.filed, archive: "2026-12-13-night" }));
     const verdicts = await screen.findAllByTestId("competition-verdict");
     expect(verdicts.map((verdict) => verdict.getAttribute("data-standing"))).toEqual([VERDICT_STANDINGS.chosen, VERDICT_STANDINGS.recommended]);
     expect(verdicts[0]).toHaveTextContent("Candidate 2 was chosen, with parts of 1");
@@ -134,7 +142,7 @@ describe("an item's competition on its shift's page", () => {
 
   it("tells a settled vote from its record alone: every ballot, the round that moved one, and the winner, also once the shift is filed", async () => {
     const filed = shiftWith([{ ...COMPETITION, strategy: "ranked", judges: [], judging: voted() }], { place: SHIFT_PLACES.filed, archive: "night" });
-    renderWithProviders(<Competitions projectId="p1" shift={filed} />);
+    renderCompetitions(filed);
     const votes = await screen.findByTestId("competition-votes");
     expect(votes).toHaveTextContent("Candidate 2 wins.");
     expect(votes).toHaveTextContent("Judge 1 ranks the candidates in this order: 2, 1, 3.");
@@ -152,7 +160,7 @@ describe("an item's competition on its shift's page", () => {
       outcome: { finding: "not-put-to-vote", winner: null, tied: [], authority: "coordinator", needed: null, rounds: [{ totals: [{ candidate: 1, votes: 0 }, { candidate: 2, votes: 2 }], eliminated: null, transfers: [] }], missing: [2], setAside: [] },
       settled: { by: "coordinator", candidate: 1, with: [] },
     });
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([{ ...COMPETITION, strategy: "coordinator", judging: advice }])} />);
+    renderCompetitions(shiftWith([{ ...COMPETITION, strategy: "coordinator", judging: advice }]));
     const told = await screen.findByTestId("competition-votes");
     expect(told).toHaveTextContent("Judge 1 recommends candidate 2.");
     expect(told).toHaveTextContent("Judge 2 has not recommended a candidate.");
@@ -162,7 +170,7 @@ describe("an item's competition on its shift's page", () => {
 
   it("names no winner while a Judge has not voted", async () => {
     const some = voted();
-    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([{ ...COMPETITION, strategy: "ranked", judging: { ...some, ballots: some.ballots.slice(0, 2), settled: null } }])} />);
+    renderCompetitions(shiftWith([{ ...COMPETITION, strategy: "ranked", judging: { ...some, ballots: some.ballots.slice(0, 2), settled: null } }]));
     const votes = await screen.findByTestId("competition-votes");
     expect(votes).toHaveTextContent("Judge 3 has not voted.");
     expect(votes).not.toHaveTextContent(/wins|favours/);

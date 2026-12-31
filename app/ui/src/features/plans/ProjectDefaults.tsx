@@ -12,8 +12,9 @@ import { Saved } from "@shared/ui/Saved";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { atEffort, choiceOfSeat, sameSeat, seatOfChoice, useWorkers } from "./api";
-import { EffortField, SeatSelect, useKeptEffort } from "./assignments/SeatPick";
+import { atEffort, choiceOfSeat, sameSeat, seatOfChoice } from "@shared/agents/seat-choice";
+import { useWorkers } from "@shared/agents/use-workers";
+import { EffortField, SeatSelect, useKeptEffort } from "@shared/team/SeatPick";
 
 const ROLES = Object.values(SEAT_ROLES);
 const COLUMNS = { base: 1, sm: ROLES.length };

@@ -2,10 +2,10 @@ import { type BoardDetail, type Proposal, PROPOSAL_STATES } from "@contracts/boa
 import type { CouncilParticipant } from "@contracts/council";
 import { REQUESTER } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Stack, Text } from "@mantine/core";
+import { ActionIcon, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
-import surfaces from "@shared/ui/surfaces.module.css";
+import { Inset } from "@shared/ui/Inset";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -79,7 +79,7 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
   };
   const toggle = (next: Panel) => { setPanel(panel === next ? null : next); };
   return (
-    <Paper p="sm" radius="md" className={surfaces.solid} data-testid="board-proposal" data-proposal={proposal.id} data-state={proposal.state} data-flag={parted ? "disagrees" : undefined}>
+    <Inset data-testid="board-proposal" data-proposal={proposal.id} data-state={proposal.state} data-flag={parted ? "disagrees" : undefined}>
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start" gap="xs">
           <Group gap="xs" wrap="nowrap" align="flex-start" style={{ flex: "1 1 12rem", minInlineSize: 0 }}>
@@ -179,6 +179,6 @@ export const ProposalCard = ({ board, proposal, participants, parts, change, ear
         )}
         {leaving !== null && <ConfirmDialog opened title={tCommon("confirm.title", { action: leaving.action })} body={tCommon("unsaved.body")} action={leaving.action} onClose={() => { setLeaving(null); }} onConfirm={leaving.go} />}
       </Stack>
-    </Paper>
+    </Inset>
   );
 };

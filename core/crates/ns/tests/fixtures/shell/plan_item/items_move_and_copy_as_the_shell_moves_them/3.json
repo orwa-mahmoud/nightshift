@@ -26,7 +26,7 @@
       "root": 0,
       "path": ".nightshift/plans/other/README.md",
       "bytes": {
-        "text": "# Other\n\n- Items: 0 done, 0 total\n\n[Contract](contract.md): the rules, the settings and the gates.\n"
+        "text": "# Other\n\n- Items: 0 done, 0 total\n\n[Contract](contract.md): the rules. [Gates](gates.md): what is checked.\n"
       }
     },
     {
@@ -34,6 +34,13 @@
       "path": ".nightshift/plans/other/contract.md",
       "bytes": {
         "text": "# Punch List — Other\n\n<!-- nightshift:nav -->\n[Home](README.md)\n<!-- /nightshift:nav -->\n\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/other/gates.md",
+      "bytes": {
+        "text": "# Gates\n\n_None configured._\n"
       }
     },
     {

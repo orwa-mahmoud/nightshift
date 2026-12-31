@@ -1,6 +1,6 @@
 import type { Seat } from "./agents.js";
 import type { HealthWords, WorktreeLoss, WorktreeStays } from "./health.js";
-import type { Agreement, Assignment, BudgetLimits, HeldProfile, ItemEvidence, ItemField, PlanBuilders, PlanCompetition, PlanEdit, PlanItemRef, PlanRoles, ReviewLimits, ShiftChecks, UnreadWords } from "./plans.js";
+import type { Agreement, BudgetLimits, HeldProfile, ItemEvidence, ItemField, PlanCompetition, PlanEdit, PlanItemRef, PlanRoles, PlanSection, PlanTeam, ReviewLimits, ShiftChecks, UnreadWords } from "./plans.js";
 import type { ItemClosing, ItemState } from "./punch-list.js";
 import { ITEM_CLOSINGS } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -28,6 +28,10 @@ export const SHIFT_PATHS = {
   resume: "/api/projects/:projectId/shifts/:shiftId/resume",
   /** POST an `ArchiveRequest`: archive a finished or paused shift whole, with what was chosen about each item and decision it leaves open. The answer's `shiftId` is the one it has in the Archive. */
   file: "/api/projects/:projectId/shifts/:shiftId/file",
+  /** GET a `ShiftContract`: the contract and the gates of a shift, with every change of them. */
+  contract: "/api/projects/:projectId/shifts/:shiftId/contract",
+  /** GET a `PlanAgentsResponse`: who each agent the shift's list names works as, and what stands in its way. */
+  agents: "/api/projects/:projectId/shifts/:shiftId/agents",
   /** GET a `WorktreeChecks`: what only the shift's own worktrees hold, asked before it is archived. */
   worktreeChecks: "/api/projects/:projectId/shifts/:shiftId/worktree-checks",
   /** POST `{ takeBack?: boolean }`: mark an open item of a paused shift, or of a shift that never armed, as already done by the owner, or take that mark back. The person's own click (`PERSON_CLICK_HEADER`) is required. */
@@ -44,7 +48,7 @@ export const SHIFT_PATHS = {
   waitingChange: "/api/projects/:projectId/shifts/:shiftId/changes/:changeId",
   /** POST a `WatchmanRequest`: arm the watchman of a running shift that has none. */
   watchman: "/api/projects/:projectId/shifts/:shiftId/watchman",
-  /** POST a `ShiftEdit`: one change of the items of a shift that runs or is paused. The answer is the shift as its page reads it. */
+  /** POST a `ShiftEdit`: one change of the items, the contract, the gates or the agents of a shift that runs or is paused. The answer is the shift as its page reads it. */
   shiftEdit: "/api/projects/:projectId/shifts/:shiftId/items",
   /** POST a `ShiftItemToPlan`: move one item of a running or paused shift to a draft, a waiting plan, or a new plan. The answer is the shift as its page reads it. */
   shiftItemToPlan: "/api/projects/:projectId/shifts/:shiftId/items/to-plan",
@@ -378,10 +382,8 @@ export interface PlannedItem extends PlanRoles {
   readonly competition: PlanCompetition | null;
 }
 
-/** Who a shift's list plans to work: its Coordinator and Builders, the roles it gives every item, and those each item names itself. */
-export interface PlannedWork {
-  readonly coordinator: Assignment | null;
-  readonly builders: PlanBuilders | null;
+/** Who a shift's list plans to work: its Coordinator and Builders, the roles it gives every item, and those each item names itself. A core from before a shift's agents could be changed leaves out what its Coordinator does and who commits. */
+export interface PlannedWork extends Pick<PlanTeam, "coordinator" | "builders">, Partial<Pick<PlanTeam, "onlyDirects" | "commits">> {
   readonly roles: PlanRoles;
   readonly items: readonly PlannedItem[];
 }
@@ -912,6 +914,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly items: readonly ShiftItem[];
   /** The parts of an item on lines of their own that the plan item template in use lists; the item form offers these. Left out by a core that does not send it yet. */
   readonly itemFields?: readonly ItemField[];
+  /** How its contract and its gates changed; null for a shift that began before that was kept, and left out by a core that does not send it yet. */
+  readonly contractChanges?: { readonly contract: ContractChanges; readonly gates: ContractChanges } | null;
   /** The file its contract is in, relative to the project, with the items too in a list that is one file; left out when it has none. */
   readonly punchList?: string;
   /** Who its list plans to work; left out when it has none. */
@@ -1162,8 +1166,39 @@ export interface CandidateChoiceResponse {
   readonly competition: ItemCompetition | null;
 }
 
-/** One edit of add, change, move or remove on a shift that runs or is paused. `takeOff` takes the agent working the item off before a move or a deletion. */
-export type ShiftEdit = Extract<PlanEdit, { op: "add" | "change" | "move" | "remove" }> & {
+/** Who the history names for a change made straight in the file. */
+export const CHANGED_BY_HAND = "hand";
+
+/** One change of a shift's contract, or of its gates. */
+export interface ContractChange {
+  /** Who made it, or `CHANGED_BY_HAND`. */
+  readonly by: string;
+  /** When, as an ISO time. */
+  readonly at: string;
+  /** The whole text before it, and after it. */
+  readonly before: string;
+  readonly after: string;
+}
+
+/** The contract and the gates of a shift, as they are now and as they changed. */
+export interface ShiftContract {
+  /** The file the contract is in, relative to the project. */
+  readonly path: string;
+  readonly opening: PlanSection;
+  readonly sections: readonly PlanSection[];
+  readonly gates: PlanSection;
+  /** The changes of each, the newest first; null for a shift that began before they were kept. */
+  readonly history: { readonly contract: readonly ContractChange[]; readonly gates: readonly ContractChange[] } | null;
+}
+
+/** How often the contract or the gates changed since the shift began, and the last change. */
+export interface ContractChanges {
+  readonly count: number;
+  readonly last: { readonly by: string; readonly at: string } | null;
+}
+
+/** One edit of the items, the contract, the gates or the agents of a shift that runs or is paused. `takeOff` takes the agent working the item off before a move or a deletion. */
+export type ShiftEdit = Extract<PlanEdit, { op: "add" | "change" | "move" | "remove" | "opening" | "section" | "move-section" | "remove-section" | "gates" | "agent" | "at-once" | "commits" | "roles" | "team" }> & {
   readonly takeOff?: boolean;
 };
 

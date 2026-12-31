@@ -10,6 +10,7 @@ mod starting;
 use std::path::Path;
 
 use crate::project::workspace::records_folder;
+use crate::shift::punch_file;
 use crate::system::clock;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
@@ -104,6 +105,24 @@ fn list_file(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError
 /// No such plan, or the layout keeps no plans.
 pub fn plan_path(project: &Path, key: &str) -> Result<String, PlansError> {
     Ok(super::records::relative(project, &list_file(project, key)?))
+}
+
+/// The file of each item of the plan `key` that `ids` name, relative to the project; `None` where the
+/// item has no file of its own.
+///
+/// # Errors
+/// No such plan, or the layout keeps no plans.
+pub fn item_paths(
+    project: &Path,
+    key: &str,
+    ids: &[Option<String>],
+) -> Result<Vec<Option<String>>, PlansError> {
+    let files = punch_file::item_files(&list_file(project, key)?);
+    Ok(ids
+        .iter()
+        .map(|id| punch_file::file_of(&files, id.as_deref()?))
+        .map(|file| file.map(|file| super::records::relative(project, file)))
+        .collect())
 }
 
 /// Every waiting plan, by key, each with its record.

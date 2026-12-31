@@ -21,7 +21,7 @@ Setup creates a local `.nightshift/` workspace. Each shift keeps one folder in i
 Markdown:
 
 - `README.md` — the home page, which links the contract and every item in order, with its state and its receipt; a closed item shows **already done** or **not needed**, and one that became a draft shows **moved to drafts**;
-- `contract.md` and `items/` — the punch list: what binds the work, and one file for each item with its box;
+- `contract.md`, `gates.md` and `items/` — the punch list: your rules for the work, the checks it must pass, and one file for each item with its box;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
 - `inbox/decisions/` — one file per decision made without blocking the shift, saying whether the person decided or the agent did; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snags/` — one file per finding; `inbox/snag-log.md` is the table of them;
@@ -94,6 +94,11 @@ objective, completed items, open work, or verification still due. Product-evolut
 owner-walkthrough shifts also keep the active unit's completed work, decisions, rejected paths,
 exact next action, and remaining verification in `opportunity-map.md`.
 
+**The agent keeps your contract and gates in mind.** Nightshift gives the agent both as text when its work begins,
+and again after its conversation was compacted or another session takes over. Each helper gets them too.
+Change one while the shift runs, and the agent is told what changed and what it says now with its next
+step.
+
 Only the items of the shift's own folder belong to the active contract. A list alone does
 not activate hooks: Start, or a Hunt or Quality path that starts immediately, creates
 `.shift-armed` after preflight. The clock-out gate and owner rules are active while that marker
@@ -110,7 +115,7 @@ starts one.
 **A paused shift stays whole.** One that stopped with items left, whatever stopped it, keeps its folder,
 contract and receipts, and Start [goes on with it in place](shift-lifecycle.md#pause-and-resume). An open
 item can be marked already done by the owner, and that mark taken back, until the shift is archived. Archive moves
-a finished shift's whole folder, contract included, and a new plan starts from the shipped contract.
+a finished shift's whole folder, contract included, and a new plan starts from the contract its profile picks.
 
 When a shift has open items, Start asks nothing but, in a big conversation, whether to work them in a fresh
 session; otherwise it offers the plans and drafts that wait.
@@ -164,7 +169,7 @@ and each elevation category with whether it is allowed permanently, for one shif
 Preflight compares punch-list needs against that view before arming.
 
 **Verification profiles** (`fast`, `balanced`, `strict`, `custom`) decide when the punch list's
-`## Gates` run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict`
+gates run: `fast` never (items and receipts only), `balanced` once before clock-out, `strict`
 before every tick and once at the end, and `custom` on the cadence the punch list names. Owner
 rules remain authoritative.
 
@@ -656,7 +661,8 @@ cancels (`USER_CANCELED`) is released like Escape. `SessionStart` only says when
 is not installed. Antigravity names no project variable, so the hooks read the workspace from the
 payload's `cwd`. Its watchman resumes the bound conversation with
 `agy --conversation <id> -p` and falls back to a fresh `agy -p`. Antigravity hands the model no
-context after a tool call, and its hooks report no token use, so receipts show usage as unavailable.
+context after a tool call and tells of no compaction, so the contract and the gates come with each item, and
+its hooks report no token use, so receipts show usage as unavailable.
 
 The differences among the hosts are in recovery evidence. Claude Code exposes Escape,
 clean session-end, process, transcript, pulse, and API-error signals. Codex exposes SessionEnd

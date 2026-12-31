@@ -421,6 +421,8 @@ pub struct Migrated {
     /// change, links are written again and decisions of filed shifts get files of their own.
     pub moves: usize,
     pub lists: usize,
+    /// The contracts of an earlier version that keep only the person's words.
+    pub contracts: usize,
     pub settings: usize,
     pub links: usize,
     pub decisions: usize,
@@ -489,6 +491,7 @@ pub fn migrate(id: &str, team_copies: &[String], apply: bool) -> Result<Migrated
         at_work,
         moves: count(|r| matches!(r, Record::Move(..) | Record::Sort(..))),
         lists: count(|r| matches!(r, Record::Split(..))),
+        contracts: count(|r| matches!(r, Record::Contract(..))),
         settings: count(|r| {
             matches!(
                 r,

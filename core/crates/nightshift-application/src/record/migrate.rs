@@ -19,6 +19,7 @@ mod moves;
 mod named;
 mod old_lists;
 mod old_logs;
+mod own_words;
 mod place;
 mod records;
 mod settings;
@@ -568,6 +569,7 @@ impl Plan<'_> {
         self.worker_records(&map, &mut out);
         let mut new = NewFiles::default();
         let edits = self.rewrites((&map, &carry), true, &mut new, &mut out)?;
+        let contracts = self.own_words(&map, &mut new.made, &mut out);
         let ignore = self.ignores(&map, &new.made, &mut out)?;
         self.schema(&mut out);
         self.unknowns(&mut out);
@@ -585,6 +587,7 @@ impl Plan<'_> {
         }
         let mut list = steps_of(&out);
         list.extend(edits);
+        list.extend(contracts);
         list.extend(ignore);
         let behind = self.behind;
         let marker = behind.then_some(LAYOUT_VERSION);

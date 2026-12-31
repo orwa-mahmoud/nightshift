@@ -6,7 +6,7 @@
     "9"
   ],
   "stdout": {
-    "text": "## Gates\n\nItem gate: `make test`\n- `npm run lint`\n\n"
+    "text": "The contract:\n\n# Punch List — night\n\n## Contract\nx\n\nThe gates:\n\nItem gate: `make test`\n- `npm run lint`\n\n"
   },
   "stderr": {
     "text": "punch-list: there is no item named 9; items: aa11 (1. Done.), bb22 (2. Next one), P03, dd44 (4. Stopped.)\n"

@@ -19,7 +19,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { plainWords } from "@shared/markdown/parse";
 import { ShiftFacts, ShiftWhen } from "./ShiftFacts";
 import { modelTotals, neverWorked, type ShiftPace } from "./shift-insights";
-import { ShiftModelsTable, ShiftTokens } from "./ShiftTokens";
+import { RING, ShiftModels, ShiftTokens } from "./ShiftTokens";
 import { isDoneUnrecorded, standingOf } from "@shared/shifts/standing";
 import { countMoved } from "./moved-work";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -27,19 +27,24 @@ import classes from "./shift.module.css";
 
 const PERCENT = 100;
 
+/** From so many items on, the count in the ring is written smaller, to stay inside it. */
+const THREE_DIGITS = 100;
+
 /** Everyone at work on the shift at this moment: who each is and the item it holds, counted by role once they are several. */
-const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast }>) => {
+const WorkingNow = ({ shift, work, cast, named }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast; /** The models under it already name who works. */ named: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
   const helperName = useHelperName();
+  const numberOf = (worker: FloorWorker): number | undefined => shift.items.find((item) => item.id === worker.itemId)?.number;
   const placeOf = (worker: FloorWorker): string => {
-    const number = shift.items.find((item) => item.id === worker.itemId)?.number;
+    const number = numberOf(worker);
     return number === undefined ? workerName(worker) : t("floor.onItem", { who: workerName(worker), number });
   };
   const [only, ...others] = work.agents;
   // One agent is counted by its own line, and its model by the line under it.
   if (only !== undefined && only.helper === undefined && others.length === 0 && work.subagents === 0) {
+    if (named && numberOf(only) === undefined) return null;
     return (
       <Text size="sm" data-testid="agent-at-work">
         {placeOf(only)}
@@ -66,25 +71,12 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
   );
 };
 
-/** The most models whose rows, stacked in a narrow card, are no taller than the cards beside them. */
-const BESIDE = 2;
-
-/** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
-export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
+/** How many of the shift's items are done, with what became of the rest. */
+const ItemsDone = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const workerName = useWorkerName();
   const format = useFormat();
   const total = shift.items.length;
   const done = shift.ticked;
-  const worked = modelTotals(shift);
-  const took = neverWorked(shift) ? null : pace.tookSeconds;
-  const unrecorded = isDoneUnrecorded(shift);
-  /** What stands where the time would, for a shift nobody worked. */
-  const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
-  const sequential = pace.oneAfterAnotherSeconds;
-  // Two times that read the same have nothing to compare, whatever the seconds behind them say.
-  const saving = took !== null && sequential !== null && sequential > took && format.duration(sequential) !== format.duration(took) ? 1 - took / sequential : null;
-  const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
   const left = countMoved(shift);
   const leftSaid = (): string => {
     if (left.moved > 0) return t("hero.moved", { done: format.number(done), moved: format.number(left.moved) });
@@ -93,38 +85,81 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
   // The figure says how many are open, unless it says how many moved; a stopped one always needs its own word.
   const saysRest = left.stopped > 0 || (left.moved > 0 && left.open > 0);
   return (
-    <div className={classes.hero} data-many={worked.length > BESIDE}>
+    <Stack gap={6} align="center" className={classes.ring}>
+      <RingProgress
+        size={RING.size}
+        thickness={RING.thickness}
+        roundCaps
+        sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
+        label={
+          <Text className={classes.count} fw={700} fz={total < THREE_DIGITS ? "xl" : "md"} aria-label={t("hero.ticked", { ticked: done, total })}>
+            <bdi dir="ltr">{`${format.number(done)}/${format.number(total)}`}</bdi>
+          </Text>
+        }
+      />
+      <Text size="sm" fw={600}>
+        {total === 0 ? t("hero.noItems") : leftSaid()}
+      </Text>
+      {saysRest && (
+        <Text size="xs" c="dimmed">
+          {t("hero.rest", { stopped: left.stopped, open: left.open })}
+        </Text>
+      )}
+      {shift.closed > 0 && (
+        <Text size="xs" c="dimmed">
+          {t("hero.closed", { number: shift.closed })}
+        </Text>
+      )}
+    </Stack>
+  );
+};
+
+/** The time the shift took against the time its items take one after another. */
+const SideBySide = ({ took, sequential }: Readonly<{ took: number; sequential: number }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  return (
+    <div className={classes.compare}>
+      <Text size="xs">{t("hero.sideBySide")}</Text>
+      <div className={classes.track}>
+        <div className={classes.fill} style={{ width: `${String(Math.min(PERCENT, (took / Math.max(took, sequential)) * PERCENT))}%`, background: "var(--mantine-primary-color-filled)" }} />
+      </div>
+      <Text size="xs">{format.duration(took)}</Text>
+      <Text size="xs">{t("hero.oneAfterAnother")}</Text>
+      <div className={classes.track}>
+        <div className={classes.fill} style={{ width: `${String((sequential / Math.max(took, sequential)) * PERCENT)}%`, background: "var(--mantine-primary-color-2)" }} />
+      </div>
+      <Text size="xs">{format.duration(sequential)}</Text>
+    </div>
+  );
+};
+
+/** The shift at a glance: its items done and what is known of it, the time it took against one after another, and who worked it. */
+export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ projectId: string; shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const workerName = useWorkerName();
+  const format = useFormat();
+  const worked = modelTotals(shift);
+  const took = neverWorked(shift) ? null : pace.tookSeconds;
+  const unrecorded = isDoneUnrecorded(shift);
+  /** What stands where the time would, for a shift nobody worked. */
+  const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
+  const sequential = pace.oneAfterAnotherSeconds;
+  // Whenever items were worked side by side, however little that saved.
+  const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
+  const timeNotes = [
+    ...(took !== null && standingOf(shift) === SHIFT_STATES.ended ? [t("hero.startToFinish")] : []),
+    ...(pace.peak > 1 ? [t("hero.atOnce", { count: pace.peak })] : []),
+  ];
+  const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
+  return (
+    <div className={classes.hero}>
       {shift.parentId === null ? (
         <Section title={t("hero.items")}>
-          <Group gap="lg" wrap="nowrap">
-            <RingProgress
-              size={92}
-              thickness={10}
-              roundCaps
-              sections={total === 0 ? [] : [{ value: (done / total) * PERCENT, color: "teal" }]}
-              label={
-                <Text ta="center" fw={700} fz="lg" aria-label={t("hero.ticked", { ticked: done, total })}>
-                  <bdi dir="ltr">{`${format.number(done)}/${format.number(total)}`}</bdi>
-                </Text>
-              }
-            />
-            <Stack gap={2}>
-              <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-                {total === 0 ? t("hero.noItems") : leftSaid()}
-              </Text>
-              {saysRest && (
-                <Text size="sm" c="dimmed">
-                  {t("hero.rest", { stopped: left.stopped, open: left.open })}
-                </Text>
-              )}
-              {shift.closed > 0 && (
-                <Text size="sm" c="dimmed">
-                  {t("hero.closed", { number: shift.closed })}
-                </Text>
-              )}
-            </Stack>
-          </Group>
-          <ShiftTokens models={worked} />
+          <div className={classes.glance}>
+            <ItemsDone shift={shift} />
+            <ShiftTokens models={worked} />
+          </div>
           <ShiftFacts shift={shift} />
         </Section>
       ) : (
@@ -134,55 +169,32 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
         </Section>
       )}
       <Section title={t("hero.time")}>
-        <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-          {neverWorked(shift) ? unworked : format.duration(took)}
-        </Text>
-        {took !== null && standingOf(shift) === SHIFT_STATES.ended && (
+        <Group gap="sm">
+          <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
+            {neverWorked(shift) ? unworked : format.duration(took)}
+          </Text>
+          {saving !== null && (
+            <Badge color="teal" variant="light" leftSection={<IconBolt size={12} />}>
+              {t("hero.saved", { percent: format.percent(saving) })}
+            </Badge>
+          )}
+        </Group>
+        {timeNotes.length > 0 && (
           <Text size="sm" c="dimmed">
-            {t("hero.startToFinish")}
+            {timeNotes.join(" · ")}
           </Text>
         )}
-        {pace.peak > 1 && (
-          <Text size="sm" c="dimmed">
-            {t("hero.atOnce", { count: pace.peak })}
-          </Text>
-        )}
-        {saving !== null && took !== null && sequential !== null && (
-          <div className={classes.compare}>
-            <Text size="xs">{t("hero.sideBySide")}</Text>
-            <div className={classes.track}>
-              <div className={classes.fill} style={{ width: `${String(Math.min(PERCENT, (took / Math.max(took, sequential)) * PERCENT))}%`, background: "var(--mantine-primary-color-filled)" }} />
-            </div>
-            <Text size="xs">{format.duration(took)}</Text>
-            <Text size="xs">{t("hero.oneAfterAnother")}</Text>
-            <div className={classes.track}>
-              <div className={classes.fill} style={{ width: `${String((sequential / Math.max(took, sequential)) * PERCENT)}%`, background: "var(--mantine-primary-color-2)" }} />
-            </div>
-            <Text size="xs">{format.duration(sequential)}</Text>
-          </div>
-        )}
-        {saving !== null && (
-          <Badge color="teal" variant="light" leftSection={<IconBolt size={12} />} style={{ alignSelf: "flex-start" }}>
-            {t("hero.saved", { percent: format.percent(saving) })}
-          </Badge>
-        )}
+        {saving !== null && took !== null && sequential !== null && <SideBySide took={took} sequential={sequential} />}
         <ShiftWhen shift={shift} pace={pace} />
       </Section>
       <Section title={t("hero.agents")}>
-        <Stack gap="sm">
-          {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} />}
-          {worked.length === 0 && shift.state !== SHIFT_STATES.armed && (
-            <Text size="sm" c="dimmed">
-              {t(unrecorded ? "hero.noAgentRecorded" : "hero.noAgent")}
-            </Text>
-          )}
-          {worked.length > 0 && <ShiftModelsTable models={worked} own={{ role: shift.role, said: roleSaid }} />}
-        </Stack>
-        {hasContext(shift) && (
-          <div className={classes.foot}>
-            <ToldButton of={{ projectId, shiftId: shift.id }} />
-          </div>
+        {shift.role === AGENT_ROLES.coordinator && shift.state === SHIFT_STATES.armed && <WorkingNow shift={shift} work={work} cast={cast} named={worked.length > 0} />}
+        {worked.length === 0 && shift.state !== SHIFT_STATES.armed && (
+          <Text size="sm" c="dimmed">
+            {t(unrecorded ? "hero.noAgentRecorded" : "hero.noAgent")}
+          </Text>
         )}
+        <ShiftModels models={worked} own={{ role: shift.role, said: roleSaid }} beside={hasContext(shift) ? <ToldButton of={{ projectId, shiftId: shift.id }} /> : null} />
       </Section>
     </div>
   );

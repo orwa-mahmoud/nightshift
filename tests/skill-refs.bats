@@ -8,7 +8,7 @@ PLUGIN="$ROOT/plugins/nightshift"
 SKILLS="$PLUGIN/skills"
 
 # Files under .nightshift/ that the owner's workspace holds, not the plugin.
-STATE_FILES="contract.md punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
+STATE_FILES="contract.md gates.md punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
 shift-log.md shift-report.md product-research.md opportunity-map.md shipped.md history-index.md
 index.md database.md retention-log.md discussion.md"
 
@@ -413,7 +413,7 @@ LINES
   offer="$ROOT/core/crates/nightshift-application/src/verbs/fresh_session.rs"
   words='pass start-shift no --host, --model or --effort'
   flat="$(tr '\n' ' ' <"$start" | tr -s ' ')"
-  who_works="- **Who works.** Pass your own host, unless the plan has a \`- Main:\` line: then leave \`--host\` out, since it would win over the plan's choice. What the owner names wins over that line: pass the host, model and effort they gave, with your own host beside a model given without one. Without another host, what that line already names adds nothing. When the shift's agent is then on another host than yours, say so and start it in the background."
+  who_works="- **Who works.** Pass your own host, unless the plan names its Main agent: then leave \`--host\` out, since it would win over the plan's choice. What the owner names wins over that line: pass the host, model and effort they gave, with your own host beside a model given without one. Without another host, what that line already names adds nothing. When the shift's agent is then on another host than yours, say so and start it in the background."
   up_front='Asked for up front, with no offer first, add what "Who works" says, but for a paused shift leave `--host` out unless the owner names a host or a model, so that it goes on with the agent of its last background worker. When that start says `--host is required`, run it again with the host the owner named, or your own, and the model and effort they gave.'
   after_yes="After the owner's yes to the offer, with no \`ok next\` line, add \`--host <host> --model <model> --effort <effort>\` unless the size line says to \`$words\`: your host, and the model and effort the offer named or the owner gave, leaving out what neither named."
   over_the_lines="with what the line names added, and nothing more. When the owner named another host, model or effort than the offer, theirs wins over either line: pass it in place of the line's, with \`--host <host>\` beside a model. On another host than the offer's, pass only the model and effort they gave with it."
@@ -836,7 +836,7 @@ LINES
   m="$SKILLS/nightshift/SKILL.md"
   grep -qF 'If no shift is armed, run Start first' "$m"
   grep -qF 'in full' "$m"
-  grep -qF 'when the shift starts and before the first item' "$m"
+  grep -qF 'Nightshift gives you the contract' "$m"
   ! grep -qF "owner's commit setting" "$m" || false
   grep -qF 'happens only' "$m"
   grep -qF 'when the punch list has no open item, and only through Start' "$m"

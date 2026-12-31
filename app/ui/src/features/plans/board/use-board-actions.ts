@@ -2,7 +2,7 @@ import { type BoardDetail, BOARD_DISPATCH_ACTION, PROPOSAL_SCOPES, PROPOSAL_STAT
 import { ACTION_KINDS, type ActionDescriptor, NO_ARGUMENTS } from "@contracts/catalog";
 import { useAction } from "@shared/catalog/context";
 import { enumOf, requiredTextArgument, textArgument, wholeNumberArgument, objectSchema } from "@shared/catalog/arguments";
-import { startSeatOfChoice } from "../api";
+import { startSeatOfChoice } from "@shared/agents/seat-choice";
 import { optionalTexts } from "../council/requests";
 import { modeArgument, scopeArgument, STAGES, stageArgument, stagesArgument, stateArgument } from "./requests";
 import type { PlanParts } from "./target";

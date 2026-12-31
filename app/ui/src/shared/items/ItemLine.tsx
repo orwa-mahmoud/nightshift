@@ -17,7 +17,8 @@ export const ItemLine = ({ icon: Mark, label, about, part, opened, onOpen, says,
   about: string;
   part: string;
   opened: boolean;
-  onOpen: (opened: boolean) => void;
+  /** Left out where it can only be read. */
+  onOpen?: ((opened: boolean) => void) | undefined;
   says: ReactNode;
   /** What changes it, under the line while it is open. */
   children?: ReactNode;
@@ -33,9 +34,11 @@ export const ItemLine = ({ icon: Mark, label, about, part, opened, onOpen, says,
         <Text size={opened ? "sm" : "xs"} {...(opened ? { fw: 600, c: "var(--mantine-color-text)" } : { c: "dimmed" })}>{label}</Text>
       </div>
       {!opened && <div className={classes.says}>{says}</div>}
-      <ActionIcon ref={change} variant="subtle" size="sm" className={classes.change} aria-expanded={opened} aria-label={`${action}: ${label}, ${about}`} title={`${action}: ${label}`} onClick={() => { onOpen(!opened); }}>
-        {opened ? <IconChevronUp size={ICON} /> : <IconPencil size={ICON} />}
-      </ActionIcon>
+      {onOpen !== undefined && (
+        <ActionIcon ref={change} variant="subtle" size="sm" className={classes.change} aria-expanded={opened} aria-label={`${action}: ${label}, ${about}`} title={`${action}: ${label}`} onClick={() => { onOpen(!opened); }}>
+          {opened ? <IconChevronUp size={ICON} /> : <IconPencil size={ICON} />}
+        </ActionIcon>
+      )}
       {opened && <div className={classes.editor}>{children}</div>}
     </div>
   );

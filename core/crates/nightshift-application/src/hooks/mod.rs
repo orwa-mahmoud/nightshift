@@ -5,6 +5,7 @@
 mod clock_out_gate;
 mod hardhat;
 mod once;
+mod pre_compact;
 mod prompt_expansion;
 mod prompt_submit;
 mod pulse;
@@ -143,6 +144,7 @@ enum Idle {
 const HOOKS: &[(&str, Body, Idle)] = &[
     ("clock-out-gate", clock_out_gate::run, Idle::Releases),
     ("hardhat", hardhat::run, Idle::Leaves),
+    ("pre-compact", pre_compact::run, Idle::Leaves),
     ("prompt-expansion", prompt_expansion::run, Idle::Leaves),
     ("prompt-submit", prompt_submit::run, Idle::Works),
     ("pulse", pulse::run, Idle::Offers),
@@ -199,6 +201,17 @@ fn cold(host: &str, stop: bool) -> bool {
 pub fn live_or_planning(workspace: &Path) -> bool {
     Site::open(workspace, crate::verbs::named_shift())
         .is_ok_and(|site| site.path("plan-room").is_some_and(|p| p.holds_file()) || site.is_live())
+}
+
+/// The conversation that works `site` no longer holds all it was told: the next clock-out block carries
+/// the whole message, and the contract and gates are given again.
+fn shortened(site: &Site) {
+    if let Some(reset) = site.path("context-reset") {
+        if let Err(e) = crate::system::write::marker(&reset, "") {
+            eprintln!("nightshift: {} was not written: {e}", reset.display());
+        }
+    }
+    crate::host::pulse::contract::again(site);
 }
 
 /// `ns hook <host> <hook> [payload]`.

@@ -30,7 +30,8 @@ fn offered(headings: &[String], items: &[PlanItem]) -> String {
 /// and with or without its marks.
 fn part_of(plan: &str, named: Option<&str>) -> Result<String, String> {
     let items = plan_records::plan("", plan, None).items;
-    let headings = plan_edit::section_names(plan);
+    let mut headings = plan_edit::section_names(plan);
+    headings.extend(plan_edit::own_names(plan));
     let Some(named) = named.map(str::trim) else {
         return Err(format!(
             "a proposal about a section names the heading or the item it changes; {}",

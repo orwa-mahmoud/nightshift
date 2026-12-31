@@ -129,8 +129,8 @@ it: `NIGHTSHIFT_SHIFT=<name> "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold` (in 
 waits for approval; setting the policy makes the folder). Where Git shares the records (`ns share` prints
 `category plans shared`), end the folder's name in six random hex digits, such as `tidy-tests-3f9a1c`, so it
 never meets a teammate's. Set `NIGHTSHIFT_SHIFT` to it on every command from here on, and end its list's title line with the
-name, `# Punch List — <name>`, which names it in the archive. A new list has an empty `## Gates` block:
-write the gates the project's last shift used, or the ones `ns catalog-index --catalog gates` detects.
+name, `# Punch List — <name>`, which names it in the archive. Its checks go in `gates.md`
+beside the list, empty in a new one: write the gates the project's last shift used, or the ones `ns catalog-index --catalog gates` detects.
 
 This is composition's one question for tonight's policy — Start never asks it. On a complete
 Automatic prompt, skip the question and write the safe defaults from `execution-modes.md`, parking
@@ -195,7 +195,7 @@ it; the owner's words become their own sub-bullet:
 The entry's rules stay above it untouched. They enforce the shift contract — assert behaviour
 rather than counts, gate green at every commit or artifact receipt, never silence instead of
 fixing — and owner text adds constraints rather than replacing them. When an entry says what
-`## Gates` contains, write that into the plan. When its item closes the plan, make that item
+the gates contain, write that into `gates.md`. When its item closes the plan, make that item
 the last one, so the plan shows it.
 
 ## 6. Review or cut

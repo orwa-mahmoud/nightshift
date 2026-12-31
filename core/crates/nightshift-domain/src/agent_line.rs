@@ -6,6 +6,9 @@ use regex::Regex;
 
 use crate::shift_records::{agent_name_parts, AgentRole};
 
+/// How a record and a message name the shift's own agent.
+pub const COORDINATOR: &str = "the Coordinator";
+
 /// The verbs of the line that says an agent took its item up.
 pub const STARTED: &str = "started";
 pub const RESUMED: &str = "resumed";

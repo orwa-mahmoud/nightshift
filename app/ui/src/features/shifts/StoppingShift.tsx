@@ -82,7 +82,6 @@ export const StoppingShift = ({ projectId, shift }: Readonly<{ projectId: string
     <Section title={t(standingKey(shift))}>
       <Stack gap="sm" data-testid="stopping-shift">
         <Text size="sm" c="dimmed">{t(shift.role === AGENT_ROLES.coordinator ? "stopping.lead" : "stopping.leadAgent")}</Text>
-        {withKeys(staying, (one) => one.agentId ?? "").map(({ key, item }) => <Waiting key={key} projectId={projectId} shift={shift} one={item} />)}
         {endable && (
           <Group>
             <ConfirmButton
@@ -102,6 +101,7 @@ export const StoppingShift = ({ projectId, shift }: Readonly<{ projectId: string
           </Group>
         )}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {withKeys(staying, (one) => one.agentId ?? "").map(({ key, item }) => <Waiting key={key} projectId={projectId} shift={shift} one={item} />)}
       </Stack>
     </Section>
   );

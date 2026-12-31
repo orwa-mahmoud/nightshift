@@ -60,9 +60,9 @@ describe("writing a plan on its page", () => {
     edits = [];
     changes = [];
     plan = {
-      key: "evening", name: "Evening", path: null, updated: null, contract: "# Evening\n\n## Gates\n\n_None configured._\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
+      key: "evening", name: "Evening", path: null, updated: null, contract: "# Evening\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
       items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine." }), item(2, "be2l", "Ring the bell.", { builder: { host: "codex" } })],
-      sections: [{ heading: "Gates", text: "_None configured._", revision: "g1" }],
+      sections: [], gatesText: { heading: "", text: "", revision: "g1" },
       lacks: [{ kind: "missing", items: [2], waitsFor: 9 }, { kind: "evidence", items: [1, 2] }, { kind: "gates", items: [] }],
     };
     stubFetch(({ url, method, body }) => {
@@ -91,6 +91,7 @@ describe("writing a plan on its page", () => {
 
   it("says what is missing, and one click opens where it is written", async () => {
     start();
+    await userEvent.click(within(await screen.findByTestId("plan-lacks-line")).getByRole("button"));
     const lacks = await screen.findByTestId("plan-lacks");
     expect(await within(lacks).findByTestId("asks-first")).toHaveTextContent("/home/mina/.codex/config.toml");
     await waitFor(() => { expect(within(lacks).getByTestId("try-agent")).toHaveAttribute("data-standing", "signed-out"); });
@@ -232,7 +233,7 @@ describe("writing a plan on its page", () => {
     const settings = await screen.findByTestId("shift-settings");
     expect(settings).toHaveTextContent("No check runs.");
     expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
-    expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set on this plan.");
+    expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set for this shift.");
     await userEvent.click(await within(settings).findByRole("combobox", { name: "When the checks run" }));
     await userEvent.click(await screen.findByRole("option", { name: "After every so many items" }));
     await waitFor(() => { expect(edits[0]).toEqual({ op: "shift", checks: { kind: "items", count: 3 } }); });
@@ -258,19 +259,20 @@ describe("writing a plan on its page", () => {
   });
 
   it("adds a section only under a heading the plan does not have yet, and with something under it", async () => {
+    plan = { ...plan, sections: [{ heading: "Tides", text: "Mind the tides.", revision: "t1" }] };
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
     await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
     const editor = within(screen.getByTestId("plan-text-editor"));
-    await userEvent.type(await field("Heading"), "gates");
-    expect(editor.queryByText(/^The plan already has a section called/)).toBeNull();
+    await userEvent.type(await field("Heading"), "tides");
+    expect(editor.queryByText(/^There is already a section called/)).toBeNull();
     await userEvent.tab();
-    expect(editor.getByText(/^The plan already has a section called Gates\./)).toBeInTheDocument();
-    await userEvent.type(await field("Heading"), " and checks");
+    expect(editor.getByText(/^There is already a section called Tides\./)).toBeInTheDocument();
+    await userEvent.type(await field("Heading"), " and winds");
     expect(editor.getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.type(await field("Text"), "Run them all.");
+    await userEvent.type(await field("Text"), "Mind them all.");
     await userEvent.click(editor.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "gates and checks", text: "Run them all." }]); });
+    await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "tides and winds", text: "Mind them all." }]); });
   });
 
   it("changes a section whose heading holds Markdown under the heading the plan writes", async () => {
@@ -285,24 +287,24 @@ describe("writing a plan on its page", () => {
   });
 
   it("renames, moves and deletes a section, and writes the opening, with the other sections still there to read", async () => {
-    const [calm, gates] = [{ heading: "Rules", text: "Keep it calm.", revision: "r1" }, { heading: "Gates", text: "- `npm test`", revision: "g1", reads: true }];
-    plan = { ...plan, opening: { heading: "", text: "The pier at night.", revision: "o1" }, sections: [calm, gates] };
+    const [calm, tides] = [{ heading: "Rules", text: "Keep it calm.", revision: "r1" }, { heading: "Tides", text: "Mind the tides.", revision: "t1" }];
+    plan = { ...plan, opening: { heading: "", text: "The pier at night.", revision: "o1" }, sections: [calm, tides] };
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
     await userEvent.click(await screen.findByRole("button", { name: "Change: Rules" }));
-    expect(screen.getAllByTestId("plan-section").map((card) => card.getAttribute("data-heading"))).toEqual(["", "Rules", "Gates"]);
+    expect(screen.getAllByTestId("plan-section").map((card) => card.getAttribute("data-heading"))).toEqual(["", "Rules", "Tides"]);
     await userEvent.type(await field("Heading"), " of the pier");
     await userEvent.click(within(screen.getByTestId("plan-text-editor")).getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(edits).toEqual([{ op: "section", heading: "Rules", text: "Keep it calm.", to: "Rules of the pier", revision: "r1" }]); });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Move up: Gates" }));
-    await waitFor(() => { expect(edits[1]).toEqual({ op: "move-section", heading: "Gates", place: 1, revision: "g1" }); });
+    await userEvent.click(await screen.findByRole("button", { name: "Move up: Tides" }));
+    await waitFor(() => { expect(edits[1]).toEqual({ op: "move-section", heading: "Tides", place: 1, revision: "t1" }); });
 
-    await userEvent.click(screen.getByRole("button", { name: "Delete: Gates" }));
-    const asked = await screen.findByRole("dialog", { name: "Delete the section Gates?" });
+    await userEvent.click(screen.getByRole("button", { name: "Delete: Tides" }));
+    const asked = await screen.findByRole("dialog", { name: "Delete the section Tides?" });
     expect(edits).toHaveLength(2);
     await userEvent.click(within(asked).getByRole("button", { name: "Delete" }));
-    await waitFor(() => { expect(edits[2]).toEqual({ op: "remove-section", heading: "Gates", revision: "g1" }); });
+    await waitFor(() => { expect(edits[2]).toEqual({ op: "remove-section", heading: "Tides", revision: "t1" }); });
 
     expect(screen.queryByRole("button", { name: "Delete: Opening" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Change: Opening" }));
@@ -356,7 +358,7 @@ describe("writing a plan on its page", () => {
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("Sweep the floor");
   });
 
-  it("adds, moves and removes items, and writes the gates one command a line", async () => {
+  it("adds, moves and removes items, and writes the gates as commands and plain words", async () => {
     const { catalog } = start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
     await userEvent.type(await field("Title"), "Sweep the pier");
@@ -373,10 +375,11 @@ describe("writing a plan on its page", () => {
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => { expect(edits[2]).toEqual({ op: "remove", item: "be2l", revision: "r1" }); });
 
+    await userEvent.click(within(screen.getByTestId("plan-lacks-line")).getByRole("button"));
     await userEvent.click(screen.getByRole("button", { name: "Add checks" }));
-    await userEvent.type(await field("Commands"), "npm test{Enter}npm run lint");
+    await userEvent.type(await field("Gates"), "- `npm test`{Enter}- Read the page once");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(edits[3]).toEqual({ op: "gates", commands: ["npm test", "npm run lint"], revision: "g1" }); });
+    await waitFor(() => { expect(edits[3]).toEqual({ op: "gates", text: "- `npm test`\n- Read the page once", revision: "g1" }); });
 
     const read = await catalog.execute(clickCall(PLAN_ACTIONS.read, { projectId: "p1", planKey: "evening" }));
     expect(read.result).toMatchObject({ link: "/projects/p1/plans/evening", items: [{ number: 1, id: "la1p", revision: "r1" }, { number: 2 }, { number: 3 }], lacks: plan.lacks });

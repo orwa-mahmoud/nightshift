@@ -12,6 +12,7 @@ const GROUP_OF: Readonly<Record<string, RuleGroup>> = {
   shift: "shift",
   baselineGates: "shift",
   "plan.profile": "shift",
+  planWarnings: "shift",
   askOwner: "questions",
   toolDeny: "questions",
   "shift.isolation": "place",

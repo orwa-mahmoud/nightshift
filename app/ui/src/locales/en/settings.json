@@ -151,6 +151,11 @@
     "offered": "Available for new choices",
     "showLabel": "Show {{model}} in lists",
     "offerLabel": "Make {{model}} available for new choices",
+    "all": "All models",
+    "allFound": "All found",
+    "on": "{{on}} of {{total}} on",
+    "showAll": "Show all of these in lists",
+    "offerAll": "Make all of these available for new choices",
     "unreported": "No longer listed by {{agent}}",
     "off": "Not listed in pickers",
     "preset": "default {{model}}",
@@ -340,6 +345,17 @@
     "pick": "Project",
     "none": "No project is set up for Nightshift yet. Add one, or set one up, first.",
     "open": "Open the projects"
+  },
+  "planWarnings": {
+    "title": "Planning",
+    "noGates": {
+      "label": "Warn when a plan has no gates",
+      "hint": "Shown on the plan's page and when its shift starts. A project's own choice wins."
+    },
+    "noEvidence": {
+      "label": "Warn when an item has no evidence",
+      "hint": "Shown on the plan's page and when its shift starts. A project's own choice wins."
+    }
   },
   "scheduleAgent": {
     "title": "Schedules",

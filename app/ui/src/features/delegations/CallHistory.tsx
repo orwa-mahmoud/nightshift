@@ -1,7 +1,7 @@
 import type { Receipt } from "@contracts/catalog";
 import { RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { CALL_STATES, type CallRecord } from "@shared/catalog/catalog";
 import { useCallHistory, useCatalog } from "@shared/catalog/context";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -11,7 +11,7 @@ import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
 import { useFormat } from "@shared/format";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
-import surfaces from "@shared/ui/surfaces.module.css";
+import { ListRow } from "@shared/ui/listed";
 import { useTranslation } from "react-i18next";
 
 type Outcome = "queued" | "running" | "waiting" | "done" | "declined" | "refused" | "stale" | "failed";
@@ -50,33 +50,31 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
   const shift = startedShift(record);
   const stop = useActionClick(REPRESENTATIVE_KEYS.stopShift);
   return (
-    <Paper p="sm" radius="md" className={surfaces.solid} data-testid="call-record" data-key={record.key} data-outcome={outcome}>
-      <Stack gap={6}>
-        <Group justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap" style={{ minInlineSize: 0 }}>
-            <Text size="sm" fw={500}>{says(record.key, t(`history.other.${record.kind}`))}</Text>
-            <Badge variant="light" color={COLORS[outcome]}>
-              {t(`history.outcomes.${outcome}`)}
-            </Badge>
-          </Group>
-          <Text size="xs" c="dimmed">
-            {format.dateTime(record.at)}
-          </Text>
+    <ListRow testId="call-record" gap={6} data-key={record.key} data-outcome={outcome}>
+      <Group justify="space-between" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap" style={{ minInlineSize: 0 }}>
+          <Text size="sm" fw={500}>{says(record.key, t(`history.other.${record.kind}`))}</Text>
+          <Badge variant="light" color={COLORS[outcome]}>
+            {t(`history.outcomes.${outcome}`)}
+          </Badge>
         </Group>
-        <OnBehalfLines onBehalf={record.onBehalf} allowedBy={record.receipt?.allowedBy} />
-        <Group gap="xs">
-          {open && (
-            <Button size="compact-xs" variant="light" color="red" onClick={() => { catalog.takeOver(record.idempotencyKey); }}>
-              {t("history.takeOver")}
-            </Button>
-          )}
-          {shift !== null && (
-            <ConfirmButton size="compact-xs" variant="subtle" loading={stop.pending} label={t("history.stopShift")} body={t("history.stopBody")} onConfirm={() => { stop.send({ ...shift, reason: "" }); }} />
-          )}
-        </Group>
-        {stop.problem !== null && <StateView state={{ kind: "failed", message: stop.problem }} />}
-      </Stack>
-    </Paper>
+        <Text size="xs" c="dimmed">
+          {format.dateTime(record.at)}
+        </Text>
+      </Group>
+      <OnBehalfLines onBehalf={record.onBehalf} allowedBy={record.receipt?.allowedBy} />
+      <Group gap="xs">
+        {open && (
+          <Button size="compact-xs" variant="light" color="red" onClick={() => { catalog.takeOver(record.idempotencyKey); }}>
+            {t("history.takeOver")}
+          </Button>
+        )}
+        {shift !== null && (
+          <ConfirmButton size="compact-xs" variant="subtle" loading={stop.pending} label={t("history.stopShift")} body={t("history.stopBody")} onConfirm={() => { stop.send({ ...shift, reason: "" }); }} />
+        )}
+      </Group>
+      {stop.problem !== null && <StateView state={{ kind: "failed", message: stop.problem }} />}
+    </ListRow>
   );
 };
 

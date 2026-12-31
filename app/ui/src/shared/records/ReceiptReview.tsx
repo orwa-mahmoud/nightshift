@@ -11,6 +11,7 @@ import { PERSON_CLICK } from "@shared/delegation/api";
 import { useFormat } from "@shared/format";
 import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useSettings } from "@shared/settings/use-settings";
+import { Inset } from "@shared/ui/Inset";
 import { withKeys } from "@shared/ui/keys";
 import { useWho } from "@shared/who";
 import { IconMessagePlus } from "@tabler/icons-react";
@@ -67,7 +68,7 @@ const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
   const who = useWho();
   const state = commentState(comment);
   return (
-    <Paper withBorder radius="md" p="xs" data-testid="receipt-comment" data-kind={comment.kind} data-state={state}>
+    <Inset data-testid="receipt-comment" data-kind={comment.kind} data-state={state}>
       <Stack gap={4}>
         <Group gap="xs" wrap="nowrap">
           <Badge size="xs" variant="light" color={KIND_COLOURS[comment.kind]}>
@@ -102,7 +103,7 @@ const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
           </Stack>
         ))}
       </Stack>
-    </Paper>
+    </Inset>
   );
 };
 
@@ -129,7 +130,7 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
   const [picked, setPicked] = useState<CommentKind | null>(null);
   const kind = picked ?? settings.data?.settings.commentKind ?? SHIPPED_COMMENT_KIND;
   return (
-    <Paper withBorder radius="md" p="xs" data-testid="comment-form">
+    <Inset data-testid="comment-form">
       <Stack gap="xs">
         <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
           {t("itemReview.about", { on })}
@@ -153,7 +154,7 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
         </Group>
         <Failure error={send.error} />
       </Stack>
-    </Paper>
+    </Inset>
   );
 };
 

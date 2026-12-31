@@ -1,4 +1,5 @@
 import { Button, Group, Paper, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
+import { classNames } from "@core/class-names";
 import { SECOND_MS } from "@core/time";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import surfaces from "./surfaces.module.css";
 
 /** One card's shape: its title, a line or two under it, and what stands at its foot. */
 const CardShape = ({ wide }: Readonly<{ wide: boolean }>) => (
-  <Paper p="md" radius="lg" className={surfaces.solid}>
+  <Paper p="md" radius="lg" className={classNames(surfaces.solid, surfaces.onPage)}>
     <Stack gap="sm">
       <Group gap={8} wrap="nowrap">
         <Skeleton height={18} circle />

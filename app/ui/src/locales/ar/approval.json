@@ -170,7 +170,17 @@
     "changeShiftItem": "تغيير بند في وردية",
     "moveShiftItem": "نقل بند في وردية",
     "removeShiftItem": "إزالة بند من وردية",
-    "takeShiftItem": "نقل بند إلى خارج وردية"
+    "takeShiftItem": "نقل بند إلى خارج وردية",
+    "setShiftGates": "تحديد فحوص الوردية",
+    "setShiftSection": "كتابة قسم من عقد الوردية",
+    "setShiftOpening": "كتابة مقدمة عقد الوردية",
+    "moveShiftSection": "نقل قسم من عقد الوردية",
+    "removeShiftSection": "حذف قسم من عقد الوردية",
+    "setShiftTeam": "اختيار منسّق الوردية ومنفّذيها",
+    "setShiftRoles": "اختيار من يعمل على كل بنود الوردية",
+    "setShiftAgent": "اختيار وكيل واحد في وردية",
+    "setShiftAtOnce": "تحديد عدد منفّذي الوردية العاملين معًا",
+    "setShiftCommits": "اختيار من يودع عمل منفّذي الوردية"
   },
   "facts": {
     "trustFolder": "مجلد هذا المشروع",

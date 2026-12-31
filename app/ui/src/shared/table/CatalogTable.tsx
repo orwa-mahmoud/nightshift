@@ -186,6 +186,8 @@ interface Props<TRow> {
   readonly startOrder?: StartOrder;
   /** Choosing every row at once, for a list whose rows are chosen for one action. It is offered only while no search or filter hides a row, so nothing out of sight is chosen. */
   readonly choosing?: { readonly all: readonly string[]; readonly chosen: readonly string[]; readonly onChange: (chosen: readonly string[]) => void };
+  /** The button that adds to the list, after its search, for a list whose tools sit with it. */
+  readonly adds?: ReactNode;
   /** The columns the sort menu starts with the highest of, such as how much a shift used. */
   readonly highestFirst?: readonly string[];
 }
@@ -211,7 +213,7 @@ const ListTitle = <TRow,>({ link, title, start }: Readonly<{ link: TableLink<TRo
 };
 
 /** A list's tools and its search, in the page's bar or in the head of its own section. */
-const PlacedTools = <TRow,>({ link, place, children }: Readonly<{ link: TableLink<TRow>; place: NonNullable<Props<TRow>["toolsIn"]>; children: ReactNode }>) => {
+const PlacedTools = <TRow,>({ link, place, adds, children }: Readonly<{ link: TableLink<TRow>; place: NonNullable<Props<TRow>["toolsIn"]>; adds: ReactNode; children: ReactNode }>) => {
   if (place === "none") return null;
   const search = <SearchTool link={link} />;
   if (place === "bar") {
@@ -226,6 +228,7 @@ const PlacedTools = <TRow,>({ link, place, children }: Readonly<{ link: TableLin
     <Group gap="xs" wrap="nowrap">
       {children}
       {search}
+      {adds}
     </Group>
   );
   return (
@@ -260,7 +263,7 @@ const Pager = ({ pages: { defaultLimit, total, ...pages }, labels }: Readonly<{ 
  * filter is marked `external` gets a place in the filter menu. The page's own list keeps its sorting and filters in
  * the address as they are; a list that is one part of the page keeps them under its own name, apart from the page's.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing, opensAsTable = paged }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, onLayout, order, paged = false, highestFirst = NO_COLUMNS, title, startOrder, choosing, adds, opensAsTable = paged }: Readonly<Props<TRow>>) => {
   const { i18n } = useTranslation();
   const { dir } = useDirection();
   const { watch, tooNarrow } = useTableRoom();
@@ -302,7 +305,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   return (
     <Stack gap="sm">
       {narrowed.readers}
-      <PlacedTools link={link} place={toolsIn}>{listTools}</PlacedTools>
+      <PlacedTools link={link} place={toolsIn} adds={adds}>{listTools}</PlacedTools>
       {toolsIn !== "none" && <ActiveFilters filters={narrowed.filters} />}
       {choosing !== undefined && !narrowed.isNarrowed && <ChooseAll {...choosing} onPage />}
       <Box ref={watch} {...(cardsShown ? {} : { className: classNames(classes.panel, page.board, surfaces.solid), "data-name-at": nameAt(columns) })}>

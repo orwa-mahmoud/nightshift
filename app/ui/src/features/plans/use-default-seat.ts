@@ -5,7 +5,8 @@ import { QUERY_KEYS } from "@core/constants";
 import { textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
-import { seatOfChoice, setRoleDefault, withEffort } from "./api";
+import { seatOfChoice, withEffort } from "@shared/agents/seat-choice";
+import { setRoleDefault } from "./api";
 
 /** The seat of a call that takes a default off. */
 const NO_SEAT = "";

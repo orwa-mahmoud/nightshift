@@ -1,12 +1,12 @@
 import { useOpenerFocus } from "@shared/hooks/use-return-focus";
-import type { PlanItem, WorkSuggestion } from "@contracts/plans";
+import type { PlanItem, PlanLack, WorkSuggestion } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
 import { REMOVES } from "@core/theme";
 import { ActionIcon, Badge, Group, Menu, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import { OnwardArrow } from "@shared/ui/reading-arrows";
-import { IconArrowDown, IconArrowsExchange, IconArrowUp, IconChecklist, IconCopy, IconDots, IconPencil, IconTrash, IconTrophy, IconUserCheck } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowsExchange, IconArrowUp, IconChecklist, IconCopy, IconDots, IconFileText, IconHourglass, IconPencil, IconTrash, IconTrophy, IconUserCheck } from "@tabler/icons-react";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
@@ -17,9 +17,12 @@ import { ITEM_STATE_COLOURS } from "@shared/records/PlanView";
 import { Blocks } from "@shared/markdown/Blocks";
 import { LabelBadges } from "@shared/labels/LabelBadges";
 import { useLabels } from "@shared/labels/use-labels";
-import { recordLinks } from "@shared/records/paths";
+import { recordFileUrl, recordLinks } from "@shared/records/paths";
+import { useRecordFileClick } from "@shared/records/RecordFileLink";
 import { parseBlocks, plainWords } from "@shared/markdown/parse";
+import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { InlineText } from "@shared/markdown/InlineText";
+import { useFormat } from "@shared/format";
 
 import { draftOf, isSet, type ItemDraft, type ItemPart, SIDE_PARTS, type SidePart } from "@shared/items/draft";
 import { ItemEditor } from "@shared/items/ItemEditor";
@@ -29,16 +32,18 @@ import { usePartWords } from "@shared/items/use-part-words";
 import parts from "@shared/items/item-parts.module.css";
 import { ItemToPlan } from "@shared/items/ItemToPlan";
 import { ItemSuggestion } from "./ItemSuggestion";
+import { ItemLacks } from "./PlanLacks";
 import { usePlanInHand } from "./assignments/context";
-import { AGENT_PARTS, type AgentPart, Beside, ItemAgents, standInsOf } from "./assignments/ItemAgents";
+import { AGENT_PARTS, type AgentPart, ItemAgents, standInsOf } from "./assignments/ItemAgents";
+import { Beside } from "@shared/team/Agents";
 import { FIRST_CANDIDATES, useCompete } from "./assignments/use-compete";
-import { reviewersOf } from "./assignments/lines";
+import { reviewersOf } from "@shared/team/lines";
 import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { ItemRepositories, unknownRepositories } from "./assignments/ItemRepositories";
-import classes from "./plan-item.module.css";
+import landed from "@shared/ui/fresh.module.css";
 import { PLAN_ACTIONS, planList } from "./action-keys";
 import { numberedTitle } from "@shared/items/item-title";
-import { useFresh } from "./use-fresh";
+import { useFresh } from "@shared/hooks/use-fresh";
 
 /** A long item folds to its first lines, so the plan can be read down. */
 const BODY_FOLD = 150;
@@ -46,7 +51,7 @@ const BODY_FOLD = 150;
 /** What a part says on its line: Markdown where it is written as such. */
 const PartSays = ({ text, markdown }: Readonly<{ text: string; markdown: boolean }>) => (
   <Text component="div" size="sm" lineClamp={3} dir="auto">
-    {markdown ? <Blocks blocks={parseBlocks(text)} /> : text}
+    {markdown ? <Blocks blocks={parseBlocks(text)} /> : <InlineText text={text} />}
   </Text>
 );
 
@@ -61,7 +66,7 @@ const isAgentPart = (part: OpenPart): part is AgentPart => AGENT_LINES.has(part)
  * One item: what to build, then a line for each thing it says beside that, who works it among them,
  * and a button for each thing it could still be given. Every line opens where it stands, one at a time.
  */
-export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestion, onLost, onGates }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: CardPart; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null; /** Takes what was being written in it when someone else took it out of the plan. */ onLost: (words: ItemDraft) => void; /** Opens the gates, which hold for every item. */ onGates: () => void }>) {
+export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestion, waitsFor, lacks, onLost, onGates }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: CardPart; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null; /** The items it waits for, by number. */ waitsFor: readonly number[]; /** What the plan is said to lack about it. */ lacks: readonly PlanLack[]; /** Takes what was being written in it when someone else took it out of the plan. */ onLost: (words: ItemDraft) => void; /** Opens the gates, which hold for every item. */ onGates: () => void }>) {
   const { projectId, plan } = usePlanInHand();
   const planKey = plan.key;
   const list = planList(projectId, planKey);
@@ -70,6 +75,10 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
   const labels = useLabels(projectId);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
+  const format = useFormat();
+  const openFile = useRecordFileClick();
+  /** Those of the plan, before it: one that is missing or comes later is said as a warning. */
+  const waits = waitsFor.filter((number) => !lacks.some((lack) => lack.waitsFor === number));
   const said = draftOf(item);
   const partWords = usePartWords(projectId);
   const competing = useCompete(item);
@@ -110,7 +119,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
     ...(item.competition !== null || !isOpen ? [] : [{ part: "competition", icon: IconTrophy, label: t("competition.compared"), pending: competing.pending, onAdd: () => { competing.change({ count: FIRST_CANDIDATES }); setEditing(AGENT_PARTS.builder); } }]),
   ];
   return (
-    <Paper p="md" radius="lg" ref={card} className={classNames(surfaces.solid, fresh ? classes.fresh : "")} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
+    <Paper p="md" radius="lg" ref={card} className={classNames(surfaces.solid, fresh ? landed.fresh : "")} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Text fw={600} style={{ overflowWrap: "anywhere" }}>
@@ -139,6 +148,11 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
                 <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={item.number === count} onClick={() => { move(item.number + 1); }}>{t("edit.down")}</Menu.Item>
                 <Menu.Item leftSection={<OnwardArrow size={14} />} onClick={() => { setSending("move"); }}>{t("manage.item.move")}</Menu.Item>
                 <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => { setSending("copy"); }}>{t("manage.item.copy")}</Menu.Item>
+                {item.path != null && (
+                  <Menu.Item component="a" href={recordFileUrl(projectId, item.path)} target="_blank" rel="noreferrer" leftSection={<IconFileText size={14} />} onClick={openFile({ projectId, path: item.path })}>
+                    {tCommon("record.openFile")}
+                  </Menu.Item>
+                )}
                 <Menu.Item leftSection={<IconTrash size={14} />} color={REMOVES} onClick={() => { setRemoving(true); }}>{t("edit.remove")}</Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -152,6 +166,7 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
           {/* One agent is named on its line; several are counted by role first. */}
           {isOpen && assignedInAll(item.assigned) > 1 && <AssignedAgents assigned={item.assigned} />}
         </Group>
+        <ItemLacks lacks={lacks} />
         {isWhole && <ItemEditor list={list} item={item} fields={plan.itemFields} onLost={lost} onClose={close} />}
         {!isWhole && blocks.length > 0 && (
           <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
@@ -162,14 +177,15 @@ export const PlanItemCard = memo(function PlanItemCard({ item, picked, suggestio
         )}
         {suggestion !== null && <ItemSuggestion projectId={projectId} planKey={planKey} suggestion={suggestion} />}
         <div className={parts.lines}>
+          {waits.length > 0 && <ItemLine icon={IconHourglass} label={t("order.waiting.label")} about={about} part="waits" opened={false} says={<Text size="sm">{t("order.waiting.why", { items: format.names(waits) })}</Text>} />}
           {!isWhole && SIDE_PARTS.filter((part) => holds(part) || editing === part).map((part) => (
             <ItemLine key={part} icon={PART_ICONS[part]} label={t(`edit.${part}`)} about={about} part={part} opened={editing === part} onOpen={toggle(part)} says={part === "budget" && isUnreadBudget ? <Text size="sm" c="orange">{item.budget}</Text> : <PartSays text={partWords(said, part)} markdown={part === "verify"} />}>
               <ItemEditor list={list} item={item} fields={plan.itemFields} only={part} onLost={lost} onClose={close} />
             </ItemLine>
           ))}
           <ItemAgents item={item} opened={isAgentPart(editing) ? editing : null} onOpen={setEditing} problem={competing.problem} />
-          {isOpen && plan.gates.length > 0 && (
-            <ItemLine icon={IconChecklist} label={t("gates.label")} about={about} part="gates" opened={false} onOpen={onGates} says={<><Text size="sm" lineClamp={2} ff="monospace" dir="ltr">{plan.gates.join(" · ")}</Text><Beside>{t("item.fromPlan")}</Beside></>} />
+          {isOpen && plan.gatesText.text !== "" && (
+            <ItemLine icon={IconChecklist} label={t("gates.label")} about={about} part="gates" opened={false} onOpen={onGates} says={<>{plan.gates.length > 0 ? <Text size="sm" lineClamp={2} ff="monospace" dir="ltr">{plan.gates.join(" · ")}</Text> : <Text size="sm" lineClamp={2} dir="auto">{plainWords(readableMarkdown(plan.gatesText.text))}</Text>}<Beside>{t("item.fromPlan")}</Beside></>} />
           )}
           {hasRepositories && <ItemRepositories item={item} opened={editing === "repositories"} onOpen={toggle("repositories")} />}
         </div>

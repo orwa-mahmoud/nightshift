@@ -4,12 +4,12 @@ import { Anchor, Badge, Button, Group, Stack, Text, UnstyledButton } from "@mant
 import { useHostName } from "@shared/agents/use-host-name";
 import { useFormat } from "@shared/format";
 import { MORE_PAGE_PATHS } from "@shared/more-pages";
+import { RecordPart } from "@shared/records/RecordPart";
 import { Dialog } from "@shared/ui/Dialog";
 import { FindField, isFound } from "@shared/ui/FindField";
 import { Folded } from "@shared/ui/Folded";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
-import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconBrain, IconChartTreemap, IconListDetails, IconListSearch } from "@tabler/icons-react";
@@ -119,13 +119,13 @@ const ByName = ({ entries, only, onAll, onOpen }: Readonly<{ entries: readonly T
       )}
       {groups.length === 0 && <Text size="sm" c="dimmed">{t("noneFound")}</Text>}
       {groups.map((group) => (
-        <Section key={group.kind} title={t(`kinds.${group.kind}`)}>
+        <RecordPart key={group.kind} part={group.kind} title={t(`kinds.${group.kind}`)}>
           <Stack gap={4}>
             <Folded items={group.entries} rows={ROWS}>
               {(entry) => <EntryRow key={entryKey(entry)} entry={entry} onOpen={onOpen} />}
             </Folded>
           </Stack>
-        </Section>
+        </RecordPart>
       ))}
     </Stack>
   );

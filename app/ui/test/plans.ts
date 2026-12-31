@@ -11,7 +11,7 @@ export const ALONE: AssignedAgents = { coordinator: 1, builder: 0, reviewer: 0, 
 export const NO_PARTS: Pick<PlanItem, "what" | "verify" | "evidence" | "shows" | "commit" | "touches" | "budget" | "limits" | "receipt" | "revision" | "repositories" | "assigned"> = { what: null, verify: null, evidence: null, shows: null, commit: null, touches: null, budget: null, limits: null, receipt: null, revision: "r1", repositories: null, assigned: ALONE };
 
 /** A plan that lacks nothing, whose contract has no sections and whose date cannot be read. */
-export const NOTHING_LACKS: Pick<Plan, "sections" | "lacks" | "itemFields" | "shift" | "team" | "assigned" | "repositories" | "created"> = { created: null, assigned: ALONE, repositories: [], sections: [], lacks: [], itemFields: [], shift: null, team: { coordinator: null, onlyDirects: false, builders: null, commits: { value: "builders", source: "built-in" } } };
+export const NOTHING_LACKS: Pick<Plan, "gatesText" | "sections" | "lacks" | "itemFields" | "shift" | "team" | "assigned" | "repositories" | "created"> = { gatesText: { heading: "", text: "", revision: "g0" }, created: null, assigned: ALONE, repositories: [], sections: [], lacks: [], itemFields: [], shift: null, team: { coordinator: null, onlyDirects: false, builders: null, commits: { value: "builders", source: "built-in" } } };
 
 /** Nothing known about who could work on what, for a screen whose test is not about it. */
 export const NO_WORK: PlanWork = { order: { items: [], together: [], inTurn: [], waiting: [], unclear: [] }, history: [], suggestions: [], asksFirst: [] };

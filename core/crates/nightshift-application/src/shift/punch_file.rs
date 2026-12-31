@@ -1,8 +1,8 @@
 //! A punch list on disk, the one place that knows how it is kept: its text, its boxes counted the
 //! way the gate counts it, and every change of it.
 //!
-//! A list goes by the path of its first file. In the current layout that is `contract.md`, with a
-//! file for each item in `items/` beside it; the layout before kept the whole list in the one file
+//! A list goes by the path of its first file. In the current layout that is `contract.md`, with the
+//! gates in `gates.md`, who works it in `rules.json` and a file for each item in `items/` beside it; the layout before kept the whole list in the one file
 //! `punch-list.md`. Either way a reader gets the list as one text, and a writer gives the text it
 //! read with the text it wants: only the files of what changed between the two are written, so two
 //! agents that change different items never undo each other.
@@ -23,6 +23,9 @@ use nightshift_domain::list_files::{
     ListFiles, Page, CONTRACT_FILE, HOME_FILE, ITEMS_FOLDER,
 };
 use nightshift_domain::naming::is_kept_original;
+use nightshift_domain::own_parts::{
+    gates_file, gates_read, put_together, taken_apart, OwnParts, GATES_FILE,
+};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::{line_ends, nav};
 use regex::Regex;
@@ -33,6 +36,7 @@ use crate::project::state_dir::is_plain_file;
 use crate::receipt::receipt_files::rewrite_keeping_time;
 use crate::record::record_files::pages_under;
 use crate::record::revise::{self, attempted, Attempt, Revised, ATTEMPTS};
+use crate::rules::own_rules;
 use crate::system::write;
 
 /// Whether the list whose first file is `path` is kept with a file for each item.
@@ -77,8 +81,22 @@ pub fn files(path: &Path) -> Vec<PathBuf> {
         return Vec::new();
     }
     let mut out = vec![path.to_path_buf()];
+    if has_item_files(path) {
+        out.extend(Some(gates_path(path)).filter(|gates| gates.holds_file()));
+    }
     out.extend(item_files(path));
     out
+}
+
+/// When a file of the list at `path` was last written, or an item's file last added or taken out, in
+/// seconds since 1970.
+#[must_use]
+pub fn written_at(path: &Path) -> Option<i64> {
+    files(path)
+        .into_iter()
+        .chain(has_item_files(path).then(|| items_folder(path)))
+        .filter_map(fs::written_at)
+        .max()
 }
 
 /// The file of each item of the list at `path`, in the order of the items; none for a list that is one
@@ -96,13 +114,39 @@ pub fn item_files(path: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The files of the list at `path` with their texts, read by `text`.
-fn load(path: &Path, text: impl Fn(&Path) -> io::Result<String>) -> io::Result<ListFiles> {
+/// How a list is read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// Whole, or not at all: a change starts from it.
+    Strict,
+    /// For somebody to look at: damaged characters are replaced, and rules that cannot be read name
+    /// nobody.
+    Shown,
+}
+
+impl Reading {
+    fn text(self, file: &Path) -> io::Result<String> {
+        match self {
+            Self::Strict => fs::read_to_string(file),
+            Self::Shown => lossy(file),
+        }
+    }
+
+    fn team(self, path: &Path) -> io::Result<Option<Vec<(String, String)>>> {
+        match own_rules::team(&own_rules::beside(path)) {
+            Err(_) if self == Self::Shown => Ok(None),
+            said => said.map_err(|why| io::Error::new(ErrorKind::InvalidData, why)),
+        }
+    }
+}
+
+/// The files of the list at `path` with their texts.
+fn load(path: &Path, reading: Reading) -> io::Result<ListFiles> {
     // An item that is renamed or written while the list is read is found the next time.
     let mut tries = 50_u8;
     loop {
         tries -= 1;
-        match load_once(path, &text) {
+        match load_once(path, reading) {
             Err(e) if e.kind() == ErrorKind::NotFound && tries > 0 && path.holds_file() => {
                 crate::system::clock::sleep(std::time::Duration::from_millis(10));
             }
@@ -111,19 +155,44 @@ fn load(path: &Path, text: impl Fn(&Path) -> io::Result<String>) -> io::Result<L
     }
 }
 
-fn load_once(path: &Path, text: impl Fn(&Path) -> io::Result<String>) -> io::Result<ListFiles> {
-    let contract = text(path)?;
+/// The file with the gates of the list at `path`, whether or not it is there.
+fn gates_path(path: &Path) -> PathBuf {
+    path.with_file_name(GATES_FILE)
+}
+
+/// The gates of the list at `path` and who works it, each from its own file; `None` for a list that
+/// has them in its contract, as one written earlier does.
+fn own_parts(path: &Path, reading: Reading) -> io::Result<Option<OwnParts>> {
+    let gates = match reading.text(&gates_path(path)) {
+        Err(e) if e.kind() == ErrorKind::NotFound => None,
+        Err(e) => return Err(io::Error::new(e.kind(), format!("{GATES_FILE}: {e}"))),
+        Ok(gates) => Some(gates_read(&gates)),
+    };
+    let team = reading.team(path)?;
+    Ok((gates.is_some() || team.is_some()).then(|| OwnParts {
+        team: team.unwrap_or_default(),
+        gates: gates.unwrap_or_default(),
+    }))
+}
+
+fn load_once(path: &Path, reading: Reading) -> io::Result<ListFiles> {
+    let contract = reading.text(path)?;
+    let own = own_parts(path, reading)?;
     let folder = items_folder(path);
     let items = item_names(&folder)?
         .into_iter()
         .map(|name| {
-            text(&folder.join(&name)).map(|text| ItemFile {
+            reading.text(&folder.join(&name)).map(|text| ItemFile {
                 name: name.clone(),
                 text,
             })
         })
         .collect::<io::Result<_>>()?;
-    Ok(ListFiles { contract, items })
+    Ok(ListFiles {
+        contract,
+        own,
+        items,
+    })
 }
 
 /// The list at `path` as one text.
@@ -132,7 +201,7 @@ fn load_once(path: &Path, text: impl Fn(&Path) -> io::Result<String>) -> io::Res
 /// It is not there, or a file of it cannot be read as text.
 pub fn read(path: &Path) -> io::Result<String> {
     if has_item_files(path) {
-        load(path, |file| fs::read_to_string(file)).map(|files| composed(&files))
+        load(path, Reading::Strict).map(|files| composed(&files))
     } else {
         fs::read_to_string(path)
     }
@@ -160,7 +229,7 @@ pub fn shown_if_there(path: &Path) -> io::Result<Option<String>> {
     if !is_plain_file(path) {
         return Ok(None);
     }
-    load(path, lossy).map(|files| Some(composed(&files)))
+    load(path, Reading::Shown).map(|files| Some(composed(&files)))
 }
 
 /// The text of the file `path`, damaged characters replaced.
@@ -201,6 +270,12 @@ pub fn unread(path: &Path) -> Option<Unread> {
         Ok(text) => text,
         Err(damaged) => return Some(damaged),
     };
+    if let Err(e) = own_parts(path, Reading::Strict) {
+        return Some(Unread {
+            why: e.to_string(),
+            repair: "mend that file in place, and write no new list in its place",
+        });
+    }
     let folder = items_folder(path);
     let names = match item_names(&folder) {
         Ok(names) => names,
@@ -263,7 +338,7 @@ fn without_heading(text: &str) -> Option<Unread> {
 #[must_use]
 pub fn shown(path: &Path) -> String {
     if has_item_files(path) {
-        load(path, lossy).map_or_default(|files| composed(&files))
+        load(path, Reading::Shown).map_or_default(|files| composed(&files))
     } else {
         lossy(path).unwrap_or_default()
     }
@@ -302,6 +377,10 @@ pub fn create(path: &Path, text: &str) -> io::Result<()> {
     for item in &files.items {
         write::replace(&folder.join(&item.name), &item.text)?;
     }
+    if let Some(own) = &files.own {
+        write::replace(&gates_path(path), &gates_file(&own.gates))?;
+        own_rules::set_team(&own_rules::beside(path), &own.team)?;
+    }
     // The contract is what makes the folder a list, so it stands once every item does.
     write::replace(path, &files.contract)?;
     link(path)
@@ -329,7 +408,7 @@ pub fn revise(path: &Path, before: &str, after: &str) -> io::Result<Revised> {
             ),
         ));
     }
-    let now = load(path, |file| fs::read_to_string(file))?;
+    let now = load(path, Reading::Strict)?;
     Change::of(&now, before, after).map_or(Ok(Revised::Changed), |change| change.make(path, &now))
 }
 
@@ -399,6 +478,8 @@ fn matched(from: &[Page], to: &[Page]) -> Vec<Option<usize>> {
 #[derive(Default)]
 struct Change {
     contract: Option<String>,
+    gates: Option<String>,
+    team: Option<Vec<(String, String)>>,
     /// Each item's file that gets another text: its name and the text.
     texts: Vec<(String, String)>,
     /// Each item's file that gets another name.
@@ -421,11 +502,15 @@ impl Change {
         let (is, items_are) = parts(after);
         let (contract, held) = parts(&composed(now));
         let mut out = Self::default();
-        if was != is {
-            if contract != was {
-                return None;
+        match &now.own {
+            None if was != is => {
+                if contract != was {
+                    return None;
+                }
+                out.contract = Some(dressed(&now.contract, &is));
             }
-            out.contract = Some(dressed(&now.contract, &is));
+            None => {}
+            Some(held) => out.parts_of(now, held, &was, &is)?,
         }
         let files = matched(&items_were, &held);
         let earlier = matched(&items_are, &items_were);
@@ -478,6 +563,34 @@ impl Change {
         Some(out)
     }
 
+    /// What changes in the contract, the gates and who works the list, which each have a file of their
+    /// own and are as `own` holds them now; `None` when one that changes is not as `was` has it.
+    fn parts_of(&mut self, now: &ListFiles, own: &OwnParts, was: &str, is: &str) -> Option<()> {
+        let (words_were, own_was) = taken_apart(was);
+        let (words_are, own_is) = taken_apart(is);
+        // Read back as `was` was, since the files keep no order of their lines about who works.
+        let (words, own) = taken_apart(&put_together(&now.contract, own));
+        if words_were != words_are {
+            if nav::without(&words).trim_end() != nav::without(&words_were).trim_end() {
+                return None;
+            }
+            self.contract = Some(dressed(&now.contract, &words_are));
+        }
+        if own_was.gates != own_is.gates {
+            if own.gates != own_was.gates {
+                return None;
+            }
+            self.gates = Some(own_is.gates);
+        }
+        if own_was.team != own_is.team {
+            if own.team != own_was.team {
+                return None;
+            }
+            self.team = Some(own_is.team);
+        }
+        Some(())
+    }
+
     /// The names the files get in `order`, each with its item; an item with no file yet gets one.
     fn name_in_order(&mut self, now: &ListFiles, order: &[(Option<usize>, &Page)]) {
         for (place, (file, item)) in order.iter().enumerate() {
@@ -493,6 +606,22 @@ impl Change {
         }
     }
 
+    /// Writes the text of each item that changed into its file, unless somebody changed one meanwhile.
+    fn write_items(&self, folder: &Path, now: &ListFiles) -> io::Result<Revised> {
+        for (name, text) in &self.texts {
+            let old = now.items.iter().find(|i| i.name == *name);
+            let old = old.map_or("", |i| &i.text);
+            match revise::revise(&folder.join(name), old.as_bytes(), Some(text.as_bytes())) {
+                Ok(Revised::Done) => {}
+                Ok(Revised::Changed) => return Ok(Revised::Changed),
+                // Somebody gave the item another place meanwhile.
+                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Revised::Changed),
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(Revised::Done)
+    }
+
     fn make(self, path: &Path, now: &ListFiles) -> io::Result<Revised> {
         let folder = items_folder(path);
         if let Some(contract) = &self.contract {
@@ -500,17 +629,20 @@ impl Change {
                 return Ok(Revised::Changed);
             }
         }
-        for (name, text) in &self.texts {
-            let old = now.items.iter().find(|i| i.name == *name);
-            let old = old.map_or("", |i| &i.text);
-            let done = revise::revise(&folder.join(name), old.as_bytes(), Some(text.as_bytes()));
-            match done {
-                Ok(Revised::Done) => {}
-                Ok(Revised::Changed) => return Ok(Revised::Changed),
-                // Somebody gave the item another place meanwhile.
-                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Revised::Changed),
-                Err(e) => return Err(e),
+        if let Some(gates) = &self.gates {
+            let file = gates_path(path);
+            let old = fs::read_to_string(&file).unwrap_or_default();
+            write::replace(&file, &dressed(&old, &gates_file(gates)))?;
+        }
+        if let Some(team) = &self.team {
+            // A list with neither file would read its contract for both.
+            if !gates_path(path).holds_file() {
+                write::replace(&gates_path(path), &gates_file(""))?;
             }
+            own_rules::set_team(&own_rules::beside(path), team)?;
+        }
+        if self.write_items(&folder, now)? == Revised::Changed {
+            return Ok(Revised::Changed);
         }
         let shaped = !(self.names.is_empty() && self.new.is_empty() && self.gone.is_empty());
         for name in &self.gone {
@@ -625,12 +757,21 @@ fn resolved(here: &str, dir: &str) -> String {
 /// or holds no item of that id.
 #[must_use]
 pub fn item_file(path: &Path, id: &str) -> PathBuf {
-    let own = has_item_files(path) && !id.is_empty();
-    let folder = items_folder(path);
-    own.then(|| item_names(&folder).ok())
+    file_of(&item_files(path), id).map_or_else(|| path.to_path_buf(), Path::to_path_buf)
+}
+
+/// The one of `files`, a list's item files, that is of the item `id`.
+#[must_use]
+pub fn file_of<'a>(files: &'a [PathBuf], id: &str) -> Option<&'a Path> {
+    let named = |file: &&PathBuf| {
+        file.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| is_named_by(name, id))
+    };
+    (!id.is_empty())
+        .then(|| files.iter().find(named))
         .flatten()
-        .and_then(|names| names.into_iter().find(|name| is_named_by(name, id)))
-        .map_or_else(|| path.to_path_buf(), |name| folder.join(name))
+        .map(PathBuf::as_path)
 }
 
 /// Where the item `id` of the list at `path` is, for a link: its own file, or its place in the one
@@ -653,9 +794,13 @@ fn is_named_by(name: &str, id: &str) -> bool {
         .is_some_and(|rest| rest.ends_with('-'))
 }
 
-/// The first file of the list that `file` belongs to: `file` itself, unless it is an item's.
+/// The first file of the list that `file` belongs to: `file` itself, unless it is an item's or the
+/// gates'.
 #[must_use]
 pub fn list_of(file: &Path) -> PathBuf {
+    if file.file_name().is_some_and(|name| name == GATES_FILE) {
+        return file.with_file_name(CONTRACT_FILE);
+    }
     let folder = file
         .parent()
         .filter(|dir| dir.file_name().is_some_and(|name| name == ITEMS_FOLDER));
@@ -723,7 +868,7 @@ pub fn overview(path: &Path) -> io::Result<Option<Overview>> {
     if !has_item_files(path) {
         return Ok(None);
     }
-    let files = load(path, lossy)?;
+    let files = load(path, Reading::Shown)?;
     let receipts = receipts_beside(path);
     let mut out = Overview {
         name: punch::shift_name(&files.contract),
@@ -748,7 +893,13 @@ pub fn overview(path: &Path) -> io::Result<Option<Overview>> {
         put!(rows, "| {title} | {state} | {receipt} |\n");
     }
     out.count = format!("- Items: {done} done, {} total\n", files.items.len());
-    out.items = format!("\n[Contract]({CONTRACT_FILE}): the rules, the settings and the gates.\n");
+    out.items = if files.own.is_some() {
+        format!(
+            "\n[Contract]({CONTRACT_FILE}): the rules. [Gates]({GATES_FILE}): what is checked.\n"
+        )
+    } else {
+        format!("\n[Contract]({CONTRACT_FILE}): the rules, the settings and the gates.\n")
+    };
     if !rows.is_empty() {
         out.items
             .push_str("\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n");
@@ -817,26 +968,35 @@ fn section_end(text: &str) -> usize {
 /// # Errors
 /// A file could not be read or written.
 pub fn home(path: &Path) -> io::Result<()> {
-    let page = path.with_file_name(HOME_FILE);
-    if page.is_there() && !is_plain_file(&page) {
-        return Ok(());
-    }
     // Two that finish items at once each write it; the last one reads what both did.
     for _ in 0..ATTEMPTS {
-        let old = fs::read_to_string(&page).unwrap_or_default();
-        let text = if let Some(now) = overview(path)? {
-            now.over(&old)
-        } else if path.holds_file() && is_plain_file(&page) {
-            one_file_home(path, &old)?
-        } else {
+        let Some(text) = home_due(path)? else {
             return Ok(());
         };
-        if text == old {
-            return Ok(());
-        }
-        write::replace(&page, &text)?;
+        write::replace(&path.with_file_name(HOME_FILE), &text)?;
     }
     Ok(())
+}
+
+/// What the home page of the list at `path` is to read; `None` while it reads so already, or is no
+/// page to write.
+///
+/// # Errors
+/// A file could not be read.
+pub fn home_due(path: &Path) -> io::Result<Option<String>> {
+    let page = path.with_file_name(HOME_FILE);
+    if page.is_there() && !is_plain_file(&page) {
+        return Ok(None);
+    }
+    let old = fs::read_to_string(&page).unwrap_or_default();
+    let text = if let Some(now) = overview(path)? {
+        now.over(&old)
+    } else if path.holds_file() && is_plain_file(&page) {
+        one_file_home(path, &old)?
+    } else {
+        return Ok(None);
+    };
+    Ok((text != old).then_some(text))
 }
 
 /// The home page of a list kept in one file, with each item's state as the list has it now.
@@ -1009,7 +1169,7 @@ pub fn tidy(path: &Path) -> io::Result<()> {
         return Ok(());
     }
     let folder = items_folder(path);
-    let now = load(path, |file| fs::read_to_string(file))?;
+    let now = load(path, Reading::Strict)?;
     let (contract, written) = parts(&now.contract);
     if !written.is_empty() {
         // Items somebody wrote in the contract become files like the others, after them.

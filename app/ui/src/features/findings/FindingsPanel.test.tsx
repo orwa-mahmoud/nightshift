@@ -159,7 +159,7 @@ describe("a project's open findings", () => {
       if (url !== PROJECT_PATHS.migrate) return Response.json({ ...PROJECTS, findings: [{ ...DOOR, path: filed ? DOOR.path : ".nightshift/inbox/snag-log.md" }] });
       const { apply } = body as MigrateRequest;
       filed = apply;
-      return Response.json({ done: apply, able: true, atWork: [], moves: 0, lists: 0, settings: 0, links: 0, decisions: 0, snags: 1, copies: [], said: "  snag  a (new)" });
+      return Response.json({ done: apply, able: true, atWork: [], moves: 0, lists: 0, contracts: 0, settings: 0, links: 0, decisions: 0, snags: 1, copies: [], said: "  snag  a (new)" });
     });
     show();
     await userEvent.click(within(await screen.findByTestId("findings-in-old-log")).getByRole("button", { name: "Migrate" }));

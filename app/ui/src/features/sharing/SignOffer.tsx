@@ -1,5 +1,6 @@
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Paper, Stack, Text } from "@mantine/core";
+import { Inset } from "@shared/ui/Inset";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import { KeyWords, SigningProblem } from "@shared/attestation/SigningChoices";
 import { useUpdatePerson } from "@shared/settings/use-settings";
 import { IconSignature } from "@tabler/icons-react";
@@ -16,7 +17,7 @@ export const SignOffer = ({ projectId }: Readonly<{ projectId: string }>) => {
   if (accept.isSuccess) return <Text size="sm" role="status">{t("signing.offer.done")}</Text>;
   const busy = accept.isPending || decline.isPending;
   return (
-    <Paper withBorder p="md" radius="md" data-testid="sign-offer">
+    <Inset data-testid="sign-offer">
       <Stack gap="xs">
         <Group gap="xs" wrap="nowrap">
           <IconSignature size={18} aria-hidden />
@@ -34,6 +35,6 @@ export const SignOffer = ({ projectId }: Readonly<{ projectId: string }>) => {
           </Button>
         </Group>
       </Stack>
-    </Paper>
+    </Inset>
   );
 };

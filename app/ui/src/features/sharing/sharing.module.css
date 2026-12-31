@@ -5,3 +5,9 @@
   gap: var(--mantine-spacing-sm);
   align-items: start;
 }
+
+/* Side by side, each kind has the line above it, the first ones too. */
+.kinds > * {
+  padding-block-start: var(--mantine-spacing-sm);
+  border-block-start: 1px solid var(--mantine-color-default-border);
+}

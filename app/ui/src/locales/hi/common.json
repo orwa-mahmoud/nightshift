@@ -73,7 +73,8 @@
     "remove": "हटाएँ",
     "cancel": "रद्द करें",
     "back": "वापस",
-    "clearOf": "{{name}} खाली करें"
+    "clearOf": "{{name}} खाली करें",
+    "open": "खोलें"
   },
   "states": {
     "loading": "लोड हो रहा है…",

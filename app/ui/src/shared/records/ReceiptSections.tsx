@@ -1,11 +1,12 @@
 import { CRITERION_ANSWERS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Group, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Group, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineRuns } from "@shared/markdown/InlineText";
 import type { Block, ListItem } from "@shared/markdown/parse";
 import { plainText } from "@shared/markdown/parse";
+import { ListRow } from "@shared/ui/listed";
 import { withKeys } from "@shared/ui/keys";
 import { IconCircleCheckFilled, IconCircleDashed, IconCircleXFilled, IconFile, IconGitCommit } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -60,18 +61,18 @@ export const StatedChecks = ({ blocks, context }: Readonly<{ blocks: readonly Bl
   );
 };
 
-/** The lines of a section as cards, one a decision or a snag; anything that is not a list stays text. */
+/** The lines of a section as rows, one a decision or a snag; anything that is not a list stays text. */
 export const Cards = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => (
   <Stack gap="xs">
     {withKeys(blocks, (block) => JSON.stringify(block)).map(({ key, item: block }) =>
       block.kind === "list" ? (
         withKeys(block.items, (item) => JSON.stringify(item)).map(({ key: itemKey, item }) => (
-          <Paper key={`${key}-${itemKey}`} withBorder radius="md" p="sm" data-testid="receipt-card">
+          <ListRow key={`${key}-${itemKey}`} testId="receipt-card">
             <Text size="sm" style={{ overflowWrap: "anywhere" }}>
               <InlineRuns inline={item.inline} context={context} />
             </Text>
             {item.children.length > 0 && <Blocks blocks={item.children} context={context} gap={4} />}
-          </Paper>
+          </ListRow>
         ))
       ) : (
         <Blocks key={key} blocks={[block]} context={context} />

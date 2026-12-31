@@ -54,7 +54,7 @@ when to start, or "same as last time."
 - If only a critical field is missing → Ask only a field that is still missing, then continue.
 - If the owner asked to pick from the menu, or named Guided → section 1.
 
-The model runs the project's own tools — the `## Gates` block and each selected entry's
+The model runs the project's own tools — the gates (`ns path shift-gates`) and each selected entry's
 report-only commands — and ranks the results in prose. Unparsed tool output is `unavailable`,
 never "no findings" or passed.
 
@@ -172,6 +172,6 @@ until the finite work is clear or the shared deadline ends. Record significant d
 rollback instructions as decision files; never create a second
 shift per quality area.
 
-If the stack no longer matches the current `## Gates` block, say so in one line and point to
+If the stack no longer matches the current gates, say so in one line and point to
 Setup (`/nightshift:setup` on Claude Code, or ask Nightshift to set up on Codex) — gates belong to
 setup, not to this command.

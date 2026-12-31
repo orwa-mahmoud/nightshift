@@ -107,6 +107,8 @@ export interface PlanItem {
   readonly id: string | null;
   /** The item's place in the list, from 1. */
   readonly number: number;
+  /** Its own file, relative to the project; null where it has none, and undefined from a core that does not say. */
+  readonly path?: string | null;
   readonly title: string;
   /** What the item says under its line, as Markdown, without its Worker, Review and Fallback lines. */
   readonly body: string;
@@ -188,8 +190,10 @@ export interface Plan {
   /** When the plan's contract, its items or what stands beside them last changed, in UTC, as their files show. Null when no date can be read. */
   readonly updated: string | null;
   readonly contract: string;
-  /** The commands the contract's gates block names, each once. */
+  /** The commands the plan's gates name, each once. */
   readonly gates: readonly string[];
+  /** The gates as they are written: commands, plain words, or a command for one repository. */
+  readonly gatesText: PlanSection;
   /** The roles the contract names for every item; an item's own lines replace them for that item. */
   readonly roles: PlanRoles;
   readonly items: readonly PlanItem[];
@@ -200,7 +204,7 @@ export interface Plan {
   readonly record: string | null;
   /** The text under the contract's title and above its first section. Left out by a core that does not send it yet. */
   readonly opening?: PlanSection;
-  /** The contract's sections under their headings, the gates among them. */
+  /** The contract's sections under their headings. */
   readonly sections: readonly PlanSection[];
   /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
   readonly lacks: readonly PlanLack[];
@@ -440,16 +444,11 @@ export interface PlanShift {
   readonly bugs: ShiftChoice<boolean>;
 }
 
-/** Headings of sections the shift reads by name. */
-export const SHIFT_READ_SECTIONS = ["Gates", "Shift", "Run"] as const;
-
 export interface PlanSection {
   readonly heading: string;
   readonly text: string;
   /** What the section is at; a change names the one it was read at. */
   readonly revision: string;
-  /** Whether the shift reads this section by its heading, such as Gates. */
-  readonly reads?: boolean;
 }
 
 /** What can lack: what shows the items, a gate, and an item that waits for one that is not there or comes after it. */
@@ -496,7 +495,8 @@ export type PlanEdit =
   | ({ readonly op: "change"; readonly item: PlanItemRef; readonly revision?: string } & PlanItemParts)
   | { readonly op: "move"; readonly item: PlanItemRef; readonly place: number }
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
-  | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
+  /** The commands the gates run in place of those they list, or with `text` the gates as they are written. */
+  | ({ readonly op: "gates"; readonly revision?: string } & ({ readonly commands: readonly string[] } | { readonly text: string }))
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string; /** Another heading for the same section. */ readonly to?: string }
   | { readonly op: "opening"; readonly text: string; readonly revision?: string }
   | { readonly op: "move-section"; readonly heading: string; readonly place: number; readonly revision?: string }

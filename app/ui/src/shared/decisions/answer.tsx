@@ -3,12 +3,13 @@ import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ANSWER_ACTION } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Select, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
-import { type SyntheticEvent, useId, useState } from "react";
+import { type ReactNode, type SyntheticEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { clickOf } from "../delegation/api";
 import { useActionClick } from "../catalog/use-action-click";
+import { DialogFooter } from "../ui/DialogFooter";
 import { useHeldWords } from "../ui/held-words";
 import { StateView } from "../ui/StateView";
 import { labelChoices, useLabels } from "../labels/use-labels";
@@ -163,6 +164,17 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
     send({ projectId: decision.projectId, decisionId: decision.id, answer, note, ...(followUp || (rejectWhere && correction === "plan") ? { plan: plan.trim(), newPlan: true } : { plan: "" }), ...(rejectWhere && correction === "draft" ? { draft: true } : {}), ...(change ? { change } : {}), ...(fields.priority === null ? {} : { priority: fields.priority }) });
   };
 
+  /** The row that sends it: in view at the window's end, or where the form ends when more follows it, as it does for a changed answer. */
+  const ends = (note: ReactNode, row: ReactNode) =>
+    change ? (
+      <>
+        <Group justify="space-between" align="flex-end">{row}</Group>
+        {note}
+      </>
+    ) : (
+      <DialogFooter justify="space-between" note={note}>{row}</DialogFooter>
+    );
+
   return (
     <form noValidate onSubmit={submit} data-testid="decision-answer">
       <Stack gap="sm">
@@ -246,7 +258,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
           minRows={1}
           data-autofocus={answer === "reject" ? true : undefined}
         />
-        <Group justify="space-between" align="flex-end">
+        {ends(problem !== null && <StateView state={{ kind: "failed", message: problem }} />, <>
           {labels.priorities.length === 0 ? (
             <span />
           ) : (
@@ -263,8 +275,7 @@ export const AnswerForm = ({ decision, onAnswered, change = false, form }: Reado
           <Button type="submit" color={ANSWER_COLOURS[answer]} loading={pending}>
             {t(`answer.do.${answer}`)}
           </Button>
-        </Group>
-        {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
+        </>)}
       </Stack>
     </form>
   );

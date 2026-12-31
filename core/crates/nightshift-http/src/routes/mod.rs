@@ -276,7 +276,7 @@ fn migrated(came_to: Result<projects::Migrated, String>) -> Answer {
             status("ok"),
             &json!({
                 "done": m.done, "able": m.able, "atWork": m.at_work.iter().map(|one| json!({ "shift": one.shift, "stopping": one.stopping })).collect::<Vec<_>>(), "moves": m.moves,
-                "lists": m.lists, "settings": m.settings, "links": m.links, "decisions": m.decisions, "snags": m.snags, "copies": m.copies, "said": m.said,
+                "lists": m.lists, "contracts": m.contracts, "settings": m.settings, "links": m.links, "decisions": m.decisions, "snags": m.snags, "copies": m.copies, "said": m.said,
                 "project": summary_json(&m.project),
             }),
         ),

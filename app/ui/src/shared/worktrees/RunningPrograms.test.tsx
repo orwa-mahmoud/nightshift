@@ -35,6 +35,14 @@ describe("what runs from a worktree", () => {
     expect(within(agent ?? document.body).queryAllByRole("button")).toEqual([]);
   });
 
+  it("shows the processes of one application once, with their number, and each program for itself", async () => {
+    const browser: Running = { ...SERVER, id: "10@1", kind: RUNNING_KINDS.other, name: "Google Chrome", addresses: [] };
+    renderWithProviders(<RunningPrograms projectId="p1" running={[browser, { ...browser, id: "11@1" }, { ...browser, id: "12@1" }, SERVER, { ...SERVER, id: "13@1" }]} asksFirst={false} />);
+    const rows = await screen.findAllByTestId("running");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(/Google Chrome × 3/);
+  });
+
   it("asks before it shuts one down while the shift is at work, and ends one that did not close only at a second yes", async () => {
     const sent = open(true);
     await userEvent.click(await screen.findByRole("button", { name: /Shut down.*vite/ }));

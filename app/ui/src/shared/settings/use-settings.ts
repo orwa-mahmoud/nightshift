@@ -1,5 +1,5 @@
-import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, ModelPreferencesPatch, PersonPatch, PersonSetting, SettingsPatch, SettingsResponse } from "@contracts/settings";
-import { CONTEXT_THRESHOLDS, DEFAULT_APPEARANCE, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, MOTIONS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
+import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, ModelPreferencesPatch, PersonPatch, PersonSetting, PlanWarningSettings, SettingsPatch, SettingsResponse } from "@contracts/settings";
+import { CONTEXT_THRESHOLDS, DEFAULT_APPEARANCE, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, DEFAULT_PLAN_WARNINGS, MOTIONS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
 import { useReducedMotion } from "@mantine/hooks";
@@ -40,6 +40,9 @@ export const useChatSettings = (): ChatSettings => useSentSettings()?.chat ?? DE
 
 /** How characters show: with `plain`, agents by host and model alone. */
 export const useCharacterSettings = (): CharacterSettings => useSentSettings()?.characters ?? DEFAULT_CHARACTERS;
+
+/** The warnings about a plan the person turned on; a project may choose for itself. */
+export const usePlanWarnings = (): PlanWarningSettings => useSentSettings()?.planWarnings ?? DEFAULT_PLAN_WARNINGS;
 
 /** Which of an agent's changes the person is asked about first. */
 export const useAskBefore = (): ApprovalPolicy => useSentSettings()?.askBefore ?? APPROVAL_POLICIES.writes;

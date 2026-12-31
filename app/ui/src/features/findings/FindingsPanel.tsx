@@ -5,7 +5,7 @@ import { RECEIPT_STATUSES } from "@contracts/catalog";
 import type { FindingDisposition } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
-import { Alert, Anchor, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Checkbox, Stack } from "@mantine/core";
 import { useActionClicks } from "@shared/catalog/use-action-click";
 import { NamedRecordGone } from "@shared/delegation/NamedRecordGone";
 import { NAMED, useNamedRecord } from "@shared/delegation/use-named-record";
@@ -18,6 +18,7 @@ import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, nameCell, wordsCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
+import { PickedBar } from "@shared/ui/PickedBar";
 import { StateView } from "@shared/ui/StateView";
 import { IconCheck, IconClockPause, IconBug } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
@@ -135,20 +136,6 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId?: string }>) =
   return (
     <Stack gap="md">
       <NamedRecordGone letGo={letGo} />
-      {picked.length > 0 && (
-        <Group gap="xs" justify="flex-end" data-testid="picked">
-          <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
-          <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
-            {t("pick.clear")}
-          </Button>
-          <Button size="compact-sm" variant="light" leftSection={<IconClockPause size={14} />} loading={pending} onClick={() => { keep(picked); }}>
-            {t("actions.keep")}
-          </Button>
-          <Button size="compact-sm" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(picked); }}>
-            {t("actions.close")}
-          </Button>
-        </Group>
-      )}
       {firstKept !== undefined && (
         <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => { setKept([]); }}>
           {kept.length === 1 ? t("kept") : t("keptMany", { number: kept.length })}{" "}
@@ -178,6 +165,16 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId?: string }>) =
           <CatalogTable<ProjectFinding> tableId={`findings-${projectId ?? "all"}`} label={t("table")} rows={findings} rowKey={findingKey} onRowClick={(finding) => { setOpenKey(findingKey(finding)); }} columns={columns} card={card} choosing={{ all: findings.map(findingKey), chosen, onChange: setChosen }} />
         )}
       </QueryState>
+      {picked.length > 0 && (
+        <PickedBar count={t("pick.count", { number: picked.length })} clear={t("pick.clear")} onClear={() => { setChosen([]); }}>
+          <Button size="compact-sm" variant="light" leftSection={<IconClockPause size={14} />} loading={pending} onClick={() => { keep(picked); }}>
+            {t("actions.keep")}
+          </Button>
+          <Button size="compact-sm" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(picked); }}>
+            {t("actions.close")}
+          </Button>
+        </PickedBar>
+      )}
       <RecordReader projectId={openOne?.projectId ?? null} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
       {closing.length > 0 && (
         <CloseDialog

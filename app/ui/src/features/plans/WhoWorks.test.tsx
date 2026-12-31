@@ -54,6 +54,9 @@ const start = () => {
   return catalog;
 };
 
+/** Opens how the items are worked from its line at the top of the page. */
+const openOrder = async () => { await userEvent.click(within(await screen.findByTestId("who-works-line")).getByRole("button")); };
+
 describe("who works on what in a plan", () => {
   beforeEach(() => {
     edits = [];
@@ -86,6 +89,7 @@ describe("who works on what in a plan", () => {
 
   it("says what can run at once, what goes in turn and over which file, and what waits for what", async () => {
     start();
+    await openOrder();
     const lines = within(await screen.findByTestId("plan-order")).getAllByTestId("order-line");
     expect(lines.map((line) => (/\d[\d, ]*/.exec(line.textContent))?.[0])).toEqual(["1, 2", "3, 4", "5"]);
     expect(lines[1]).toHaveTextContent("index.md");
@@ -129,7 +133,7 @@ describe("who works on what in a plan", () => {
     const switchOff = async () => {
       await userEvent.click(within(await screen.findByTestId("builders-fields")).getByRole("combobox", { name: "Builders" }));
       await userEvent.click(await screen.findByRole("option", { name: "None: the Coordinator builds" }));
-      return screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
+      return screen.findByRole("dialog", { name: "Take named agents out?" });
     };
     const first = await switchOff();
     expect(first).toHaveTextContent("Builder for any item, 1");
@@ -142,7 +146,7 @@ describe("who works on what in a plan", () => {
 
   it("keeps an agent to the models that are signed in and on, and reads a team as it says it", async () => {
     const catalog = start();
-    await screen.findByTestId("plan-order");
+    await screen.findByTestId("who-works-line");
     await waitFor(async () => { expect((await catalog.execute(clickCall(PLAN_ACTIONS.work, { projectId: "p1", planKey: "notes" }))).result).toMatchObject({ models: { claude: expect.arrayContaining([expect.objectContaining({ model: "opus" })]) as unknown } }); });
     const suggest = (seat: string) => catalog.execute(clickCall(PLAN_ACTIONS.suggest, { projectId: "p1", planKey: "notes", items: [{ item: 3, seat, why: "It is hard." }] }));
     expect((await suggest("codex model gpt-5")).status).toBe(RECEIPT_STATUSES.failed);

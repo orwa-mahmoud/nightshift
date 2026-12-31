@@ -81,8 +81,8 @@
     "gates": "检查",
     "skills": "技能",
     "brainstorming": "头脑风暴",
-    "evidence": "每个事项的证据",
-    "review": "事项完成前的审阅",
+    "evidence": "每个条目的证据",
+    "review": "条目完成前的审阅",
     "checks": "何时运行检查",
     "forbiddenCommands": "不得运行的命令",
     "neverCommitPatterns": "不得提交的文字",
@@ -94,7 +94,7 @@
     "external-services": "登录外部服务"
   },
   "factValues": {
-    "finite": "事项完成即结束",
+    "finite": "条目完成即结束",
     "open-ended": "一直运行到时间结束",
     "stack": "技术栈，根据其文件识别",
     "plugin": "插件自己的检查",
@@ -162,7 +162,7 @@
     "use": "放入计划",
     "hunt": "用它开始 Hunt",
     "failed": "无法读取这个条目。",
-    "preview": "它在计划中的事项",
+    "preview": "它在计划中的条目",
     "receiptUse": "项目的每份回执都可以采用这种格式。",
     "receiptProject": "项目",
     "receiptUseIt": "用于每份回执",

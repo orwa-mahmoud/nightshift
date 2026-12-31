@@ -65,6 +65,7 @@ const REACH: &[(&str, Reach)] = &[
     ("plan", Reach::Start),
     ("plan.profile", Reach::Shift),
     ("planRoom", Reach::Project),
+    ("planWarnings", Reach::Project),
     ("protectedDirs", Reach::Shift),
     ("receipts", Reach::Shift),
     ("receipts.evidence.kindTemplatePath", Reach::Project),
@@ -87,6 +88,8 @@ const REACH: &[(&str, Reach)] = &[
     ("stallWarnEvery", Reach::Shift),
     ("takeOutSecrets", Reach::Shift),
     ("toolDeny", Reach::Shift),
+    // Who works the shift, which its own page changes.
+    ("team", Reach::Shift),
     ("useOwnSecretList", Reach::Shift),
     ("watchAfterUsageLimit", Reach::Shift),
     ("watchAgent", Reach::Shift),

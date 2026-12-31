@@ -9,6 +9,7 @@ import { InlineRuns } from "@shared/markdown/InlineText";
 import type { Block } from "@shared/markdown/parse";
 import { plainText } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
+import surfaces from "@shared/ui/surfaces.module.css";
 import { IconArrowDownRight, IconArrowUpRight, IconFile, IconFileOff, IconMovie } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -89,7 +90,7 @@ export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, receiptId
         const before = t("receipt.evidence.before");
         const after = t("receipt.evidence.after");
         return (
-          <Paper key={pair.before.path} withBorder radius="md" p="md" component="section" data-testid="evidence-pair">
+          <Paper key={pair.before.path} withBorder radius="md" p="md" className={surfaces.onPage} component="section" data-testid="evidence-pair">
             <Stack gap="sm">
               {title !== "" && <Text component="h3" fw={600} m={0} style={{ overflowWrap: "anywhere" }}><bdi>{title}</bdi></Text>}
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">

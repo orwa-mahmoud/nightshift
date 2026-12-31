@@ -155,7 +155,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       key: draft.id,
       title: draft.title,
       filePath: draft.path,
-      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} onPriority={rankOf(draft)} actions={<>{actionsOf(draft)}<Problems messages={problemsOf(draft)} /></>} />,
+      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} onPriority={rankOf(draft)} actions={actionsOf(draft)} note={<Problems messages={problemsOf(draft)} />} />,
     })),
     [actionsOf, every, labels, problemsOf, projectId, rankOf, shown],
   );
@@ -193,14 +193,6 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <PagePrimary label={t("new")} onClick={write} />
       <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
       <DraftFilters filter={filter} drafts={every} labels={labels} />
-      {(picked.length > 0 || shown.some((draft) => draft.state === DRAFT_STATES.open)) && (
-        <PickedDrafts
-          drafts={picked}
-          onClear={() => { setChosen([]); }}
-          onDrop={() => { setOver({ kind: "drop", drafts: picked }); }}
-          onPlan={() => { setOver({ kind: "plan", drafts: picked }); }}
-        />
-      )}
       {leaving !== null && (
         <Went
           projectId={projectId}
@@ -211,13 +203,21 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         />
       )}
       <QueryState isPending={drafts.isPending} error={drafts.error} hasData={drafts.data !== undefined} onRetry={() => void drafts.refetch()}>
+        <Orders projectId={projectId} orders={orders} path={ordersPath} />
         {shown.length === 0 ? (
           <StateView state={nothing()} />
         ) : (
           <CatalogTable<Draft> tableId={`drafts-${projectId}`} label={t("table")} rows={shown} rowKey={(draft) => draft.id} onRowClick={(draft) => { setOpenKey(draft.id); }} columns={columns} card={card} choosing={{ all: shown.filter((draft) => draft.state === DRAFT_STATES.open).map((draft) => draft.id), chosen, onChange: setChosen }} />
         )}
-        <Orders projectId={projectId} orders={orders} path={ordersPath} />
       </QueryState>
+      {picked.length > 0 && (
+        <PickedDrafts
+          drafts={picked}
+          onClear={() => { setChosen([]); }}
+          onDrop={() => { setOver({ kind: "drop", drafts: picked }); }}
+          onPlan={() => { setOver({ kind: "plan", drafts: picked }); }}
+        />
+      )}
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
       {importing && (
         <ImportIssues

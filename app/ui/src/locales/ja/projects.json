@@ -32,6 +32,7 @@
     "changes": "次の内容が変わります。記録の内容は失われません。",
     "moves": "新しい場所へ移動する記録: {{number}}",
     "lists": "契約と項目ごとのファイルになるパンチリスト: {{number}}",
+    "contracts": "あなた自身の言葉だけが残る契約: {{number}}",
     "settings": "新しい名前になる設定: {{number}}",
     "links": "開けるように書き直すリンク: {{number}}",
     "decisions": "個別のファイルになる判断: {{number}}",

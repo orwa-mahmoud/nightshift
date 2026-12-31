@@ -17,6 +17,7 @@ use crate::checkout::work_target as targets;
 use crate::checkout::work_target::{work_mode, work_target, TargetError};
 use crate::filing::archive_journal;
 use crate::host::usage;
+use crate::planning::plan_warnings;
 use crate::project::setup;
 use crate::project::site::Site;
 use crate::project::state_dir;
@@ -36,6 +37,7 @@ use crate::shift::shift_history;
 use crate::shift::shift_page;
 use crate::shift::shift_records;
 use crate::system::process::{recorded, Alive};
+use nightshift_domain::plan_edit::Lack;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::repositories::Repository;
@@ -137,6 +139,33 @@ fn say_unread(v: &mut Verdicts, items: &str) {
     }
 }
 
+/// The items a warning names, as it reads in a sentence.
+fn named(items: &[usize]) -> String {
+    let numbers: Vec<String> = items.iter().map(ToString::to_string).collect();
+    let noun = if items.len() == 1 { "item" } else { "items" };
+    format!("{noun} {}", numbers.join(", "))
+}
+
+/// Says what the plan lacks, as its page does. None of it keeps the shift from starting.
+fn say_lacks(v: &Verdicts, site: &Site, list: &str) {
+    for lack in plan_warnings::said(site, list) {
+        v.warn(&match lack {
+            Lack::Gates => {
+                "plan no command checks the work as a whole: the plan has no gates".to_owned()
+            }
+            Lack::Evidence(items) => {
+                format!("plan nothing says what shows the work of {}", named(&items))
+            }
+            Lack::Missing { place, waits_for } => {
+                format!("plan item {place} waits for item {waits_for}, which is not in the plan")
+            }
+            Lack::Later { place, waits_for } => {
+                format!("plan item {place} waits for item {waits_for}, which comes after it")
+            }
+        });
+    }
+}
+
 impl Main<'_> {
     fn count(&self, key: &str, count: fn(&str) -> usize) -> usize {
         self.site
@@ -173,6 +202,7 @@ impl Main<'_> {
         let items = text.unwrap_or_default();
         let left = say_boxes(v, items);
         say_unread(v, items);
+        say_lacks(v, &self.site, items);
         self.staged(v, left);
         self.revival(v);
         if self

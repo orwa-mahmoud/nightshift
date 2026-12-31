@@ -7,6 +7,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks, plainWords } from "@shared/markdown/parse";
 import { projectShiftPath } from "@shared/project-tabs";
 import { CardTitle } from "@shared/table/CardTitle";
+import { DialogFooter } from "@shared/ui/DialogFooter";
 import { IconBug, IconCheck, IconClockPause } from "@tabler/icons-react";
 import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -146,7 +147,7 @@ export const FindingView = ({ finding, place, links, actions }: Readonly<{ findi
           <Blocks blocks={parseBlocks(disposition)} context={links} />
         </Part>
       )}
-      {actions}
+      {actions != null && <DialogFooter justify="flex-start">{actions}</DialogFooter>}
     </Stack>
   );
 };

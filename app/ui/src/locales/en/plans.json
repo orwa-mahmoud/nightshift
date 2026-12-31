@@ -104,7 +104,7 @@
   "openOfTotal": "{{open}} open of {{total}} items",
   "gates": {
     "label": "Gates",
-    "none": "The contract names no gate command."
+    "none": "This plan has no gates."
   },
   "contractEmpty": "This plan has no contract text.",
   "contractOpening": "Opening",
@@ -615,7 +615,6 @@
     "budget": "Budget",
     "heading": "Heading",
     "text": "Text",
-    "commands": "Commands",
     "addSection": "Add a section",
     "hints": {
       "what": "One bullet for each thing. \"After item 2.\" says what it waits for.",
@@ -624,12 +623,12 @@
       "commit": "Optional.",
       "touches": "Paths with commas between them, such as src/app.ts, docs/. Items that share none can be worked at the same time.",
       "budget": "The most this item may use. Leave everything empty to go by the project's own. Its tokens leave out the text an agent keeps and reads again, so they are far fewer than the total on a receipt.",
-      "commands": "One command on each line, as you would type it.",
+      "gates": "Commands or plain words, one on each line. Put a command between {{mark}} marks, so the shift knows to run it.",
+      "gatesExample": "- `npm test`\n- Open the page and read it once",
       "receipt": "The form its receipt takes. Empty: the one the project uses."
     },
-    "headingTaken": "The plan already has a section called {{heading}}. Change that one, or write another heading.",
+    "headingTaken": "There is already a section called {{heading}}. Change that one, or write another heading.",
     "ownHeading": "No line can start with \"# \" or \"## \", since that opens another section. Start a heading inside this one with \"### \".",
-    "commandMark": "A command cannot hold the mark {{mark}}. Write it without.",
     "receipt": "Receipt"
   },
   "lacks": {
@@ -641,12 +640,14 @@
     "addGates": "Add checks",
     "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
     "later": "Item {{item}} waits for item {{other}}, which comes after it.",
-    "evidenceHeading": "Missing evidence requirements"
+    "evidenceHeading": "Missing evidence requirements",
+    "count_one": "{{count}} recommendation",
+    "count_other": "{{count}} recommendations"
   },
   "shift": {
     "label": "How the shift works",
     "source": {
-      "plan": "Set on this plan.",
+      "plan": "Set for this shift.",
       "project": "The project's setting.",
       "built-in": "The built-in value.",
       "profile": "From the profile."
@@ -736,7 +737,7 @@
     },
     "builders": {
       "label": "Builders",
-      "contract": "As the contract says",
+      "contract": "None, unless the contract allows them",
       "none": "None: the Coordinator builds",
       "some": "Up to so many at once",
       "count": "How many Builders at once",
@@ -801,7 +802,8 @@
       "label": "Not enough to tell",
       "why": "No file is named, so they may touch the same ones.",
       "name": "Name the files of item {{item}}"
-    }
+    },
+    "none": "Nothing to put in order."
   },
   "earlier": {
     "label": "Earlier items on this project",
@@ -821,7 +823,9 @@
     "files": "Likely touches {{files}}",
     "note": "A suggestion changes nothing until you use it.",
     "needsAgent": "Install an agent and sign in to ask for suggestions.",
-    "message": "Suggest who works on what in the plan \"{{name}}\" ({{key}}). Read it with plan.work, and look in the project for the files each item will touch. For each open item suggest a model by how hard it is and how it can be checked, using how earlier items went when there are enough. When there is not enough to tell, say so and what is missing. Show them with plan.suggest, change nothing in the plan, and end with two or three sentences on what can run at the same time and why."
+    "message": "Suggest who works on what in the plan \"{{name}}\" ({{key}}). Read it with plan.work, and look in the project for the files each item will touch. For each open item suggest a model by how hard it is and how it can be checked, using how earlier items went when there are enough. When there is not enough to tell, say so and what is missing. Show them with plan.suggest, change nothing in the plan, and end with two or three sentences on what can run at the same time and why.",
+    "toSee_one": "{{count}} suggestion to look at",
+    "toSee_other": "{{count}} suggestions to look at"
   },
   "agents": {
     "assigned_one": "{{count}} agent assigned",
@@ -1151,6 +1155,10 @@
         "recordComputerUse": {
           "name": "Record use of the computer",
           "hint": "Memory, processor, disk and agents at work, shown on the shift's page. Off: nothing is recorded."
+        },
+        "freshSessionAboveTokens": {
+          "name": "Offer a fresh conversation above",
+          "hint": "How many tokens the conversation you start a shift in may hold before you are offered a fresh one."
         }
       },
       "baselineGates": {
@@ -1329,6 +1337,16 @@
         "blockedCommands": {
           "name": "Commands closed while planning",
           "hint": "A pattern. Empty closes none."
+        }
+      },
+      "planWarnings": {
+        "noGates": {
+          "name": "Warn when a plan has no gates",
+          "hint": "Shown on the plan's page and when its shift starts. It never keeps the shift from starting."
+        },
+        "noEvidence": {
+          "name": "Warn when an item has no evidence",
+          "hint": "Shown on the plan's page and when its shift starts. It never keeps the shift from starting."
         }
       },
       "signing": {
@@ -1925,7 +1943,8 @@
       "changed-only": "Only when something changed",
       "inherit-recorded-scope": "As it was started",
       "host-grant": "As the agent grants",
-      "host-default": "The agent's own"
+      "host-default": "The agent's own",
+      "person": "What each person chose"
     },
     "ended": "This shift has ended. These settings were in force, and they no longer change.",
     "profileDecides": "The project's profile decides this. Pick another profile to change it.",
@@ -2050,8 +2069,8 @@
     "openPlan": "Open the plan"
   },
   "takeOut": {
-    "title": "Take named agents out of the plan?",
-    "body": "With this change the plan has no place for: {{who}}.",
+    "title": "Take named agents out?",
+    "body": "With this change there is no place left for: {{who}}.",
     "go": "Take them out"
   },
   "permissions": {
@@ -2151,18 +2170,10 @@
     "preview": "How it will read",
     "previewEmpty": "Nothing written yet.",
     "empty": "Nothing is written in this section.",
-    "renamesRead": "The shift finds this section by its heading. Under another one it no longer reads it.",
-    "reads": {
-      "gates": "The shift runs these checks",
-      "settings": "The shift takes settings from this"
-    },
     "delete": "Delete",
     "deleteTitle": "Delete the section {{heading}}?",
-    "loses": {
-      "rules": "Its rules no longer bind the shift. The other sections stay as they are.",
-      "gates": "The shift then runs no checks of this plan before it closes an item. The other sections stay as they are.",
-      "settings": "What this section says about who works and how is gone, and the shift goes by the project's settings. The other sections stay as they are."
-    }
+    "loses": "Its rules no longer bind the shift. The other sections stay as they are.",
+    "none": "This contract is empty."
   },
   "skills": {
     "label": "Skills",

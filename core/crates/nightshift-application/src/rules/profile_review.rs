@@ -588,7 +588,7 @@ fn fact_changes(now: &str, after: &str, kept: &[(String, String)]) -> Vec<Change
 
 /// The settings a person gave the plan or shift in `folder`; not one its profile wrote there.
 fn own_names(folder: &Path) -> Vec<String> {
-    let Ok(rules) = plan_choice::read_rules(&folder.join("rules.json")) else {
+    let Ok(rules) = crate::rules::own_rules::read_rules(&folder.join("rules.json")) else {
         return Vec::new();
     };
     let Ok(schema) = rule_change::schema() else {
@@ -617,7 +617,7 @@ fn follows_plan(site: &Site, folder: &Path, key: &str) -> bool {
     {
         return true;
     }
-    plan_choice::read_rules(&folder.join("rules.json"))
+    crate::rules::own_rules::read_rules(&folder.join("rules.json"))
         .ok()
         .and_then(|rules| profile::named_in(&rules))
         .as_deref()

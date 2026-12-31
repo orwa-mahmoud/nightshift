@@ -5,7 +5,7 @@
     "next"
   ],
   "stdout": {
-    "text": "none\n"
+    "text": "The contract says nothing of its own.\n\nThere are no gates.\n\nnone\n"
   },
   "stderr": {
     "text": ""

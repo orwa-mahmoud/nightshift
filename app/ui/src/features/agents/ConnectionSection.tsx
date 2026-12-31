@@ -169,7 +169,7 @@ interface Props {
   readonly onRemoved: () => void;
 }
 
-/** One connection: what its agent runs on by default, how it reaches its provider, its name and key, and its models. */
+/** One connection: what its agent runs on by default, how it reaches its provider, its name and key, and the way to add a model above the models it has. */
 export const ConnectionSection = ({ agent, connection, keychainAvailable, isEditAsked, onEditOpen, onRemoved }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
@@ -224,7 +224,6 @@ export const ConnectionSection = ({ agent, connection, keychainAvailable, isEdit
       </Group>
       {editing && isAccount && <AccountForm agent={agent} connection={connection} onDone={() => { setEditing(false); }} />}
       {editing && !isAccount && <ConnectionForm agent={agent} connection={connection} keychainAvailable={keychainAvailable} onDone={() => { setEditing(false); }} />}
-      <ModelList agent={agent} connection={connection} />
       {adding ? (
         <ModelForm agent={agent} connection={connection} model={null} onDone={() => { setAdding(false); }} />
       ) : (
@@ -235,6 +234,7 @@ export const ConnectionSection = ({ agent, connection, keychainAvailable, isEdit
         </Group>
       )}
       {change.failed !== null && <Failure cause={change.failed} />}
+      <ModelList agent={agent} connection={connection} />
     </Stack>
   );
 };
