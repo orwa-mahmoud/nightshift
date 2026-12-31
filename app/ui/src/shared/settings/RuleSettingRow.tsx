@@ -1,20 +1,21 @@
 import type { RuleSetting } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Box, Button, Group, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { TeammatesLack } from "@shared/catalogs/TeammatesLack";
 import { useFormat } from "@shared/format";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { PROFILE_SETTING, useProfileName } from "./fields/ChoiceField";
 import { SaveNote } from "./fields/SaveNote";
-import { isWide, SettingField } from "./fields/SettingField";
+import { isMessage, isWide, SettingField } from "./fields/SettingField";
 import { ShownValue, useSettingValue } from "./fields/ShownValue";
 import { useSaving } from "./fields/use-saving";
 import { HISTORY_RULES_SETTING } from "./history-rules";
 import { HistoryRules } from "./HistoryRules";
 import { useRuleWords } from "./rule-words";
 import type { SettingsPlace } from "./rules";
-import { type SettingsTree, standsAnyway } from "./settings-tree";
+import { isSetAt, otherwiseOf, type SettingsTree, standsAnyway } from "./settings-tree";
+import classes from "./settings.module.css";
 
 /** The choice that has to be made before a setting counts, in one line. */
 const NeedLine = ({ tree, setting }: Readonly<{ tree: SettingsTree; setting: RuleSetting }>) => {
@@ -66,40 +67,48 @@ export const RuleSettingRow = memo(function RuleSettingRow({ projectId, records,
   const hint = said?.hint ?? setting.description;
   const { save, reset, isSaving, isSaved, refusal } = useSaving(projectId, place, setting.name);
   const own = place.kind !== "project";
-  const otherwise = own ? (setting.project ?? setting.builtIn) : setting.builtIn;
+  const otherwise = otherwiseOf(setting, place.kind);
   const stands = standsAnyway(setting.value, otherwise);
-  const isSetHere = !stands && setting.source === (own ? "own" : "project");
+  const isSetHere = isSetAt(setting, place.kind);
   const canChange = setting.changeable && setting.counts;
   /** The project's history rules are read, edited and reset in full below their own setting. */
   const holdsRules = !own && setting.name === HISTORY_RULES_SETTING;
-  const field = canChange ? (
-    <Group gap="xs" align="flex-start" wrap={isWide(setting) ? "wrap" : "nowrap"}>
-      <Box style={isWide(setting) ? { flex: "1 1 280px", minWidth: 0 } : { minWidth: 0 }}>
-        <SettingField projectId={projectId} setting={setting} label={name} disabled={isSaving} refusal={refusal} onSave={save} />
-      </Box>
-      {isSetHere && !holdsRules && (
-        <Button size="compact-xs" variant="subtle" disabled={isSaving} onClick={reset}>
+  /** Whether the value stands under the words, over the whole line. */
+  const isUnder = canChange ? isWide(setting) : isMessage(setting);
+  const value = (
+    <Stack gap={4} className={isUnder ? classes.wide : undefined}>
+      {canChange && <SettingField projectId={projectId} setting={setting} label={name} disabled={isSaving} refusal={refusal} onSave={save} />}
+      {!canChange && setting.counts && (
+        <ShownValue projectId={projectId} setting={setting} value={setting.value}>
+          {(said) => (
+            <Text size="sm" fw={isUnder ? undefined : 500} dir="auto" data-testid="setting-value" className={isUnder ? classes.message : classes.value}>
+              {said}
+            </Text>
+          )}
+        </ShownValue>
+      )}
+      {isSetHere && (
+        <ShownValue projectId={projectId} setting={setting} value={otherwise}>
+          {(said) => (
+            <Text size="xs" c="dimmed" className={classes.value} lineClamp={3}>
+              {t(own ? "rules.projectSays" : "rules.defaultSays", { value: said })}
+            </Text>
+          )}
+        </ShownValue>
+      )}
+      {canChange && isSetHere && !holdsRules && (
+        <Button size="compact-xs" variant="subtle" style={{ alignSelf: "flex-start" }} disabled={isSaving} onClick={reset}>
           {t(own ? "rules.useProject" : "rules.useDefault")}
         </Button>
       )}
-    </Group>
-  ) : (
-    setting.counts && (
-      <ShownValue projectId={projectId} setting={setting} value={setting.value}>
-        {(value) => (
-          <Text size="sm" data-testid="setting-value" style={{ overflowWrap: "anywhere" }}>
-            {value}
-          </Text>
-        )}
-      </ShownValue>
-    )
+      <SaveNote isSaved={isSaved} refusal={refusal} />
+    </Stack>
   );
   return (
-    <Stack gap={4} py={6} data-setting data-testid="rule-setting" data-name={setting.name} data-source={setting.source} data-differs={setting.differs}>
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <Stack gap={2} style={{ flex: "1 1 280px", minWidth: 0 }}>
-          {/* The name in the rules file stays at hand, for whoever writes it there. */}
-          <Text size="sm" fw={500} title={setting.name}>
+    <Stack gap="xs" data-setting data-testid="rule-setting" data-name={setting.name} data-source={setting.source} data-differs={setting.differs}>
+      <div className={classes.row}>
+        <Stack gap={2}>
+          <Text size="sm" fw={500}>
             {name}
           </Text>
           {hint !== "" && (
@@ -125,21 +134,10 @@ export const RuleSettingRow = memo(function RuleSettingRow({ projectId, records,
                 {t("rules.differs")}
               </Badge>
             )}
-            {isSetHere && (
-              <ShownValue projectId={projectId} setting={setting} value={otherwise}>
-                {(value) => (
-                  <Text size="xs" c="dimmed">
-                    {t(own ? "rules.projectSays" : "rules.defaultSays", { value })}
-                  </Text>
-                )}
-              </ShownValue>
-            )}
           </Group>
         </Stack>
-        {!isWide(setting) && field}
-      </Group>
-      {isWide(setting) && field}
-      <SaveNote isSaved={isSaved} refusal={refusal} />
+        {value}
+      </div>
       {!ended && setting.name === PROFILE_SETTING && typeof setting.value === "string" && setting.value !== "" && <TeammatesLack projectId={projectId} profile={setting.value} />}
       {holdsRules && <HistoryRules projectId={projectId} />}
     </Stack>
