@@ -575,7 +575,7 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
 /// # Errors
 /// As [`all`].
 pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, RecordError> {
-    let mut out = those(project, |_| true)?;
+    let mut out = those(project, &folders_of(project, |_| true)?)?;
     tell_now(project, &mut out, processes);
     Ok(out)
 }
@@ -586,7 +586,7 @@ pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, R
 /// # Errors
 /// As [`all`].
 pub fn recorded(project: &Path) -> Result<Vec<Shift>, RecordError> {
-    those(project, |_| true)
+    those(project, &folders_of(project, |_| true)?)
 }
 
 /// The folder of each shift at work in the project at `project`, which holds those of its agents.
@@ -605,17 +605,18 @@ pub fn folders_at_work(project: &Path) -> Result<Vec<PathBuf>, RecordError> {
         .collect())
 }
 
-/// The shifts of [`recorded`] whose id `wanted` takes, each with its agents; no record of another is
-/// read.
-fn those(project: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<Shift>, RecordError> {
+/// The folder of a shift and its name, and where it was filed.
+type Folder = (PathBuf, String, Option<Filed>);
+
+/// The folders of the shifts whose id `wanted` takes.
+fn folders_of(project: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<Folder>, RecordError> {
     let table = layout()?;
     let root = records_folder(project);
-    let mut out = Vec::new();
     if !record_files::is_folder(&root).map_err(|e| unreadable(&root, &e))? {
-        return Ok(out);
+        return Ok(Vec::new());
     }
     let live = root.join(shared(table, "shifts")?);
-    let mut folders: Vec<(PathBuf, String, Option<Filed>)> = record_files::entries(&live)
+    let mut folders: Vec<Folder> = record_files::entries(&live)
         .map_err(|e| unreadable(&live, &e))?
         .0
         .into_iter()
@@ -630,7 +631,14 @@ fn those(project: &Path, wanted: impl Fn(&str) -> bool) -> Result<Vec<Shift>, Re
         let archive = filed.as_ref().map(|f| f.archive.as_str());
         wanted(&records::listed_shift_id(archive, name))
     });
-    for read in at_once::each(&folders, |(dir, name, filed)| {
+    Ok(folders)
+}
+
+/// The shifts in `folders`, each with its agents.
+fn those(project: &Path, folders: &[Folder]) -> Result<Vec<Shift>, RecordError> {
+    let table = layout()?;
+    let mut out = Vec::new();
+    for read in at_once::each(folders, |(dir, name, filed)| {
         let of = (project.to_path_buf(), dir.clone());
         READ.or_read(
             of,
@@ -696,7 +704,11 @@ pub fn one(project: &Path, id: &str) -> Result<(Shift, Vec<Shift>), RecordError>
         id.strip_prefix(shift)
             .is_some_and(|agent| agent.is_empty() || agent.starts_with('-'))
     };
-    let mut all = those(project, holds)?;
+    let folders = folders_of(project, holds)?;
+    for (dir, ..) in &folders {
+        crate::kept::look_again(dir);
+    }
+    let mut all = those(project, &folders)?;
     tell_now(project, &mut all, &Processes::listed_once());
     let at = all
         .iter()

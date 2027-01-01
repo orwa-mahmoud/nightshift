@@ -103,6 +103,12 @@ impl<K: Ord, T: Clone> Kept<K, T> {
     }
 }
 
+/// The folder `dir` is looked through by the next who asks for what was read from it, also when no
+/// change in it was told: a shift's folder holds evidence in folders of its own, and nobody tells of those.
+pub(crate) fn look_again(dir: &Path) {
+    held(&LOOKED).remove(dir);
+}
+
 /// The state of every file and folder in `dir`, or `None` when it cannot be told or one was written
 /// just now. One at rest is not looked through again while it stands.
 fn stamp_of(dir: &Path) -> Option<u64> {
