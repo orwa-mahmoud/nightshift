@@ -1,5 +1,5 @@
 import type { ColumnInput } from "@adapttable/mantine";
-import type { AgentSession } from "@contracts/agent-sessions";
+import type { AgentSession, SessionAgent } from "@contracts/agent-sessions";
 import { NAMESPACES } from "@core/constants";
 import { Box, Group, Stack, Text } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
@@ -13,13 +13,14 @@ import { SORT_DESCENDING } from "@shared/table/row-order";
 import type { StartOrder } from "@shared/table/use-table-address";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAgentSessions } from "./api";
 import { AGENT_COLUMN } from "./list-search";
 import { SessionDialog } from "./SessionDialog";
 import { FolderMark, PointerLinks, RunningMark } from "./SessionMarks";
 import { FOLDERS, folderOf, POINTED, pointedOf, RUNNING, runningOf, sessionKey } from "./sessions";
+import { useTakingOut } from "./TakingOut";
 import { useSessionWords } from "./words";
 
 const SIZE_COLUMN = "bytes";
@@ -52,13 +53,16 @@ const ProjectCell = ({ session }: Readonly<{ session: AgentSession }>) => {
   );
 };
 
-const SessionCard = ({ session }: Readonly<{ session: AgentSession }>) => {
+const SessionCard = ({ session, pick }: Readonly<{ session: AgentSession; pick: ReactNode }>) => {
   const words = useSessionWords();
   return (
     <Stack gap="xs" data-testid="agent-session">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <CardTitle fw={600} lineClamp={2}>{words.title(session)}</CardTitle>
-        <Text fw={600} style={{ flex: "none" }}>{words.size(session)}</Text>
+        <Group gap="sm" wrap="nowrap" style={{ flex: "none" }}>
+          <Text fw={600}>{words.size(session)}</Text>
+          {pick}
+        </Group>
       </Group>
       <Group gap="xs">
         <AgentCell agent={session.agent} />
@@ -75,7 +79,6 @@ const agentCell = ({ agent }: AgentSession) => <AgentCell agent={agent} />;
 const projectCell = (session: AgentSession) => <ProjectCell session={session} />;
 const runningCell = (session: AgentSession) => <RunningMark session={session} />;
 const pointersCell = ({ pointers }: AgentSession) => <Box maw={POINTERS_WIDTH}><PointerLinks pointers={pointers} most={NAMED} /></Box>;
-const sessionCard = (session: AgentSession) => <SessionCard session={session} />;
 
 /**
  * The projects to filter by, by name, and by path where several bear one name. Those in the system's
@@ -89,7 +92,7 @@ const projectOptions = (sessions: readonly AgentSession[], pathInWords: (path: s
     .sort((left, right) => left.label.localeCompare(right.label));
 };
 
-const useColumns = (sessions: readonly AgentSession[]): ColumnInput<AgentSession>[] => {
+const useColumns = (sessions: readonly AgentSession[], pick: (session: AgentSession) => ReactNode): ColumnInput<AgentSession>[] => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const { name: heading } = useListColumns();
   const words = useSessionWords();
@@ -97,6 +100,7 @@ const useColumns = (sessions: readonly AgentSession[]): ColumnInput<AgentSession
   const pathInWords = usePathInWords();
   return useMemo(
     () => [
+      { key: "pick", header: t("storage.out.column"), accessor: pick },
       { key: "title", header: heading, sortable: true, sortValue: words.title, accessor: wordsCell(words.title, NAME_WIDTH) },
       {
         key: AGENT_COLUMN,
@@ -138,22 +142,26 @@ const useColumns = (sessions: readonly AgentSession[]): ColumnInput<AgentSession
         accessor: pointersCell,
       },
     ],
-    [t, heading, words, nameOf, pathInWords, sessions],
+    [t, heading, words, nameOf, pathInWords, sessions, pick],
   );
 };
 
 const NO_SESSIONS: readonly AgentSession[] = [];
+const NO_AGENTS: readonly SessionAgent[] = [];
 
-/** Every session of every agent, the largest first: searched, filtered and sorted, each opening in full. */
+/** Every session of every agent, the largest first: searched, filtered and sorted, each opening in full, and chosen ones moved to the Trash. */
 export const SessionsList = () => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const read = useAgentSessions();
   const sessions = read.data?.sessions ?? NO_SESSIONS;
-  const columns = useColumns(sessions);
+  const { pick, choosing, result, bar } = useTakingOut(sessions, read.data?.agents ?? NO_AGENTS);
+  const columns = useColumns(sessions, pick);
+  const card = useCallback((session: AgentSession) => <SessionCard session={session} pick={pick(session)} />, [pick]);
   const [open, setOpen] = useState<AgentSession | null>(null);
   const start = useMemo<StartOrder>(() => ({ column: SIZE_COLUMN, direction: SORT_DESCENDING, columns: columns.flatMap((column) => ("key" in column && "sortable" in column ? [column.key] : [])), note: t("storage.largestFirst") }), [columns, t]);
   return (
     <>
+      {result}
       <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
         {sessions.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("storage.nothing") }} />
@@ -166,13 +174,15 @@ export const SessionsList = () => {
             rowKey={sessionKey}
             onRowClick={setOpen}
             columns={columns}
-            card={sessionCard}
+            card={card}
+            choosing={choosing}
             highestFirst={HIGHEST_FIRST}
             startOrder={start}
             paged
           />
         )}
       </QueryState>
+      {bar}
       <SessionDialog session={open} onClose={() => { setOpen(null); }} />
     </>
   );

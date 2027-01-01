@@ -2,16 +2,18 @@
 //! and what of Nightshift still points to it. Sizes are remembered, so only what changed is measured.
 
 mod measured;
+mod moving;
 mod pointers;
 mod said;
+mod work;
 
-use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use nightshift_domain::agent_sessions::project_folder;
 use nightshift_domain::path_text::name_of;
-use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Tie, Words};
 use serde_json::{json, Value};
 
 use super::contract::value;
@@ -19,11 +21,12 @@ use super::projects::{self, Summary};
 use crate::host::accounts;
 use crate::project::{paths, projects as listed};
 use crate::system::fs::OnDisk as _;
-use crate::system::process::{self, Alive};
-use crate::system::{agent_sessions as system, clock};
+use crate::system::{agent_sessions as system, clock, process, trash};
 use measured::{Measured, Memory};
+pub use moving::{take_out, Asked};
 use pointers::{Pointer, Pointers};
 pub use said::{open, said, OpenError, Which};
+use work::AtWork;
 
 /// One look at a time: another that asks meanwhile finds everything measured.
 static LOOK: Mutex<()> = Mutex::new(());
@@ -102,6 +105,36 @@ fn places(agent: &str) -> Places {
     }
 }
 
+/// Whether the system has a Trash for what an agent keeps in `places`. Each session is asked about
+/// again when it goes.
+fn has_trash(places: &Places) -> bool {
+    let own = std::slice::from_ref(&places.home);
+    let folders = if places.settings.is_empty() {
+        own
+    } else {
+        &places.settings
+    };
+    folders
+        .iter()
+        .filter(|folder| folder.is_there())
+        .all(|folder| trash::takes(folder))
+}
+
+/// Why `session` cannot be taken out now, in the contract's words; `None` when it can.
+fn stays(session: &Session, work: &AtWork, pointers: &Pointers) -> Option<&'static str> {
+    let why = match session.tie {
+        Some(Tie::Shared) => "shared",
+        _ if session.paths.is_empty() => "shared",
+        _ if work.runs(&session.id) == Some(true) => "running",
+        _ if work.may_run(&session.id) => "unsure",
+        _ if pointers.is_of_open_shift(&session.id) => "shift",
+        Some(Tie::Continued) => "continued",
+        Some(Tie::Untold) => "untold",
+        None => return None,
+    };
+    Some(value("SESSION_STAYS", why))
+}
+
 /// How what an agent keeps stands, in the contract's words.
 fn standing(found: &Found, kept_before: bool, unread: usize) -> &'static str {
     let count = found.sessions.len();
@@ -122,36 +155,6 @@ fn standing(found: &Found, kept_before: bool, unread: usize) -> &'static str {
             "read"
         },
     )
-}
-
-/// The sessions of `found` that a process works now; `None` where neither the agent nor the system tells.
-fn running(agent: &dyn AgentSessions, places: &Places, found: &Found) -> Option<HashSet<String>> {
-    let noted = agent.workers(places);
-    let tells = noted.is_some();
-    let mut at_work: HashSet<String> = noted
-        .into_iter()
-        .flatten()
-        .filter(|one| process::recorded(&one.pid, &one.start) == Alive::Yes)
-        .map(|one| one.session)
-        .collect();
-    let (ids, records): (Vec<&String>, Vec<PathBuf>) = found
-        .sessions
-        .iter()
-        .filter_map(|session| Some((&session.id, session.record.clone()?)))
-        .unzip();
-    if records.is_empty() {
-        return Some(at_work);
-    }
-    let Ok(held) = process::inside_each(&records) else {
-        return tells.then_some(at_work);
-    };
-    at_work.extend(
-        ids.into_iter()
-            .zip(held)
-            .filter(|(_, by)| !by.is_empty())
-            .map(|(id, _)| id.clone()),
-    );
-    Some(at_work)
 }
 
 /// The project a session worked in, as the contract shapes it.
@@ -193,7 +196,7 @@ fn session_json(
     agent: &str,
     session: &Session,
     measured: Option<&Measured>,
-    at_work: Option<&HashSet<String>>,
+    work: &AtWork,
     projects: &mut Projects,
     pointers: &Pointers,
 ) -> Value {
@@ -210,7 +213,8 @@ fn session_json(
         "project": words.folder.as_deref().map(|folder| projects.of(folder)),
         "bytes": measured.filter(|_| is_apart).map(|of| of.bytes),
         "usedAt": words.used,
-        "running": at_work.filter(|_| is_apart).map(|ids| ids.contains(&session.id)),
+        "running": work.runs(&session.id).filter(|_| is_apart),
+        "stays": stays(session, work, pointers),
         "pointers": pointers.to(&session.id).iter().map(Pointer::json).collect::<Vec<_>>(),
     })
 }
@@ -242,7 +246,7 @@ impl Look {
         let kept_before = self.memory.has_any(key);
         let mut bytes = 0;
         let mut unread = 0;
-        let at_work = running(agent, &places, &found);
+        let work = AtWork::of(agent, &places, &found.sessions);
         for session in &found.sessions {
             let measured = self.memory.session(agent, session);
             bytes += measured.as_ref().map_or(0, |of| of.bytes);
@@ -253,7 +257,7 @@ impl Look {
                 key,
                 session,
                 measured.as_ref(),
-                at_work.as_ref(),
+                &work,
                 &mut self.projects,
                 &self.pointers,
             ));
@@ -274,12 +278,13 @@ impl Look {
         told["sessions"] = json!(found.sessions.len());
         told["stores"] = json!(stores);
         told["unknown"] = json!(found.unknown);
+        told["trash"] = json!(has_trash(&places));
         told
     }
 }
 
 fn agent_json(key: &str, state: &str) -> Value {
-    json!({ "agent": key, "state": state, "bytes": 0, "sessions": 0, "stores": [], "unknown": 0 })
+    json!({ "agent": key, "state": state, "bytes": 0, "sessions": 0, "stores": [], "unknown": 0, "trash": true })
 }
 
 /// Every session of every agent, with what each agent's take together.

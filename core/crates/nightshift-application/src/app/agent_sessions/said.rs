@@ -7,10 +7,10 @@ use std::sync::{Mutex, PoisonError};
 
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::chat::Event;
-use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Session, Words};
+use nightshift_domain::ports::agent_sessions::{AgentSessions, Session, Words};
 use serde_json::{json, Value};
 
-use super::{find, places, running, Projects, ShowError};
+use super::{find, places, work, Projects, ShowError};
 use crate::app::chat::{Carried, Chat, ChatError, Summary};
 use crate::app::contract::value;
 use crate::app::control_room::{AtWork, ControlRoom};
@@ -200,12 +200,11 @@ fn words(agent: &dyn AgentSessions, session: &Session) -> Words {
 
 /// Whether a process works `session`; `None` where that cannot be told.
 fn runs(agent: &dyn AgentSessions, session: &Session) -> Option<bool> {
-    let found = Found {
-        sessions: vec![session.clone()],
-        ..Found::default()
-    };
-    let at_work = running(agent, &places(agent.agent()), &found)?;
-    (!session.paths.is_empty()).then(|| at_work.contains(&session.id))
+    let places = places(agent.agent());
+    let at_work = work::AtWork::of(agent, &places, std::slice::from_ref(session));
+    at_work
+        .runs(&session.id)
+        .filter(|_| !session.paths.is_empty())
 }
 
 /// Where the session stands, and with that where the person can write to it.

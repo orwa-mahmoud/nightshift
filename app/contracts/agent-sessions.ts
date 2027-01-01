@@ -12,6 +12,8 @@ export const AGENT_SESSION_PATHS = {
   said: "/api/control-room/sessions/said",
   /** POST a `ShowSessionRequest`: open a session that has ended as a chat that goes on with it; answers an `OpenedSession`. */
   open: "/api/control-room/sessions/open",
+  /** POST a `TakeOutSessionsRequest`: move the sessions to the system's Trash. Answers a `TakenOutSessions`. */
+  trash: "/api/control-room/sessions/trash",
   /** GET a `NightshiftRoomResponse` as it was last measured; POST: measure again what is out of date. */
   nightshift: "/api/control-room/sessions/nightshift",
 } as const;
@@ -22,6 +24,18 @@ export const AGENT_SESSION_PATHS = {
  */
 export const SESSION_AGENT_STATES = { read: "read", none: "none", notInstalled: "notInstalled", changed: "changed", inPart: "inPart", failed: "failed" } as const;
 export type SessionAgentState = (typeof SESSION_AGENT_STATES)[keyof typeof SESSION_AGENT_STATES];
+
+/**
+ * Why a session cannot be taken out. `unsure`: whether it runs cannot be told, and its agent does. `shift`: a shift
+ * that is not over names it. `shared`: it is kept in files that other sessions share. `continued`: another session
+ * goes on from it. `untold`: another one may, and its record does not say from which.
+ */
+export const SESSION_STAYS = { running: "running", unsure: "unsure", shift: "shift", shared: "shared", continued: "continued", untold: "untold" } as const;
+export type SessionStays = (typeof SESSION_STAYS)[keyof typeof SESSION_STAYS];
+
+/** Why a session was not moved though that was asked. `noTrash`: the system has none for it, and nobody agreed to delete it for good. `inPart`: a part of it went and could not be put back. */
+export const SESSION_KEPT = { gone: "gone", noTrash: "noTrash", failed: "failed", inPart: "inPart" } as const;
+export type SessionKept = (typeof SESSION_KEPT)[keyof typeof SESSION_KEPT];
 
 /** What of Nightshift can point to a session: a shift it worked, or a decision that names it. */
 export const SESSION_POINTERS = { shift: "shift", decision: "decision" } as const;
@@ -62,6 +76,8 @@ export interface AgentSession {
   /** Whether a process works it now; null where that cannot be told. */
   readonly running: boolean | null;
   readonly pointers: readonly SessionPointer[];
+  /** Why it cannot be taken out now; null when it can. */
+  readonly stays: SessionStays | null;
 }
 
 /** Files in which an agent keeps many sessions together, so the room of one cannot be told. */
@@ -81,6 +97,8 @@ export interface SessionAgent {
   readonly stores: readonly SessionStore[];
   /** How many things among its sessions are in no known shape. */
   readonly unknown: number;
+  /** Whether the system has a Trash for what it keeps. */
+  readonly trash: boolean;
 }
 
 export interface AgentSessionsResponse {
@@ -140,6 +158,18 @@ export interface SessionSaidResponse {
 
 export interface OpenedSession {
   readonly sessionId: string;
+}
+
+export interface TakeOutSessionsRequest {
+  readonly sessions: readonly ShowSessionRequest[];
+  /** The person agreed that what has no Trash is deleted for good. */
+  readonly forGood: boolean;
+}
+
+/** What came of every session that was to go. */
+export interface TakenOutSessions {
+  readonly moved: readonly { readonly agent: string; readonly id: string; readonly title: string | null; readonly bytes: number }[];
+  readonly kept: readonly { readonly agent: string; readonly id: string; readonly title: string | null; readonly why: SessionStays | SessionKept }[];
 }
 
 /** The room Nightshift's own work takes in each project: its records, worktrees and build output. */

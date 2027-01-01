@@ -276,7 +276,18 @@ block opens its session: its project, its size, when it was last used, whether i
 that name it, and **Show in its folder**, which opens the system's file manager there. **Open the list** has them
 all, to search, to filter by agent, project and more, and to sort by size, last use, agent or project.
 
-Nothing there is changed or deleted. Beside it is the room that Nightshift's own records, worktrees and build
+In the list, one session or several can be chosen and moved to the system's Trash, each with everything that
+belongs to it alone. A question comes first: how many, how much room they take, that they cannot be resumed
+afterwards, and which ones a shift or a decision names. Put back from the Trash, a session opens in its agent
+again. The disk has its room back once the Trash is emptied. Where the system has no Trash, the question says that
+it is for good. Nothing goes without that yes. Afterwards the page says what went and names each one that stayed,
+with the reason. A session cannot be chosen, and the page says why, while
+
+- it runs, or a shift that is not over names it;
+- its agent keeps it in files that other sessions share, as the database of Cursor's editor;
+- another session continues it and needs its files, as a fork in Codex does.
+
+What an agent keeps for all its sessions together, such as the list of past requests, stays. Beside the sessions is the room that Nightshift's own records, worktrees and build
 output take in each project, with the way to its clean-up.
 
 - The first look measures every session. After that only what changed is measured.

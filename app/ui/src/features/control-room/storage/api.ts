@@ -1,9 +1,10 @@
-import { AGENT_SESSION_PATHS, type AgentSessionsResponse, type NightshiftRoomResponse, type ShowSessionRequest } from "@contracts/agent-sessions";
+import { AGENT_SESSION_PATHS, type AgentSessionsResponse, type NightshiftRoomResponse, type ShowSessionRequest, type TakenOutSessions, type TakeOutSessionsRequest } from "@contracts/agent-sessions";
 import { STORAGE_STATES } from "@contracts/health";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { MEASURING_EVERY_MS } from "@shared/projects/use-project-storage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { without } from "./sessions";
 
 /** Every session of every agent. A look measures only what changed since the one before. */
 export const useAgentSessions = () =>
@@ -11,6 +12,17 @@ export const useAgentSessions = () =>
 
 /** Shows a session in the system's file manager. */
 export const showSession = (session: ShowSessionRequest) => sendJson<null>(AGENT_SESSION_PATHS.show, "POST", session);
+
+/** Moves sessions to the system's Trash. What went leaves the list and the sums at once; then everything is looked at again. */
+export const useTakeOut = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: TakeOutSessionsRequest) => sendJson<TakenOutSessions>(AGENT_SESSION_PATHS.trash, "POST", request),
+    onMutate: () => queryClient.cancelQueries({ queryKey: QUERY_KEYS.agentSessions }),
+    onSuccess: ({ moved }) => { queryClient.setQueryData<AgentSessionsResponse>(QUERY_KEYS.agentSessions, (look) => (look === undefined ? undefined : without(look, moved))); },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agentSessions }); },
+  });
+};
 
 const isMeasuring = (room: NightshiftRoomResponse | undefined): boolean =>
   room?.projects.some(({ storage }) => storage.state === STORAGE_STATES.unmeasured) === true;

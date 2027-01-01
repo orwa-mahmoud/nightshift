@@ -21,6 +21,8 @@ const SAID: &str = "conversations";
 const WROTE: &str = "brain";
 /// The endings of a conversation's file.
 const ENDINGS: [&str; 2] = ["db", "pb"];
+/// The folders that keep something of a conversation under its id.
+const BESIDE: [&str; 2] = ["annotations", "presence"];
 const LIST: &str = "cache/conversation_metadata.json";
 const SUMMARIES: &str = "conversation_summaries.db";
 const TRANSCRIPT: &str = ".system_generated/logs/transcript.jsonl";
@@ -91,7 +93,9 @@ impl AgentSessions for Antigravity {
                     gathered.session(&entry.name).paths.push(entry.path);
                 }
             }
-            gathered.add_beside(&settings.join("annotations"))?;
+            for beside in BESIDE {
+                gathered.add_beside(&settings.join(beside))?;
+            }
             let mut told = listed(&settings);
             let mut sessions = gathered.sessions();
             for session in &mut sessions {

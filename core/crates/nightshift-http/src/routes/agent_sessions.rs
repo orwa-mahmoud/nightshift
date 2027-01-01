@@ -2,14 +2,14 @@
 
 use serde_json::{json, Value};
 
-use nightshift_application::app::agent_sessions::{self, OpenError, ShowError, Which};
+use nightshift_application::app::agent_sessions::{self, Asked, OpenError, ShowError, Which};
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::health;
 
 use nightshift_domain::url_text::query_value;
 
 use super::health::answer;
-use super::{internal, text_field, Call};
+use super::{body, internal, text_field, Call};
 use crate::{Answer, Shared};
 
 fn all() -> Answer {
@@ -74,6 +74,14 @@ fn open(shared: &Shared, body: &[u8]) -> Answer {
     }
 }
 
+fn take_out(asked: &Value) -> Answer {
+    match Asked::parse(asked).map(|asked| agent_sessions::take_out(&asked)) {
+        Ok(Ok(told)) => Answer::json(status("ok"), &told),
+        Ok(Err(e)) => internal("taking out sessions of agents", &e),
+        Err(why) => Answer::error(status("badRequest"), error("invalidRequest"), Some(&why)),
+    }
+}
+
 /// The answer when `call` is a route of the agents' sessions; `None` when it is not one.
 #[must_use]
 pub(super) fn route(shared: &Shared, call: &Call) -> Option<Answer> {
@@ -90,6 +98,7 @@ pub(super) fn route(shared: &Shared, call: &Call) -> Option<Answer> {
         "POST" if is("show") => Some(show(call.body)),
         "GET" if is("said") => Some(said(shared, call.url)),
         "POST" if is("open") => Some(open(shared, call.body)),
+        "POST" if is("trash") => Some(take_out(&body(call))),
         "GET" if is("nightshift") => Some(of_nightshift(false)),
         "POST" if is("nightshift") => Some(of_nightshift(true)),
         _ => None,

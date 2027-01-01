@@ -60,6 +60,7 @@ const SessionView = ({ session }: Readonly<{ session: AgentSession }>) => {
         <Text size="xs" c="dimmed">{t("storage.columns.pointers")}</Text>
         {session.pointers.length === 0 ? <Text size="sm">{t("storage.pointers.none")}</Text> : <PointerLinks pointers={session.pointers} />}
       </Stack>
+      {session.stays !== null && <Text size="sm" c="dimmed" data-testid="session-stays">{t("storage.out.cannot", { why: t(`storage.stays.${session.stays}`) })}</Text>}
       <DialogFooter note={error === null ? done && <Text size="sm" role="status">{t("storage.shown")}</Text> : <StateView state={{ kind: "failed", message: error }} />}>
         <Button variant="light" leftSection={<IconFolderOpen size={16} />} loading={busy !== null} onClick={() => { call(SHOW_KEY, { agent: session.agent, id: session.id }); }}>
           {t("storage.show")}

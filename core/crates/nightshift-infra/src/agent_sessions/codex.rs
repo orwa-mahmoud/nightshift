@@ -1,13 +1,13 @@
 //! Codex: a rollout for each session in a folder for each day, compressed once it is old, and its own
 //! databases, which name the sessions and keep what they share.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_sessions::{first_words, id_at_start};
 use nightshift_domain::chat::Event;
-use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Tie, Words};
 use nightshift_domain::said;
 use serde_json::Value;
 
@@ -21,7 +21,11 @@ const COMPRESSED: &str = ".jsonl.zst";
 const MOMENT: usize = "2027-01-02T03-04-05-".len();
 const KEEPS: [&str; 2] = ["sessions", "archived_sessions"];
 /// The folders that keep something of a session under its id.
-const BESIDE: [&str; 2] = ["generated_images", "shell_snapshots"];
+const BESIDE: [&str; 3] = [
+    "generated_images",
+    "shell_snapshots",
+    "tui-thread-reference-capabilities",
+];
 /// How the databases that hold sessions are named, before their version: the list of them, and what was said.
 const LIST: &str = "state_";
 const SAID: &str = "thread_history_";
@@ -79,6 +83,85 @@ fn named(home: &Path) -> HashMap<String, String> {
         .collect()
 }
 
+/// The sessions of which the database at `said`, where Codex keeps what was said by its place in the
+/// whole conversation, shows that they begin with their own first words.
+fn begun_by_themselves(said: &Path) -> Result<HashSet<String>, String> {
+    let told = |e: rusqlite::Error| format!("{}: {e}", said.display());
+    let open = crate::sqlite::open_anothers(said)?;
+    let mut query = open
+        .prepare(
+            "SELECT thread_id FROM thread_turns GROUP BY thread_id HAVING MIN(rollout_ordinal) <= 1 \
+             UNION SELECT thread_id FROM thread_history_projection_state WHERE next_rollout_ordinal <= 1",
+        )
+        .map_err(told)?;
+    let rows = query.query_map([], |row| row.get(0)).map_err(told)?;
+    rows.collect::<Result<_, _>>().map_err(told)
+}
+
+/// Where a session's record has the beginning of its conversation.
+enum Begins {
+    InItself,
+    /// In the record of this other session, which it was forked from.
+    In(String),
+    /// In another's, which its compressed record does not show.
+    Elsewhere,
+}
+
+/// Where the record of `session` begins. `by_themselves` are those whose compressed record is known to
+/// hold all of it.
+fn begins(session: &Session, by_themselves: &HashSet<String>) -> Begins {
+    let Some(record) = &session.record else {
+        return Begins::InItself;
+    };
+    if record.extension().is_some_and(|ending| ending == "zst") {
+        return if by_themselves.contains(&session.id) {
+            Begins::InItself
+        } else {
+            Begins::Elsewhere
+        };
+    }
+    match beginning(record) {
+        Ok(mut lines) => lines
+            .next()
+            .and_then(|first| text(&first, "/payload/history_base/thread_id"))
+            .map_or(Begins::InItself, Begins::In),
+        Err(_) => Begins::Elsewhere,
+    }
+}
+
+/// Marks each of `sessions` that another one goes on from, or may. `said` is the database of what was
+/// said, which only a Codex that lets a session go on from another has.
+fn tie(sessions: &mut [Session], said: Option<&Path>) -> Result<(), String> {
+    let Some(said) = said else {
+        return Ok(());
+    };
+    let by_themselves = begun_by_themselves(said);
+    let known = by_themselves.as_ref().cloned().unwrap_or_default();
+    // A record's name begins with the moment the session started.
+    let started = |session: &Session| Some(session.record.as_ref()?.file_name()?.to_os_string());
+    let mut origins = HashSet::new();
+    let mut last_untold = None;
+    for session in &*sessions {
+        match begins(session, &known) {
+            Begins::InItself => {}
+            Begins::In(origin) => {
+                origins.insert(origin);
+            }
+            Begins::Elsewhere => last_untold = last_untold.max(started(session)),
+        }
+    }
+    for session in sessions {
+        session.tie = if origins.contains(&session.id) {
+            Some(Tie::Continued)
+        } else if session.record.is_some() && started(session) < last_untold {
+            Some(Tie::Untold)
+        } else {
+            None
+        };
+    }
+    by_themselves.map(|_| ())
+}
+
 fn gather(folder: &Path, gathered: &mut Gathered, unknown: &mut usize) -> io::Result<bool> {
     let Some(found) = entries(folder)? else {
         return Ok(false);
@@ -134,8 +217,12 @@ impl AgentSessions for Codex {
             for session in &mut sessions {
                 session.told = told.remove(&session.id).unwrap_or_default();
             }
+            let said = database(home, SAID);
+            if let Err(why) = tie(&mut sessions, said.as_deref()) {
+                found.missed.push(why);
+            }
             found.sessions.extend(sessions);
-            let both = [list, database(home, SAID)];
+            let both = [list, said];
             found
                 .stores
                 .extend(both.into_iter().flatten().filter_map(|at| store(&at, 0)));

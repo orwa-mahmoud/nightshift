@@ -21,6 +21,7 @@ mod random;
 mod record_index;
 mod record_watch;
 mod sqlite;
+mod trash;
 mod write;
 mod zones;
 
@@ -49,5 +50,6 @@ pub fn adapters() -> Ports {
         random: Box::new(random::SystemRandom),
         record_indexes: Box::new(record_index::SqliteIndexes),
         secrets: Box::new(keychain::Keychain),
+        trash: Box::new(trash::SystemTrash),
     }
 }
