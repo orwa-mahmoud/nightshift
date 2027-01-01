@@ -1,6 +1,5 @@
-//! The events stream the open screens listen on: a server-sent event for each change. The
-//! person's project records are watched by looking at them a few times a second, so the stream
-//! needs no notification service from the system.
+//! The events stream the open screens listen on: a server-sent event for each change. The system's
+//! file notifications tell of them, and [`OwnLook`] of what they leave out of a shift at work.
 
 use nightshift_application::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,6 +12,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tiny_http::Request;
 
+use crate::own_look::OwnLook;
 use crate::Shared;
 use nightshift_application::app::contract::value;
 use nightshift_application::app::records::{beside_records, record_folders};
@@ -63,6 +63,11 @@ impl Hub {
         };
         self.all().push((id, tx));
         (id, rx)
+    }
+
+    /// Whether a screen listens.
+    fn is_heard(&self) -> bool {
+        !self.all().is_empty()
     }
 
     fn unlisten(&self, id: u64) {
@@ -383,9 +388,14 @@ fn watch(
     }
 }
 
-/// Wait for a change, then gather every change in the next batch window.
-fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
-    let first = rx.recv().ok()?;
+/// Every change of the next batch window once one came, or none when none came `within` that time;
+/// `None` once the notifications ended.
+fn batch(rx: &Receiver<PathBuf>, within: Duration) -> Option<BTreeSet<PathBuf>> {
+    let first = match rx.recv_timeout(within) {
+        Ok(first) => first,
+        Err(RecvTimeoutError::Timeout) => return Some(BTreeSet::new()),
+        Err(RecvTimeoutError::Disconnected) => return None,
+    };
     let mut paths = BTreeSet::from([first]);
     let until = nightshift_application::system::clock::instant() + CHANGE_BATCH;
     while let Some(left) =
@@ -399,6 +409,23 @@ fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
         }
     }
     Some(paths)
+}
+
+/// The folders of the shifts at work in every ready project, as the system spells them.
+fn at_work(list: &Watched) -> BTreeSet<PathBuf> {
+    list.ready
+        .iter()
+        .flat_map(|(p, _)| {
+            shifts::folders_at_work(Path::new(&p.path)).unwrap_or_else(|e| {
+                eprintln!(
+                    "ns ui: the shifts at work in {} were not found: {e:?}",
+                    p.path
+                );
+                Vec::new()
+            })
+        })
+        .map(|folder| real(&folder))
+        .collect()
 }
 
 /// Whether a change at `rel`, inside the records folder, changes nothing a screen shows.
@@ -628,8 +655,14 @@ impl Following {
                 all_records_changed(shared, p);
             }
         }
-        while let Some(paths) = batch(&changes) {
-            let changed = real_paths(&paths);
+        let mut own = OwnLook::new();
+        while let Some(paths) = batch(&changes, own.wait()) {
+            let mut changed = real_paths(&paths);
+            own.told(&changed);
+            changed.extend(own.changed(shared.events.is_heard(), || at_work(&list)));
+            if changed.is_empty() {
+                continue;
+            }
             tell_readers(&list, &changed);
             if Self::moves_projects(&list, list_file.as_deref(), &changed)
                 && read_projects(&mut list)

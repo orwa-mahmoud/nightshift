@@ -153,7 +153,7 @@ impl ComputerUse {
 }
 
 /// The site of the project, resolving a shift's records in `shift`.
-fn opened(project: &Path, shift: Option<String>) -> Result<Site, RecordError> {
+pub(super) fn opened(project: &Path, shift: Option<String>) -> Result<Site, RecordError> {
     Site::open(project, shift).map_err(|e| RecordError::Unreadable(e.to_string()))
 }
 

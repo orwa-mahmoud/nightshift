@@ -28,7 +28,7 @@ use crate::system::process::Processes;
 pub use branch::{branch, diff, Branch, Diff, NoDiff};
 pub use carried::{carried, Carried};
 use nightshift_domain::fits::SHIFT;
-use nightshift_domain::layout::{LayoutTable, SEGMENTS_FILE};
+use nightshift_domain::layout::{shift_dir, LayoutTable, SEGMENTS_FILE};
 use nightshift_domain::leaving::Why;
 use nightshift_domain::model_work::{self, ModelWork};
 use nightshift_domain::plan_edit;
@@ -587,6 +587,22 @@ pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, R
 /// As [`all`].
 pub fn recorded(project: &Path) -> Result<Vec<Shift>, RecordError> {
     those(project, |_| true)
+}
+
+/// The folder of each shift at work in the project at `project`, which holds those of its agents.
+///
+/// # Errors
+/// The layout table cannot be read.
+pub fn folders_at_work(project: &Path) -> Result<Vec<PathBuf>, RecordError> {
+    let site = super::computer_use::opened(project, None)?;
+    let root = site.state().root();
+    Ok(site
+        .planned_shifts()
+        .into_iter()
+        .filter(|name| site.for_shift(name).is_live())
+        .filter_map(|name| shift_dir(site.state(), &name))
+        .map(|dir| root.join(dir))
+        .collect())
 }
 
 /// The shifts of [`recorded`] whose id `wanted` takes, each with its agents; no record of another is
