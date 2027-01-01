@@ -160,7 +160,9 @@ impl Helper {
         put(USAGE, self.usage.map(Tokens::text).as_deref());
         if let Some((pid, start)) = &self.process {
             put("pid", Some(&pid.to_string()));
-            put("started", Some(start));
+            // As the system wrote it: a day of one digit has two spaces before it, and the process is
+            // known again by the same words.
+            let _ = writeln!(out, "started={start}");
         }
         out
     }
@@ -287,7 +289,7 @@ mod tests {
             working: None,
             tokens: None,
             usage: None,
-            process: Some((41, "Tue Dec 30 05:00:00 2026".into())),
+            process: Some((41, "Fri Jan  1 05:00:00 2027".into())),
         }
     }
 
