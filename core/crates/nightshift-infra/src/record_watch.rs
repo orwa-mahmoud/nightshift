@@ -1,14 +1,14 @@
 //! The system's own file notifications for a set of folders. A records folder can sit beside
 //! worktrees that hold whole code trees, which are not records, so only what changes in a named
-//! folder is sent, and the system is asked for nothing that changes in a folder left out.
+//! folder is sent.
 //!
 //! Each system is watched its own way:
 //! - **macOS** holds every watched path open, with all the folders above it, which for a few hundred
 //!   folders is thousands of open files. One watch covers a project's whole tree, and the system
 //!   leaves the folders out itself.
-//! - **Windows** lets no folder above a watched one move, so a watch inside a shift's folder would
-//!   keep the shift from being started from its plan or filed. The folders right below the records
-//!   folder, which stay where they are, are watched as trees.
+//! - **Windows** lets no folder above a watched one move, and a person may move a project's records
+//!   as a whole, a shift from its plan, or a shift to the archive. So the only watch is on the top
+//!   folder, with its whole tree; what changes in a folder left out is dropped as it comes.
 //! - **Linux** watches each named folder by itself.
 
 use std::collections::BTreeSet;
@@ -134,39 +134,6 @@ mod trees {
     }
 }
 
-/// How a folder is watched: by itself, or with everything below it.
-#[cfg(any(windows, test))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Depth {
-    Alone,
-    Tree,
-}
-
-/// The watches that cover `folders` with trees that none of `left_out` is in. A folder with one
-/// below it is watched alone, and the named folders in it each for themselves.
-#[cfg(any(windows, test))]
-fn covering(
-    folders: &BTreeSet<PathBuf>,
-    left_out: &BTreeSet<PathBuf>,
-) -> BTreeSet<(PathBuf, Depth)> {
-    let mut watches = BTreeSet::new();
-    let mut left: Vec<PathBuf> = tops(folders).into_iter().collect();
-    while let Some(folder) = left.pop() {
-        if left_out.iter().any(|out| out.starts_with(&folder)) {
-            let inside = folders
-                .iter()
-                .filter(|f| **f != folder && f.starts_with(&folder))
-                .cloned()
-                .collect();
-            left.extend(tops(&inside));
-            watches.insert((folder, Depth::Alone));
-        } else {
-            watches.insert((folder, Depth::Tree));
-        }
-    }
-    watches
-}
-
 #[cfg(not(target_os = "macos"))]
 mod watches {
     use std::collections::BTreeSet;
@@ -178,32 +145,26 @@ mod watches {
 
     use super::Named;
 
-    /// Watches folders, each alone or with what is below it.
+    /// Watches folders, each as deep as [`DEPTH`] says.
     pub struct Watcher {
         inner: RecommendedWatcher,
         named: Named,
-        watched: BTreeSet<(PathBuf, bool)>,
+        watched: BTreeSet<PathBuf>,
     }
 
-    /// The folders to watch, and whether each is watched with everything below it.
-    #[cfg(windows)]
-    fn wanted(
-        folders: &BTreeSet<PathBuf>,
-        left_out: &BTreeSet<PathBuf>,
-    ) -> BTreeSet<(PathBuf, bool)> {
-        super::covering(folders, left_out)
-            .into_iter()
-            .map(|(folder, depth)| (folder, depth == super::Depth::Tree))
-            .collect()
-    }
+    /// How much of a folder one watch covers.
+    const DEPTH: RecursiveMode = if cfg!(windows) {
+        RecursiveMode::Recursive
+    } else {
+        RecursiveMode::NonRecursive
+    };
 
-    #[cfg(not(windows))]
-    fn wanted(folders: &BTreeSet<PathBuf>, _: &BTreeSet<PathBuf>) -> BTreeSet<(PathBuf, bool)> {
-        folders
-            .iter()
-            .filter(|f| f.is_dir())
-            .map(|f| (f.clone(), false))
-            .collect()
+    /// The folders to watch for `folders` to be covered.
+    fn wanted(folders: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
+        #[cfg(windows)]
+        return super::tops(folders);
+        #[cfg(not(windows))]
+        folders.iter().filter(|f| f.is_dir()).cloned().collect()
     }
 
     impl FolderWatch for super::Notifications {
@@ -242,30 +203,24 @@ mod watches {
     }
 
     impl Watching for Watcher {
-        fn set(&mut self, folders: &BTreeSet<PathBuf>, left_out: &BTreeSet<PathBuf>) {
+        fn set(&mut self, folders: &BTreeSet<PathBuf>, _: &BTreeSet<PathBuf>) {
             self.named.held().clone_from(folders);
-            let wanted = wanted(folders, left_out);
+            let wanted = wanted(folders);
             let gone: Vec<_> = self.watched.difference(&wanted).cloned().collect();
-            for watch in gone {
-                let folder = &watch.0;
+            for folder in gone {
                 // A folder that was removed has lost its watch already.
-                if let Err(e) = self.inner.unwatch(folder) {
+                if let Err(e) = self.inner.unwatch(&folder) {
                     if folder.is_dir() {
                         eprintln!("ns ui: no longer watching {} failed: {e}", folder.display());
                     }
                 }
-                self.watched.remove(&watch);
+                self.watched.remove(&folder);
             }
             let new: Vec<_> = wanted.difference(&self.watched).cloned().collect();
-            for (folder, whole) in new {
-                let mode = if whole {
-                    RecursiveMode::Recursive
-                } else {
-                    RecursiveMode::NonRecursive
-                };
-                match self.inner.watch(&folder, mode) {
+            for folder in new {
+                match self.inner.watch(&folder, DEPTH) {
                     Ok(()) => {
-                        self.watched.insert((folder, whole));
+                        self.watched.insert(folder);
                     }
                     Err(e) => eprintln!("ns ui: watching {} failed: {e}", folder.display()),
                 }
@@ -289,12 +244,12 @@ mod tests {
         std::fs::canonicalize(&root).expect("its own name")
     }
 
-    /// On Windows a watch inside a shift's folder would keep the shift from moving.
+    /// On Windows a watch inside the records folder would keep the records from moving.
     #[test]
-    fn trees_cover_the_named_folders_and_none_left_out() {
+    fn only_the_top_folders_cover_the_named_ones() {
         let root = folder("cover");
         let of = |p: &str| root.join(p);
-        for made in ["a/shifts/one", "a/inbox", "a/worktrees/code", "b/inbox"] {
+        for made in ["a/shifts/one", "a/inbox", "b/inbox"] {
             std::fs::create_dir_all(of(made)).expect("the folders are made");
         }
         let all = |list: &[&str]| list.iter().map(|p| of(p)).collect::<BTreeSet<_>>();
@@ -308,15 +263,6 @@ mod tests {
             "gone",
         ]);
         assert_eq!(tops(&named), all(&["a", "b"]));
-        assert_eq!(
-            covering(&named, &all(&["a/worktrees"])),
-            BTreeSet::from([
-                (of("a"), Depth::Alone),
-                (of("a/shifts"), Depth::Tree),
-                (of("a/inbox"), Depth::Tree),
-                (of("b"), Depth::Tree),
-            ])
-        );
         std::fs::remove_dir_all(&root).expect("the folders are removed");
     }
 
