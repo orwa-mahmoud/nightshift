@@ -111,6 +111,52 @@ fn name_in(said: &Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
+/// Adds to `gathered` the transcripts that the folder of one project, `project`, keeps.
+fn add_transcripts(project: &Path, gathered: &mut Gathered) -> io::Result<()> {
+    let of_project = entries(&project.join("agent-transcripts"))?;
+    let worked_in = of_project
+        .as_ref()
+        .and_then(|_| json(&project.join(".workspace-trusted")))
+        .and_then(|trusted| text(&trusted, "/workspacePath"));
+    for entry in of_project.into_iter().flatten() {
+        if entry.is_folder && is_id(&entry.name) {
+            let session = gathered.session(&entry.name);
+            if session.told.folder.is_none() {
+                session.told.folder.clone_from(&worked_in);
+            }
+            session.paths.push(entry.path);
+        }
+    }
+    Ok(())
+}
+
+/// Adds to `found` the sessions in the editor's database at `editor`, and ties to it those it keeps too.
+fn add_editor(editor: &Path, found: &mut Found) {
+    found.places += 1;
+    let listed = of_editor(editor).unwrap_or_else(|why| {
+        found.missed.push(why);
+        Listed::default()
+    });
+    let is_read = found.missed.is_empty();
+    for session in &mut found.sessions {
+        // The editor writes a transcript too, of what it keeps in its database.
+        let is_editors = if is_read {
+            listed.ids.contains(&session.id)
+        } else {
+            session.record.is_none()
+        };
+        session.tie = is_editors.then_some(Tie::Shared);
+    }
+    let known: BTreeSet<&str> = found.sessions.iter().map(|s| s.id.as_str()).collect();
+    let alone: Vec<Session> = listed
+        .sessions
+        .into_iter()
+        .filter(|session| !known.contains(session.id.as_str()))
+        .collect();
+    found.stores.extend(store(editor, alone.len()));
+    found.sessions.extend(alone);
+}
+
 impl AgentSessions for Cursor {
     fn agent(&self) -> &'static str {
         "cursor"
@@ -149,46 +195,11 @@ impl AgentSessions for Cursor {
             + usize::from(direct.is_dir())
             + usize::from(transcripts.is_some());
         for project in transcripts.into_iter().flatten() {
-            let of_project = entries(&project.path.join("agent-transcripts"))?;
-            let worked_in = of_project
-                .as_ref()
-                .and_then(|_| json(&project.path.join(".workspace-trusted")))
-                .and_then(|trusted| text(&trusted, "/workspacePath"));
-            for entry in of_project.into_iter().flatten() {
-                if entry.is_folder && is_id(&entry.name) {
-                    let session = gathered.session(&entry.name);
-                    if session.told.folder.is_none() {
-                        session.told.folder.clone_from(&worked_in);
-                    }
-                    session.paths.push(entry.path);
-                }
-            }
+            add_transcripts(&project.path, &mut gathered)?;
         }
         found.sessions = gathered.sessions();
         if let Some(editor) = editor {
-            found.places += 1;
-            let listed = of_editor(&editor).unwrap_or_else(|why| {
-                found.missed.push(why);
-                Listed::default()
-            });
-            let is_read = found.missed.is_empty();
-            for session in &mut found.sessions {
-                // The editor writes a transcript too, of what it keeps in its database.
-                let is_editors = if is_read {
-                    listed.ids.contains(&session.id)
-                } else {
-                    session.record.is_none()
-                };
-                session.tie = is_editors.then_some(Tie::Shared);
-            }
-            let known: BTreeSet<&str> = found.sessions.iter().map(|s| s.id.as_str()).collect();
-            let alone: Vec<Session> = listed
-                .sessions
-                .into_iter()
-                .filter(|session| !known.contains(session.id.as_str()))
-                .collect();
-            found.stores.extend(store(&editor, alone.len()));
-            found.sessions.extend(alone);
+            add_editor(&editor, &mut found);
         }
         Ok(Some(found))
     }

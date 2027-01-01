@@ -1,3 +1,4 @@
+import { ALERT_PATHS } from "@contracts/alerts";
 import type { SettingsResponse } from "@contracts/settings";
 import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
 import { ACTION_KINDS, NO_ARGUMENTS, toolNameOf } from "@contracts/catalog";
@@ -75,6 +76,7 @@ describe("the WebMCP door on the page", () => {
       if (url.includes("/api/settings")) return json(settings());
       if (url.endsWith("/api/projects")) return json({ listPath: "/list", projects: [] });
       if (url === "/api/updates") return json(UP_TO_DATE);
+      if (url === ALERT_PATHS.now) return json({ alerts: [], aside: 0, at: 0 });
       return json({});
     });
   });

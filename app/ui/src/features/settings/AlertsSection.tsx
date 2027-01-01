@@ -35,12 +35,14 @@ const Named = ({ of, name, children }: Readonly<{ of: string; name: string; chil
 const LimitBoxes = ({ kind, of, limits, saving, onSave }: Readonly<{ kind: AlertKind; of: string; limits: AlertLimits; saving: boolean; onSave: (limits: AlertLimits) => void }>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const unit = unitBytes(kind);
+  const edge = isFalling(kind) ? "below" : "from";
+  const unitName = t(`alerts.units.${unitOf(kind)}`);
   return (
     <Group gap="md" align="flex-start">
       {LIMITS.map((limit) => {
         const next = (amount: number): AlertLimits => ({ ...limits, [limit]: Math.round(amount * unit) });
         return (
-          <Named key={limit} of={of} name={t(`alerts.${isFalling(kind) ? "below" : "from"}.${limit}`)}>
+          <Named key={limit} of={of} name={t(`alerts.${edge}.${limit}`)}>
             {(labelId) => (
               <SettingNumber
                 labelId={labelId}
@@ -49,7 +51,7 @@ const LimitBoxes = ({ kind, of, limits, saving, onSave }: Readonly<{ kind: Alert
                 takes={(amount): amount is number => amount !== null && canStand(kind, next(amount))}
                 needs={t("alerts.needs")}
                 onSave={(amount) => { onSave(next(amount)); }}
-                suffix={` ${t(`alerts.units.${unitOf(kind)}`)}`}
+                suffix={` ${unitName}`}
                 min={0}
                 decimalScale={DECIMALS}
               />
@@ -96,15 +98,44 @@ const OwnLimits = ({ kind, rule, of, saving, onSave }: Readonly<{ kind: AlertKin
 
 const hasOwn = (kind: AlertKind): boolean => (AGENT_ALERTS as readonly AlertKind[]).includes(kind);
 
+/** What can be changed of one kind: a limit of one agent goes with `null`. */
+type RuleChange = Partial<Omit<AlertRule, "agents">> & { agents?: Record<string, AlertLimits | null> };
+
+/** One kind: whether it tells, from which figures, after how long, and what one agent has of its own. */
+const KindRow = ({ kind, rule, saving, onSet }: Readonly<{ kind: AlertKind; rule: AlertRule; saving: boolean; onSet: (change: RuleChange) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.settings);
+  const { t: tRoom } = useTranslation(NAMESPACES.controlRoom);
+  const { after } = rule;
+  return (
+    <SettingRow label={tRoom(`alerts.kinds.${kind}`)} hint={t(`alerts.hints.${kind}`)} alignTop>
+      {(labelId) => (
+        <Stack gap="sm" data-testid="alert-rule" data-kind={kind}>
+          <SegmentedControl fullWidth aria-labelledby={labelId} value={rule.shows} onChange={(shows) => { onSet({ shows }); }} data={SHOWS.map((value) => ({ value, label: t(`alerts.shows.${value}`) }))} />
+          {rule.shows !== ALERT_SHOWS.off && (
+            <>
+              <LimitBoxes kind={kind} of={labelId} limits={rule} saving={saving} onSave={({ notice, warning }) => { onSet({ notice, warning }); }} />
+              {after !== undefined && (
+                <Named of={labelId} name={t(kind === ALERT_KINDS.idleAgent ? "alerts.after.hours" : "alerts.after.days")}>
+                  {(afterId) => (
+                    <SettingNumber labelId={afterId} value={after} saving={saving} takes={isWholeWithin(1, ALERT_AFTER_MAX)} needs={t("alerts.after.needs", { max: ALERT_AFTER_MAX })} onSave={(value) => { onSet({ after: value }); }} min={1} allowDecimal={false} />
+                  )}
+                </Named>
+              )}
+              {hasOwn(kind) && <OwnLimits kind={kind} rule={rule} of={labelId} saving={saving} onSave={(agent, limits) => { onSet({ agents: { [agent]: limits } }); }} />}
+            </>
+          )}
+        </Stack>
+      )}
+    </SettingRow>
+  );
+};
+
 /** What the control room tells the person of by itself: for each kind whether, from which figures and after how long, and whether the browser tells a warning too. */
 export const AlertsSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
-  const { t: tRoom } = useTranslation(NAMESPACES.controlRoom);
   const alerts = useAlertSettings();
   const change = useChangeAlerts();
   const [isRefused, setRefused] = useState(false);
-  const set = (kind: AlertKind, rule: Partial<Omit<AlertRule, "agents">>) => { change.mutate({ kinds: { [kind]: rule } }); };
-  const saving = change.isPending;
   const notify = async (on: boolean) => {
     const allowed = !on || (canNotify() && (await Notification.requestPermission()) === "granted");
     setRefused(!allowed);
@@ -112,32 +143,9 @@ export const AlertsSection = () => {
   };
   return (
     <Section title={t("alerts.title")}>
-      {KINDS.map((kind) => {
-        const rule = alerts.kinds[kind];
-        const { after } = rule;
-        return (
-          <SettingRow key={kind} label={tRoom(`alerts.kinds.${kind}`)} hint={t(`alerts.hints.${kind}`)} alignTop>
-            {(labelId) => (
-              <Stack gap="sm" data-testid="alert-rule" data-kind={kind}>
-                <SegmentedControl fullWidth aria-labelledby={labelId} value={rule.shows} onChange={(shows) => { set(kind, { shows }); }} data={SHOWS.map((value) => ({ value, label: t(`alerts.shows.${value}`) }))} />
-                {rule.shows !== ALERT_SHOWS.off && (
-                  <>
-                    <LimitBoxes kind={kind} of={labelId} limits={rule} saving={saving} onSave={({ notice, warning }) => { set(kind, { notice, warning }); }} />
-                    {after !== undefined && (
-                      <Named of={labelId} name={t(kind === ALERT_KINDS.idleAgent ? "alerts.after.hours" : "alerts.after.days")}>
-                        {(afterId) => (
-                          <SettingNumber labelId={afterId} value={after} saving={saving} takes={isWholeWithin(1, ALERT_AFTER_MAX)} needs={t("alerts.after.needs", { max: ALERT_AFTER_MAX })} onSave={(value) => { set(kind, { after: value }); }} min={1} allowDecimal={false} />
-                        )}
-                      </Named>
-                    )}
-                    {hasOwn(kind) && <OwnLimits kind={kind} rule={rule} of={labelId} saving={saving} onSave={(agent, limits) => { change.mutate({ kinds: { [kind]: { agents: { [agent]: limits } } } }); }} />}
-                  </>
-                )}
-              </Stack>
-            )}
-          </SettingRow>
-        );
-      })}
+      {KINDS.map((kind) => (
+        <KindRow key={kind} kind={kind} rule={alerts.kinds[kind]} saving={change.isPending} onSet={(rule) => { change.mutate({ kinds: { [kind]: rule } }); }} />
+      ))}
       <SettingRow label={t("alerts.notify.label")} hint={t("alerts.notify.hint")}>
         {(labelId) => <Switch aria-labelledby={labelId} checked={alerts.notify} onChange={(event) => { void notify(event.currentTarget.checked); }} />}
       </SettingRow>

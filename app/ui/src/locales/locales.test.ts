@@ -26,7 +26,7 @@ const LANGUAGE_META: Readonly<Record<string, { name: string; dir: "ltr" | "rtl";
   ru: { name: "Русский", dir: "ltr", script: "cyrillic" },
 };
 /** Names and unit symbols that are written alike in every language. */
-const SAME_EVERYWHERE = new Set(["Nightshift", "Claude Code", "Codex", "Cursor", "Antigravity", "MB"]);
+const SAME_EVERYWHERE = new Set(["Nightshift", "Claude Code", "Codex", "Cursor", "Antigravity", "MB", "GB"]);
 
 const flatten = (value: unknown, prefix = ""): string[] =>
   typeof value === "object" && value !== null && !Array.isArray(value)

@@ -10,15 +10,15 @@ import { IN_POPOVER } from "@shared/ui/in-popover";
 import { InPageBar } from "@shared/ui/PageActions";
 import { useClearButtons } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
-import { type Scope, SCOPES } from "./groups";
+import { SCOPES } from "./groups";
 
 /** Where the page keeps what it is narrowed to, so a reload or a shared link keeps it. */
 const PARAM = "of";
 
 /** What the page is narrowed to, as the address holds it, and the way to change it. */
-export const useScope = (): readonly [Scope, (scope: Scope | null) => void] => {
+export const useScope = (): readonly [string, (scope: string | null) => void] => {
   const [params, setParams] = useAddressParams();
-  const change = (scope: Scope | null) => {
+  const change = (scope: string | null) => {
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -33,7 +33,7 @@ export const useScope = (): readonly [Scope, (scope: Scope | null) => void] => {
 };
 
 /** Narrows the page to one project or to Nightshift's work, from the filter button of the page bar. */
-export const ControlFilters = ({ scope, onChange }: Readonly<{ scope: Scope; onChange: (scope: Scope | null) => void }>) => {
+export const ControlFilters = ({ scope, onChange }: Readonly<{ scope: string; onChange: (scope: string | null) => void }>) => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const clearButton = useClearButtons();
   const { data } = useProjects();

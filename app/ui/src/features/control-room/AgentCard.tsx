@@ -41,7 +41,7 @@ const Place = ({ agent }: Readonly<{ agent: ControlAgent }>) => {
       {named === null && folder !== null && <Text size="xs" c="dimmed"><bdi dir="ltr">{folder}</bdi></Text>}
       {shift !== null && (
         <Text size="xs" c="dimmed">
-          {role !== null && `${t(`roles.${role}`)} · `}
+          {role !== null && <>{t(`roles.${role}`)} · </>}
           <Anchor component={Link} to={projectShiftPath(shift.projectId, shift.shiftId)} inherit dir="auto">{shift.title}</Anchor>
         </Text>
       )}

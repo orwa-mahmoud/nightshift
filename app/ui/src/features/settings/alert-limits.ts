@@ -5,9 +5,9 @@ import { bytesIn } from "@core/format";
 const UNITS = { megabyte: "megabyte", gigabyte: "gigabyte" } as const;
 type LimitUnit = (typeof UNITS)[keyof typeof UNITS];
 
-const IN_MEGABYTES: readonly AlertKind[] = [ALERT_KINDS.largeConversation, ALERT_KINDS.leftProcess];
+const IN_MEGABYTES: ReadonlySet<AlertKind> = new Set([ALERT_KINDS.largeConversation, ALERT_KINDS.leftProcess]);
 
-export const unitOf = (kind: AlertKind): LimitUnit => (IN_MEGABYTES.includes(kind) ? UNITS.megabyte : UNITS.gigabyte);
+export const unitOf = (kind: AlertKind): LimitUnit => (IN_MEGABYTES.has(kind) ? UNITS.megabyte : UNITS.gigabyte);
 
 /** How many bytes one unit of a limit of `kind` holds: memory is counted as computers count their own. */
 export const unitBytes = (kind: AlertKind): number =>

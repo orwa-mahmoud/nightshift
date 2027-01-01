@@ -59,6 +59,39 @@ fn listed(settings: &Path) -> HashMap<String, Words> {
         .collect()
 }
 
+/// The files of every session that the folder `settings` keeps. `found` takes the folders there are, and
+/// what in them belongs to no session.
+fn gathered(settings: &Path, found: &mut Found) -> io::Result<Gathered> {
+    let mut gathered = Gathered::default();
+    let said = entries(&settings.join(SAID))?;
+    let wrote = entries(&settings.join(WROTE))?;
+    found.places += usize::from(said.is_some()) + usize::from(wrote.is_some());
+    for entry in said.into_iter().flatten() {
+        let Some(id) = id_at_start(&entry.name) else {
+            found.unknown += 1;
+            continue;
+        };
+        let session = gathered.session(id);
+        let is_record = entry
+            .path
+            .extension()
+            .is_some_and(|e| ENDINGS.iter().any(|k| e == *k));
+        if is_record {
+            session.record = Some(entry.path.clone());
+        }
+        session.paths.push(entry.path);
+    }
+    for entry in wrote.into_iter().flatten() {
+        if entry.is_folder && is_id(&entry.name) {
+            gathered.session(&entry.name).paths.push(entry.path);
+        }
+    }
+    for beside in BESIDE {
+        gathered.add_beside(&settings.join(beside))?;
+    }
+    Ok(gathered)
+}
+
 impl AgentSessions for Antigravity {
     fn agent(&self) -> &'static str {
         "antigravity"
@@ -69,33 +102,7 @@ impl AgentSessions for Antigravity {
         let mut installed = false;
         for settings in SETTINGS.map(|at| places.home.join(at)) {
             installed |= settings.is_dir();
-            let mut gathered = Gathered::default();
-            let said = entries(&settings.join(SAID))?;
-            let wrote = entries(&settings.join(WROTE))?;
-            found.places += usize::from(said.is_some()) + usize::from(wrote.is_some());
-            for entry in said.into_iter().flatten() {
-                let Some(id) = id_at_start(&entry.name) else {
-                    found.unknown += 1;
-                    continue;
-                };
-                let session = gathered.session(id);
-                let is_record = entry
-                    .path
-                    .extension()
-                    .is_some_and(|e| ENDINGS.iter().any(|k| e == *k));
-                if is_record {
-                    session.record = Some(entry.path.clone());
-                }
-                session.paths.push(entry.path);
-            }
-            for entry in wrote.into_iter().flatten() {
-                if entry.is_folder && is_id(&entry.name) {
-                    gathered.session(&entry.name).paths.push(entry.path);
-                }
-            }
-            for beside in BESIDE {
-                gathered.add_beside(&settings.join(beside))?;
-            }
+            let gathered = gathered(&settings, &mut found)?;
             let mut told = listed(&settings);
             let mut sessions = gathered.sessions();
             for session in &mut sessions {

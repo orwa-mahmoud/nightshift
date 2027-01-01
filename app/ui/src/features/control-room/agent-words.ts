@@ -1,6 +1,5 @@
-import type { ControlAgent, ControlProcess } from "@contracts/control-room";
+import { AGENT_DOING, type AgentDoing, type ControlAgent, type ControlProcess } from "@contracts/control-room";
 import { AGENT_ROLES, type AgentRole } from "@contracts/shifts";
-import { AGENT_DOING, type AgentDoing } from "@contracts/control-room";
 import { plainWords } from "@shared/markdown/parse";
 
 /** The name of the folder itself. */

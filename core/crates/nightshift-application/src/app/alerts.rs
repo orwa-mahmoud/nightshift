@@ -23,12 +23,15 @@ const SESSIONS_FOR: i64 = 5 * 60 * 1000;
 const HOUR: i64 = 60 * 60 * 1000;
 const DAY: i64 = 24 * HOUR;
 
+/// A process by its number and the time it began.
+type Process = (u32, Option<i64>);
+
 /// Something past a limit.
 struct Passed {
     subject: Subject,
     level: Level,
     after: Option<u64>,
-    process: Option<(u32, Option<i64>)>,
+    process: Option<Process>,
 }
 
 /// What was put aside, by kind and by what it is about.
@@ -136,7 +139,7 @@ fn of_sessions(kind: Kind, all: &agent_sessions::Room, days: u64, at: i64) -> Ve
 }
 
 /// Everything of what runs that `kind` may tell of, with the process it begins with.
-fn of_running(kind: Kind, now: &Watched, hours: u64) -> Vec<(Subject, (u32, Option<i64>))> {
+fn of_running(kind: Kind, now: &Watched, hours: u64) -> Vec<(Subject, Process)> {
     let since = i64::try_from(hours)
         .unwrap_or(i64::MAX)
         .saturating_mul(HOUR);
@@ -163,15 +166,39 @@ fn of_running(kind: Kind, now: &Watched, hours: u64) -> Vec<(Subject, (u32, Opti
         .collect()
 }
 
+/// Everything that `kind` may tell of now, with the process it begins with when it is one.
+fn subjects(
+    kind: Kind,
+    after: u64,
+    sessions: Option<&agent_sessions::Room>,
+    now: &Watched,
+) -> Vec<(Subject, Option<Process>)> {
+    let kept = sessions.map(|all| of_sessions(kind, all, after, now.at));
+    let free = now.free.filter(|_| kind == Kind::LowDisk);
+    let disk = free.map(|amount| Subject {
+        kind,
+        id: kind.key().to_owned(),
+        agent: None,
+        amount,
+        count: 1,
+    });
+    let alone = kept.into_iter().flatten().chain(disk);
+    let running = of_running(kind, now, after).into_iter();
+    alone
+        .map(|subject| (subject, None))
+        .chain(running.map(|(subject, process)| (subject, Some(process))))
+        .collect()
+}
+
 /// What `rules` say of the computer now, the put aside among it.
 fn passed(rules: &[(Kind, Rule)], now: &Watched) -> Result<Vec<Passed>, String> {
-    let reads_sessions = |kind: Kind| {
-        matches!(
+    let wants = |(kind, rule): &(Kind, Rule)| {
+        let reads_sessions = matches!(
             kind,
             Kind::LargeConversation | Kind::UnusedConversations | Kind::AllSessions
-        )
+        );
+        rule.most.is_some() && reads_sessions
     };
-    let wants = |(kind, rule): &(Kind, Rule)| rule.most.is_some() && reads_sessions(*kind);
     // Nothing of the sessions is read for alerts that are off.
     let sessions = if rules.iter().any(wants) {
         Some(agent_sessions::room(SESSIONS_FOR)?)
@@ -181,7 +208,7 @@ fn passed(rules: &[(Kind, Rule)], now: &Watched) -> Result<Vec<Passed>, String> 
     let mut all = Vec::new();
     for (kind, rule) in rules {
         let after = rule.after.unwrap_or_default();
-        let mut told = |subject: Subject, process| {
+        for (subject, process) in subjects(*kind, after, sessions.as_deref(), now) {
             if let Some(level) = rule.level(&subject) {
                 all.push(Passed {
                     subject,
@@ -190,27 +217,6 @@ fn passed(rules: &[(Kind, Rule)], now: &Watched) -> Result<Vec<Passed>, String> 
                     process,
                 });
             }
-        };
-        if let Some(sessions) = sessions.as_ref().filter(|_| reads_sessions(*kind)) {
-            for subject in of_sessions(*kind, sessions, after, now.at) {
-                told(subject, None);
-            }
-        }
-        for (subject, process) in of_running(*kind, now, after) {
-            told(subject, Some(process));
-        }
-        if let (Kind::LowDisk, Some(free)) = (kind, now.free) {
-            let id = kind.key().to_owned();
-            told(
-                Subject {
-                    kind: *kind,
-                    id,
-                    agent: None,
-                    amount: free,
-                    count: 1,
-                },
-                None,
-            );
         }
     }
     Ok(all)

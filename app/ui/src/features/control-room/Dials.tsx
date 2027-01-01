@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Dial, type DialPart } from "./Dial";
 import classes from "./dial.module.css";
 import { FigureLine } from "./FigureLine";
-import { GROUPS, isInScope, type Measured, narrowed, type Scope, SCOPES } from "./groups";
+import { GROUPS, isInScope, type Measured, narrowed, SCOPES } from "./groups";
 import { DOING_TONES, GROUP_TONES } from "./tones";
 import { isOnlyOpen, useLiveWords } from "./words";
 
@@ -17,7 +17,7 @@ const DOINGS: readonly AgentDoing[] = [AGENT_DOING.working, AGENT_DOING.waiting,
 const POINTS_JOINED_MS = 2.5 * MINUTE_MS;
 
 /** Memory or the processor: how much is used, whose it is, and how the last hour went. */
-const MeasuredDial = ({ measured, room, scope }: Readonly<{ measured: Measured; room: ControlRoom; scope: Scope }>) => {
+const MeasuredDial = ({ measured, room, scope }: Readonly<{ measured: Measured; room: ControlRoom; scope: string }>) => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const { name, ofComputer } = useFigureWords();
   const live = useLiveWords();
@@ -77,7 +77,7 @@ const DiskDial = ({ disk }: Readonly<Pick<ControlRoom, "disk">>) => {
   );
 };
 
-const AgentsDial = ({ room, scope }: Readonly<{ room: ControlRoom; scope: Scope }>) => {
+const AgentsDial = ({ room, scope }: Readonly<{ room: ControlRoom; scope: string }>) => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const { name } = useFigureWords();
   const format = useFormat();
@@ -99,7 +99,7 @@ const AgentsDial = ({ room, scope }: Readonly<{ room: ControlRoom; scope: Scope 
 };
 
 /** The whole computer at a glance: memory, processor and disk against what there is, and the agents by what they do. */
-export const Dials = ({ room, scope }: Readonly<{ room: ControlRoom; scope: Scope }>) => (
+export const Dials = ({ room, scope }: Readonly<{ room: ControlRoom; scope: string }>) => (
   <div className={classes.dials}>
     <MeasuredDial measured="memory" room={room} scope={scope} />
     <MeasuredDial measured="processor" room={room} scope={scope} />

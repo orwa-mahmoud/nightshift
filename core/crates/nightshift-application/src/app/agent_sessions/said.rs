@@ -16,7 +16,7 @@ use crate::app::contract::value;
 use crate::app::control_room::{AtWork, ControlRoom};
 use crate::app::projects;
 use crate::host::{accounts, host_adapter};
-use crate::record::growing_file;
+use crate::record::growing_file::{self, Placed};
 use crate::system::fs::{self, OnDisk as _};
 
 /// A part has no more than this many things said, and is read from no more than this much of the
@@ -68,6 +68,60 @@ fn place(text: &str) -> io::Result<u64> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "no place in a record"))
 }
 
+/// What was read of a record from its end.
+struct Gathered {
+    /// The byte where the first line of it begins.
+    first: u64,
+    /// The byte where its last whole line ends.
+    last: u64,
+    /// The events of each line with their time, the last line first.
+    lines: Vec<Vec<(String, Event)>>,
+}
+
+impl Gathered {
+    const fn none(end: u64) -> Self {
+        Self {
+            first: end,
+            last: end,
+            lines: Vec::new(),
+        }
+    }
+}
+
+/// The events of `lines`, which come last one first from `end`, down to `floor` or to one part's worth.
+fn gathered(
+    agent: &dyn AgentSessions,
+    lines: &mut dyn Iterator<Item = Placed>,
+    floor: u64,
+    end: u64,
+) -> Gathered {
+    let mut read = Gathered::none(end);
+    let mut count = 0;
+    for line in lines.take_while(|line| line.at >= floor) {
+        let Ok(said) = serde_json::from_str::<Value>(&line.text) else {
+            // The agent is still writing the last line: it is read once it is whole.
+            if read.first == end {
+                read.last = line.at;
+            }
+            read.first = line.at;
+            continue;
+        };
+        read.first = line.at;
+        let at = ["timestamp", "created_at"]
+            .iter()
+            .find_map(|key| said[key].as_str())
+            .unwrap_or_default();
+        let events = agent.said(&said, line.at);
+        count += events.len();
+        let timed = events.into_iter().map(|e| (at.to_owned(), e));
+        read.lines.push(timed.collect());
+        if count >= EVENTS || count > 0 && end - read.first >= READ {
+            break;
+        }
+    }
+    read
+}
+
 /// The part of the record at `file` between `floor` and `end`, of which the last is read first.
 fn read(agent: &dyn AgentSessions, file: &Path, which: Which) -> io::Result<Part> {
     let size = fs::metadata(file)?.len();
@@ -78,42 +132,16 @@ fn read(agent: &dyn AgentSessions, file: &Path, which: Which) -> io::Result<Part
         Which::After(at) => (Some(place(at)?).filter(|at| *at <= size).unwrap_or(0), size),
     };
     let goes_on = matches!(which, Which::After(at) if place(at)? == floor);
-    let (mut first, mut last) = (end, end);
-    let mut lines: Vec<Vec<(String, Event)>> = Vec::new();
-    if floor < end {
-        growing_file::back_from(file, Some(end), |placed| {
-            let mut count = 0;
-            for line in placed {
-                if line.at < floor {
-                    break;
-                }
-                let Ok(said) = serde_json::from_str::<Value>(&line.text) else {
-                    // The agent is still writing the last line: it is read once it is whole.
-                    if first == end {
-                        last = line.at;
-                    }
-                    first = line.at;
-                    continue;
-                };
-                first = line.at;
-                let at = ["timestamp", "created_at"]
-                    .iter()
-                    .find_map(|key| said[key].as_str())
-                    .unwrap_or_default();
-                let events = agent.said(&said, line.at);
-                count += events.len();
-                lines.push(events.into_iter().map(|e| (at.to_owned(), e)).collect());
-                if count >= EVENTS || count > 0 && end - first >= READ {
-                    break;
-                }
-            }
-        })?;
-    }
+    let read = if floor < end {
+        growing_file::back_from(file, Some(end), |lines| gathered(agent, lines, floor, end))?
+    } else {
+        Gathered::none(end)
+    };
     Ok(Part {
-        events: lines.into_iter().rev().flatten().collect(),
-        before: (first > 0).then(|| first.to_string()),
-        end: Some(last.to_string()),
-        afresh: !goes_on || first > floor,
+        events: read.lines.into_iter().rev().flatten().collect(),
+        before: (read.first > 0).then(|| read.first.to_string()),
+        end: Some(read.last.to_string()),
+        afresh: !goes_on || read.first > floor,
     })
 }
 

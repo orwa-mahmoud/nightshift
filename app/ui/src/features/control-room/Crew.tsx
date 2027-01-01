@@ -8,12 +8,12 @@ import { useTranslation } from "react-i18next";
 import { AgentCard } from "./AgentCard";
 import { inOrder } from "./agent-words";
 import classes from "./crew.module.css";
-import { isInScope, type Scope, SCOPES } from "./groups";
+import { isInScope, SCOPES } from "./groups";
 import { ProcessList } from "./ProcessList";
 import { useStopping } from "./use-stopping";
 
 /** Every running agent as a card, and what ended agents left running, each with its Stop. */
-export const Crew = ({ room, scope }: Readonly<{ room: ControlRoom; scope: Scope }>) => {
+export const Crew = ({ room, scope }: Readonly<{ room: ControlRoom; scope: string }>) => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const { ask, busy, view } = useStopping();
   const agents = inOrder(room.agents.filter((agent) => isInScope(agent, scope)));

@@ -7,9 +7,8 @@ export type Measured = keyof ControlShare;
 
 /** What the page is narrowed to: everything, Nightshift's work, or one project by its id. */
 export const SCOPES = { all: "all", nightshift: "nightshift" } as const;
-export type Scope = string;
 
-export const isInScope = (agent: ControlAgent, scope: Scope): boolean => {
+export const isInScope = (agent: ControlAgent, scope: string): boolean => {
   if (scope === SCOPES.all) return true;
   if (scope === SCOPES.nightshift) return agent.shift !== null;
   return agent.project?.id === scope || agent.shift?.projectId === scope || agent.conversations.some((one) => one.projectId === scope);
@@ -22,7 +21,7 @@ const sum = (shares: readonly ControlShare[], measured: Measured): number | null
 };
 
 /** A dial with only what the scope holds told apart; all the rest is in the last group, so it still adds up. */
-export const narrowed = (room: ControlRoom, measured: Measured, scope: Scope): ControlDial => {
+export const narrowed = (room: ControlRoom, measured: Measured, scope: string): ControlDial => {
   const dial = room[measured];
   if (scope === SCOPES.all || dial.used === null) return dial;
   const processes = room.agents.filter((agent) => isInScope(agent, scope)).flatMap((agent) => agent.processes);
