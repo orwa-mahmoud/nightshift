@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.16.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.15.0...app-v0.16.0) (2027-01-01)
+
+
+### Features
+
+* a session of any agent is read in the app and followed while it works ([25845b9](https://github.com/orwa-mahmoud/nightshift/commit/25845b947a38270d8d18d50a5e424425b90fe99c))
+* a storage bay draws every agent's sessions by the room they take ([83a5f91](https://github.com/orwa-mahmoud/nightshift/commit/83a5f916a2b234a88a0676751e24d0a17a0dc314))
+* chosen sessions of agents go to the Trash from the list ([c2662c9](https://github.com/orwa-mahmoud/nightshift/commit/c2662c9156181509941ef9969644c3abe0cbca8a))
+* show the computer in the Control Room ([f0183d5](https://github.com/orwa-mahmoud/nightshift/commit/f0183d57a82665b547c5b3f6c5d00bb046aa03ec))
+* tell what runs on the computer and whose it is ([e780627](https://github.com/orwa-mahmoud/nightshift/commit/e7806272dea632970d0a82b7f90b9707d6b6e789))
+* the Control Room tells what needs the person, by limits they set ([849887c](https://github.com/orwa-mahmoud/nightshift/commit/849887cd48a51ae4425d88c49a8a715a11625d05))
+* the core lists every agent's sessions with the room they take ([7343022](https://github.com/orwa-mahmoud/nightshift/commit/73430228ea4f02e517aa123fdc3fc44f79ac08a1))
+* the core moves sessions of agents to the system's Trash ([3aaa851](https://github.com/orwa-mahmoud/nightshift/commit/3aaa85150232e83227a8b3f53cc6b48ad7f68cf8))
+* the core tells what passes the limits a person set ([120f473](https://github.com/orwa-mahmoud/nightshift/commit/120f4735bbdd46c0d232edd8c3f984a45137e6d2))
+* the list of sessions keeps its table beside long names ([9c659e9](https://github.com/orwa-mahmoud/nightshift/commit/9c659e93757a4d3e1e514b6f516d72e7903533b9))
+* what came of moving sessions scrolls into view ([9ee6c6a](https://github.com/orwa-mahmoud/nightshift/commit/9ee6c6a676db18f9e59c064c105820a320c8309f))
+
+
+### Bug Fixes
+
+* the name of a shift or decision beside a session reads its own way in Arabic ([a066fbd](https://github.com/orwa-mahmoud/nightshift/commit/a066fbd55a68238de3cc6bd134365817171fb4a2))
+
 ## [0.15.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.14.0...app-v0.15.0) (2027-01-01)
 
 
