@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.15.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.14.0...core-v0.15.0) (2027-01-01)
+
+
+### Features
+
+* an item shows what changed in it, when and by whom ([5e6932d](https://github.com/orwa-mahmoud/nightshift/commit/5e6932d56aff9bb90af70d3958caf232312bcf7b))
+* old build output and indexes of projects that are gone go by themselves ([0b5d945](https://github.com/orwa-mahmoud/nightshift/commit/0b5d9457089e809694de98526fa74f3e345332fc))
+
+
+### Bug Fixes
+
+* a command on a plan takes a running shift by its folder's name ([b1771fa](https://github.com/orwa-mahmoud/nightshift/commit/b1771fa8e521b594f252aa2174f3413f8540c363))
+* a screen shows a shift's new record though the system is late to tell ([292d2e7](https://github.com/orwa-mahmoud/nightshift/commit/292d2e7f189c347da041f4977e545d7cdb962db7))
+* a session that spent nothing names no model it cannot know ([3a20bd4](https://github.com/orwa-mahmoud/nightshift/commit/3a20bd45400d5f3be95f47f126e97012eb15151c))
+* a takeover waits for a Codex conversation still at work ([9f9daab](https://github.com/orwa-mahmoud/nightshift/commit/9f9daab67ad36b7b4c08d061393e71b19181ecff))
+* an agent a command started is not taken for ended on the first days of a month ([3e78fd0](https://github.com/orwa-mahmoud/nightshift/commit/3e78fd043c3ce8709b13b26276587e34ad607cdd))
+* an answer of the app holds every record written before it was asked for ([0ce4435](https://github.com/orwa-mahmoud/nightshift/commit/0ce443599a41a3cdc06529115493ec84d3e212f9))
+* an answered decision is not listed as waiting for you ([af593f8](https://github.com/orwa-mahmoud/nightshift/commit/af593f8af59fc5a752260d95fb105657a29792f4))
+* an item names the model that worked on it ([b5a2e67](https://github.com/orwa-mahmoud/nightshift/commit/b5a2e67376a42382679be782684f664e5bbe5e69))
+* measuring a project's size takes a fifth of the processor time ([d8058dd](https://github.com/orwa-mahmoud/nightshift/commit/d8058ddb8cfc7f710f0db75539ddf9df1a2123ef))
+* on macOS the system itself says which processes run ([36de8b2](https://github.com/orwa-mahmoud/nightshift/commit/36de8b23b23c158a4ee662e28e5e731e0d318653))
+* reading decisions and shifts writes nothing to the disk ([ac70acc](https://github.com/orwa-mahmoud/nightshift/commit/ac70acc396809e0af594c1c3426d69689867569b))
+* the app hears of records only, not of builds beside them ([9ae2e9f](https://github.com/orwa-mahmoud/nightshift/commit/9ae2e9feee7d92eaf36fb2e42d915d8b7ee5349e))
+* the app reads only the records that changed ([03eaae8](https://github.com/orwa-mahmoud/nightshift/commit/03eaae82af83e96ca7c607787a89682a0dc0468c))
+* the morning page lists only what is not fixed ([7b28cd2](https://github.com/orwa-mahmoud/nightshift/commit/7b28cd2035c18666ebae2592ffdc2e2293df8da0))
+* the morning page names a host without a model with no gap after it ([41845af](https://github.com/orwa-mahmoud/nightshift/commit/41845af1fb6de89312c3fc9d3abbf3019da6164f))
+
+
+### Performance Improvements
+
+* the record pages read each list and record once ([d691f6c](https://github.com/orwa-mahmoud/nightshift/commit/d691f6cc2363c077266e32137f6aaf8c899f1bb8))
+
 ## [0.14.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.13.0...core-v0.14.0) (2026-12-31)
 
 
