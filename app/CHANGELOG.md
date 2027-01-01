@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.15.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.14.0...app-v0.15.0) (2027-01-01)
+
+
+### Features
+
+* an item shows what changed in it, when and by whom ([5e6932d](https://github.com/orwa-mahmoud/nightshift/commit/5e6932d56aff9bb90af70d3958caf232312bcf7b))
+* old build output and indexes of projects that are gone go by themselves ([0b5d945](https://github.com/orwa-mahmoud/nightshift/commit/0b5d9457089e809694de98526fa74f3e345332fc))
+
+
+### Bug Fixes
+
+* an item names the model that worked on it ([b5a2e67](https://github.com/orwa-mahmoud/nightshift/commit/b5a2e67376a42382679be782684f664e5bbe5e69))
+
 ## [0.14.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.13.0...app-v0.14.0) (2026-12-31)
 
 
