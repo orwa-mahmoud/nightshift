@@ -634,8 +634,23 @@ impl Following {
         }
     }
 
-    /// Sends what each change brings until the notifications end. With `missed`, a screen may have
-    /// read the records before their folders were watched, and reads everything again first.
+    /// What the screens know as the following begins. With `missed`, one may have read the records
+    /// before their folders were watched, and reads everything again.
+    fn begun(shared: &Shared, list: &Watched, missed: bool) -> Sent {
+        let mut sent = Sent::default();
+        for (p, state) in &list.ready {
+            remember_project(p, state, &mut sent);
+        }
+        if missed {
+            projects_changed(shared, list, &mut sent);
+            for (p, _) in &list.ready {
+                all_records_changed(shared, p);
+            }
+        }
+        sent
+    }
+
+    /// Sends what each change brings until the notifications end; `missed` as [`Self::begun`] takes it.
     fn follow(self, shared: &Shared, missed: bool) {
         let Self {
             mut watcher,
@@ -645,16 +660,7 @@ impl Following {
             folders: mut watching,
         } = self;
         let schedules = schedules_folder();
-        let mut sent = Sent::default();
-        for (p, state) in &list.ready {
-            remember_project(p, state, &mut sent);
-        }
-        if missed {
-            projects_changed(shared, &list, &mut sent);
-            for (p, _) in &list.ready {
-                all_records_changed(shared, p);
-            }
-        }
+        let mut sent = Self::begun(shared, &list, missed);
         let mut own = OwnLook::new();
         while let Some(paths) = batch(&changes, own.wait()) {
             let mut changed = real_paths(&paths);
