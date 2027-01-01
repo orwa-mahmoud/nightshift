@@ -1,0 +1,65 @@
+.line {
+  position: relative;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.line:has(.moment:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 4px;
+}
+
+/* Reached with the keyboard and read aloud; the dot on the line shows where it stands. */
+.moment {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+}
+
+.plot {
+  position: relative;
+  height: 40px;
+  border-block-end: 1px solid var(--mantine-color-default-border);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Time goes the way the page is read. */
+:global([dir="rtl"]) .drawing { transform: scaleX(-1); }
+
+.stroke {
+  fill: none;
+  stroke: var(--mantine-color-dimmed);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.part { fill: rgb(37 125 224 / 35%); }
+:global([data-mantine-color-scheme="dark"]) .part { fill: rgb(51 140 237 / 45%); }
+
+.dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin-block-start: -5px;
+  margin-inline-start: -5px;
+  border: 2px solid var(--mantine-color-body);
+  border-radius: 50%;
+  background: var(--mantine-color-text);
+  pointer-events: none;
+}
+
+.words {
+  margin-block-start: 4px;
+  font-variant-numeric: tabular-nums;
+}

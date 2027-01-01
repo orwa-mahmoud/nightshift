@@ -223,6 +223,35 @@ When an agent asks for a longer shift or another rule, its page shows the change
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
 explains why it asks.
 
+## Control Room
+
+**Control Room**, in the main menu, shows the whole computer as it is now, with every agent that runs on it,
+in a project of Nightshift or not.
+
+Four dials stand on top: the memory, the processor, the disk and the agents at work. The memory and the
+processor are split into what the **agents** themselves take, what they **started**, **Nightshift**, and
+**everything else**, each with a line of the last hour. The filter narrows the page to one project or to
+Nightshift's work. Under the crew, **Other programs** names the largest programs no agent started. They are
+there to look at, and nothing on the page stops them.
+
+**Crew** has a card for each running agent of Claude Code, Codex, Cursor and Antigravity: what it works on and
+where, its model, how long it has run, whether it works, waits for you or is idle, and the memory and
+processor it takes with everything it started. A card opens to its processes.
+
+- **Stop** asks first. An agent on a shift is stopped through its shift, so its watchman does not bring it
+  back. For any other agent the question says that nothing will continue its work.
+- **End**, on a process, ends it with what is below it. When a program does not close, the page says so and
+  offers to end it at once.
+- A process that has ended meanwhile is left alone, also when its number belongs to another program now.
+- **Left behind** lists programs an agent started that still run without it. Where the system does not tell
+  which agent that was, the page says unknown.
+
+While the page is open it reads every few seconds. With another page of the app open there is one look a
+minute, which keeps the lines going, and with no page open there is none. The lines are kept in memory only
+and begin anew when the app starts. Memory that several programs share is counted once in the whole, and a
+figure that the system does not tell reads **Could not be read**. On Windows, a program left behind is not told
+apart from the others.
+
 ## What a shift uses of the computer
 
 **Computer use**, on a shift's page, shows the memory a shift takes, the processor cores it keeps busy, the

@@ -17,7 +17,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { memo, type PointerEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { axisOf, CHART_SIDE, closestTo, drawingOf, heightOf, peakOf, placeOf, type TimeAxis } from "./computer-use";
+import { axisOf, CHART_SIDE, closestTo, heightOf, placeOf, type TimeAxis } from "@shared/computer-use/time-line";
+import { drawingOf, peakOf } from "./computer-use";
 import classes from "./computer-use.module.css";
 import { isOver } from "@shared/shifts/standing";
 

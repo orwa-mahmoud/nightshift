@@ -1,4 +1,5 @@
 import { seatOf } from "@contracts/agents";
+import { isoOf } from "@core/time";
 import { PROPOSAL_SCOPES, PROPOSAL_STAGES, PROPOSAL_STATES, ROUTE_MODES } from "@contracts/board";
 import type { CatalogAction } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
@@ -365,6 +366,7 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
   const { t: tHistory } = useTranslation(NAMESPACES.history);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const { t: tHealth } = useTranslation(NAMESPACES.health);
+  const { t: tControlRoom } = useTranslation(NAMESPACES.controlRoom);
   const actionName = useActionName();
   const catalogTitle = useCatalogTitle();
   const format = useFormat();
@@ -418,6 +420,12 @@ const useAppWordings = ({ plainly, seat }: ValueWords): Readonly<Record<string, 
       shareLink: { says: (value) => (value === true ? tProjects("records.share.label") : "") },
     },
     "history.organize": { skill: { label: tHistory("cleanup.delete"), says: oneOf(Object.values(HISTORY_SKILLS), (skill) => t(skill === HISTORY_SKILLS.cleanup ? "yes" : "no")) } },
+    "control-room.": {
+      pid: { label: tControlRoom("asks.pid") },
+      startedAt: { label: tControlRoom("asks.startedAt"), says: (at) => (typeof at === "number" ? format.dateTime(isoOf(at)) : null) },
+      whole: { label: tControlRoom("asks.whole") },
+      force: { label: tHealth("running.endNow") },
+    },
     "program.": { id: { label: t("facts.program") }, force: { label: tHealth("running.endNow") } },
     "attestation.": { actionId: { label: t("facts.signedAction"), says: (value) => actionName(plainly(value)) } },
     "catalogs.": {

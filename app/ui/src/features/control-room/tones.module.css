@@ -1,0 +1,25 @@
+.textures {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.ground { fill: var(--tone); }
+.texture { fill: color-mix(in srgb, var(--mantine-color-body) 75%, transparent); }
+
+.solid { --tone: #257de0; }
+.striped { --tone: #f47230; }
+.dotted { --tone: #00b894; }
+.plain { --tone: var(--mantine-color-gray-5); }
+
+:global([data-mantine-color-scheme="dark"]) .solid { --tone: #338ced; }
+:global([data-mantine-color-scheme="dark"]) .striped { --tone: #e76624; }
+:global([data-mantine-color-scheme="dark"]) .dotted { --tone: #00a888; }
+:global([data-mantine-color-scheme="dark"]) .plain { --tone: var(--mantine-color-dark-3); }
+
+.swatch { flex: none; }
+
+.hollow {
+  fill: var(--bar-well);
+  stroke: var(--mantine-color-dimmed);
+}

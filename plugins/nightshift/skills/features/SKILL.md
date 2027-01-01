@@ -250,6 +250,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **usage** — Time and tokens by project, shift, item, model and teammate. → docs receipts.md, app: Usage
 - **computer-use** — The memory, processor and disk a shift takes, now and at its highest. → `ns computer-use --help`,
   docs app.md
+- **control-room** — The whole computer now: what takes its memory, processor and disk, every running agent with what it
+  started, and a Stop for each. → docs app.md, app: Control Room
 - **floor** — Shows a shift as a 3D room, live or replayed at any moment. → docs app.md, app: Show on the floor
 - **sample-projects** — Fills a folder with invented projects for trying the app. → `ns sample-projects --help`
 

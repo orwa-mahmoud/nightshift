@@ -98,6 +98,7 @@
   "nav": {
     "sessions": "会話",
     "projects": "プロジェクト",
+    "controlRoom": "コントロールルーム",
     "settings": "設定",
     "decisions": "判断",
     "findings": "指摘",

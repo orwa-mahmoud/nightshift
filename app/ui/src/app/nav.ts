@@ -1,5 +1,6 @@
 import { agentsNav } from "@features/agents/nav";
 import { catalogsNav } from "@features/catalogs/nav";
+import { controlRoomNav } from "@features/control-room/nav";
 import { decisionsNav } from "@features/decisions/nav";
 import { findingsNav } from "@features/findings/nav";
 import { healthNav } from "@features/health/nav";
@@ -11,4 +12,4 @@ import { settingsNav } from "@features/settings/nav";
 import type { NavEntry } from "@shared/nav";
 
 /** The dock's entries, in order. A feature adds its own `nav.ts` and one line here. */
-export const NAV_ENTRIES: readonly NavEntry[] = [projectsNav, sessionsNav, decisionsNav, findingsNav, catalogsNav, schedulesNav, usageNav, healthNav, agentsNav, settingsNav];
+export const NAV_ENTRIES: readonly NavEntry[] = [projectsNav, controlRoomNav, sessionsNav, decisionsNav, findingsNav, catalogsNav, schedulesNav, usageNav, healthNav, agentsNav, settingsNav];

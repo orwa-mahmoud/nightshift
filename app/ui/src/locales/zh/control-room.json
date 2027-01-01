@@ -1,0 +1,94 @@
+{
+  "title": "控制室",
+  "olderCore": "正在运行的 Nightshift 核心比此页面旧,无法得知电脑上在运行什么。请更新 Nightshift,然后重新打开此页面。",
+  "unlisted": "系统未列出其程序",
+  "groups": {
+    "agent": "智能体",
+    "started": "由智能体启动",
+    "nightshift": "Nightshift",
+    "other": "其他一切",
+    "rest": "其余全部"
+  },
+  "doing": {
+    "working": "工作中",
+    "waiting": "等待你",
+    "idle": "空闲",
+    "unknown": "未知"
+  },
+  "dials": {
+    "awaited": "正在测量",
+    "used": "已用",
+    "free": "可用",
+    "diskHas": "磁盘容量 {{amount}}",
+    "running": "正在运行",
+    "hour": "过去一小时的{{measure}}",
+    "highest": "过去一小时最高:{{when}} 时 {{amount}}"
+  },
+  "processes_other": "{{count}} 个进程",
+  "filter": {
+    "show": "显示",
+    "all": "整台电脑",
+    "nightshift": "Nightshift 的工作",
+    "none": "没有这样的项目",
+    "unknown": "不在列表中的项目"
+  },
+  "others": {
+    "title": "其他程序",
+    "about": "不是由智能体启动的最大的程序。仅供查看,无法从此页面停止。",
+    "program": "程序",
+    "unknown": "启动者未知"
+  },
+  "processNumber": "进程 {{pid}}",
+  "state": {
+    "working": "工作中",
+    "waiting": "等待你",
+    "idle": "空闲",
+    "unknown": "未知",
+    "open": "已打开"
+  },
+  "roles": {
+    "coordinator": "协调者",
+    "builder": "构建者",
+    "reviewer": "审阅者",
+    "judge": "评委"
+  },
+  "crew": {
+    "title": "机组",
+    "none": "现在没有智能体在运行。一旦启动就会显示。",
+    "untitled": "无标题对话",
+    "runsFor": "已运行 {{time}}",
+    "minutes": "最近几分钟的{{measure}}",
+    "highest": "最近几分钟最高:{{amount}}"
+  },
+  "left": {
+    "title": "遗留的程序",
+    "about": "由智能体启动、在它结束后仍在运行的程序。",
+    "gone": "启动它的智能体已结束",
+    "unknown": "不知道是哪个智能体启动的"
+  },
+  "stop": {
+    "agent": "停止",
+    "agentOf": "停止「{{name}}」的智能体",
+    "agentTitle": "停止「{{name}}」的智能体?",
+    "process": "结束",
+    "processOf": "结束 {{name}}",
+    "processTitle": "结束 {{name}}?",
+    "processBody": "可能有智能体正在等待它的结果。",
+    "processWith_other": "它下面的 {{count}} 个进程会一同结束。",
+    "noShift": "这个智能体不在班次中,因此没有谁会接着做它的工作。它现在做的事会被中断。",
+    "application_other": "{{name}} 将关闭,其中有 {{count}} 个打开的对话。",
+    "takes_other": "{{count}} 个进程会结束,包括它启动的一切。",
+    "shiftBody": "正在运行的命令会先完成,不会开始新的工作。未完成的事项保持未完成,所有智能体离开后可以从班次页面继续。",
+    "shiftAsked": "已下达停止。正在工作的智能体会先完成当前命令,并且不会被重新启动。",
+    "outcome": {
+      "gone": "没有停止任何东西:{{name}} 已经结束,或它的编号现在属于另一个程序。",
+      "notAgents": "没有停止任何东西:{{name}} 不是智能体启动的。",
+      "onShift": "没有停止任何东西:{{name}} 正在班次中工作,需通过班次停止。"
+    }
+  },
+  "asks": {
+    "pid": "进程",
+    "startedAt": "启动时间",
+    "whole": "整个智能体"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "title": "Control Room",
+  "olderCore": "The running Nightshift core is older than this page and cannot tell what runs on the computer. Update Nightshift, then open the page again.",
+  "unlisted": "The system does not list its programs",
+  "groups": {
+    "agent": "Agents",
+    "started": "Started by agents",
+    "nightshift": "Nightshift",
+    "other": "Everything else",
+    "rest": "All the rest"
+  },
+  "doing": {
+    "working": "Working",
+    "waiting": "Waiting for you",
+    "idle": "Idle",
+    "unknown": "Not known"
+  },
+  "dials": {
+    "awaited": "Being measured",
+    "used": "Used",
+    "free": "Free",
+    "diskHas": "The disk has {{amount}}",
+    "running": "running now",
+    "hour": "{{measure}} over the last hour",
+    "highest": "Highest in the last hour: {{amount}} at {{when}}"
+  },
+  "processes_one": "{{count}} process",
+  "processes_other": "{{count}} processes",
+  "filter": {
+    "show": "Show",
+    "all": "The whole computer",
+    "nightshift": "Nightshift's work",
+    "none": "No such project",
+    "unknown": "A project not on the list"
+  },
+  "others": {
+    "title": "Other programs",
+    "about": "The largest programs no agent started. They are here to look at only and cannot be stopped from this page.",
+    "program": "Program",
+    "unknown": "who started it is unknown"
+  },
+  "processNumber": "process {{pid}}",
+  "state": {
+    "working": "Working",
+    "waiting": "Waiting for you",
+    "idle": "Idle",
+    "unknown": "Not known",
+    "open": "Open"
+  },
+  "roles": {
+    "coordinator": "Coordinator",
+    "builder": "Builder",
+    "reviewer": "Reviewer",
+    "judge": "Judge"
+  },
+  "crew": {
+    "title": "Crew",
+    "none": "No agent runs now. One shows up as soon as it starts.",
+    "untitled": "Untitled conversation",
+    "runsFor": "running for {{time}}",
+    "minutes": "{{measure}} over the last minutes",
+    "highest": "Highest in the last minutes: {{amount}}"
+  },
+  "left": {
+    "title": "Left behind",
+    "about": "Programs an agent started that still run without it.",
+    "gone": "its agent ended",
+    "unknown": "which agent started it is unknown"
+  },
+  "stop": {
+    "agent": "Stop",
+    "agentOf": "Stop the agent of {{name}}",
+    "agentTitle": "Stop the agent of {{name}}?",
+    "process": "End",
+    "processOf": "End {{name}}",
+    "processTitle": "End {{name}}?",
+    "processBody": "An agent may be waiting for its result.",
+    "processWith_one": "{{count}} process below it ends with it.",
+    "processWith_other": "{{count}} processes below it end with it.",
+    "noShift": "This agent is not on a shift, so nothing will continue its work. What it is doing now is cut off.",
+    "application_one": "{{name}} closes, with {{count}} conversation open in it.",
+    "application_other": "{{name}} closes, with {{count}} conversations open in it.",
+    "takes_one": "{{count}} process ends.",
+    "takes_other": "{{count}} processes end, everything it started included.",
+    "shiftBody": "A running command finishes first, and nothing new starts. Open items stay open, and the shift can be resumed from its page once every agent has left.",
+    "shiftAsked": "The stop was given. Whoever works finishes the running command first, and is not brought back.",
+    "outcome": {
+      "gone": "Nothing was stopped: {{name}} had already ended, or its number belongs to another program now.",
+      "notAgents": "Nothing was stopped: no agent started {{name}}.",
+      "onShift": "Nothing was stopped: {{name}} works on a shift and is stopped through it."
+    }
+  },
+  "asks": {
+    "pid": "Process",
+    "startedAt": "Started",
+    "whole": "The whole agent"
+  }
+}

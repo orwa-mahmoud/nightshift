@@ -98,6 +98,7 @@
   "nav": {
     "sessions": "Разговоры",
     "projects": "Проекты",
+    "controlRoom": "Центр управления",
     "settings": "Настройки",
     "decisions": "Решения",
     "findings": "Замечания",

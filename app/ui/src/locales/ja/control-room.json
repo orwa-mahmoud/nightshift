@@ -1,0 +1,94 @@
+{
+  "title": "コントロールルーム",
+  "olderCore": "実行中の Nightshift コアがこのページより古いため、コンピューターで何が動いているかを調べられません。Nightshift を更新してから、もう一度開いてください。",
+  "unlisted": "システムがプログラムの一覧を返しません",
+  "groups": {
+    "agent": "エージェント",
+    "started": "エージェントが起動",
+    "nightshift": "Nightshift",
+    "other": "その他すべて",
+    "rest": "残りすべて"
+  },
+  "doing": {
+    "working": "作業中",
+    "waiting": "あなたの返答待ち",
+    "idle": "待機中",
+    "unknown": "不明"
+  },
+  "dials": {
+    "awaited": "測定中",
+    "used": "使用中",
+    "free": "空き",
+    "diskHas": "ディスク容量 {{amount}}",
+    "running": "実行中",
+    "hour": "過去1時間の{{measure}}",
+    "highest": "過去1時間の最大: {{amount}}({{when}})"
+  },
+  "processes_other": "{{count}} 個のプロセス",
+  "filter": {
+    "show": "表示",
+    "all": "コンピューター全体",
+    "nightshift": "Nightshift の作業",
+    "none": "該当するプロジェクトはありません",
+    "unknown": "一覧にないプロジェクト"
+  },
+  "others": {
+    "title": "その他のプログラム",
+    "about": "エージェントが起動していない、特に大きなプログラムです。表示のみで、このページからは停止できません。",
+    "program": "プログラム",
+    "unknown": "起動元は不明"
+  },
+  "processNumber": "プロセス {{pid}}",
+  "state": {
+    "working": "作業中",
+    "waiting": "あなたの返答待ち",
+    "idle": "待機中",
+    "unknown": "不明",
+    "open": "起動中"
+  },
+  "roles": {
+    "coordinator": "コーディネーター",
+    "builder": "ビルダー",
+    "reviewer": "レビュアー",
+    "judge": "ジャッジ"
+  },
+  "crew": {
+    "title": "クルー",
+    "none": "実行中のエージェントはありません。起動するとすぐここに表示されます。",
+    "untitled": "無題の会話",
+    "runsFor": "{{time}}実行中",
+    "minutes": "直近数分の{{measure}}",
+    "highest": "直近数分の最大: {{amount}}"
+  },
+  "left": {
+    "title": "残されたもの",
+    "about": "エージェントが起動し、そのエージェントなしでまだ動いているプログラムです。",
+    "gone": "起動したエージェントは終了",
+    "unknown": "どのエージェントが起動したか不明"
+  },
+  "stop": {
+    "agent": "停止",
+    "agentOf": "{{name}} のエージェントを停止",
+    "agentTitle": "{{name}} のエージェントを停止しますか?",
+    "process": "終了",
+    "processOf": "{{name}} を終了",
+    "processTitle": "{{name}} を終了しますか?",
+    "processBody": "エージェントがその結果を待っているかもしれません。",
+    "processWith_other": "その下の {{count}} 個のプロセスも一緒に終了します。",
+    "noShift": "このエージェントはシフトに入っていないため、作業を引き継ぐものはありません。今していることは途中で打ち切られます。",
+    "application_other": "{{name}} が終了します。開いている会話は {{count}} 件です。",
+    "takes_other": "起動したものも含め、{{count}} 個のプロセスが終了します。",
+    "shiftBody": "実行中のコマンドは最後まで終わり、新しいことは始まりません。未完了の項目はそのまま残り、全エージェントが離れた後にシフトのページから再開できます。",
+    "shiftAsked": "停止を指示しました。作業中のエージェントは実行中のコマンドを終えてから止まり、再び起動されることはありません。",
+    "outcome": {
+      "gone": "何も停止していません。{{name}} はすでに終了したか、その番号が別のプログラムのものになっています。",
+      "notAgents": "何も停止していません。{{name}} はエージェントが起動したものではありません。",
+      "onShift": "何も停止していません。{{name}} はシフトで作業中のため、シフトを通じて停止します。"
+    }
+  },
+  "asks": {
+    "pid": "プロセス",
+    "startedAt": "開始",
+    "whole": "エージェント全体"
+  }
+}

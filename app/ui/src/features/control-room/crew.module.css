@@ -1,0 +1,28 @@
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+/* An open card grows alone: the others of its row keep their height. */
+.cards:has([aria-expanded="true"]) { align-items: start; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md);
+}
+
+.doing {
+  flex: none;
+  padding-block-start: 2px;
+}
+
+.chevron { transition: transform 120ms ease; }
+.chevron[data-open] { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron { transition: none; }
+}
