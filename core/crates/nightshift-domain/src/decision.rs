@@ -557,7 +557,7 @@ fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
         s
     };
     match state {
-        State::Approved | State::FollowUp | State::Later => {
+        State::Approved | State::FollowUp | State::Later | State::Answered => {
             let mut s = format!("{SEPARATOR}answered by");
             if !by.is_empty() {
                 s.push(' ');
@@ -568,7 +568,7 @@ fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
         }
         State::Rejected => with_answer(format!("{SEPARATOR}rejected-because")),
         State::Ignored => format!("{SEPARATOR}ignored"),
-        State::Open | State::Answered => String::new(),
+        State::Open => String::new(),
     }
 }
 
@@ -577,6 +577,20 @@ mod tests {
     use super::answers::{answered_in, answered_parts, dates_in, settled, standing, State};
     use super::titles::{headline, shown_title};
     use super::*;
+
+    #[test]
+    fn the_line_of_an_answered_decision_reads_as_settled_and_an_open_one_does_not() {
+        let line = |status: &str, answer: &str| {
+            bullet(&format!(
+                "---\nkind: decision\nstatus: {status}\nby: Ada Lin\nanswered: 2026-12-17 18:10 (UTC+04:00)\n---\n# Keep the name\n\n**Why:** it is known\n{answer}"
+            ))
+        };
+        let answer = "\n## Answer\n\nanswered by Ada Lin\n\nYes, in both places.\n";
+        for status in ["answered", "approved", "rejected", "settled-elsewhere"] {
+            assert!(settled(&line(status, answer)), "{status}");
+        }
+        assert!(!settled(&line("open", "")));
+    }
 
     #[test]
     fn a_heading_that_holds_the_question_is_shown_short_and_loses_nothing() {
