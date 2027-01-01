@@ -1,12 +1,14 @@
 //! The record of a shift's contract and gates as they change: the texts the shift begins with, then each
 //! change with who made it. It is written with the punch list's own notes, under the same lock, and is
-//! filed with the shift. A shift that began before there was such a record has none.
+//! filed with the shift. A shift that began before there was such a record has none. Each change of an
+//! item stands in it too.
 
 use std::io;
 use std::path::Path;
 
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::contract_history::{last, line, read, History, Kept, Part};
+use nightshift_domain::item_history;
 use nightshift_domain::list_files::split;
 use nightshift_domain::list_note::HAND;
 use nightshift_domain::own_parts::GATES_FILE;
@@ -106,6 +108,29 @@ pub(super) fn note(site: &Site, text: &str, who: &str) -> io::Result<Option<Vec<
         .collect();
     add(site, &all)?;
     Ok(Some(parts))
+}
+
+/// Keep how the items moved from the view `before` to the view `now`, as changed by `who`; `None` when
+/// Nightshift itself wrote them another way. A shift without the record keeps none.
+///
+/// # Errors
+/// The record cannot be written.
+pub(super) fn note_items(
+    site: &Site,
+    before: &[String],
+    now: &[String],
+    who: Option<&str>,
+) -> io::Result<()> {
+    let Some(file) = site.path(RECORD).filter(|p| is_plain_file(p)) else {
+        return Ok(());
+    };
+    let made = who.map(|who| (who.to_owned(), utc_text(clock::epoch_now())));
+    let steps = item_history::steps(before, now, made.as_ref());
+    if steps.is_empty() {
+        return Ok(());
+    }
+    let lines: String = steps.iter().map(item_history::line).collect();
+    write::append(&file, &lines)
 }
 
 /// Keep the parts of the list `text` as they are now, with no change noted: Nightshift itself wrote

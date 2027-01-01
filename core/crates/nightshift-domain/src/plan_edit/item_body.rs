@@ -491,6 +491,89 @@ pub fn item_sections(body: &[String], own: &[String]) -> Vec<Section> {
     out
 }
 
+/// A part of an item that can change: one of its sections, or what stands beside them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ItemPart {
+    /// The item's own line.
+    Title,
+    Section(Part),
+    /// The numbered criteria under `Done when:`.
+    Done,
+    /// The lines that say who works it.
+    Who,
+}
+
+/// A part of an item as it was and as it became.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedPart {
+    pub part: ItemPart,
+    pub before: String,
+    pub after: String,
+}
+
+/// How an item's own line opens in a view of the list, whatever its box.
+const OPEN_BOX: &str = "- [ ]";
+
+/// Every part of the item written as `text`, its own line first, each once.
+fn all_parts(text: &str, own: &[String]) -> Vec<(ItemPart, String)> {
+    let mut lines = text.lines().map(str::to_owned);
+    let line = lines.next().unwrap_or_default();
+    let title = line
+        .strip_prefix(OPEN_BOX)
+        .unwrap_or(&line)
+        .replace("**", "");
+    let body: Vec<String> = lines.collect();
+    let mut out = vec![(ItemPart::Title, title.trim().to_owned())];
+    for bullet in bullets(&body) {
+        let lines: Vec<&str> = bullet.lines.iter().map(String::as_str).collect();
+        let (part, text) = if !done_criteria::in_body(&lines).is_empty() {
+            (ItemPart::Done, bullet.lines.join("\n"))
+        } else if names_who_works(&bullet) {
+            (ItemPart::Who, bullet.lines.join("\n"))
+        } else {
+            let (part, text) = sectioned(&bullet, own);
+            (ItemPart::Section(part), text)
+        };
+        let text = text.trim_end();
+        if text.trim().is_empty() {
+            continue;
+        }
+        match out.iter_mut().find(|(known, _)| *known == part) {
+            Some((_, said)) => {
+                said.push('\n');
+                said.push_str(text);
+            }
+            None => out.push((part, text.to_owned())),
+        }
+    }
+    out
+}
+
+/// The parts that differ between the texts `before` and `after` of one item, in the order it has them
+/// now, then those it lost. `own` are the names of the parts its template adds. None when only the
+/// order of its lines or the space between them is another one.
+#[must_use]
+pub fn changed_parts(before: &str, after: &str, own: &[String]) -> Vec<ChangedPart> {
+    let (was, is) = (all_parts(before, own), all_parts(after, own));
+    let said = |all: &[(ItemPart, String)], part: &ItemPart| {
+        all.iter()
+            .find(|(known, _)| known == part)
+            .map_or_default(|(_, text)| text.clone())
+    };
+    let lost = was
+        .iter()
+        .filter(|(part, _)| !is.iter().any(|(p, _)| p == part));
+    is.iter()
+        .chain(lost)
+        .map(|(part, _)| ChangedPart {
+            part: part.clone(),
+            before: said(&was, part),
+            after: said(&is, part),
+        })
+        .filter(|changed| changed.before != changed.after)
+        .collect()
+}
+
 /// A field as its bullet: the name, then what it says, its further lines under it. A check that
 /// opens with `by` is written as the sentence it is.
 fn field_bullet(field: Field, text: &str) -> Bullet {

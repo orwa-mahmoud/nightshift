@@ -30,6 +30,8 @@ export const SHIFT_PATHS = {
   file: "/api/projects/:projectId/shifts/:shiftId/file",
   /** GET a `ShiftContract`: the contract and the gates of a shift, with every change of them. */
   contract: "/api/projects/:projectId/shifts/:shiftId/contract",
+  /** GET an `ItemChanges`: every change of one item since the shift began. */
+  itemChanges: "/api/projects/:projectId/shifts/:shiftId/items/:itemId/changes",
   /** GET a `PlanAgentsResponse`: who each agent the shift's list names works as, and what stands in its way. */
   agents: "/api/projects/:projectId/shifts/:shiftId/agents",
   /** GET a `WorktreeChecks`: what only the shift's own worktrees hold, asked before it is archived. */
@@ -324,6 +326,10 @@ export interface ShiftTime {
 export const ITEM_SECTIONS = { what: "what", own: "own", verify: "verify", evidence: "evidence", commit: "commit", setup: "setup" } as const;
 export type ItemSectionPart = (typeof ITEM_SECTIONS)[keyof typeof ITEM_SECTIONS];
 
+/** What an item has beside its sections: its own line, its numbered criteria, and the lines that say who works it. */
+export const ITEM_OWN_PARTS = { title: "title", done: "done", who: "who" } as const;
+export type ItemOwnPart = (typeof ITEM_OWN_PARTS)[keyof typeof ITEM_OWN_PARTS];
+
 export interface ItemSection {
   readonly part: ItemSectionPart;
   /** The name the item's template gives a section it adds; null for every other one. */
@@ -367,6 +373,8 @@ export interface ShiftItem {
   readonly addedLater?: boolean;
   /** True when the item was on the list at the start and was changed after it. */
   readonly changedLater?: boolean;
+  /** How many changes of it since the shift began can be read at `itemChanges`. Left out for an item that has none, and by a core that does not send it yet. */
+  readonly changes?: number;
   /** When the item was created, ISO in UTC. */
   readonly created?: string;
   /** When the item was last modified, ISO in UTC. */
@@ -1189,6 +1197,36 @@ export interface ShiftContract {
   readonly gates: PlanSection;
   /** The changes of each, the newest first; null for a shift that began before they were kept. */
   readonly history: { readonly contract: readonly ContractChange[]; readonly gates: readonly ContractChange[] } | null;
+}
+
+/** A part of an item that one change wrote, took out or added. */
+export interface ChangedItemPart {
+  readonly part: ItemSectionPart | ItemOwnPart;
+  /** The name the item's template gives a section it adds; null for every other part. */
+  readonly name: string | null;
+  /** Empty for a part that was added. */
+  readonly before: string;
+  /** Empty for a part that was taken out. */
+  readonly after: string;
+}
+
+/** One change of an item, or what changed in it over steps that were not kept. */
+export interface ItemChange {
+  /** Who made it, or `CHANGED_BY_HAND`; null when the steps between the two texts were not kept. */
+  readonly by: string | null;
+  /** When, as an ISO time; null when the steps were not kept. */
+  readonly at: string | null;
+  /** Its place in the list before and after, from 1; null for a change that moved it nowhere. */
+  readonly places: { readonly from: number; readonly to: number } | null;
+  /** Whether the item says the same before and after. */
+  readonly isSameText: boolean;
+  /** The parts it changed; none when it only moved the item, or only put its lines in another order. */
+  readonly parts: readonly ChangedItemPart[];
+}
+
+/** Every change of an item since the shift began, the newest first. */
+export interface ItemChanges {
+  readonly changes: readonly ItemChange[];
 }
 
 /** How often the contract or the gates changed since the shift began, and the last change. */

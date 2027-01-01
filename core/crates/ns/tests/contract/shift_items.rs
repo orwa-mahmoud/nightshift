@@ -445,3 +445,96 @@ fn who_works_every_item_changes_while_a_shift_is_paused_and_nothing_does_once_it
     assert!(!n.list().contains("New rules."), "{}", n.list());
     assert_eq!(team()["builders"]["atOnce"], 3, "{}", team());
 }
+
+/// The changes of `id` as the page reads them, the newest first, with how many its card counts.
+fn changes_of(n: &Night, id: &str) -> Vec<serde_json::Value> {
+    use nightshift_application::app::{item_changes, shifts};
+    let (shift, _) = shifts::one(&n.0.project, "night").expect("the shift");
+    let is_noted = list_history::facts(&n.site(), &[id.to_owned()], None)[0]
+        .1
+        .changed_later;
+    let told =
+        item_changes::whole(&n.0.project, &shift, id, is_noted).expect("the changes are read");
+    let list = shifts::punch_text(&n.0.project, &shift).expect("the list");
+    let counted = item_changes::ItemTexts::of(&shift, &list)
+        .expect("the texts")
+        .changes(id, is_noted);
+    let changes = told["changes"].as_array().expect("a list").clone();
+    assert_eq!(changes.len(), counted.len());
+    changes
+}
+
+/// The list of `n` with `from` written as `to` straight in its file.
+fn by_hand(n: &Night, from: &str, to: &str) {
+    let text = n.list();
+    assert!(text.contains(from), "{text}");
+    let path = n.0.project.join(".nightshift/shifts/night/punch-list.md");
+    write_record(&path, text.replace(from, to)).expect("the list is written");
+}
+
+#[test]
+fn each_change_of_an_item_is_kept_with_its_author_and_its_own_words() {
+    let n = Night::paused("shift-items-versions");
+    let edit = |body: &serde_json::Value| {
+        nightshift_application::app::shift_edits::edit(&n.0.project, "night", body, "Ada")
+            .expect("the edit is made");
+    };
+    assert_eq!(changes_of(&n, "bb22"), Vec::<serde_json::Value>::new());
+    edit(&serde_json::json!({ "op": "change", "item": "bb22", "title": "Open one, changed." }));
+    by_hand(&n, "it works.", "it works twice.");
+    n.settle();
+
+    let changes = changes_of(&n, "bb22");
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    assert_eq!(changes[0]["by"], "hand");
+    assert!(changes[0]["at"].as_str().unwrap().ends_with('Z'));
+    let parts = changes[0]["parts"].as_array().unwrap();
+    assert_eq!((parts.len(), &parts[0]["part"]), (1, &"what".into()));
+    assert!(parts[0]["before"].as_str().unwrap().contains("it works."));
+    assert!(parts[0]["after"]
+        .as_str()
+        .unwrap()
+        .contains("it works twice."));
+    assert_eq!(changes[1]["by"], "Ada");
+    assert_eq!(
+        changes[1]["parts"],
+        serde_json::json!([{ "part": "title", "name": null, "before": "Open one.", "after": "Open one, changed." }])
+    );
+    assert_eq!(changes_of(&n, "cc33"), Vec::<serde_json::Value>::new());
+
+    edit(&serde_json::json!({ "op": "move", "item": "cc33", "place": 2 }));
+    let moved = changes_of(&n, "cc33");
+    assert_eq!(
+        moved[0]["places"],
+        serde_json::json!({ "from": 3, "to": 2 })
+    );
+}
+
+#[test]
+fn a_shift_from_before_versions_were_kept_shows_the_start_against_the_present() {
+    let n = Night::paused("shift-items-unkept");
+    let record = n.site().path("contract-history").expect("its place");
+    fs::remove_file(&record).expect("the record");
+    by_hand(&n, "it works.", "it works twice.");
+    n.settle();
+    assert!(!record.exists());
+    let changes = changes_of(&n, "bb22");
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert!(changes[0]["by"].is_null() && changes[0]["at"].is_null());
+    assert!(changes[0]["parts"][0]["before"]
+        .as_str()
+        .unwrap()
+        .contains("it works."));
+    assert!(changes[0]["parts"][0]["after"]
+        .as_str()
+        .unwrap()
+        .contains("it works twice."));
+    // Written back to what it was: the log still says that it was changed.
+    by_hand(&n, "it works twice.", "it works.");
+    n.settle();
+    let changes = changes_of(&n, "bb22");
+    assert_eq!(
+        (changes.len(), &changes[0]["isSameText"]),
+        (1, &true.into())
+    );
+}

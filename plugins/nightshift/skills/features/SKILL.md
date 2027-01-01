@@ -153,8 +153,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **contract-on-the-shift-page** — A shift's page shows its contract and its gates, with how often each changed. While
   the shift runs or is paused, both are changed there one section at a time, and who works it in its Settings.
   → app: the shift's page; in a conversation `shift.read-contract`, `shift.set-section`, `shift.set-gates`
-- **contract-history** — Every change to a shift's contract and gates is kept with who made it, when, and the text
-  before and after, and filed with the shift. → the shift's `runtime/contract-history.jsonl`
+- **change-history** — Every change to a shift's contract, gates and items is kept with its author, time and old and
+  new text. → app: the shift's page, an item's Changes; `runtime/contract-history.jsonl`
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
   chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
   commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.

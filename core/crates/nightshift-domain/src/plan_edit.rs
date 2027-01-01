@@ -25,8 +25,8 @@ use item_body::{lead_of, rewritten};
 use sections::{gates, move_section, opening, rename_section, words};
 
 pub use item_body::{
-    body_text, item_sections, names_a_check, parts, template_fields, template_own_parts, Part,
-    Parts, Section,
+    body_text, changed_parts, item_sections, names_a_check, parts, template_fields,
+    template_own_parts, ChangedPart, ItemPart, Part, Parts, Section,
 };
 pub use sections::{
     lacks, opening_text, own_names, section_names, section_text, words_text, Lack, GATES, NO_GATES,
