@@ -1,7 +1,7 @@
 import type { ColumnInput } from "@adapttable/mantine";
 import type { AgentSession } from "@contracts/agent-sessions";
 import { NAMESPACES } from "@core/constants";
-import { Group, Stack, Text } from "@mantine/core";
+import { Box, Group, Stack, Text } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
 import { useHostName } from "@shared/agents/use-host-name";
 import { usePathInWords } from "@shared/projects/use-shown-path";
@@ -29,6 +29,8 @@ const HIGHEST_FIRST: readonly string[] = [SIZE_COLUMN, USED_COLUMN];
 
 /** How many of what points to a session a row names; the session itself names them all. */
 const NAMED = 2;
+/** The most room their names take in the table, in pixels; a longer one is cut. */
+const POINTERS_WIDTH = 260;
 
 const AgentCell = ({ agent }: Readonly<{ agent: string }>) => {
   const nameOf = useHostName();
@@ -72,7 +74,7 @@ const SessionCard = ({ session }: Readonly<{ session: AgentSession }>) => {
 const agentCell = ({ agent }: AgentSession) => <AgentCell agent={agent} />;
 const projectCell = (session: AgentSession) => <ProjectCell session={session} />;
 const runningCell = (session: AgentSession) => <RunningMark session={session} />;
-const pointersCell = ({ pointers }: AgentSession) => <PointerLinks pointers={pointers} most={NAMED} />;
+const pointersCell = ({ pointers }: AgentSession) => <Box maw={POINTERS_WIDTH}><PointerLinks pointers={pointers} most={NAMED} /></Box>;
 const sessionCard = (session: AgentSession) => <SessionCard session={session} />;
 
 /**

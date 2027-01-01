@@ -111,6 +111,9 @@ body {
 /* What an alert says often names a folder or a file: a long one breaks where it must and stays inside. */
 .mantine-Alert-message { overflow-wrap: anywhere; }
 
+/* So does a choice in a menu, such as a project told by its path. */
+.mantine-Menu-itemLabel { overflow-wrap: anywhere; }
+
 /* On the tint of an alert a link takes the alert's own text colour, and its line marks it. */
 .mantine-Alert-root .mantine-Anchor-root {
   color: inherit;
