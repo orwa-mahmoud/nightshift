@@ -43,7 +43,10 @@
     "github-command-missing": "GitHub's gh command is not installed. Install it from cli.github.com, sign in with gh auth login, and try again.",
     "github-signed-out": "GitHub's gh command is signed out. Run gh auth login in a terminal, then try again.",
     "github-failed": "GitHub did not answer that. Check the connection and that you can open the repository, then try again.",
-    "backHome": "Back to projects"
+    "backHome": "Back to projects",
+    "session-runs": "A program has this session open. Close it there first.",
+    "session-folder-gone": "The folder this session worked in is not there any more.",
+    "session-not-opened": "Its agent cannot open this session again."
   },
   "fileOpenIn": "Not archived: a file in this shift is open in {{program}}. Nothing was moved. Close it and click Archive again.",
   "programStays": "Not archived: {{program}} was asked to close and still runs. Nothing was moved. Shut it down in the list of what runs, or keep the folder, then archive again.",
@@ -98,6 +101,7 @@
   "nav": {
     "sessions": "Conversations",
     "projects": "Projects",
+    "controlRoom": "Control Room",
     "settings": "Settings",
     "decisions": "Decisions",
     "findings": "Findings",

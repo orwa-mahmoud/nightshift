@@ -6,9 +6,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::control_room::{Conversation, Doing};
 use nightshift_domain::conversation_size::ConversationSize;
+use serde_json::Value;
 
-use super::{cli, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
+use super::{cli, record_line, Held, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::crew::worker::{Ask, Refused};
 use crate::host::accounts::Settings;
 use crate::host::hosts::Listing;
@@ -18,6 +20,9 @@ use crate::project::state_dir::is_plain_file;
 use crate::project::work_mode::WorkMode;
 use crate::rules::verdicts::Verdicts;
 use crate::shift::gate_usage;
+
+/// How many of the last lines of a transcript are looked through for the model of a reply.
+const MODEL_WITHIN: usize = 400;
 
 /// Take the reading of what the Claude Code transcript `path` gained since the last one. What it
 /// held before the shift began, or went on, is not the shift's.
@@ -107,6 +112,62 @@ impl HostAdapter for Claude {
 
     fn names_conversation(&self) -> bool {
         true
+    }
+
+    fn conversation_variable(&self) -> Option<String> {
+        crate::host::hosts::field(self.name(), "SESSION_ENV")
+    }
+
+    /// Claude Code keeps one file for each running process, named by its id.
+    fn held_by(&self, at: &Settings, agent: &Held<'_>) -> Vec<Conversation> {
+        let sessions = at.folder(self.name()).join("sessions");
+        let told = agent.own.iter().find_map(|pid| {
+            let text = fs::read_to_string(sessions.join(format!("{pid}.json"))).ok()?;
+            serde_json::from_str::<Value>(&text).ok()
+        });
+        let text = |name: &str| {
+            let value = told.as_ref()?.get(name)?.as_str()?;
+            (!value.is_empty()).then(|| value.to_owned())
+        };
+        let given = || {
+            agent
+                .given(&["--session-id", "--resume", "-r"])
+                .map(str::to_owned)
+        };
+        let Some(id) = text("sessionId").or_else(given) else {
+            return Vec::new();
+        };
+        vec![Conversation {
+            title: text("name"),
+            folder: text("cwd").or_else(|| agent.folder()),
+            doing: match text("status").as_deref() {
+                Some("busy") => Doing::Working,
+                Some("waiting") => Doing::Waiting,
+                Some("idle") => Doing::Idle,
+                _ => Doing::Unknown,
+            },
+            since: told
+                .as_ref()
+                .and_then(|t| t.get("statusUpdatedAt")?.as_i64()),
+            record: self.record_of(at, &id),
+            id,
+        }]
+    }
+
+    fn last_model(&self, record: &Path) -> String {
+        let named = crate::record::growing_file::last_to_first(record, |lines| {
+            lines.take(MODEL_WITHIN).find_map(|line| {
+                let said: Value = serde_json::from_str(&line).ok()?;
+                let model = said.get("message")?.get("model")?.as_str()?;
+                // What the host itself wrote in a reply's place.
+                (!model.starts_with('<')).then(|| model.to_owned())
+            })
+        });
+        let model = named.ok().flatten().unwrap_or_default();
+        if model.is_empty() {
+            return model;
+        }
+        nightshift_domain::model_names::shown(&model)
     }
 
     /// The session's size, from its transcript.

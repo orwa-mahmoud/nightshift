@@ -43,7 +43,10 @@
     "github-command-missing": "未安装 GitHub 的 gh 命令。请从 cli.github.com 安装，用 gh auth login 登录，然后重试。",
     "github-signed-out": "GitHub 的 gh 命令未登录。请在终端运行 gh auth login，然后重试。",
     "github-failed": "GitHub 没有给出回应。请检查网络连接以及你是否能打开该仓库，然后重试。",
-    "backHome": "返回项目"
+    "backHome": "返回项目",
+    "session-runs": "有程序打开了此会话。请先在那里关闭它。",
+    "session-folder-gone": "此会话工作过的文件夹已不存在。",
+    "session-not-opened": "它的智能体无法再次打开此会话。"
   },
   "fileOpenIn": "未归档：此班次有文件正在 {{program}} 中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
   "programStays": "未归档：已请求 {{program}} 关闭，但它仍在运行。没有移动任何内容。请在运行列表中关闭它，或选择保留文件夹，然后再次归档。",
@@ -98,6 +101,7 @@
   "nav": {
     "sessions": "对话",
     "projects": "项目",
+    "controlRoom": "控制室",
     "settings": "设置",
     "decisions": "决定",
     "findings": "发现项",

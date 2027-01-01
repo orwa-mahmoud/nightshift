@@ -63,6 +63,8 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_LEGACY_DEFAULT` | `1` on the one host that records written before hosts were named belong to. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
 | `NS_HOST_AGENT_SHELL_ENV` | Variables set in a command an agent of this host runs. A command that carries one is never taken for one a person typed in a terminal. |
+| `NS_HOST_APPLICATIONS` | The host's applications, by the names their programs carry, separated by spaces. What runs as a part of one belongs to the host's agents. |
+| `NS_HOST_SERVES` | Words that make the CLI answer other programs, such as `app-server`, instead of holding a conversation of its own. Below one of the host's applications it is a part of it. Empty means it has none. |
 | `NS_HOST_DETECT_MASKED_BY` | Hosts whose own signals, when present, mean this host's are an alias and do not count. |
 | `NS_HOST_DETECT_WINS` | `1` when this host wins a tie the installing copy does not settle. |
 | `NS_HOST_INPUT_ENV` | Variables that carry the payload when stdin is empty and no argument was passed. |

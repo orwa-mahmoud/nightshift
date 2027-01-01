@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 /// How long a write waits for another writer before it gives up.
 const BUSY_WAIT: Duration = Duration::from_secs(5);
@@ -30,6 +30,24 @@ pub fn open_alone(path: &Path) -> Result<Connection, String> {
     conn.pragma_update(None, "temp_store", "MEMORY")
         .map_err(|e| failed(path, &e))?;
     Ok(conn)
+}
+
+/// Open the database at `path`, which another program keeps, only to read it: as it stands in its own
+/// file, without what that program has still to write there from the one beside it. Any other way of
+/// opening it makes files beside it or writes to them.
+///
+/// # Errors
+/// The file is not there, or is no database.
+pub fn open_anothers(path: &Path) -> Result<Connection, String> {
+    let address = format!(
+        "file:{}?immutable=1",
+        path.to_string_lossy()
+            .replace('%', "%25")
+            .replace('?', "%3f")
+            .replace('#', "%23")
+    );
+    let how = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI;
+    Connection::open_with_flags(address, how).map_err(|e| failed(path, &e))
 }
 
 fn failed(path: &Path, e: &rusqlite::Error) -> String {

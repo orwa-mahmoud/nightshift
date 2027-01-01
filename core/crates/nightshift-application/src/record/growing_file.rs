@@ -47,13 +47,37 @@ pub fn last_to_first<T>(
     path: &Path,
     read: impl FnOnce(&mut dyn Iterator<Item = String>) -> T,
 ) -> io::Result<T> {
-    unless_it_fails(Backwards::open(path)?, read)
+    unless_it_fails(
+        Backwards::open(path, None)?.map(|line| Ok(line?.text)),
+        read,
+    )
+}
+
+/// A line with where it stands in its file.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Placed {
+    /// The byte it begins at.
+    pub at: u64,
+    pub text: String,
+}
+
+/// What `read` makes of the lines before the byte `end`, or before the end of the file, the last one
+/// first. Only what it comes to is read from the disk.
+///
+/// # Errors
+/// As [`first_to_last`].
+pub fn back_from<T>(
+    path: &Path,
+    end: Option<u64>,
+    read: impl FnOnce(&mut dyn Iterator<Item = Placed>) -> T,
+) -> io::Result<T> {
+    unless_it_fails(Backwards::open(path, end)?, read)
 }
 
 /// What `read` makes of `lines`, or the error it met: `read` sees the lines end there.
-fn unless_it_fails<T>(
-    lines: impl Iterator<Item = io::Result<String>>,
-    read: impl FnOnce(&mut dyn Iterator<Item = String>) -> T,
+fn unless_it_fails<T, L>(
+    lines: impl Iterator<Item = io::Result<L>>,
+    read: impl FnOnce(&mut dyn Iterator<Item = L>) -> T,
 ) -> io::Result<T> {
     let mut failed = None;
     let mut whole = lines.map_while(|line| line.map_err(|e| failed = Some(e)).ok());
@@ -75,9 +99,10 @@ struct Backwards {
 }
 
 impl Backwards {
-    fn open(path: &Path) -> io::Result<Self> {
+    fn open(path: &Path, end: Option<u64>) -> io::Result<Self> {
         let mut file = File::open(path)?;
-        let at = file.seek(SeekFrom::End(0))?;
+        let size = file.seek(SeekFrom::End(0))?;
+        let at = end.map_or(size, |end| end.min(size));
         let mut lines = Self {
             file,
             at,
@@ -105,18 +130,24 @@ impl Backwards {
         Ok(())
     }
 
-    fn line(&mut self) -> io::Result<String> {
+    fn line(&mut self) -> io::Result<Placed> {
         loop {
             let unsearched = self.held.len() - self.searched;
             if let Some(end) = self.held[..unsearched].iter().rposition(|b| *b == b'\n') {
-                let line = text(&self.held[end + 1..]);
+                let line = Placed {
+                    at: self.at + end as u64 + 1,
+                    text: text(&self.held[end + 1..]),
+                };
                 self.held.truncate(end);
                 self.searched = 0;
                 return Ok(line);
             }
             if self.at == 0 {
                 self.is_over = true;
-                return Ok(text(&self.held));
+                return Ok(Placed {
+                    at: 0,
+                    text: text(&self.held),
+                });
             }
             self.searched = self.held.len();
             self.hold_more()?;
@@ -125,7 +156,7 @@ impl Backwards {
 }
 
 impl Iterator for Backwards {
-    type Item = io::Result<String>;
+    type Item = io::Result<Placed>;
 
     fn next(&mut self) -> Option<Self::Item> {
         (!self.is_over).then(|| self.line())
@@ -137,7 +168,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use super::{added, first_to_last, last_to_first, BLOCK};
+    use super::{added, back_from, first_to_last, last_to_first, BLOCK};
 
     fn file(name: &str, holds: &[u8]) -> PathBuf {
         let path = std::env::temp_dir().join(format!("ns-growing-{name}-{}", std::process::id()));
@@ -174,6 +205,23 @@ mod tests {
             assert!(backwards == expected, "backwards, {} bytes", holds.len());
             fs::remove_file(path).expect("the file goes");
         }
+    }
+
+    #[test]
+    fn the_lines_before_a_place_are_read_with_where_they_begin() {
+        let path = file("before", b"one\ntwo\nthree\n");
+        let before = |end| {
+            back_from(&path, end, |lines| {
+                lines.map(|line| (line.at, line.text)).collect::<Vec<_>>()
+            })
+            .expect("it reads")
+        };
+        let [one, two, three] = [(0, "one"), (4, "two"), (8, "three")]
+            .map(|(at, text): (u64, &str)| (at, text.to_owned()));
+        assert_eq!(before(None), [three, two.clone(), one.clone()]);
+        assert_eq!(before(Some(8)), [two, one]);
+        assert_eq!(before(Some(0)), []);
+        fs::remove_file(path).expect("the file goes");
     }
 
     #[test]

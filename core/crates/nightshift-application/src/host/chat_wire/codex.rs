@@ -8,6 +8,9 @@ use serde_json::{json, Map, Value};
 
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{self, Answer, ContextReport, Event, Question, State};
+use nightshift_domain::said;
+
+use crate::system::clock;
 
 /// Codex reads the session's token from this variable; the name travels in the protocol, the
 /// token does not.
@@ -27,6 +30,8 @@ const FULL_SANDBOX: &str = "danger-full-access";
 const READ_SANDBOX: &str = "read-only";
 const REVIEWER: &str = "user";
 const TEXT_LIMIT: usize = 2_000;
+/// How many things said are asked for at once.
+const ITEMS_AT_ONCE: usize = 200;
 const MCP_TOOL_CALL: &str = "mcp_tool_call";
 /// The choice Codex's own client adds to a question that takes other words, by its label.
 const OTHER_CHOICE: &str = "None of the above";
@@ -640,6 +645,38 @@ fn item_events(item: &Value, completed: bool) -> Vec<Event> {
         is_error: status == "failed" || status == "declined",
         text: clip(&text),
     }]
+}
+
+/// Asks for what was said in the conversation `thread_id`, the last first, from where `cursor` says.
+#[must_use]
+pub fn items(id: u64, thread_id: &str, cursor: &Value) -> Value {
+    json!({ "id": id, "method": "thread/items/list", "params": {
+        "threadId": thread_id, "limit": ITEMS_AT_ONCE, "sortDirection": "desc", "cursor": cursor,
+    } })
+}
+
+/// What the item `listed` of a conversation says, with when it was.
+#[must_use]
+pub fn listed_events(listed: &Value) -> Vec<(String, Event)> {
+    let item = &listed["item"];
+    let events = if item["type"] == "userMessage" {
+        let parts = item["content"].as_array().into_iter().flatten();
+        let text: String = parts.filter_map(|part| part["text"].as_str()).collect();
+        said::of_person(&text)
+    } else {
+        let mut events = item_events(item, false);
+        events.extend(item_events(item, true));
+        events
+    };
+    let at = ["startedAtMs", "completedAtMs"]
+        .iter()
+        .find_map(|key| listed[key].as_i64().or_else(|| item[key].as_i64()))
+        .and_then(|at| clock::utc_moment_at(at / 1000))
+        .unwrap_or_default();
+    events
+        .into_iter()
+        .map(|event| (at.clone(), event))
+        .collect()
 }
 
 /// Whether a refused resume means Codex no longer has the conversation.

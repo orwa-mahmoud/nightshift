@@ -1,11 +1,12 @@
 import { seatText } from "@contracts/agents";
+import { ALERT_KINDS, ALERT_SHOWS, type AlertKind, type AlertLimits } from "@contracts/alerts";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { CONTEXT_THRESHOLDS, DEFAULT_COMMENT_KINDS, PLAN_WARNINGS, type DefaultCommentKind, type PlanWarning } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
 import { seatArgument, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { useUpdateSettings } from "@shared/settings/use-settings";
+import { useChangeAlerts, useUpdateSettings } from "@shared/settings/use-settings";
 import { useQueryClient } from "@tanstack/react-query";
 import { bytesOf, isLimit } from "./attachment-limit";
 import { useModelActions } from "./use-model-actions";
@@ -15,6 +16,7 @@ import { useSaveScheduleAgent, useScheduleSeatCheck } from "./use-schedule-agent
 export const SettingsActions = () => {
   const queryClient = useQueryClient();
   const { mutateAsync: save } = useUpdateSettings();
+  const { mutateAsync: changeAlerts } = useChangeAlerts();
   const { mutateAsync: saveScheduleAgent } = useSaveScheduleAgent();
   const asked = useSeatAsked("chat");
   const checkSeat = useScheduleSeatCheck();
@@ -181,6 +183,38 @@ export const SettingsActions = () => {
       },
     }),
     [save, queryClient],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "alerts.set",
+        kind: ACTION_KINDS.preference,
+        description:
+          "Set when the control room tells the person of something about their computer: for one kind whether it shows, its notice and warning in bytes, and for what waits its days without use or hours idle. With agent, the two limits are that agent's own; own false takes them away again. For lowDisk the warning is the lower figure. Name the parts to change.",
+        arguments: {
+          type: "object",
+          properties: {
+            kind: { type: "string", enum: Object.values(ALERT_KINDS), description: "What is told." },
+            shows: { type: "string", enum: Object.values(ALERT_SHOWS), description: "Nothing, notices only, or both." },
+            notice: { type: "number", description: "The notice, in bytes." },
+            warning: { type: "number", description: "The warning, in bytes." },
+            after: { type: "number", description: "The days for unusedConversations, the hours for idleAgent." },
+            agent: { type: "string", description: "The agent the limits are for, such as claude; for largeConversation, unusedConversations and idleAgent." },
+            own: { type: "boolean", description: "False: the agent has no limits of its own any more." },
+          },
+          required: ["kind"],
+          additionalProperties: false,
+        },
+      },
+      run: async ({ kind, agent, own, ...rule }) => {
+        const { notice, warning } = rule as unknown as AlertLimits;
+        const part = typeof agent === "string" ? { agents: { [agent]: own === false ? null : { notice, warning } } } : rule;
+        const { settings } = await changeAlerts({ kinds: { [kind as AlertKind]: part } });
+        return { alerts: settings.alerts?.kinds[kind as AlertKind] };
+      },
+    }),
+    [changeAlerts],
   );
 
   useAction(

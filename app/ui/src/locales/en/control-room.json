@@ -1,0 +1,279 @@
+{
+  "title": "Control Room",
+  "olderCore": "The running Nightshift core is older than this page and cannot tell what runs on the computer. Update Nightshift, then open the page again.",
+  "unlisted": "The system does not list its programs",
+  "groups": {
+    "agent": "Agents",
+    "started": "Started by agents",
+    "nightshift": "Nightshift",
+    "other": "Everything else",
+    "rest": "All the rest"
+  },
+  "doing": {
+    "working": "Working",
+    "waiting": "Waiting for you",
+    "idle": "Idle",
+    "unknown": "Not known"
+  },
+  "dials": {
+    "awaited": "Being measured",
+    "used": "Used",
+    "free": "Free",
+    "diskHas": "The disk has {{amount}}",
+    "running": "running now",
+    "hour": "{{measure}} over the last hour",
+    "highest": "Highest in the last hour: {{amount}} at {{when}}"
+  },
+  "processes_one": "{{count}} process",
+  "processes_other": "{{count}} processes",
+  "filter": {
+    "show": "Show",
+    "all": "The whole computer",
+    "nightshift": "Nightshift's work",
+    "none": "No such project",
+    "unknown": "A project not on the list"
+  },
+  "others": {
+    "title": "Other programs",
+    "about": "The largest programs no agent started. They are here to look at only and cannot be stopped from this page.",
+    "program": "Program",
+    "unknown": "who started it is unknown"
+  },
+  "processNumber": "process {{pid}}",
+  "state": {
+    "working": "Working",
+    "waiting": "Waiting for you",
+    "idle": "Idle",
+    "unknown": "Not known",
+    "open": "Open"
+  },
+  "roles": {
+    "coordinator": "Coordinator",
+    "builder": "Builder",
+    "reviewer": "Reviewer",
+    "judge": "Judge"
+  },
+  "crew": {
+    "title": "Crew",
+    "none": "No agent runs now. One shows up as soon as it starts.",
+    "untitled": "Untitled conversation",
+    "runsFor": "running for {{time}}",
+    "minutes": "{{measure}} over the last minutes",
+    "highest": "Highest in the last minutes: {{amount}}"
+  },
+  "left": {
+    "title": "Left behind",
+    "about": "Programs an agent started that still run without it.",
+    "gone": "its agent ended",
+    "unknown": "which agent started it is unknown"
+  },
+  "stop": {
+    "agent": "Stop",
+    "agentOf": "Stop the agent of {{name}}",
+    "agentTitle": "Stop the agent of {{name}}?",
+    "process": "End",
+    "processOf": "End {{name}}",
+    "processTitle": "End {{name}}?",
+    "processBody": "An agent may be waiting for its result.",
+    "processWith_one": "{{count}} process below it ends with it.",
+    "processWith_other": "{{count}} processes below it end with it.",
+    "noShift": "This agent is not on a shift, so nothing will continue its work. What it is doing now is cut off.",
+    "application_one": "{{name}} closes, with {{count}} conversation open in it.",
+    "application_other": "{{name}} closes, with {{count}} conversations open in it.",
+    "takes_one": "{{count}} process ends.",
+    "takes_other": "{{count}} processes end, everything it started included.",
+    "shiftBody": "A running command finishes first, and nothing new starts. Open items stay open, and the shift can be resumed from its page once every agent has left.",
+    "shiftAsked": "The stop was given. Whoever works finishes the running command first, and is not brought back.",
+    "outcome": {
+      "gone": "Nothing was stopped: {{name}} had already ended, or its number belongs to another program now.",
+      "notAgents": "Nothing was stopped: no agent started {{name}}.",
+      "onShift": "Nothing was stopped: {{name}} works on a shift and is stopped through it."
+    }
+  },
+  "asks": {
+    "pid": "Process",
+    "startedAt": "Started",
+    "whole": "The whole agent"
+  },
+  "storage": {
+    "title": "Agents' sessions",
+    "looking": "Measuring every session. The first time takes longer; after that only what changed is measured.",
+    "sessions_one": "{{shown}} session",
+    "sessions_other": "{{shown}} sessions",
+    "ofGone_one": "{{shown}} of a deleted project, {{size}}",
+    "ofGone_other": "{{shown}} of deleted projects, {{size}}",
+    "sharedPart": "{{size}} of it in files its sessions share",
+    "shared": "Not known",
+    "sharedMeans": "It shares its files with other sessions, or they could not be read.",
+    "untitled": "No title",
+    "list": "Open the list",
+    "again": "Look again",
+    "at": "Looked at {{when}}.",
+    "nothing": "No agent keeps a session on this computer.",
+    "largestFirst": "largest first",
+    "show": "Show in its folder",
+    "shown": "Shown in the file manager.",
+    "unknown_one": "{{count}} file is in a form Nightshift does not know.",
+    "unknown_other": "{{count}} files are in a form Nightshift does not know.",
+    "states": {
+      "none": "No sessions yet",
+      "notInstalled": "Not installed",
+      "changed": "{{agent}} keeps its sessions in a way Nightshift does not know, as after an update, so they cannot be listed.",
+      "inPart": "A part of what it keeps could not be read, so a session or a title may be missing.",
+      "failed": "Its folders could not be read."
+    },
+    "picture": {
+      "label": "Sessions by the room they take",
+      "together_one": "{{shown}} smaller session of {{agent}}",
+      "together_other": "{{shown}} smaller sessions of {{agent}}",
+      "shared": "Files the sessions of {{agent}} share",
+      "share": "{{size}}, {{percent}} of all",
+      "used": "Last used {{when}}"
+    },
+    "columns": {
+      "agent": "Agent",
+      "project": "Project",
+      "size": "Size",
+      "used": "Last used",
+      "running": "Now",
+      "folder": "Project folder",
+      "pointers": "Named in Nightshift"
+    },
+    "running": {
+      "yes": "Running",
+      "no": "Not running",
+      "unknown": "Not known"
+    },
+    "folder": {
+      "there": "On the disk",
+      "gone": "Project deleted",
+      "temporary": "Temporary folder",
+      "unknown": "Project not known"
+    },
+    "pointers": {
+      "somewhere": "By a shift or a decision",
+      "none": "Nowhere",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more"
+    },
+    "out": {
+      "cannot": "It cannot be moved to the Trash. {{why}}",
+      "column": "Choose",
+      "pick": "Choose {{title}}",
+      "chosen": "{{number}} chosen, {{size}}",
+      "clear": "Clear",
+      "move": "Move to the Trash",
+      "delete": "Delete for good",
+      "title_one": "Move {{shown}} session to the Trash?",
+      "title_other": "Move {{shown}} sessions to the Trash?",
+      "titleForGood_one": "Delete {{shown}} session for good?",
+      "titleForGood_other": "Delete {{shown}} sessions for good?",
+      "room": "{{size}} become free once you empty the Trash.",
+      "roomForGood": "{{size}} become free.",
+      "resume": "None can be resumed afterwards, unless you put it back from the Trash.",
+      "resumeForGood": "There is no Trash for this. Nothing brings a session back, and none can be resumed.",
+      "someForGood_one": "For {{shown}} of them there is no Trash: it is deleted for good.",
+      "someForGood_other": "For {{shown}} of them there is no Trash: they are deleted for good.",
+      "lists": "What an agent keeps for all its sessions together, such as the list of your past requests, stays.",
+      "named": "A shift or a decision names these. Its record stays:",
+      "moved_one": "{{shown}} session moved to the Trash, {{size}}.",
+      "moved_other": "{{shown}} sessions moved to the Trash, {{size}}.",
+      "deleted_one": "{{shown}} session deleted for good, {{size}}.",
+      "deleted_other": "{{shown}} sessions deleted for good, {{size}}.",
+      "kept_one": "{{shown}} session was not moved:",
+      "kept_other": "{{shown}} sessions were not moved:"
+    },
+    "stays": {
+      "running": "It is running now.",
+      "unsure": "Its agent is running, and whether it works this session cannot be told.",
+      "shift": "A shift that is not over works with it.",
+      "shared": "Its agent keeps it in files that other sessions share, so it cannot be taken out alone.",
+      "continued": "Another session continues it and needs its files.",
+      "untold": "Another session may continue it, and which one cannot be told.",
+      "gone": "It is not there any more.",
+      "noTrash": "There is no Trash for it now. Look again, and you are asked whether to delete it for good.",
+      "failed": "The system refused to move it. It is as it was.",
+      "inPart": "Only a part of it could be moved. That part is in the Trash, or gone where there is none."
+    },
+    "nightshift": {
+      "title": "Nightshift's own files",
+      "measuring": "Being measured",
+      "unread": "Could not be read",
+      "clean": "Clean up",
+      "cleanOf": "Clean up {{project}}",
+      "again": "Measure again",
+      "notMeasured": "It could not be measured again. Try once more.",
+      "none": "No project is on the list yet.",
+      "measured": "The oldest figure is of {{when}}."
+    }
+  },
+  "read": {
+    "open": "Read it",
+    "openOf": "Read the conversation of {{name}}",
+    "earlier": "Show what was said before",
+    "nothing": "Nothing was said in it yet.",
+    "gone": "Its agent keeps this session no longer.",
+    "unreadable": "What was said in this session cannot be read: {{agent}} keeps it in a form that only {{agent}} reads.",
+    "shift": "It works on a shift. Write to it on the page of",
+    "terminal": "{{program}} has it open in a terminal. Answer it there; here it is for reading only.",
+    "application": "It is open in the {{program}} application. Answer it there; here it is for reading only.",
+    "elsewhere": "Another program has it open. Answer it there; here it is for reading only.",
+    "unknown": "Whether a program has it open cannot be told, so here it is for reading only.",
+    "ended": "No program has it open. You can go on with it as a chat here.",
+    "goOn": "Go on with it here",
+    "folderGone": "The folder it worked in is not there any more, so it cannot be opened again.",
+    "opensNot": "{{agent}} cannot open this session again from here."
+  },
+  "alerts": {
+    "title": "Needs you",
+    "none": "Nothing needs you now.",
+    "limits": "Change the limits",
+    "level": {
+      "notice": "Notice",
+      "warning": "Warning"
+    },
+    "kinds": {
+      "largeConversation": "Large conversations",
+      "unusedConversations": "Conversations not used any more",
+      "allSessions": "All sessions together",
+      "lowDisk": "Free disk space",
+      "leftProcess": "Programs left behind by an agent",
+      "idleAgent": "Idle agents that hold memory"
+    },
+    "line": {
+      "largeConversation_one": "{{shown}} large conversation takes {{size}}.",
+      "largeConversation_other": "{{shown}} large conversations take {{size}}.",
+      "unusedConversations_one": "{{shown}} conversation not used for {{after}} takes {{size}}.",
+      "unusedConversations_other": "{{shown}} conversations not used for {{after}} take {{size}}.",
+      "allSessions": "All sessions together take {{size}}.",
+      "lowDisk": "Only {{size}} are free on the disk.",
+      "leftProcess_one": "{{shown}} program whose agent is gone holds {{size}} of memory.",
+      "leftProcess_other": "{{shown}} programs whose agent is gone hold {{size}} of memory.",
+      "idleAgent_one": "{{shown}} agent, idle for {{after}} or more, holds {{size}} of memory.",
+      "idleAgent_other": "{{shown}} agents, idle for {{after}} or more, hold {{size}} of memory."
+    },
+    "show": {
+      "largeConversation": "Show and choose them",
+      "unusedConversations": "Show and choose them",
+      "allSessions": "Open the list",
+      "lowDisk": "See what takes room",
+      "leftProcess": "Show them",
+      "idleAgent": "Show them"
+    },
+    "aside": {
+      "of": "Put aside: {{line}}",
+      "title": "Put aside for",
+      "day": "A day",
+      "week": "A week",
+      "month": "30 days",
+      "about": "It comes back sooner when it gets clearly worse."
+    },
+    "again": "Show what was put aside",
+    "only": "Only these are shown: {{kind}}",
+    "marked": "Marked below: {{kind}}",
+    "all": "Show all",
+    "unmark": "Remove the marks",
+    "gone": "None of these is left.",
+    "notification": "Control Room: a new warning"
+  }
+}

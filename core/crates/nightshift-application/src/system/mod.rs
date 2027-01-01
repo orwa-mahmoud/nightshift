@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use nightshift_domain::ports::Ports;
 
+pub mod agent_sessions;
 pub mod app_store;
 pub mod clock;
 pub mod disk_use;
@@ -13,6 +14,7 @@ pub mod download;
 pub mod env;
 pub mod fs;
 pub mod keychain;
+pub mod load;
 pub mod lock;
 pub mod memory;
 pub mod network;
@@ -22,6 +24,7 @@ pub mod random;
 pub mod record_index;
 pub mod record_watch;
 pub mod stdin;
+pub mod trash;
 pub mod write;
 pub mod zones;
 

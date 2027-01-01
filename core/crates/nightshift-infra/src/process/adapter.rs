@@ -63,6 +63,10 @@ impl Processes for SystemProcesses {
         super::inside(folder)
     }
 
+    fn open_files(&self, pid: u32) -> Vec<PathBuf> {
+        sys::open_files(pid)
+    }
+
     fn listeners(&self, pids: &[u32]) -> Vec<Listener> {
         super::listeners(pids)
     }
@@ -277,5 +281,9 @@ impl Programs for SystemPrograms {
 
     fn open_url(&self, url: &str) -> io::Result<()> {
         running::open_url(url)
+    }
+
+    fn show_in_folder(&self, path: &Path) -> io::Result<()> {
+        running::show_in_folder(path)
     }
 }

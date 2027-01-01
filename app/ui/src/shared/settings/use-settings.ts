@@ -1,3 +1,4 @@
+import { type AlertSettings, type AlertSettingsPatch, DEFAULT_ALERTS } from "@contracts/alerts";
 import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, ModelPreferencesPatch, PersonPatch, PersonSetting, PlanWarningSettings, SettingsPatch, SettingsResponse } from "@contracts/settings";
 import { CONTEXT_THRESHOLDS, DEFAULT_APPEARANCE, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, DEFAULT_PLAN_WARNINGS, MOTIONS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
@@ -44,6 +45,9 @@ export const useCharacterSettings = (): CharacterSettings => useSentSettings()?.
 /** The warnings about a plan the person turned on; a project may choose for itself. */
 export const usePlanWarnings = (): PlanWarningSettings => useSentSettings()?.planWarnings ?? DEFAULT_PLAN_WARNINGS;
 
+/** What the person is told of their computer by itself, and from which figures. */
+export const useAlertSettings = (): AlertSettings => useSentSettings()?.alerts ?? DEFAULT_ALERTS;
+
 /** Which of an agent's changes the person is asked about first. */
 export const useAskBefore = (): ApprovalPolicy => useSentSettings()?.askBefore ?? APPROVAL_POLICIES.writes;
 
@@ -77,6 +81,16 @@ const useSettingsMutation = <V>(send: (value: V) => Promise<SettingsResponse>) =
 /** Saves one part of the settings; the screen shows the result the server kept. */
 export const useUpdateSettings = () =>
   useSettingsMutation((patch: SettingsPatch) => sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", patch));
+
+/** Saves limits of the alerts, and has what they tell worked out again. */
+export const useChangeAlerts = () => {
+  const queryClient = useQueryClient();
+  return useSettingsMutation(async (alerts: AlertSettingsPatch) => {
+    const answer = await sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", { alerts } satisfies SettingsPatch);
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.alerts });
+    return answer;
+  });
+};
 
 /** What a change about models sends, worked out from the choices as they stand when it goes. */
 export type ModelPreferencesChange = (now: ModelPreferences) => ModelPreferencesPatch;

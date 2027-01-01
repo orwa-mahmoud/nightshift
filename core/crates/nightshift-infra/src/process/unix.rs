@@ -1,5 +1,6 @@
 //! Processes as macOS and Linux tell of them, start them and end them.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
@@ -307,14 +308,30 @@ pub fn cwd(pid: &str) -> Option<String> {
         .find_map(|l| l.strip_prefix('n').map(str::to_owned))
 }
 
-/// The place in `folders` of the one that holds `path`.
-fn holder(folders: &[PathBuf], path: &Path) -> Option<usize> {
-    folders.iter().position(|folder| path.starts_with(folder))
+/// Folders, and the place each has among those asked about.
+struct Holders<'a>(HashMap<&'a Path, usize>);
+
+impl<'a> Holders<'a> {
+    fn of(folders: &'a [PathBuf]) -> Self {
+        let mut places = HashMap::with_capacity(folders.len());
+        for (at, folder) in folders.iter().enumerate() {
+            places.entry(folder.as_path()).or_insert(at);
+        }
+        Self(places)
+    }
+
+    /// The place of the first of them that is or holds `path`.
+    fn holder(&self, path: &Path) -> Option<usize> {
+        path.ancestors()
+            .filter_map(|folder| self.0.get(folder).copied())
+            .min()
+    }
 }
 
 /// As `/proc` has it: what may not be read belongs to another user.
 fn inside_proc(folders: &[PathBuf]) -> Vec<(usize, Inside)> {
-    let leads = |link: &Path| holder(folders, &std::fs::read_link(link).ok()?);
+    let holders = Holders::of(folders);
+    let leads = |link: &Path| holders.holder(&std::fs::read_link(link).ok()?);
     let mut out = Vec::new();
     for pid in proc_files::ids().unwrap_or_default() {
         let own = Path::new("/proc").join(pid.to_string());
@@ -333,6 +350,20 @@ fn inside_proc(folders: &[PathBuf]) -> Vec<(usize, Inside)> {
         }
     }
     out
+}
+
+/// The files a process has open, where this user may see them.
+pub fn open_files(pid: u32) -> Vec<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return super::macos::open_files(pid);
+    #[cfg(not(target_os = "macos"))]
+    std::fs::read_dir(format!("/proc/{pid}/fd"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|fd| std::fs::read_link(fd.path()).ok())
+        .filter(|path| path.is_absolute())
+        .collect()
 }
 
 /// Whether Linux's own files tell of processes.
@@ -357,6 +388,7 @@ pub fn inside(folders: &[PathBuf]) -> Result<Vec<(usize, Inside)>, String> {
 #[cfg(target_os = "macos")]
 fn inside_macos(folders: &[PathBuf]) -> Option<Vec<(usize, Inside)>> {
     use super::macos;
+    let holders = Holders::of(folders);
     let mut out = Vec::new();
     for one in macos::ids()?.into_iter().filter_map(macos::process) {
         let runs_from = macos::cwd(one.pid)
@@ -366,7 +398,7 @@ fn inside_macos(folders: &[PathBuf]) -> Option<Vec<(usize, Inside)>> {
         let has_open = macos::open_files(one.pid).into_iter().map(|p| (p, false));
         out.extend(runs_from.chain(has_open).filter_map(|(path, runs)| {
             let (pid, name) = (one.pid, one.name.clone());
-            Some((holder(folders, &path)?, Inside { pid, name, runs }))
+            Some((holders.holder(&path)?, Inside { pid, name, runs }))
         }));
     }
     Some(out)

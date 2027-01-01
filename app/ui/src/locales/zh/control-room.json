@@ -1,0 +1,260 @@
+{
+  "title": "控制室",
+  "olderCore": "正在运行的 Nightshift 核心比此页面旧,无法得知电脑上在运行什么。请更新 Nightshift,然后重新打开此页面。",
+  "unlisted": "系统未列出其程序",
+  "groups": {
+    "agent": "智能体",
+    "started": "由智能体启动",
+    "nightshift": "Nightshift",
+    "other": "其他一切",
+    "rest": "其余全部"
+  },
+  "doing": {
+    "working": "工作中",
+    "waiting": "等待你",
+    "idle": "空闲",
+    "unknown": "未知"
+  },
+  "dials": {
+    "awaited": "正在测量",
+    "used": "已用",
+    "free": "可用",
+    "diskHas": "磁盘容量 {{amount}}",
+    "running": "正在运行",
+    "hour": "过去一小时的{{measure}}",
+    "highest": "过去一小时最高:{{when}} 时 {{amount}}"
+  },
+  "processes_other": "{{count}} 个进程",
+  "filter": {
+    "show": "显示",
+    "all": "整台电脑",
+    "nightshift": "Nightshift 的工作",
+    "none": "没有这样的项目",
+    "unknown": "不在列表中的项目"
+  },
+  "others": {
+    "title": "其他程序",
+    "about": "不是由智能体启动的最大的程序。仅供查看,无法从此页面停止。",
+    "program": "程序",
+    "unknown": "启动者未知"
+  },
+  "processNumber": "进程 {{pid}}",
+  "state": {
+    "working": "工作中",
+    "waiting": "等待你",
+    "idle": "空闲",
+    "unknown": "未知",
+    "open": "已打开"
+  },
+  "roles": {
+    "coordinator": "协调者",
+    "builder": "构建者",
+    "reviewer": "审阅者",
+    "judge": "评委"
+  },
+  "crew": {
+    "title": "机组",
+    "none": "现在没有智能体在运行。一旦启动就会显示。",
+    "untitled": "无标题对话",
+    "runsFor": "已运行 {{time}}",
+    "minutes": "最近几分钟的{{measure}}",
+    "highest": "最近几分钟最高:{{amount}}"
+  },
+  "left": {
+    "title": "遗留的程序",
+    "about": "由智能体启动、在它结束后仍在运行的程序。",
+    "gone": "启动它的智能体已结束",
+    "unknown": "不知道是哪个智能体启动的"
+  },
+  "stop": {
+    "agent": "停止",
+    "agentOf": "停止「{{name}}」的智能体",
+    "agentTitle": "停止「{{name}}」的智能体?",
+    "process": "结束",
+    "processOf": "结束 {{name}}",
+    "processTitle": "结束 {{name}}?",
+    "processBody": "可能有智能体正在等待它的结果。",
+    "processWith_other": "它下面的 {{count}} 个进程会一同结束。",
+    "noShift": "这个智能体不在班次中,因此没有谁会接着做它的工作。它现在做的事会被中断。",
+    "application_other": "{{name}} 将关闭,其中有 {{count}} 个打开的对话。",
+    "takes_other": "{{count}} 个进程会结束,包括它启动的一切。",
+    "shiftBody": "正在运行的命令会先完成,不会开始新的工作。未完成的事项保持未完成,所有智能体离开后可以从班次页面继续。",
+    "shiftAsked": "已下达停止。正在工作的智能体会先完成当前命令,并且不会被重新启动。",
+    "outcome": {
+      "gone": "没有停止任何东西:{{name}} 已经结束,或它的编号现在属于另一个程序。",
+      "notAgents": "没有停止任何东西:{{name}} 不是智能体启动的。",
+      "onShift": "没有停止任何东西:{{name}} 正在班次中工作,需通过班次停止。"
+    }
+  },
+  "asks": {
+    "pid": "进程",
+    "startedAt": "启动时间",
+    "whole": "整个智能体"
+  },
+  "storage": {
+    "title": "智能体的会话",
+    "looking": "正在测量每个会话。第一次需要的时间较长，之后只测量有变化的内容。",
+    "sessions_other": "{{shown}} 个会话",
+    "ofGone_other": "其中 {{shown}} 个属于已删除的项目，{{size}}",
+    "sharedPart": "其中 {{size}} 在会话共用的文件里",
+    "shared": "未知",
+    "sharedMeans": "它与其他会话共用文件，或者文件无法读取。",
+    "untitled": "无标题",
+    "list": "打开列表",
+    "again": "重新查看",
+    "at": "查看于 {{when}}。",
+    "nothing": "这台电脑上没有任何智能体保存的会话。",
+    "largestFirst": "最大的在前",
+    "show": "在文件夹中显示",
+    "shown": "已在文件管理器中显示。",
+    "unknown_other": "有 {{count}} 个文件的格式 Nightshift 不认识。",
+    "states": {
+      "none": "还没有会话",
+      "notInstalled": "未安装",
+      "changed": "{{agent}} 保存会话的方式 Nightshift 不认识，更新之后可能如此，因此无法列出。",
+      "inPart": "它保存的内容有一部分无法读取，可能缺少某个会话或标题。",
+      "failed": "无法读取它的文件夹。"
+    },
+    "picture": {
+      "label": "按占用空间显示的会话",
+      "together_other": "{{agent}} 的 {{shown}} 个较小会话",
+      "shared": "{{agent}} 的会话共用的文件",
+      "share": "{{size}}，占全部的 {{percent}}",
+      "used": "上次使用：{{when}}"
+    },
+    "columns": {
+      "agent": "智能体",
+      "project": "项目",
+      "size": "大小",
+      "used": "上次使用",
+      "running": "现在",
+      "folder": "项目文件夹",
+      "pointers": "在 Nightshift 中被提到"
+    },
+    "running": {
+      "yes": "正在运行",
+      "no": "未运行",
+      "unknown": "未知"
+    },
+    "folder": {
+      "there": "在磁盘上",
+      "gone": "项目已删除",
+      "temporary": "临时文件夹",
+      "unknown": "项目未知"
+    },
+    "pointers": {
+      "somewhere": "被班次或决定提到",
+      "none": "未被提到",
+      "more_other": "另有 {{count}} 个"
+    },
+    "out": {
+      "cannot": "无法移到废纸篓。{{why}}",
+      "column": "选择",
+      "pick": "选择{{title}}",
+      "chosen": "已选 {{number}} 项，{{size}}",
+      "clear": "清除选择",
+      "move": "移到废纸篓",
+      "delete": "永久删除",
+      "title_other": "将 {{shown}} 个会话移到废纸篓？",
+      "titleForGood_other": "永久删除 {{shown}} 个会话？",
+      "room": "清空废纸篓后会腾出 {{size}}。",
+      "roomForGood": "会腾出 {{size}}。",
+      "resume": "之后无法再继续这些会话，除非从废纸篓放回。",
+      "resumeForGood": "这里没有废纸篓。会话无法恢复，也无法再继续。",
+      "someForGood_other": "其中 {{shown}} 个没有废纸篓，会被永久删除。",
+      "lists": "智能体为所有会话共同保存的内容会留下，例如你以往请求的列表。",
+      "named": "班次或决定中提到了这些会话，相应记录会保留：",
+      "moved_other": "已将 {{shown}} 个会话移到废纸篓，{{size}}。",
+      "deleted_other": "已永久删除 {{shown}} 个会话，{{size}}。",
+      "kept_other": "有 {{shown}} 个会话没有移动："
+    },
+    "stays": {
+      "running": "它正在运行。",
+      "unsure": "它的智能体正在运行，无法判断是否在处理这个会话。",
+      "shift": "一个尚未结束的班次正在使用它。",
+      "shared": "智能体把它保存在与其他会话共用的文件里，无法单独取出。",
+      "continued": "另一个会话接着它进行，需要它的文件。",
+      "untold": "可能有另一个会话接着它进行，无法判断是哪一个。",
+      "gone": "它已经不在了。",
+      "noTrash": "现在没有可用的废纸篓。重新查看后，会询问是否永久删除。",
+      "failed": "系统拒绝移动它。它保持原样。",
+      "inPart": "只移动了一部分。那部分在废纸篓里；没有废纸篓时则已删除。"
+    },
+    "nightshift": {
+      "title": "Nightshift 自己的文件",
+      "measuring": "正在测量",
+      "unread": "无法读取",
+      "clean": "清理",
+      "cleanOf": "清理 {{project}}",
+      "again": "重新测量",
+      "notMeasured": "无法重新测量。请再试一次。",
+      "none": "列表中还没有项目。",
+      "measured": "最早的数值测量于 {{when}}。"
+    }
+  },
+  "read": {
+    "open": "阅读",
+    "openOf": "阅读“{{name}}”的对话",
+    "earlier": "显示更早的内容",
+    "nothing": "其中还没有任何内容。",
+    "gone": "它的智能体已不再保存此会话。",
+    "unreadable": "无法读取此会话的内容：{{agent}} 以只有它自己能读取的格式保存。",
+    "shift": "它正在班次中工作。可在此页面给它写消息：",
+    "terminal": "它正在终端的 {{program}} 中打开。请在那里回复；此处仅供阅读。",
+    "application": "它正在 {{program}} 应用中打开。请在那里回复；此处仅供阅读。",
+    "elsewhere": "它正在另一个程序中打开。请在那里回复；此处仅供阅读。",
+    "unknown": "无法确定是否有程序打开了它，因此此处仅供阅读。",
+    "ended": "没有程序打开它。您可以在此以聊天形式继续。",
+    "goOn": "在此继续",
+    "folderGone": "它工作过的文件夹已不存在，因此无法再次打开。",
+    "opensNot": "{{agent}} 无法从这里再次打开此会话。"
+  },
+  "alerts": {
+    "title": "需要你处理",
+    "none": "现在没有需要你处理的事。",
+    "limits": "更改限值",
+    "level": {
+      "notice": "提示",
+      "warning": "警告"
+    },
+    "kinds": {
+      "largeConversation": "大型对话",
+      "unusedConversations": "不再使用的对话",
+      "allSessions": "所有会话合计",
+      "lowDisk": "磁盘可用空间",
+      "leftProcess": "智能体遗留的程序",
+      "idleAgent": "占用内存的空闲智能体"
+    },
+    "line": {
+      "largeConversation_other": "{{shown}} 个大型对话占用 {{size}}。",
+      "unusedConversations_other": "{{shown}} 个对话已有{{after}}未使用，占用 {{size}}。",
+      "allSessions": "所有会话合计占用 {{size}}。",
+      "lowDisk": "磁盘仅剩 {{size}} 可用。",
+      "leftProcess_other": "{{shown}} 个程序的智能体已结束，仍占用 {{size}} 内存。",
+      "idleAgent_other": "{{shown}} 个智能体已空闲{{after}}以上，占用 {{size}} 内存。"
+    },
+    "show": {
+      "largeConversation": "显示并选中",
+      "unusedConversations": "显示并选中",
+      "allSessions": "打开列表",
+      "lowDisk": "查看占用空间的内容",
+      "leftProcess": "显示",
+      "idleAgent": "显示"
+    },
+    "aside": {
+      "of": "搁置：{{line}}",
+      "title": "搁置多久",
+      "day": "一天",
+      "week": "一周",
+      "month": "30 天",
+      "about": "如果明显恶化，会提前再次出现。"
+    },
+    "again": "显示已搁置的",
+    "only": "仅显示：{{kind}}",
+    "marked": "已在下方标出：{{kind}}",
+    "all": "显示全部",
+    "unmark": "清除标记",
+    "gone": "这些都已不在。",
+    "notification": "控制室：新的警告"
+  }
+}

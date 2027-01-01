@@ -1,8 +1,10 @@
 //! The operations the app calls: what each screen reads and each action it takes, as typed
 //! answers. The transport (the HTTP server) turns them into responses; nothing here knows it.
 
+pub mod agent_sessions;
 mod agent_sign_in;
 pub mod agents;
+pub mod alerts;
 pub mod attestation;
 pub mod board;
 pub mod catalog;
@@ -14,6 +16,7 @@ pub mod commands;
 pub mod computer_use;
 pub mod connectors;
 pub mod contract;
+pub mod control_room;
 pub mod council;
 pub mod delegations;
 pub mod drafts;

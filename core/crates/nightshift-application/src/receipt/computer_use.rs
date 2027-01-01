@@ -621,7 +621,8 @@ fn processes(site: &Site) -> Option<Vec<Process>> {
     Some(own.into_iter().map(counted).collect())
 }
 
-fn counted(row: &Row) -> Process {
+/// What one process uses.
+pub(crate) fn counted(row: &Row) -> Process {
     Process {
         pid: row.pid,
         // One that another user runs tells only what the process list has.
@@ -639,6 +640,14 @@ fn is_nameless(site: &Site) -> bool {
         |lease| lease.pid.is_empty() && lease.nonce.is_empty(),
     );
     is_conversation && session_line(site, 3).trim().is_empty()
+}
+
+/// The processes the records of the shift or the agent `name` of `site` name that still run; none
+/// when it cannot be told.
+pub(crate) fn at_work_processes(site: &Site, name: &str, table: &[Row]) -> Vec<u32> {
+    let mut found = known(&site.for_shift(name), table).unwrap_or_default();
+    found.extend(custom_worker(site, name, table));
+    found
 }
 
 /// The processes the records of `run` name that still run: the one its lease holds, its

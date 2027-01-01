@@ -1,0 +1,260 @@
+{
+  "title": "コントロールルーム",
+  "olderCore": "実行中の Nightshift コアがこのページより古いため、コンピューターで何が動いているかを調べられません。Nightshift を更新してから、もう一度開いてください。",
+  "unlisted": "システムがプログラムの一覧を返しません",
+  "groups": {
+    "agent": "エージェント",
+    "started": "エージェントが起動",
+    "nightshift": "Nightshift",
+    "other": "その他すべて",
+    "rest": "残りすべて"
+  },
+  "doing": {
+    "working": "作業中",
+    "waiting": "あなたの返答待ち",
+    "idle": "待機中",
+    "unknown": "不明"
+  },
+  "dials": {
+    "awaited": "測定中",
+    "used": "使用中",
+    "free": "空き",
+    "diskHas": "ディスク容量 {{amount}}",
+    "running": "実行中",
+    "hour": "過去1時間の{{measure}}",
+    "highest": "過去1時間の最大: {{amount}}({{when}})"
+  },
+  "processes_other": "{{count}} 個のプロセス",
+  "filter": {
+    "show": "表示",
+    "all": "コンピューター全体",
+    "nightshift": "Nightshift の作業",
+    "none": "該当するプロジェクトはありません",
+    "unknown": "一覧にないプロジェクト"
+  },
+  "others": {
+    "title": "その他のプログラム",
+    "about": "エージェントが起動していない、特に大きなプログラムです。表示のみで、このページからは停止できません。",
+    "program": "プログラム",
+    "unknown": "起動元は不明"
+  },
+  "processNumber": "プロセス {{pid}}",
+  "state": {
+    "working": "作業中",
+    "waiting": "あなたの返答待ち",
+    "idle": "待機中",
+    "unknown": "不明",
+    "open": "起動中"
+  },
+  "roles": {
+    "coordinator": "コーディネーター",
+    "builder": "ビルダー",
+    "reviewer": "レビュアー",
+    "judge": "ジャッジ"
+  },
+  "crew": {
+    "title": "クルー",
+    "none": "実行中のエージェントはありません。起動するとすぐここに表示されます。",
+    "untitled": "無題の会話",
+    "runsFor": "{{time}}実行中",
+    "minutes": "直近数分の{{measure}}",
+    "highest": "直近数分の最大: {{amount}}"
+  },
+  "left": {
+    "title": "残されたもの",
+    "about": "エージェントが起動し、そのエージェントなしでまだ動いているプログラムです。",
+    "gone": "起動したエージェントは終了",
+    "unknown": "どのエージェントが起動したか不明"
+  },
+  "stop": {
+    "agent": "停止",
+    "agentOf": "{{name}} のエージェントを停止",
+    "agentTitle": "{{name}} のエージェントを停止しますか?",
+    "process": "終了",
+    "processOf": "{{name}} を終了",
+    "processTitle": "{{name}} を終了しますか?",
+    "processBody": "エージェントがその結果を待っているかもしれません。",
+    "processWith_other": "その下の {{count}} 個のプロセスも一緒に終了します。",
+    "noShift": "このエージェントはシフトに入っていないため、作業を引き継ぐものはありません。今していることは途中で打ち切られます。",
+    "application_other": "{{name}} が終了します。開いている会話は {{count}} 件です。",
+    "takes_other": "起動したものも含め、{{count}} 個のプロセスが終了します。",
+    "shiftBody": "実行中のコマンドは最後まで終わり、新しいことは始まりません。未完了の項目はそのまま残り、全エージェントが離れた後にシフトのページから再開できます。",
+    "shiftAsked": "停止を指示しました。作業中のエージェントは実行中のコマンドを終えてから止まり、再び起動されることはありません。",
+    "outcome": {
+      "gone": "何も停止していません。{{name}} はすでに終了したか、その番号が別のプログラムのものになっています。",
+      "notAgents": "何も停止していません。{{name}} はエージェントが起動したものではありません。",
+      "onShift": "何も停止していません。{{name}} はシフトで作業中のため、シフトを通じて停止します。"
+    }
+  },
+  "asks": {
+    "pid": "プロセス",
+    "startedAt": "開始",
+    "whole": "エージェント全体"
+  },
+  "storage": {
+    "title": "エージェントのセッション",
+    "looking": "すべてのセッションを計測しています。初回は時間がかかりますが、次からは変わったものだけを計測します。",
+    "sessions_other": "{{shown}} 件のセッション",
+    "ofGone_other": "うち {{shown}} 件は削除されたプロジェクトのもの、{{size}}",
+    "sharedPart": "うち {{size}} はセッションが共有するファイル",
+    "shared": "不明",
+    "sharedMeans": "ほかのセッションとファイルを共有しているか、ファイルを読み取れませんでした。",
+    "untitled": "タイトルなし",
+    "list": "一覧を開く",
+    "again": "もう一度調べる",
+    "at": "{{when}} に確認。",
+    "nothing": "このコンピューターにはエージェントのセッションがありません。",
+    "largestFirst": "大きい順",
+    "show": "フォルダーで表示",
+    "shown": "ファイルマネージャーに表示しました。",
+    "unknown_other": "Nightshift の知らない形式のファイルが {{count}} 件あります。",
+    "states": {
+      "none": "セッションはまだありません",
+      "notInstalled": "未インストール",
+      "changed": "{{agent}} のセッションの保存方法が、更新後などで Nightshift の知らないものになっているため、一覧にできません。",
+      "inPart": "保存内容の一部を読み取れなかったため、セッションやタイトルが欠けている可能性があります。",
+      "failed": "フォルダーを読み取れませんでした。"
+    },
+    "picture": {
+      "label": "使っている容量で見たセッション",
+      "together_other": "{{agent}} の小さいセッション {{shown}} 件",
+      "shared": "{{agent}} のセッションが共有するファイル",
+      "share": "{{size}}、全体の {{percent}}",
+      "used": "最後に使用: {{when}}"
+    },
+    "columns": {
+      "agent": "エージェント",
+      "project": "プロジェクト",
+      "size": "サイズ",
+      "used": "最後に使用",
+      "running": "現在",
+      "folder": "プロジェクトのフォルダー",
+      "pointers": "Nightshift での記載"
+    },
+    "running": {
+      "yes": "実行中",
+      "no": "実行していない",
+      "unknown": "不明"
+    },
+    "folder": {
+      "there": "ディスクにある",
+      "gone": "プロジェクト削除済み",
+      "temporary": "一時フォルダー",
+      "unknown": "プロジェクト不明"
+    },
+    "pointers": {
+      "somewhere": "シフトか判断に記載",
+      "none": "記載なし",
+      "more_other": "ほか {{count}} 件"
+    },
+    "out": {
+      "cannot": "ゴミ箱に移動できません。{{why}}",
+      "column": "選択",
+      "pick": "{{title}}を選択",
+      "chosen": "{{number}} 件を選択中、{{size}}",
+      "clear": "解除",
+      "move": "ゴミ箱に移動",
+      "delete": "完全に削除",
+      "title_other": "{{shown}} 件のセッションをゴミ箱に移動しますか？",
+      "titleForGood_other": "{{shown}} 件のセッションを完全に削除しますか？",
+      "room": "ゴミ箱を空にすると {{size}} 空きます。",
+      "roomForGood": "{{size}} 空きます。",
+      "resume": "ゴミ箱から戻さないかぎり、以後は再開できません。",
+      "resumeForGood": "ここにはゴミ箱がありません。元に戻すことも、再開することもできません。",
+      "someForGood_other": "うち {{shown}} 件にはゴミ箱がなく、完全に削除されます。",
+      "lists": "これまでの依頼の一覧など、エージェントが全セッション共通で保存しているものは残ります。",
+      "named": "次のセッションはシフトか判断に記載されています。その記録は残ります。",
+      "moved_other": "{{shown}} 件のセッションをゴミ箱に移動しました。{{size}}。",
+      "deleted_other": "{{shown}} 件のセッションを完全に削除しました。{{size}}。",
+      "kept_other": "{{shown}} 件のセッションは移動しませんでした。"
+    },
+    "stays": {
+      "running": "いま実行中です。",
+      "unsure": "エージェントが実行中で、このセッションで作業しているかどうかが分かりません。",
+      "shift": "終わっていないシフトが使っています。",
+      "shared": "ほかのセッションと共有するファイルに保存されているため、これだけを取り出せません。",
+      "continued": "別のセッションがこれを引き継いでいて、このファイルを必要としています。",
+      "untold": "別のセッションが引き継いでいる可能性があり、どれかは分かりません。",
+      "gone": "もうありません。",
+      "noTrash": "いまはゴミ箱が使えません。もう一度調べると、完全に削除するかどうかを確認します。",
+      "failed": "システムが移動を拒否しました。元のままです。",
+      "inPart": "一部だけ移動できました。その部分はゴミ箱にあるか、ゴミ箱がない場合は削除されています。"
+    },
+    "nightshift": {
+      "title": "Nightshift 自身のファイル",
+      "measuring": "計測中",
+      "unread": "読み取れませんでした",
+      "clean": "整理する",
+      "cleanOf": "{{project}} を整理する",
+      "again": "もう一度計測",
+      "notMeasured": "計測し直せませんでした。もう一度お試しください。",
+      "none": "一覧にプロジェクトがまだありません。",
+      "measured": "最も古い値は {{when}} のものです。"
+    }
+  },
+  "read": {
+    "open": "読む",
+    "openOf": "{{name}} の会話を読む",
+    "earlier": "これより前のやり取りを表示",
+    "nothing": "まだ何もやり取りされていません。",
+    "gone": "このセッションはもうエージェントに保存されていません。",
+    "unreadable": "このセッションの内容は読めません。{{agent}} が自身にしか読めない形式で保存しています。",
+    "shift": "シフトで作業中です。メッセージは次のページから送れます:",
+    "terminal": "ターミナルの {{program}} で開かれています。返信はそちらで行ってください。ここでは読むだけです。",
+    "application": "{{program}} アプリで開かれています。返信はそちらで行ってください。ここでは読むだけです。",
+    "elsewhere": "別のプログラムで開かれています。返信はそちらで行ってください。ここでは読むだけです。",
+    "unknown": "プログラムで開かれているかどうか分からないため、ここでは読むだけです。",
+    "ended": "どのプログラムでも開かれていません。ここでチャットとして続けられます。",
+    "goOn": "ここで続ける",
+    "folderGone": "作業していたフォルダーがもうないため、再び開くことはできません。",
+    "opensNot": "{{agent}} はこのセッションをここから再び開けません。"
+  },
+  "alerts": {
+    "title": "確認が必要",
+    "none": "今、確認が必要なものはありません。",
+    "limits": "上限を変更",
+    "level": {
+      "notice": "お知らせ",
+      "warning": "警告"
+    },
+    "kinds": {
+      "largeConversation": "大きな会話",
+      "unusedConversations": "使われなくなった会話",
+      "allSessions": "すべてのセッションの合計",
+      "lowDisk": "ディスクの空き容量",
+      "leftProcess": "エージェントが残したプログラム",
+      "idleAgent": "メモリを使う待機中のエージェント"
+    },
+    "line": {
+      "largeConversation_other": "大きな会話 {{shown}} 件が {{size}} を使っています。",
+      "unusedConversations_other": "{{after}}使われていない会話 {{shown}} 件が {{size}} を使っています。",
+      "allSessions": "すべてのセッションで {{size}} を使っています。",
+      "lowDisk": "ディスクの空きは {{size}} だけです。",
+      "leftProcess_other": "エージェントが終了したプログラム {{shown}} 件がメモリを {{size}} 使っています。",
+      "idleAgent_other": "{{after}}以上待機中のエージェント {{shown}} 件がメモリを {{size}} 使っています。"
+    },
+    "show": {
+      "largeConversation": "表示して選択",
+      "unusedConversations": "表示して選択",
+      "allSessions": "一覧を開く",
+      "lowDisk": "容量を使うものを見る",
+      "leftProcess": "表示",
+      "idleAgent": "表示"
+    },
+    "aside": {
+      "of": "後回し: {{line}}",
+      "title": "後回しにする期間",
+      "day": "1 日",
+      "week": "1 週間",
+      "month": "30 日",
+      "about": "明らかに悪化したときは、それより早く戻ります。"
+    },
+    "again": "後回しにしたものを表示",
+    "only": "これだけを表示中: {{kind}}",
+    "marked": "下に印付き: {{kind}}",
+    "all": "すべて表示",
+    "unmark": "印を消す",
+    "gone": "残っているものはありません。",
+    "notification": "コントロールルーム: 新しい警告"
+  }
+}

@@ -23,6 +23,7 @@ import { AppPagesContext } from "@shared/app-pages";
 import { ShiftTargetProvider } from "@shared/approval/shift-target";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
+import { AlertNotices } from "@features/control-room/alerts/AlertNotices";
 import { LiveCards } from "@shared/decisions/LiveCards";
 import { RecordFileProvider } from "@shared/records/RecordFileWindow";
 
@@ -61,6 +62,7 @@ export const App = () => (
                 <ChatPanelProvider>
                   <LiveUpdates />
                   <LiveCards />
+                  <AlertNotices />
                   <ShiftTargetProvider value={ShiftTarget}>
                     <AppPagesContext value={isAppPage}>
                       <RecordFileProvider>

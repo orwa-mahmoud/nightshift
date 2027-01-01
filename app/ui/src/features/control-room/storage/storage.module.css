@@ -1,0 +1,28 @@
+/* The sessions, with Nightshift's own room beside them where the page is wide enough. */
+.bay {
+  display: grid;
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+
+  @media (min-width: 75em) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  }
+}
+
+.agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--mantine-spacing-xs);
+}
+
+.agent {
+  display: block;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-md);
+}
+
+a.agent { background: var(--mantine-color-default-hover); }
+a.agent:hover { background: color-mix(in srgb, var(--mantine-primary-color-filled) 12%, var(--mantine-color-default-hover)); }
+
+.figure { font-variant-numeric: tabular-nums; }

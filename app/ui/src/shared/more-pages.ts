@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 /** Where Settings is, and the group of it to open. */
 export const SETTINGS_PATH = "/settings";
 export const SETTINGS_GROUP_PARAM = "section";
+/** The group of it that holds the limits of the alerts. */
+export const ALERTS_GROUP = "alerts";
 /** The project whose settings that page shows. */
 export const SETTINGS_PROJECT_PARAM = "project";
 

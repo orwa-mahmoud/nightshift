@@ -5,6 +5,7 @@
 
 mod asking;
 pub mod attachments;
+mod carrying_on;
 mod characters;
 mod chosen;
 mod doors;
@@ -28,6 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use crate::system::app_store::{AppStore, Lazy};
+pub(in crate::app) use carrying_on::Carried;
 pub use doors::{OpenDoor, SessionDoor};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;

@@ -422,6 +422,8 @@ pub enum Purpose {
     Audit,
     /// An agent takes named files out of Git with the person.
     Untrack,
+    /// It goes on with a session its agent held outside the app.
+    Continued,
 }
 
 impl Purpose {
@@ -436,6 +438,7 @@ impl Purpose {
             "setup" => Self::Setup,
             "audit" => Self::Audit,
             "untrack" => Self::Untrack,
+            "continued" => Self::Continued,
             _ => return None,
         })
     }
@@ -456,6 +459,7 @@ impl Purpose {
             Self::Setup => "setup",
             Self::Audit => "audit",
             Self::Untrack => "untrack",
+            Self::Continued => "continued",
         }
     }
 
@@ -468,6 +472,7 @@ impl Purpose {
             Self::Setup => "This session sets Nightshift up in one project: run Nightshift's setup skill there and put each of its questions to the person in this chat, then tell them the project is ready.",
             Self::Audit => crate::told_review::INSTRUCTIONS,
             Self::Untrack => crate::out_of_git::INSTRUCTIONS,
+            Self::Continued => "This conversation was begun outside the Nightshift app, and the person goes on with it here. Carry on with what it was about, in the folder it works in.",
         }
     }
 }
@@ -476,7 +481,10 @@ impl Purpose {
 /// screen through the server named `server`.
 #[must_use]
 pub fn instructions(purpose: Purpose, project: Option<&str>, server: &str) -> String {
-    if purpose == Purpose::Audit || purpose == Purpose::Untrack {
+    if matches!(
+        purpose,
+        Purpose::Audit | Purpose::Untrack | Purpose::Continued
+    ) {
         // It drives nothing in the app.
         return purpose.what_for().to_owned();
     }

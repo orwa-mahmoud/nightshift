@@ -223,6 +223,102 @@ When an agent asks for a longer shift or another rule, its page shows the change
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
 explains why it asks.
 
+## Control Room
+
+**Control Room**, in the main menu, shows the whole computer as it is now, with every agent that runs on it,
+in a project of Nightshift or not.
+
+Four dials stand on top: the memory, the processor, the disk and the agents at work. The memory and the
+processor are split into what the **agents** themselves take, what they **started**, **Nightshift**, and
+**everything else**, each with a line of the last hour. The filter narrows the page to one project or to
+Nightshift's work. At the end of the page, **Other programs** names the largest programs no agent started. They are
+there to look at, and nothing on the page stops them.
+
+**Crew** has a card for each running agent of Claude Code, Codex, Cursor and Antigravity: what it works on and
+where, its model, how long it has run, whether it works, waits for you or is idle, and the memory and
+processor it takes with everything it started. A card opens to its processes.
+
+- **Stop** asks first. An agent on a shift is stopped through its shift, so its watchman does not bring it
+  back. For any other agent the question says that nothing will continue its work.
+- **End**, on a process, ends it with what is below it. When a program does not close, the page says so and
+  offers to end it at once.
+- A process that has ended meanwhile is left alone, also when its number belongs to another program now.
+- **Left behind** lists programs an agent started that still run without it. Where the system does not tell
+  which agent that was, the page says unknown.
+
+While the page is open it reads every few seconds. With another page of the app open there is one look a
+minute, which keeps the lines going, and with no page open there is none. The lines are kept in memory only
+and begin anew when the app starts. Memory that several programs share is counted once in the whole, and a
+figure that the system does not tell reads **Could not be read**. On Windows, a program left behind is not told
+apart from the others.
+
+### What needs you
+
+Beside the crew, **Needs you** tells what passed a limit you set, one short line for each kind, or that nothing
+does. A notice is a quiet line. A warning stands out, and the menu counts the warnings on every page of the app.
+**Settings → Alerts** has each kind with its two limits, and turns it off or to notices only:
+
+| What is told | Notice | Warning |
+| --- | --- | --- |
+| One conversation is large | 500 MB | 1 GB |
+| Conversations of one agent, unused for 10 days, take together | 1 GB | 5 GB |
+| The sessions of all agents take together | 20 GB | 50 GB |
+| Free room on the disk falls to | 50 GB | 20 GB |
+| A program whose agent is gone holds memory | 500 MB | 2 GB |
+| An agent idle for 2 hours, with all it started, holds memory | 1 GB | 4 GB |
+
+The days and the hours are yours to change too, and for what is told of one agent, that agent can have limits of its
+own. An alert stops and deletes nothing. Its link opens the list of sessions with the ones it is about chosen, or
+marks the agents and programs on the page. **Put aside** hides it for a day, a week or 30 days. It comes back sooner
+when it is clearly worse: a quarter more, or a notice that became a warning. Your browser can tell a new
+warning while the app is open behind other windows, once you switch that on in Settings.
+
+### Read what an agent does
+
+**Read it**, on an agent's card or on a session in the storage bay, opens what was said in that session, from its
+end. **Show what was said before** goes further back. While the agent works, its new steps show within seconds.
+A session is read only while you have it open, and nothing of it is copied into Nightshift's records.
+
+- A chat of the app opens as that chat, and one that works on a shift leads to the shift, where you write to it.
+- A session open in a terminal, or in another program, is for reading only. The page says where to answer it.
+- **Go on with it here** opens a session that has ended as a chat of the app. The agent knows what was said
+  before, and it works only once you send a message. It works for Claude Code, Codex and Antigravity. Cursor
+  takes up no session of its own command line or editor, only one that a program held through its agent
+  protocol.
+- A Cursor session shows neither the times of its steps nor what its tools answered, since Cursor keeps neither.
+  One that was held through its agent protocol cannot be read, and the page says so.
+
+### The room agents' sessions take
+
+The storage bay of the **Control Room** shows every session that Claude Code, Codex, Cursor and Antigravity keep
+on the disk, also those of projects that are deleted. Each block is as large as the room its session takes, with
+everything that belongs to it, and each agent has its sum. Small sessions of one agent stand as one block. A
+block opens its session: its project, its size, when it was last used, whether it runs, the shifts and decisions
+that name it, and **Show in its folder**, which opens the system's file manager there. **Open the list** has them
+all, to search, to filter by agent, project and more, and to sort by size, last use, agent or project.
+
+In the list, one session or several can be chosen and moved to the system's Trash, each with everything that
+belongs to it alone. A question comes first: how many, how much room they take, that they cannot be resumed
+afterwards, and which ones a shift or a decision names. Put back from the Trash, a session opens in its agent
+again. The disk has its room back once the Trash is emptied. Where the system has no Trash, the question says that
+it is for good. Nothing goes without that yes. Afterwards the page says what went and names each one that stayed,
+with the reason. A session cannot be chosen, and the page says why, while
+
+- it runs, or a shift that is not over names it;
+- its agent keeps it in files that other sessions share, as the database of Cursor's editor;
+- another session continues it and needs its files, as a fork in Codex does.
+
+What an agent keeps for all its sessions together, such as the list of past requests, stays. Beside the sessions is
+the room that Nightshift's own records, worktrees and build output take in each project, with the way to its clean-up.
+
+- The first look measures every session. After that only what changed is measured.
+- Files that several sessions share, such as the database of Cursor's editor, are a striped block of their own. A
+  session that is only in such a file is listed without a size.
+- An agent that is not installed, or that keeps its sessions in a way Nightshift does not know, says so in its
+  place, and the others show as ever.
+- On Windows the system does not say which file a program holds open, so whether a session runs is known there for
+  Claude Code alone.
+
 ## What a shift uses of the computer
 
 **Computer use**, on a shift's page, shows the memory a shift takes, the processor cores it keeps busy, the

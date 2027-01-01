@@ -60,6 +60,8 @@ import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { ResetShift } from "@shared/shifts/ResetShift";
 import { Unwatched } from "@shared/shifts/Unwatched";
 import { UpdateActions } from "@shared/updates/UpdateActions";
+import { ControlRoomActions } from "@features/control-room/ControlRoomActions";
+import { useTakingOut } from "@features/control-room/storage/TakingOut";
 import { RunningActions } from "@shared/worktrees/RunningActions";
 import { useRemoveWorktree } from "@shared/worktrees/use-remove-worktree";
 import { waitFor } from "@testing-library/react";
@@ -171,6 +173,8 @@ const PARTS: Readonly<Record<string, ReactNode>> = {
   "shared/shifts/ResetShift.tsx": <ResetShift projectId="p1" shift="night" />,
   "shared/shifts/Unwatched.tsx": <Unwatched projectId="p1" shiftId="night" />,
   "shared/updates/UpdateActions.tsx": <UpdateActions />,
+  "features/control-room/ControlRoomActions.tsx": <ControlRoomActions />,
+  "features/control-room/storage/TakingOut.tsx": <Offers useChanges={() => { useTakingOut([], []); }} />,
   "shared/worktrees/RunningActions.tsx": <RunningActions />,
   "shared/worktrees/use-remove-worktree.ts": <Offers useChanges={() => { useRemoveWorktree("p1", []); }} />,
 };

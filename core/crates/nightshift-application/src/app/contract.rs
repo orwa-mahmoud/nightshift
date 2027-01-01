@@ -15,10 +15,18 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// The contract files, compiled in, by name in name order.
-const FILES: [(&str, &str); 33] = [
+const FILES: [(&str, &str); 36] = [
+    (
+        "agent-sessions.ts",
+        include_str!("../../../../../app/contracts/agent-sessions.ts"),
+    ),
     (
         "agents.ts",
         include_str!("../../../../../app/contracts/agents.ts"),
+    ),
+    (
+        "alerts.ts",
+        include_str!("../../../../../app/contracts/alerts.ts"),
     ),
     (
         "api.ts",
@@ -55,6 +63,10 @@ const FILES: [(&str, &str); 33] = [
     (
         "computer-use.ts",
         include_str!("../../../../../app/contracts/computer-use.ts"),
+    ),
+    (
+        "control-room.ts",
+        include_str!("../../../../../app/contracts/control-room.ts"),
     ),
     (
         "council.ts",

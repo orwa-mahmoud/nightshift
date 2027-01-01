@@ -26,10 +26,12 @@ pub use routes::timeline::timeline_json;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use nightshift_application::app::board::{Boards, NsStarts, Parts};
 use nightshift_application::app::characters::Characters;
 use nightshift_application::app::chat::{Chat, ChatPrompts};
+use nightshift_application::app::control_room::ControlRoom;
 use nightshift_application::app::council::{Councils, NsPlans, PlanFiles};
 use nightshift_application::app::delegations::Delegations;
 use nightshift_application::app::look_up::LookUp;
@@ -41,6 +43,7 @@ use nightshift_application::project::site::Site;
 use nightshift_application::project::state_dir;
 use nightshift_application::project::workspace::{self, WorkspaceError};
 use nightshift_application::record::migrate;
+use nightshift_application::system::clock;
 use nightshift_application::told_changes;
 use nightshift_domain::fits::{titled, PLAN};
 use nightshift_domain::state_kind::StateKind;
@@ -76,6 +79,7 @@ pub struct Shared {
     /// What the conversations' agents answer from; they reach it for as long as it is kept.
     pub look_up: Arc<LookUp>,
     pub scheduler: Arc<Scheduler>,
+    pub control_room: Arc<ControlRoom>,
 }
 
 /// The file in the person's app folder that the one app holds which runs their schedules.
@@ -415,6 +419,7 @@ fn start(options: &Options) -> Result<(), u8> {
         delegations: kept.delegations,
         look_up: kept.look_up,
         scheduler,
+        control_room: Arc::default(),
     });
     if let Some(launch) = launch {
         launch
@@ -422,6 +427,8 @@ fn start(options: &Options) -> Result<(), u8> {
             .map_err(not_started)?;
     }
     events::watch_projects(Arc::clone(&shared));
+    let looks = Arc::clone(&shared);
+    std::thread::spawn(move || look_while_heard(&looks));
     show(port, &shared.key, &page, false, options.open).map_err(not_started)?;
     for line in start_lines {
         println!("{line}");
@@ -431,6 +438,19 @@ fn start(options: &Options) -> Result<(), u8> {
         std::thread::spawn(move || handle(&shared, request));
     }
     Ok(())
+}
+
+/// How often the computer is looked at while a screen is open that does not ask for it.
+const CONTROL_LOOK: Duration = Duration::from_secs(60);
+
+/// Keeps the control room's last hour while a screen is open. With none open nothing is read.
+fn look_while_heard(shared: &Shared) {
+    loop {
+        if shared.events.is_heard() {
+            shared.control_room.look();
+        }
+        clock::sleep(CONTROL_LOOK);
+    }
 }
 
 fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {

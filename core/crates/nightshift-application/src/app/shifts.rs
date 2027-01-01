@@ -226,6 +226,12 @@ impl Shift {
         }
     }
 
+    /// Whether it is over, so that nobody goes on with its work.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.archive.is_some() || self.standing() == ShiftState::Ended
+    }
+
     /// Whether it is a shift at work, whose times run on while its records stand.
     fn is_at_work(&self) -> bool {
         self.role == Role::Shift && self.state == ShiftState::Armed
@@ -587,6 +593,21 @@ pub fn all_asking(project: &Path, processes: &Processes) -> Result<Vec<Shift>, R
 /// As [`all`].
 pub fn recorded(project: &Path) -> Result<Vec<Shift>, RecordError> {
     those(project, &folders_of(project, |_| true)?)
+}
+
+/// The ids of the shifts of the project at `project` that are not over, also of those that wait or are
+/// stopped, since someone may go on with them.
+///
+/// # Errors
+/// As [`all`].
+pub fn open(project: &Path) -> Result<Vec<String>, RecordError> {
+    let mut live = folders_of(project, |_| true)?;
+    live.retain(|(_, _, filed)| filed.is_none());
+    Ok(those(project, &live)?
+        .into_iter()
+        .filter(|shift| shift.role == Role::Shift && !shift.is_over())
+        .map(|shift| shift.id)
+        .collect())
 }
 
 /// The folder of each shift at work in the project at `project`, which holds those of its agents.

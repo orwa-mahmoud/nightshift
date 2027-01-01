@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{ContextReport, Event, State};
+use nightshift_domain::said;
 
 /// The variable Claude Code reads for how long an MCP tool call may sit idle.
 pub const TOOL_IDLE_ENV: &str = "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT";
@@ -154,25 +155,6 @@ pub fn interrupt() -> Value {
     json!({ "type": "control_request", "request_id": "nightshift-stop", "request": { "subtype": "interrupt" } })
 }
 
-fn text_of(content: &Value) -> String {
-    match content {
-        Value::String(s) => s.clone(),
-        Value::Array(blocks) => blocks
-            .iter()
-            .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
-            .filter_map(|b| b.get("text").and_then(Value::as_str))
-            .collect(),
-        _ => String::new(),
-    }
-}
-
-fn content_of(data: &Value) -> Vec<Value> {
-    data.pointer("/message/content")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-}
-
 /// A subagent's line names the tool call that started it; the screen shows only the main thread.
 fn from_subagent(data: &Value) -> bool {
     data.get("parent_tool_use_id").is_some_and(|p| !p.is_null())
@@ -229,46 +211,6 @@ fn stream_events(data: &Value) -> Vec<Event> {
         .or_else(|| piece("thinking_delta", "thinking").map(Event::ThinkingDelta))
         .into_iter()
         .collect()
-}
-
-/// The agent's whole message: its thinking, then its text, then the tools it calls.
-fn assistant_events(data: &Value) -> Vec<Event> {
-    let content = content_of(data);
-    let mut out = Vec::new();
-    // Thinking comes before what it led to, as plain text.
-    for item in &content {
-        if item.get("type").and_then(Value::as_str) == Some("thinking") {
-            if let Some(thought) = item
-                .get("thinking")
-                .and_then(Value::as_str)
-                .filter(|t| !t.trim().is_empty())
-            {
-                out.push(Event::Thinking(thought.to_owned()));
-            }
-        }
-    }
-    let text = text_of(&Value::Array(content.clone()));
-    if !text.is_empty() {
-        out.push(Event::Message {
-            assistant: true,
-            text,
-        });
-    }
-    for item in &content {
-        if item.get("type").and_then(Value::as_str) == Some("tool_use") {
-            if let (Some(id), Some(name)) = (
-                item.get("id").and_then(Value::as_str),
-                item.get("name").and_then(Value::as_str),
-            ) {
-                out.push(Event::ToolCall {
-                    id: id.to_owned(),
-                    name: name.to_owned(),
-                    input: item.get("input").cloned().unwrap_or(Value::Null),
-                });
-            }
-        }
-    }
-    out
 }
 
 fn count(v: Option<&Value>) -> Option<u64> {
@@ -383,27 +325,17 @@ pub fn parse_line(line: &str) -> (Option<String>, Vec<Event>) {
         }
         Some("stream_event") if !from_subagent(&data) => stream_events(&data),
         Some("assistant") if !from_subagent(&data) && api_error(&data) => refusal_events(&data),
-        Some("assistant") if !from_subagent(&data) => assistant_events(&data),
+        Some("assistant") if !from_subagent(&data) => said::claude_reply(&data),
         // The summary the host carries on from after a compaction.
         Some("user")
             if !from_subagent(&data)
                 && data.get("isCompactSummary").and_then(Value::as_bool) == Some(true) =>
         {
             vec![Event::Compaction {
-                summary: text_of(&Value::Array(content_of(&data))),
+                summary: said::claude_text(&data),
             }]
         }
-        Some("user") if !from_subagent(&data) => content_of(&data)
-            .iter()
-            .filter(|i| i.get("type").and_then(Value::as_str) == Some("tool_result"))
-            .filter_map(|i| {
-                Some(Event::ToolResult {
-                    id: i.get("tool_use_id")?.as_str()?.to_owned(),
-                    is_error: i.get("is_error").and_then(Value::as_bool) == Some(true),
-                    text: text_of(i.get("content").unwrap_or(&Value::Null)),
-                })
-            })
-            .collect(),
+        Some("user") if !from_subagent(&data) => said::claude_results(&data),
         Some("result") => context_of(&data)
             .into_iter()
             .chain([

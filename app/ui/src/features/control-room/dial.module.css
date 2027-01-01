@@ -1,0 +1,93 @@
+/* Four dials beside one another, two where the page is narrower, one under the other on a phone. */
+.dials {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+.dial {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+.name { letter-spacing: 0.06em; }
+
+.face {
+  position: relative;
+  width: min(100%, 260px);
+  margin-inline: auto;
+}
+
+.arc {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+/* The arc fills the way the page is read. */
+:global([dir="rtl"]) .arc { transform: scaleX(-1); }
+
+.track,
+.part { fill: none; }
+
+.track { stroke: var(--bar-well); }
+
+/* It moves only when a figure changed. */
+.part {
+  transition: stroke-dasharray 400ms ease, stroke-dashoffset 400ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.figure {
+  position: absolute;
+  inset-inline: 18%;
+  inset-block-end: -4px;
+  text-align: center;
+}
+
+.value {
+  font-size: clamp(1.1rem, 11cqi, 1.9rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  margin-block-start: var(--mantine-spacing-xs);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+}
+
+.row dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .track { stroke: GrayText; }
+}

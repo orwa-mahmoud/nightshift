@@ -66,6 +66,8 @@ export const QUERY_KEYS = {
   /** What the project's shifts use of the computer, together and each. */
   projectComputerUse: (projectId: string) => ["history", projectId, "computer-use"] as const,
   health: ["health"],
+  /** What runs on the whole computer now. */
+  controlRoom: ["control-room"],
   leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
   running: (projectId: string) => ["running", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
@@ -117,6 +119,14 @@ export const QUERY_KEYS = {
   toldFile: (path: string) => ["told", "file", path] as const,
   toldReview: (sessionId: string) => ["told", "review", sessionId] as const,
   toldReviewSize: (of: string, everyAgent: boolean, host: string) => ["told", "review-size", of, everyAgent, host] as const,
+  /** The sessions every agent keeps on the computer, and the room Nightshift's own work takes beside them. */
+  agentSessions: ["agent-sessions"],
+  agentSession: (agent: string, id: string) => ["agent-sessions", agent, id] as const,
+  nightshiftRoom: ["agent-sessions", "nightshift"],
+  /** What the person is told of their computer, by the limits they set. */
+  alerts: ["alerts"],
+  /** The sessions one of them is about; apart from the alerts, so that what was chosen for the person stays as they look at it. */
+  alertSessions: (kind: string | null) => ["alert-sessions", kind] as const,
   /** What agents wait on the person for. */
   asks: ["asks"],
   /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */
@@ -129,9 +139,9 @@ export const QUERY_KEYS = {
 /**
  * The first parts of the query keys that read no project records: the person's settings, the
  * agents on the computer, the plugin, conversations and schedules (which have their own events),
- * folders, characters, skills and delegations, and a diagram drawn from the text it is given. A change to a project's records leaves these as they are.
+ * folders, characters, skills and delegations, the sessions agents keep on the disk, the alerts about the computer, and a diagram drawn from the text it is given. A change to a project's records leaves these as they are.
  */
-export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.startCommand[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.skills[0], QUERY_KEYS.delegations[0], QUERY_KEYS.asks[0], QUERY_KEYS.folders(null)[0], QUERY_KEYS.diagram("", false, "")[0]]);
+export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.startCommand[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.skills[0], QUERY_KEYS.delegations[0], QUERY_KEYS.asks[0], QUERY_KEYS.controlRoom[0], QUERY_KEYS.agentSessions[0], QUERY_KEYS.alerts[0], QUERY_KEYS.alertSessions(null)[0], QUERY_KEYS.folders(null)[0], QUERY_KEYS.diagram("", false, "")[0]]);
 
 /** How long a page takes a project's records as they were last read, when it opens again: a change of them is told as it happens, and is read then whatever their age. */
 export const RECORDS_FRESH_MS = 30_000;
@@ -161,6 +171,7 @@ export const NAMESPACES = {
   delegation: "delegation",
   attestation: "attestation",
   told: "told",
+  controlRoom: "control-room",
 } as const;
 
 export const LAYOUT = {

@@ -5,6 +5,7 @@ import { plansRoutes } from "@features/plans/routes";
 import { decisionsRoutes } from "@features/decisions/routes";
 import { findingsRoutes } from "@features/findings/routes";
 import { catalogsRoutes } from "@features/catalogs/routes";
+import { controlRoomRoutes } from "@features/control-room/routes";
 import { healthRoutes } from "@features/health/routes";
 import { usageRoutes } from "@features/usage/routes";
 import { agentsRoutes } from "@features/agents/routes";
@@ -46,6 +47,7 @@ export const router = createBrowserRouter([
           ...catalogsRoutes,
           ...usageRoutes,
           ...healthRoutes,
+          ...controlRoomRoutes,
           ...agentsRoutes,
           ...charactersRoutes,
           ...delegationsRoutes,

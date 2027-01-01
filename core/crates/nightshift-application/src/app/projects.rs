@@ -271,6 +271,15 @@ pub fn list() -> Result<(String, Vec<Summary>), String> {
     Ok((file, Listed::read()?.projects().map(summary).collect()))
 }
 
+/// The project of `listed` that `folder` is in, the innermost one.
+#[must_use]
+pub fn holder<'a>(listed: &'a [Summary], folder: &str) -> Option<&'a Summary> {
+    listed
+        .iter()
+        .filter(|project| Path::new(folder).starts_with(&project.path))
+        .max_by_key(|project| project.path.len())
+}
+
 /// The project whose id is `id`, or one of whose other folders on the list goes by it.
 ///
 /// # Errors

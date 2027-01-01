@@ -35,6 +35,7 @@ import { type AgentMove, CatalogBridge } from "../CatalogBridge";
 import { AgentMark } from "./AgentMark";
 import { AssistantLauncher } from "@features/chat/AssistantLauncher";
 import { SESSIONS_PAGE_PATHS } from "@features/chat/paths";
+import { CONTROL_ROOM_PAGE_PATHS } from "@shared/control-room-paths";
 import { ChatPanels } from "@features/chat/ChatPanels";
 import { useChatPanel } from "@shared/chat/panel";
 import { WebMcpDoor } from "../WebMcpDoor";
@@ -69,7 +70,8 @@ export const Frame = () => {
   const panel = useChatPanel();
   const beside = useBeside();
   // On a conversation's own page the assistant steps aside: the page is the conversation.
-  const onConversation = useMatch(SESSIONS_PAGE_PATHS.session) !== null;
+  const onSession = useMatch(CONTROL_ROOM_PAGE_PATHS.session) !== null;
+  const onConversation = useMatch(SESSIONS_PAGE_PATHS.session) !== null || onSession;
   const [move, setMove] = useState<AgentMove | null>(null);
   /** The bar's places a page fills: its name, its list's tools, its sections and its search; its actions go in the menu. */
   const [title, setTitle] = useState<HTMLElement | null>(null);
