@@ -195,12 +195,11 @@ mod tests {
         });
         assert!(freed.is_ok());
         assert_eq!(tries, 3);
-        assert!(again_while(busy, SOON, || Err::<(), _>(
-            io::ErrorKind::ResourceBusy.into()
-        ))
-        .is_err());
+        let held: io::Result<()> =
+            again_while(busy, SOON, || Err(io::ErrorKind::ResourceBusy.into()));
+        assert!(held.is_err());
         tries = 0;
-        let refused = again_while(busy, SOON, || {
+        let refused: io::Result<()> = again_while(busy, SOON, || {
             tries += 1;
             Err(io::ErrorKind::NotFound.into())
         });
