@@ -9,6 +9,7 @@ use crate::host::allowance;
 use crate::project::site::Site;
 use crate::project::workspace::{records_folder, records_name};
 use crate::receipt::computer_use;
+use crate::shift::gate_usage;
 use crate::system::clock;
 use nightshift_domain::allowance::Observation;
 use nightshift_domain::helpers::{Ended, Helper};
@@ -105,17 +106,19 @@ fn shift_of(
     Ok(Some((filed.id(), filed.live_name(table)?, filed.dir)))
 }
 
+/// The live shift `name`, whose folder is `dir`. A filed shift of the same name has nobody at work.
+fn live_site(project: &Path, name: &str, dir: &Path) -> Option<Site> {
+    let site = Site::open(project, Some(name.to_owned())).ok()?;
+    let log = site.path("shift-log")?;
+    log.starts_with(dir).then_some(site)
+}
+
 /// A live shift's log with a line for each agent whose process is gone before anyone said so.
-fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String {
-    let Ok(site) = crate::project::site::Site::open(project, Some(name.to_owned())) else {
+fn with_gone(live: Option<&Site>, name: &str, mut log: String) -> String {
+    let Some(site) = live else {
         return log;
     };
-    // A filed shift of the same name has nobody at work.
-    let live = site.path("shift-log");
-    if live.is_none_or(|l| !l.starts_with(dir)) {
-        return log;
-    }
-    for (_, line) in crate::crew::agents::gone_unsaid(&site, name, &log) {
+    for (_, line) in crate::crew::agents::gone_unsaid(site, name, &log) {
         if !log.ends_with('\n') {
             log.push('\n');
         }
@@ -157,15 +160,20 @@ fn read_shift(
         }
     }
     workers.sort();
+    let live = live_site(project, name, dir);
     Ok(Records {
         shift_id: id,
         punch_list: list_text(&at("punch-list")?)?,
-        shift_log: text(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
+        shift_log: text(&at("shift-log")?)?.map(|log| with_gone(live.as_ref(), name, log)),
         ended: text(&at("ended")?)?,
         pauses: text(&usage.join(PAUSES_FILE))?,
         resumes: text(&usage.join(RESUMES_FILE))?,
         marks: text(&usage.join(MARKS_FILE))?,
         in_hand: text(&usage.join(ACTIVE_FILE))?,
+        working: live
+            .as_ref()
+            .and_then(gate_usage::in_hand)
+            .map(|own| own.line),
         mornings: read_all(&receipts_dir, file_names(&receipts_dir, is_morning)?)?
             .into_iter()
             .map(|(_, t)| t)

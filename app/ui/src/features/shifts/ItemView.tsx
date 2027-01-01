@@ -47,15 +47,16 @@ const SECTION_ICONS: Readonly<Record<ItemSectionPart, TablerIcon>> = {
 };
 
 /** How the item stands, when it was worked, for how long and with how many tokens. */
-const Standing = ({ projectId, shift, item, timeline, onEdit }: Props & Readonly<{ onEdit: () => void }>) => {
+const Standing = ({ projectId, shift, item, night, onEdit }: Omit<Props, "timeline"> & Readonly<{ night: ReturnType<typeof useShiftNight>; onEdit: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const { pace, cast, work } = useShiftNight(shift, timeline);
-  const { working, started, startedAt, endedAt, time, tokens } = useItemFacts({ shift, work, pace, cast })(item);
+  const { pace, cast, work } = night;
+  const { working, started, startedAt, endedAt, time, tokens, who } = useItemFacts({ shift, work, pace, cast })(item);
   const changedBy = useChangedBy();
   const changed = item.modified !== undefined && item.modified !== item.created;
   const later = laterKind(item);
   const facts = [
+    { label: t("listColumns.who"), said: who },
     { label: t("listColumns.started"), said: startedAt === undefined ? "" : format.dateTime(startedAt) },
     { label: t("listColumns.ended"), said: endedAt === undefined ? "" : format.dateTime(endedAt) },
     { label: t("listColumns.time"), said: time },
@@ -108,7 +109,8 @@ export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const links = useMemo(() => recordLinks(projectId, shift.punchList ?? null), [projectId, shift.punchList]);
-  const roles = usePlannedRoles(projectId, shift, item);
+  const night = useShiftNight(shift, timeline);
+  const roles = usePlannedRoles(projectId, shift, item, night.cast);
   const helpers = useMemo(() => helpersIn(timeline?.events ?? []).filter(({ itemId }) => itemId === item.id), [timeline, item.id]);
   const [editing, setEditing] = useState(false);
   const editable = editableOf(item);
@@ -139,7 +141,7 @@ export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
     ...(helpers.length === 0 ? [] : [{ key: "helpers", title: t("helper.title"), icon: partIcon(IconUsersGroup), content: <RecordPart title={t("helper.title")} part="helpers"><Stack gap="md">{helpers.map((helper) => <HelperLine key={helper.id} helper={helper} itemNumber={item.number} onItem />)}</Stack></RecordPart> }]),
     ...written.filter(({ part }) => part !== ITEM_SECTIONS.what),
   ];
-  const standing = <Standing projectId={projectId} shift={shift} item={item} timeline={timeline} onEdit={() => { setEditing(true); }} />;
+  const standing = <Standing projectId={projectId} shift={shift} item={item} night={night} onEdit={() => { setEditing(true); }} />;
   const titleOnly = written.length === 0 && item.criteria.length === 0 && <Text size="sm" c="dimmed">{t("itemView.titleOnly")}</Text>;
   if (editing && editable !== null && canChangeList(shift) && isToDo(item)) {
     return (

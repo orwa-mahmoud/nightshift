@@ -4,6 +4,9 @@ use crate::usage::{field, DIMENSIONS};
 use crate::usage_turns::dec;
 use crate::words::is_digits;
 
+/// How a session that closed its item as done ended.
+pub(crate) const TICKED: &str = "ticked";
+
 /// A count below 1000 as is, then one decimal of k, M or B, tenths rounded half up on the exact
 /// integer; a value that rounds to 1000.0 of a unit reads as 1.0 of the next. Text that is not a
 /// count is returned unchanged.

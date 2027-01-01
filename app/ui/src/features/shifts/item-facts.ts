@@ -7,12 +7,12 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { AtWork } from "./at-work";
 import { figureAt, useAgentName } from "./floor/agent-name";
-import type { Cast } from "./floor/cast";
+import { type Cast, coordinatorSeats } from "./floor/cast";
 import { useWorkerName } from "./floor/FloorGlance";
-import { COORDINATOR, HELPER } from "./floor/replay";
+import { COORDINATOR, HELPER, workerId } from "./floor/replay";
 import { useHelperName } from "./HelperLine";
 import { tokensOf } from "./receipt-tokens";
-import { coordinatorModels, type ShiftPace } from "./shift-insights";
+import { ownModelOf, type ShiftPace } from "./shift-insights";
 
 /** The role words a receipt names its workers by, as its records write them. */
 const RECORDED_ROLES = { Coordinator: AGENT_ROLES.coordinator, Builder: AGENT_ROLES.builder, Reviewer: AGENT_ROLES.reviewer, Judge: AGENT_ROLES.judge } as const;
@@ -29,7 +29,20 @@ export const useReceiptAgent = () => {
   );
 };
 
-/** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
+/** What the Coordinator runs on: what it last worked with, else what the shift or its plan says of it. */
+export const coordinatorOf = (shift: ShiftDetail, cast: Pick<Cast, "seats">) => coordinatorSeats(cast).at(-1) ?? ownModelOf(shift) ?? shift.planned?.coordinator ?? null;
+
+/** The models the Coordinator worked an item with, each once, as the item's own sessions name them. */
+export const coordinatorAt = (cast: Pick<Cast, "seats">, itemId: string) => {
+  const seats = coordinatorSeats(cast, itemId);
+  const keyOf = (seat: (typeof seats)[number]) => `${placeOf(seat)}/${modelNameOf(seat.model) ?? ""}`;
+  return [...new Map(seats.map((seat) => [keyOf(seat), seat])).values()];
+};
+
+/**
+ * The chips of an item: who works on it now, with the other models it was worked with before; once
+ * nobody does, every agent that did; before that, who it is meant for.
+ */
 export const useChips = (shift: ShiftDetail, cast: Cast) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const hostName = useHostName();
@@ -52,7 +65,7 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     const { planned } = shift;
     const competition = planned?.items.find(({ id }) => id === item.id)?.competition ?? null;
     if (competition === null) return [];
-    const own = planned?.roles.builder ?? planned?.coordinator ?? coordinatorModels(shift)[0] ?? null;
+    const own = planned?.roles.builder ?? planned?.coordinator ?? coordinatorOf(shift, cast);
     const planning = competition.candidates.flatMap((line) => {
       const seat = line ?? item.builder ?? own;
       return seat?.host === undefined ? [] : [chip("", seat.model ?? null, { ...seat, host: seat.host })];
@@ -60,35 +73,49 @@ export const useChips = (shift: ShiftDetail, cast: Cast) => {
     return alikeAsOne(planning).map((chipOf) => ({ ...chipOf, key: `candidate-${chipOf.label}` }));
   };
   const alone = shift.agents.length === 0 && shift.items.every((item) => item.builder === null);
-  /** Who an item no agent of its own worked is meant for, or was worked by. */
-  const meantFor = (item: ShiftItem, isHelped: boolean) => {
-    const isOpen = item.state === ITEM_STATES.open;
-    const candidates = isOpen ? candidatesOf(item) : [];
+  const coordinatorName = workerName({ role: COORDINATOR, number: null });
+  /** The Coordinator at an item it worked, a chip for each model; told apart by its role beside others. */
+  const ledBy = (item: ShiftItem, isNamed: boolean) =>
+    coordinatorAt(cast, item.id).map((seat) => ({ ...chip(`coordinator-${placeOf(seat)}-${seat.model}`, seat.model, seat, isNamed ? coordinatorName : undefined), model: modelNameOf(seat.model) }));
+  /** Who an item nobody has worked is meant for. */
+  const meantFor = (item: ShiftItem) => {
+    if (item.state !== ITEM_STATES.open) return [];
+    const candidates = candidatesOf(item);
     if (candidates.length > 0) return candidates;
-    if (isOpen && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder)];
+    if (item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder)];
     // One left to the Coordinator names it where others work too; alone, it would be on every card.
-    if (alone && (isOpen || !isHelped)) return [];
-    const [own] = coordinatorModels(shift);
-    // Beside a helper it is told apart by its role.
-    return own === undefined ? [] : [chip("planned", own.model, own, isHelped ? workerName({ role: COORDINATOR, number: null }) : undefined)];
+    const own = alone ? null : coordinatorOf(shift, cast);
+    return own?.host === undefined ? [] : [chip("planned", own.model ?? null, { ...own, host: own.host })];
   };
   return (item: ShiftItem, work: AtWork) => {
+    const atIt = new Set(work.agents.map(({ id }) => id));
     const now = work.agents.map((worker) => ({
       key: worker.id,
       label: [workerName(worker), agentName(worker, Number.MAX_SAFE_INTEGER)].filter((part) => part !== null).join(" · "),
       colour: figureAt(cast, worker, Number.MAX_SAFE_INTEGER)?.colour ?? modelColourOf(""),
     }));
-    if (now.length > 0) return now;
-    const worked = shift.agents.filter((agent) => agent.itemId === item.id).flatMap((agent) => {
+    const agents = shift.agents.filter((agent) => agent.itemId === item.id);
+    const worked = agents.filter(({ role, number }) => role === AGENT_ROLES.coordinator || !atIt.has(workerId(role, number, item.id))).flatMap((agent) => {
       const role = workerName(agent);
-      return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model, role));
+      return agent.models.map((model) => ({ ...chip(`${agent.id}-${model.model}`, model.model, model, role), model: modelNameOf(model.model) }));
     });
+    const names = new Set([...worked.map(({ model }) => model), ...work.agents.map((worker) => figureAt(cast, worker, Number.MAX_SAFE_INTEGER)?.name ?? null)]);
+    /** The Coordinator beside others, where it worked with a model none of them names. */
+    const besides = ledBy(item, true).filter(({ model }) => model !== null && !names.has(model));
+    if (now.length > 0) return [...now, ...worked.filter(({ model }) => model !== null), ...besides];
     const helped = cast.helpers.filter(({ itemId }) => itemId === item.id).map((helper) => ({
       key: `helper-${helper.id}`,
       label: [workerName({ role: HELPER, number: null }), helperName(helper)].join(" · "),
       colour: modelColourOf(helper.model ?? helper.host),
     }));
-    return [...(worked.length > 0 ? worked : meantFor(item, helped.length > 0)), ...alikeAsOne(helped)];
+    const isHelped = helped.length > 0;
+    const led = ledBy(item, isHelped);
+    /** Who worked it, when no agent of its own did. A shift with nobody but its Coordinator names it in the receipt's words. */
+    const byCoordinator = () => {
+      if (led.length === 0) return meantFor(item);
+      return alone && !isHelped ? [] : led;
+    };
+    return [...(worked.length > 0 ? [...worked, ...besides] : byCoordinator()), ...alikeAsOne(helped)];
   };
 };
 

@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use crate::session_words::{is_count, scale, shift_of, EARLIER_SHIFT_FIELD, SHIFT_FIELD};
+use crate::session_words::{is_count, scale, shift_of, EARLIER_SHIFT_FIELD, SHIFT_FIELD, TICKED};
 use crate::shift_records::{agent_name_parts, AgentRole};
 use crate::usage_turns::same_turn;
 
@@ -216,6 +216,12 @@ impl Session {
 /// The Coordinator closes an item an agent worked in less than this many seconds.
 const CLOSING: i64 = 60;
 
+/// Whether a session of the Coordinator that `ended` so after `working` seconds only closed what an
+/// agent did, which is no work of its own.
+pub(crate) fn only_closes(ended: &str, working: i64) -> bool {
+    ended == TICKED && working < CLOSING
+}
+
 /// The earliest start and latest end of the sessions in `data`, as written, and the sessions.
 fn spans_of(data: &str) -> (String, String, Vec<Session>) {
     let (mut first, mut last): (Option<i128>, Option<i128>) = (None, None);
@@ -257,8 +263,7 @@ pub fn span_facts(data: &str, owner: &str) -> [String; 4] {
     let (mut models, mut workers): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for s in &sessions {
         let mine = s.run.is_empty() || s.run == owner;
-        // A tick that closes what an agent did is no work of its own.
-        let booked = other && s.ended == "ticked" && mine && s.working < CLOSING;
+        let booked = other && mine && only_closes(&s.ended, s.working);
         if !booked && !s.host.is_empty() {
             add_models(&mut models, &s.host, !mine);
         }

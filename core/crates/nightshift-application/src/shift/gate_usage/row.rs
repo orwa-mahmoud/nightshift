@@ -262,9 +262,10 @@ fn figures(site: &Site, sp: &mut Span) -> (String, String, String, String) {
         put!(extras, " why={}", encode(&why));
     }
     if sp.hosts.is_empty() {
+        // Of several models the shift ran on, nothing says which one worked this span.
         sp.hosts = usage::hosts(site)
+            .filter(|all| !all.contains("; "))
             .unwrap_or_default()
-            .replace("; ", "+")
             .replace(' ', "/");
     }
     if !sp.hosts.is_empty() {
