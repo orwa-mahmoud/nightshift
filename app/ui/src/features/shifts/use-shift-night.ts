@@ -3,7 +3,7 @@ import type { Night } from "./night";
 import { MINUTE_MS } from "@core/time";
 import { useMemo } from "react";
 import { useNow } from "@shared/hooks/use-now";
-import { countedTo, momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
+import { countedTo, momentsOfAgent, ownModelOf, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
@@ -25,7 +25,7 @@ export const useShiftNight = (data: ShiftDetail | undefined, timeline: Night | u
     [events, own, data, now],
   );
   const seats = useCastSeats(timeline?.seats ?? NO_SEATS);
-  const ownModel = data?.models[0];
+  const ownModel = data === undefined ? undefined : ownModelOf(data);
   // Beside its role and item an agent needs no number to tell it from another of its model.
   const cast = useMemo(() => {
     const told = castOf(events, seats, ownModel);

@@ -48,6 +48,8 @@ export interface Turn {
 export interface Cast {
   readonly figures: readonly Figure[];
   readonly turns: readonly Turn[];
+  /** The stretches of work the records hold, each at its item. */
+  readonly seats: readonly CastSeat[];
   /** Where each of them sat, at every moment. */
   readonly seating: SeatingHistory;
   /** The agents noticed at work, the first to begin first. */
@@ -66,13 +68,16 @@ const UNKNOWN: Agent = { host: "", connection: null, model: "" };
 /** A subagent is a figure of its own, apart from a worker of the same model. */
 const keyOf = (agent: Agent): string => `${placeOf(agent)}/${modelNameOf(agent.model) ?? ""}${agent.subagent === true ? "/subagent" : ""}`;
 
+/** The Coordinator's own stretches, at one item or at any, the first to begin first. */
+export const coordinatorSeats = ({ seats }: Pick<Cast, "seats">, itemId?: string): readonly CastSeat[] =>
+  seats.filter((seat) => seat.role === null && (itemId === undefined || seat.itemId === itemId)).sort((left, right) => left.from - right.from);
+
 /** Who it is and the character it plays; another of either begins a new stretch. */
 const partOf = (agent: Agent): string => JSON.stringify([keyOf(agent), agent.character?.name ?? null]);
 
 /** The shift's own worker through the shift: a new stretch each time another model takes over. */
 const coordinatorStretches = (seats: readonly CastSeat[], known: Agent): readonly Stretch[] => {
-  // A stretch that names only the agent is the shift's own model on it.
-  const own = seats.filter((seat) => seat.role === null).map((seat) => (seat.model === "" && seat.host === known.host ? { ...seat, model: known.model } : seat)).sort((left, right) => left.from - right.from);
+  const own = coordinatorSeats({ seats });
   const changes = own.filter((seat, index) => index === 0 || partOf(seat) !== partOf(own[index - 1] ?? seat));
   if (changes.length === 0) return [{ workerId: COORDINATOR, agent: known, from: -Infinity, to: Infinity }];
   return changes.map((seat, index) => ({
@@ -144,5 +149,5 @@ export const castOf = (events: readonly NightEvent[], seats: readonly CastSeat[]
     const alike = figures.filter((other) => other.host === figure.host && other.name === figure.name && other.subagent === figure.subagent);
     return alike.length < 2 ? figure : { ...figure, twin: alike.indexOf(figure) + 1 };
   });
-  return { figures: twins, turns, seating: seatingOf(ordered), helpers: helpersIn(ordered) };
+  return { figures: twins, turns, seats, seating: seatingOf(ordered), helpers: helpersIn(ordered) };
 };

@@ -12,6 +12,7 @@ use crate::leaving::{Left, Why};
 use crate::punch::ItemState;
 use crate::receipt_sessions::is_written;
 use crate::session_spend::Spend;
+use crate::session_words::TICKED;
 use crate::shift_history::History;
 use crate::shift_records::{agent_dir_parts, agent_name_parts, AgentRole, ShiftItem};
 use crate::{leaving, session_spend};
@@ -66,9 +67,7 @@ const STARTED_LINE: &str = "- Started:";
 
 const ENDED_LINE: &str = "- Ended:";
 
-/// How a session that closed its item ended: done, or stopped without being done.
-const TICKED: &str = "ticked";
-
+/// How a session that closed its item without it being done ended.
 const STOPPED: &str = "stopped";
 
 /// The epochs a record can plausibly hold; anything else is not a moment.
@@ -103,7 +102,7 @@ impl TakenUp {
         }
     }
 
-    fn holds(&self, item: &ShiftItem) -> bool {
+    pub(super) fn holds(&self, item: &ShiftItem) -> bool {
         self.alone || item.state != ItemState::Open || self.written.contains(&item.id)
     }
 }

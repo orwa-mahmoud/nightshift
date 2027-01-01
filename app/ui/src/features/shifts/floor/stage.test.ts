@@ -83,9 +83,9 @@ describe("the workshop at a moment", () => {
     expect(asleep("06:25")).toEqual([true]);
   });
 
-  it("keeps the main agent one figure by its model when a stretch of it names only the agent", () => {
+  it("gives a stretch of the main agent that names no model no model of another stretch", () => {
     const unnamed = castOf(events, [seat("06:00", "06:20", "a1aa", "cursor", ""), seat("06:40", null, "b2bb", "cursor", "grok-4.7-low")], { host: "cursor", connection: null, model: "grok-4.7-low" });
-    expect(unnamed.figures.filter((figure) => figure.host === "cursor").map((figure) => figure.name)).toEqual(["Grok 4.7"]);
+    expect(unnamed.figures.filter((figure) => figure.host === "cursor").map((figure) => figure.name)).toEqual([null, "Grok 4.7"]);
   });
 
   it("makes one model at work twice at once two figures, and the same figure again once it is free", () => {

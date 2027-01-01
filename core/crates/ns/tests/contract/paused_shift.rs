@@ -5,7 +5,7 @@
 use std::fs;
 use std::process::Command;
 
-use nightshift_application::app::shifts;
+use nightshift_application::app::{shifts, timeline};
 use nightshift_application::project::site::Site;
 use nightshift_application::shift::events;
 use nightshift_application::shift::shift_history;
@@ -487,6 +487,38 @@ fn an_item_still_in_hand_counts_up_to_now_and_once() {
     n.set_item("- [ ] **2.", "- [x] **2.");
     n.hook("clock-out-gate");
     counted(2);
+}
+
+#[test]
+fn an_item_in_hand_names_the_model_at_work_on_it() {
+    let n = Night::new("paused-in-hand-model", LIST);
+    n.prepare();
+    n.work();
+    // The conversation ran on another model before it took the item up, and spends on this one since.
+    let usage = "shifts/night/runtime/usage";
+    let marks = n.text(&format!("{usage}/marks.tsv"));
+    let before = "input=5,cache_write=0,cache_read=0,output=5,reasoning=0";
+    let none = "input=0,cache_write=0,cache_read=0,output=0,reasoning=0";
+    let line = |id: &str, model: &str| {
+        format!("/{id}.jsonl\tclaude\t{model}\ttranscript-incremental\t9\t{none}\t{before}\n")
+    };
+    let at = epoch_now() - HOUR;
+    n.0.file(
+        &format!("{usage}/marks.tsv"),
+        &format!("{marks}{at}\t1. One.\t{before}\ttick\tclaude/claude-fable-5-2:{before}\n"),
+    );
+    n.0.file(
+        &format!("{usage}/segments.tsv"),
+        &(line("a", "claude-fable-5-2") + &line("b", "claude-opus-5-6")),
+    );
+    let told = timeline::counted(&n.0.project, "night").expect("the timeline reads");
+    let held: Vec<_> = told
+        .seats
+        .iter()
+        .filter(|s| s.item_id == "bb22")
+        .map(|s| (s.model.as_str(), s.to))
+        .collect();
+    assert_eq!(held, [("claude-opus-5-6", None)]);
 }
 
 #[test]

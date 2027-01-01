@@ -133,6 +133,8 @@ pub struct Records {
     pub marks: Option<String>,
     /// The label of the item the shift's own worker has in hand, while it works.
     pub in_hand: Option<String>,
+    /// The session line its work on that item would have if it ended now.
+    pub working: Option<String>,
     pub mornings: Vec<String>,
     /// Each decision's file name and text.
     pub decisions: Vec<(String, String)>,
@@ -568,7 +570,7 @@ mod tests {
             punch_list: Some("## Items\n- [ ] 1. One <!-- id: w1ex -->\n".into()),
             ledgers: vec![(
                 "01-one-w1ex.md.tsv".into(),
-                "s 1797443600 1797443640 40 - - switched-away host=cursor/- run=night-builder-w1ex\ns 1797443650 1797443660 10 - - switched-away host=codex/- run=night\ns 1797443660 1797443670 10 5 5 ticked host=codex/gpt-6 run=night\n".into(),
+                "s 1797443600 1797443640 40 - - switched-away host=cursor/- run=night-builder-w1ex\ns 1797443650 1797443660 10 - - switched-away host=codex/- run=night\ns 1797443660 1797443760 100 5 5 ticked host=codex/gpt-6 run=night\n".into(),
             )],
             workers: vec![(
                 "builder-w1ex".into(),
@@ -997,6 +999,109 @@ mod tests {
                     epoch("2026-11-18 06:30 +0400"),
                     None
                 ),
+            ]
+        );
+    }
+
+    /// Who the seats say worked each item, by its id and model, in order.
+    fn models_held(records: &Records) -> Vec<(String, String)> {
+        seats(records)
+            .into_iter()
+            .map(|s| (s.item_id, s.model))
+            .collect()
+    }
+
+    fn of(item: &str, model: &str) -> (String, String) {
+        (item.to_owned(), model.to_owned())
+    }
+
+    #[test]
+    fn an_item_names_every_model_its_own_sessions_name_and_no_other() {
+        let list = "## Items\n- [x] **1. One.** <!-- id: w1ex -->\n- [x] **2. Two.** <!-- id: n2co -->\n- [x] **3. Three.** <!-- id: t3re -->\n";
+        let ledger = |file: &str, text: &str| (file.to_owned(), text.to_owned());
+        let records = Records {
+            punch_list: Some(list.into()),
+            ledgers: vec![
+                ledger(
+                    "01-one-w1ex.md.tsv",
+                    "s 1797930000 1797930060 60 1 1 paused host=claude/- run=night\n\
+                     s 1797930060 1797930660 600 1 1 ticked host=claude/claude-fable-5-2 run=night\n",
+                ),
+                ledger(
+                    "02-two-n2co.md.tsv",
+                    "s 1797930660 1797931260 600 1 1 ticked host=claude/-+claude/claude-fable-5-2+claude/claude-opus-5-6 run=night\n",
+                ),
+                ledger(
+                    "03-three-t3re.md.tsv",
+                    "s 1797931260 1797931860 600 1 1 ticked host=claude/- run=night\n",
+                ),
+            ],
+            ..Records::default()
+        };
+        assert_eq!(
+            models_held(&records),
+            [
+                of("w1ex", "claude-fable-5-2"),
+                of("w1ex", "claude-fable-5-2"),
+                of("n2co", "claude-fable-5-2"),
+                of("n2co", "claude-opus-5-6"),
+                of("t3re", ""),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_coordinator_closing_what_an_agent_did_has_not_worked_it() {
+        let session = |seconds: i64, model: &str, run: &str| {
+            let end = 1_797_930_000 + seconds;
+            format!("s 1797930000 {end} {seconds} 1 1 ticked host=claude/{model} run={run}\n")
+        };
+        let held = |closing: i64| {
+            models_held(&Records {
+                punch_list: Some(LIST.into()),
+                ledgers: vec![(
+                    "02-two-n2co.md.tsv".into(),
+                    session(600, "claude-opus-5-6", "night-builder-n2co")
+                        + &session(closing, "claude-fable-5-2", "night"),
+                )],
+                ..Records::default()
+            })
+        };
+        assert_eq!(held(20), [of("n2co", "claude-opus-5-6")]);
+        assert_eq!(
+            held(200),
+            [
+                of("n2co", "claude-opus-5-6"),
+                of("n2co", "claude-fable-5-2")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_item_in_hand_names_the_model_at_work_on_it_now() {
+        let records = Records {
+            punch_list: Some("## Items\n- [ ] **Two.** <!-- id: n2co -->\n".into()),
+            in_hand: Some("Two.\n".into()),
+            working: Some(
+                "- 1797931260 1797931300 40 1 1 in-hand host=claude/claude-opus-5-6 run=night"
+                    .into(),
+            ),
+            ledgers: vec![(
+                "02-two-n2co.md.tsv".into(),
+                "s 1797930000 1797931260 1260 1 1 paused host=claude/claude-fable-5-2 run=night\n"
+                    .into(),
+            )],
+            ..Records::default()
+        };
+        let held: Vec<_> = seats(&records)
+            .into_iter()
+            .map(|s| (s.model, s.to))
+            .collect();
+        assert_eq!(
+            held,
+            [
+                ("claude-fable-5-2".to_owned(), Some(1_797_931_260)),
+                ("claude-opus-5-6".to_owned(), None),
             ]
         );
     }

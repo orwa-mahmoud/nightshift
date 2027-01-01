@@ -105,7 +105,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
   const format = useFormat();
   const labelOf = useReceiptLabel();
   const chipsOf = useChips(shift, cast);
-  // The file of an item being worked names nobody until a stretch of it ends; the shift knows who is on it.
+  // The file of an item being worked names who worked its stretches that ended; the shift knows who is on it now as well.
   const rows = useMemo(
     () =>
       receiptOrder(shift).map((receipt) => {
@@ -114,7 +114,7 @@ export const ReceiptList = ({ shift, projectId, work, cast, pace, layout, onLayo
         if (item === undefined || since === undefined || !atWork(shift, receipt)) return receipt;
         const own = workOn(work, item);
         const who = own.agents.length === 0 ? "" : chipsOf(item, own).map((chip) => chip.label).join(", ");
-        return { ...receipt, startedAt: receipt.startedAt ?? since, ...(who === "" || receipt.agent !== undefined ? {} : { agent: who }) };
+        return { ...receipt, startedAt: receipt.startedAt ?? since, ...(who === "" ? {} : { agent: who }) };
       }),
     [shift, work, pace, chipsOf],
   );

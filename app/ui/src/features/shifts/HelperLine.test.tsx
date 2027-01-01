@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
 import { NOBODY } from "./at-work";
-import { castOf } from "./floor/cast";
+import { type CastSeat, castOf } from "./floor/cast";
 import { useChips } from "./item-facts";
 import { nightOf } from "./night";
 import { ShiftMoments } from "./ShiftMoments";
@@ -16,15 +16,16 @@ const helper = (id: string, over: Partial<TimelineHelper> = {}): TimelineHelper 
 const SHIFT = emptyShift("night", { state: SHIFT_STATES.armed, items: [{ number: 4, id: "aa11", title: "Wire the lamp", state: ITEM_STATES.open, closing: null, ownerMarked: false, receiptId: null, criteria: [], builder: null }] });
 const nightWith = (helpers: readonly TimelineHelper[]) => nightOf({ projectId: "p", shiftId: "night", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [], helpers });
 
-const Chips = ({ shift, helpers }: Readonly<{ shift: ShiftDetail; helpers: readonly TimelineHelper[] }>) => {
-  const chips = useChips(shift, castOf(nightWith(helpers).events, []));
+const Chips = ({ shift, helpers, seats = [] }: Readonly<{ shift: ShiftDetail; helpers: readonly TimelineHelper[]; seats?: readonly CastSeat[] }>) => {
+  const chips = useChips(shift, castOf(nightWith(helpers).events, seats));
   return shift.items.flatMap((item) => chips(item, NOBODY)).map(({ key, label }) => <p key={key} data-testid="chip">{label}</p>);
 };
 
 describe("an agent noticed at work", () => {
   it("stands on a finished item beside the Coordinator that worked it, and not in its place", () => {
-    const done = { ...SHIFT, items: SHIFT.items.map((item) => ({ ...item, state: ITEM_STATES.ticked })), models: [{ model: "claude-sonnet-5-6", host: "claude", connection: null, seconds: 60, output: 5 }] };
-    renderWithProviders(<Chips shift={done} helpers={[helper("a", { itemId: "aa11" }), helper("b", { itemId: "aa11" }), helper("c")]} />);
+    const done = { ...SHIFT, items: SHIFT.items.map((item) => ({ ...item, state: ITEM_STATES.ticked })), models: [{ model: "claude-sonnet-5-6", host: "claude", connection: null }] };
+    const seats: readonly CastSeat[] = [{ from: FROM, to: FROM + 60, itemId: "aa11", role: null, number: null, host: "claude", connection: null, model: "claude-sonnet-5-6", subagent: false }];
+    renderWithProviders(<Chips shift={done} seats={seats} helpers={[helper("a", { itemId: "aa11" }), helper("b", { itemId: "aa11" }), helper("c")]} />);
     const labels = screen.getAllByTestId("chip").map((chip) => chip.textContent);
     expect(labels).toHaveLength(2);
     expect(labels[0]).toContain("Sonnet 5.6");

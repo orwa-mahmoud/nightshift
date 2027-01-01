@@ -19,6 +19,7 @@ import { useLessMotion } from "@shared/settings/use-settings";
 import { useShift } from "../api";
 import { ShiftGone } from "../ShiftGone";
 import { activityOf, recordsOf } from "./activity";
+import { ownModelOf } from "../shift-insights";
 import { castOf } from "./cast";
 import { useCastSeats } from "./characters";
 import { FloorDepartures } from "./FloorDepartures";
@@ -93,7 +94,7 @@ const Floor = () => {
     return story.deserted ? withoutCoordinator(told) : told;
   };
   const state = useMemo(() => floorOf({ events, at, deserted, finished }), [items, events, at, order, beside, deserted, finished]);
-  const ownModel = shift.data?.models[0];
+  const ownModel = shift.data === undefined ? undefined : ownModelOf(shift.data);
   const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
   const leads = stage.actors.find(({ coordinates }) => coordinates)?.seat?.deskId;

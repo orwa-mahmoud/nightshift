@@ -282,10 +282,15 @@ describe("the shift page", () => {
     await waitFor(() => { expect(screen.queryByTestId("waiting-changes")).toBeNull(); });
   });
 
-  it("says who works each item: who it is meant for while it waits, and the main agent on what nobody else was given", async () => {
+  it("says who works each item: who it is meant for while it waits, and the main agent on what it worked", async () => {
+    const seat = { from: 1_797_728_400, to: 1_797_729_000, itemId: "t1dy", role: null, number: null, host: "claude", connection: null, model: "claude-haiku", subagent: false, character: null };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [seat], records: [] });
+      return url.endsWith("/shifts/tidy-logs") ? json(SHIFT) : new Response(null, { status: 204 });
+    });
     start();
     const [done, waiting] = await screen.findAllByTestId("shift-item");
-    expect(done).toHaveTextContent(/Haiku.*Claude/);
+    await waitFor(() => { expect(done).toHaveTextContent(/Haiku.*Claude/); });
     expect(waiting).toHaveTextContent(/GPT 6\.2.*Codex/);
     expect(waiting).not.toHaveTextContent("Haiku");
   });
