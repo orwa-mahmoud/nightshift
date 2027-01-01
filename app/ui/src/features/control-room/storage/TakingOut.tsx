@@ -12,7 +12,7 @@ import { ListRow } from "@shared/ui/listed";
 import { PickedBar } from "@shared/ui/PickedBar";
 import { StateView } from "@shared/ui/StateView";
 import { IconTrash } from "@tabler/icons-react";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTakeOut } from "./api";
 import { PointerLinks } from "./SessionMarks";
@@ -131,13 +131,14 @@ interface TakingOut {
   readonly bar: ReactNode;
 }
 
-/** Choosing sessions in the list and moving them to the Trash, asked about first, with what came of each. */
-export const useTakingOut = (sessions: readonly AgentSession[], agents: readonly SessionAgent[]): TakingOut => {
+/** Choosing sessions in the list and moving them to the Trash, asked about first, with what came of each. `first` are the ones chosen to begin with, by their keys. */
+export const useTakingOut = (sessions: readonly AgentSession[], agents: readonly SessionAgent[], first?: readonly string[]): TakingOut => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const format = useFormat();
   const { mutateAsync: takeOut } = useTakeOut();
   const { click, busy, error } = useClick();
   const [chosen, setChosen] = useState<readonly string[]>([]);
+  useEffect(() => { if (first !== undefined) setChosen(first); }, [first]);
   const [asked, setAsked] = useState<readonly AgentSession[]>([]);
   const [asking, setAsking] = useState(false);
   const [came, setCame] = useState<Came | null>(null);

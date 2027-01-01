@@ -15,6 +15,9 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSessionAlert } from "../alerts/alert-link";
+import { OfAlert } from "../alerts/Alerts";
+import { useAlertSessions } from "../alerts/api";
 import { useAgentSessions } from "./api";
 import { AGENT_COLUMN } from "./list-search";
 import { SessionDialog } from "./SessionDialog";
@@ -153,18 +156,29 @@ const NO_AGENTS: readonly SessionAgent[] = [];
 export const SessionsList = () => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const read = useAgentSessions();
-  const sessions = read.data?.sessions ?? NO_SESSIONS;
-  const { pick, choosing, result, bar } = useTakingOut(sessions, read.data?.agents ?? NO_AGENTS);
+  const alert = useSessionAlert();
+  const told = useAlertSessions(alert.kind);
+  /** The sessions the alert the person came from is about; all of them without one. */
+  const named = useMemo(() => (alert.kind === null ? undefined : told.data?.sessions.map(sessionKey)), [alert.kind, told.data]);
+  const all = read.data?.sessions ?? NO_SESSIONS;
+  const sessions = useMemo(() => {
+    const keys = new Set(named);
+    return named === undefined ? all : all.filter((session) => keys.has(sessionKey(session)));
+  }, [all, named]);
+  const { pick, choosing, result, bar } = useTakingOut(sessions, read.data?.agents ?? NO_AGENTS, named);
+  // The whole list does not flash by before the part of it the person asked for.
+  const isWaiting = read.isPending || (alert.kind !== null && told.isPending);
   const columns = useColumns(sessions, pick);
   const card = useCallback((session: AgentSession) => <SessionCard session={session} pick={pick(session)} />, [pick]);
   const [open, setOpen] = useState<AgentSession | null>(null);
   const start = useMemo<StartOrder>(() => ({ column: SIZE_COLUMN, direction: SORT_DESCENDING, columns: columns.flatMap((column) => ("key" in column && "sortable" in column ? [column.key] : [])), note: t("storage.largestFirst") }), [columns, t]);
   return (
     <>
+      {alert.kind !== null && <OfAlert kind={alert.kind} how="only" onAll={alert.clear} />}
       {result}
-      <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
+      <QueryState isPending={isWaiting} error={read.error ?? told.error} hasData={!isWaiting && read.data !== undefined} onRetry={() => { void read.refetch(); if (alert.kind !== null) void told.refetch(); }}>
         {sessions.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("storage.nothing") }} />
+          <StateView state={{ kind: "empty", message: t(named === undefined ? "storage.nothing" : "alerts.gone") }} />
         ) : (
           <CatalogTable<AgentSession>
             tableId="agent-sessions"

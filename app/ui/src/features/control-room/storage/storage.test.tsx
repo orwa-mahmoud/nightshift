@@ -43,6 +43,7 @@ const open = (at: string) => {
       return Response.json(null);
     }
     if (url.endsWith("/control-room/sessions")) return Response.json(LOOK);
+    if (url.includes("/alerts/sessions?kind=largeConversation")) return Response.json({ sessions: [{ agent: "claude", id: "old" }, { agent: "claude", id: "new" }] });
     return Response.json({ projects: [] });
   });
   const router = createMemoryRouter([{ path: "/", element: <StorageBay listPath={LIST} /> }, { path: LIST, element: <SessionsList /> }], { initialEntries: [at] });
@@ -97,6 +98,19 @@ describe("the list of sessions", () => {
   it.each([["f_folder=gone", "Title of old"], ["f_pointers=somewhere", "Title of new"], ["f_running=unknown", "Title of tab"], ["f_project=%2Fw%2Fattic", "Title of old"], ["q=tab", "Title of tab"]])("is narrowed by %s", async (search, left) => {
     open(`${LIST}?${search}`);
     await vi.waitFor(() => { expect(titles()).toEqual([left]); });
+  });
+});
+
+describe("the list an alert leads to", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows what the alert is about alone, with what can go chosen, and everything again on a click", async () => {
+    open(`${LIST}?alert=largeConversation`);
+    expect(await screen.findByRole("checkbox", { name: "Choose Title of old" })).toBeChecked();
+    expect(screen.getByText("1 chosen, 3 GB")).toBeVisible();
+    expect(screen.queryByText("Title of tab")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect(await screen.findByText("Title of tab")).toBeVisible();
   });
 });
 

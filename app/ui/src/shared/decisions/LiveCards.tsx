@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/client";
 import { useFailureText } from "../api/failure";
+import { canNotify, notify } from "../notify";
 import { reportError } from "../api/report-error";
 import type { ProjectDecision } from "./answer";
 import { ANSWER_COLOURS, CORRECTIONS, decisionKey, STATE_COLOURS } from "./answer";
@@ -26,17 +27,6 @@ import { clockOf, SECOND_MS } from "@core/time";
 const CARD_WIDTH = 380;
 /** How tall a card's question grows before it scrolls. */
 const QUESTION_HEIGHT = 160;
-
-const canNotify = (): boolean => typeof Notification !== "undefined";
-
-/** Shows the browser's own notification. A phone's browser has the name and refuses to make one from a page; the card itself still says it. */
-const notify = (title: string, options: NotificationOptions): void => {
-  try {
-    new Notification(title, options);
-  } catch (error) {
-    reportError(error, "decision.notification");
-  }
-};
 
 interface Press {
   readonly answer: CardAnswer;
@@ -226,7 +216,7 @@ export const LiveCards = () => {
     setSeen((before) => new Set([...before, ...fresh]));
     // The browser's own notification, when this window is not the one in front.
     if (document.hidden && canNotify() && Notification.permission === "granted") {
-      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: plainWords(decision.title), tag: decisionKey(decision) });
+      for (const decision of arrived) notify(t("live.notification", { project: decision.projectName }), { body: plainWords(decision.title), tag: decisionKey(decision) }, "decision.notification");
     }
     // Only a decision that just arrived starts this: `freshKey` names exactly those.
   }, [freshKey]);

@@ -99,6 +99,9 @@ const BYTE_UNITS = Object.keys(BYTES_IN) as (keyof typeof BYTES_IN)[];
 /** How many of a unit make the next one: a thousand for what is stored, and 1024 for memory, as computers count their own. */
 const UNIT_STEPS = { stored: BYTES_IN.kilobyte, memory: 1024 } as const;
 
+/** How many bytes one `unit` of what is stored, or of memory, holds. */
+export const bytesIn = (unit: keyof typeof BYTES_IN, of: keyof typeof UNIT_STEPS): number => UNIT_STEPS[of] ** BYTE_UNITS.indexOf(unit);
+
 const formatSize = (language: string, bytes: number, step: number): string => {
   const power = Math.max(0, BYTE_UNITS.findLastIndex((_unit, index) => step ** index <= Math.abs(bytes)));
   const unit = BYTE_UNITS[power] ?? "byte";

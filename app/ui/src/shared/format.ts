@@ -26,7 +26,7 @@ export const useFormat = () => {
     /** A share such as 0.74 as 74%. */
     percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
     /** So many of one unit of time in its full word, such as 30 minutes. */
-    amount: (value: number, unit: "minute" | "hour") => formatNumber(language, value, { style: "unit", unit, unitDisplay: "long" }),
+    amount: (value: number, unit: "minute" | "hour" | "day") => formatNumber(language, value, { style: "unit", unit, unitDisplay: "long" }),
     /** A size in bytes in the largest unit it fills, such as 2.4 MB. */
     bytes: (value: number) => formatBytes(language, value),
     /** The room a removal gives back, such as 2.4 MB, or up to 2.4 MB where the disk cannot tell. */

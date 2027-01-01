@@ -40,6 +40,7 @@ export const ControlRoomActions = () => {
         const request: ControlStopRequest = { pid: numberArgument(args, "pid"), startedAt: numberArgument(args, "startedAt"), whole: args.whole === true, force: args.force === true };
         const stopped = await sendJson<ControlStopped>(CONTROL_ROOM_PATHS.stop, "POST", request);
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.controlRoom });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.alerts });
         return stopped;
       },
     }),

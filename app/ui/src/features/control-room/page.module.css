@@ -1,0 +1,29 @@
+/* What needs the person stands beside the crew, and above it where there is no room for both. */
+.floor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+}
+
+.crew {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+}
+
+@media (min-width: 62em) {
+  .floor {
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
+
+  .side {
+    flex: none;
+    width: 320px;
+  }
+}
+
+/* An older core tells of nothing. */
+.side:empty { display: none; }

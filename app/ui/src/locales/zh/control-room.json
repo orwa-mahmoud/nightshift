@@ -208,5 +208,53 @@
     "goOn": "在此继续",
     "folderGone": "它工作过的文件夹已不存在，因此无法再次打开。",
     "opensNot": "{{agent}} 无法从这里再次打开此会话。"
+  },
+  "alerts": {
+    "title": "需要你处理",
+    "none": "现在没有需要你处理的事。",
+    "limits": "更改限值",
+    "level": {
+      "notice": "提示",
+      "warning": "警告"
+    },
+    "kinds": {
+      "largeConversation": "大型对话",
+      "unusedConversations": "不再使用的对话",
+      "allSessions": "所有会话合计",
+      "lowDisk": "磁盘可用空间",
+      "leftProcess": "智能体遗留的程序",
+      "idleAgent": "占用内存的空闲智能体"
+    },
+    "line": {
+      "largeConversation_other": "{{shown}} 个大型对话占用 {{size}}。",
+      "unusedConversations_other": "{{shown}} 个对话已有{{after}}未使用，占用 {{size}}。",
+      "allSessions": "所有会话合计占用 {{size}}。",
+      "lowDisk": "磁盘仅剩 {{size}} 可用。",
+      "leftProcess_other": "{{shown}} 个程序的智能体已结束，仍占用 {{size}} 内存。",
+      "idleAgent_other": "{{shown}} 个智能体已空闲{{after}}以上，占用 {{size}} 内存。"
+    },
+    "show": {
+      "largeConversation": "显示并选中",
+      "unusedConversations": "显示并选中",
+      "allSessions": "打开列表",
+      "lowDisk": "查看占用空间的内容",
+      "leftProcess": "显示",
+      "idleAgent": "显示"
+    },
+    "aside": {
+      "of": "搁置：{{line}}",
+      "title": "搁置多久",
+      "day": "一天",
+      "week": "一周",
+      "month": "30 天",
+      "about": "如果明显恶化，会提前再次出现。"
+    },
+    "again": "显示已搁置的",
+    "only": "仅显示：{{kind}}",
+    "marked": "已在下方标出：{{kind}}",
+    "all": "显示全部",
+    "unmark": "清除标记",
+    "gone": "这些都已不在。",
+    "notification": "控制室：新的警告"
   }
 }

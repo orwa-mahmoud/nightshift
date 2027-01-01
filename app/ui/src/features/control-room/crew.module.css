@@ -15,6 +15,15 @@
   padding: var(--mantine-spacing-md);
 }
 
+/* What the alert the person came from is about. */
+.card[data-alerted] { outline: 2px solid var(--mantine-primary-color-filled); }
+
+.process[data-alerted] {
+  border-radius: var(--mantine-radius-sm);
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
 .doing {
   flex: none;
   padding-block-start: 2px;

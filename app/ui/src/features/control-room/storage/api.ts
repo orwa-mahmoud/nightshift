@@ -20,7 +20,10 @@ export const useTakeOut = () => {
     mutationFn: (request: TakeOutSessionsRequest) => sendJson<TakenOutSessions>(AGENT_SESSION_PATHS.trash, "POST", request),
     onMutate: () => queryClient.cancelQueries({ queryKey: QUERY_KEYS.agentSessions }),
     onSuccess: ({ moved }) => { queryClient.setQueryData<AgentSessionsResponse>(QUERY_KEYS.agentSessions, (look) => (look === undefined ? undefined : without(look, moved))); },
-    onSettled: () => { void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agentSessions }); },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.agentSessions });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.alerts });
+    },
   });
 };
 

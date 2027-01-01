@@ -208,5 +208,53 @@
     "goOn": "ここで続ける",
     "folderGone": "作業していたフォルダーがもうないため、再び開くことはできません。",
     "opensNot": "{{agent}} はこのセッションをここから再び開けません。"
+  },
+  "alerts": {
+    "title": "確認が必要",
+    "none": "今、確認が必要なものはありません。",
+    "limits": "上限を変更",
+    "level": {
+      "notice": "お知らせ",
+      "warning": "警告"
+    },
+    "kinds": {
+      "largeConversation": "大きな会話",
+      "unusedConversations": "使われなくなった会話",
+      "allSessions": "すべてのセッションの合計",
+      "lowDisk": "ディスクの空き容量",
+      "leftProcess": "エージェントが残したプログラム",
+      "idleAgent": "メモリを使う待機中のエージェント"
+    },
+    "line": {
+      "largeConversation_other": "大きな会話 {{shown}} 件が {{size}} を使っています。",
+      "unusedConversations_other": "{{after}}使われていない会話 {{shown}} 件が {{size}} を使っています。",
+      "allSessions": "すべてのセッションで {{size}} を使っています。",
+      "lowDisk": "ディスクの空きは {{size}} だけです。",
+      "leftProcess_other": "エージェントが終了したプログラム {{shown}} 件がメモリを {{size}} 使っています。",
+      "idleAgent_other": "{{after}}以上待機中のエージェント {{shown}} 件がメモリを {{size}} 使っています。"
+    },
+    "show": {
+      "largeConversation": "表示して選択",
+      "unusedConversations": "表示して選択",
+      "allSessions": "一覧を開く",
+      "lowDisk": "容量を使うものを見る",
+      "leftProcess": "表示",
+      "idleAgent": "表示"
+    },
+    "aside": {
+      "of": "後回し: {{line}}",
+      "title": "後回しにする期間",
+      "day": "1 日",
+      "week": "1 週間",
+      "month": "30 日",
+      "about": "明らかに悪化したときは、それより早く戻ります。"
+    },
+    "again": "後回しにしたものを表示",
+    "only": "これだけを表示中: {{kind}}",
+    "marked": "下に印付き: {{kind}}",
+    "all": "すべて表示",
+    "unmark": "印を消す",
+    "gone": "残っているものはありません。",
+    "notification": "コントロールルーム: 新しい警告"
   }
 }

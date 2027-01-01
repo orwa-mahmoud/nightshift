@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { modelsOf, roleOf, workOf } from "./agent-words";
 import classes from "./crew.module.css";
+import { useIsAlerted } from "./alerts/alerted";
 import { FigureLine } from "./FigureLine";
 import { ProcessList } from "./ProcessList";
 import { DOING_TONES, Swatch } from "./tones";
@@ -74,12 +75,13 @@ export const AgentCard = ({ agent, at, onStop, busy }: Readonly<{ agent: Control
   const modelName = useModelName();
   const [open, setOpen] = useState(false);
   const processes = useId();
+  const isAlerted = useIsAlerted();
   const work = workOf(agent);
   const [only, ...more] = agent.conversations;
   const runsFor = agent.startedAt === null ? null : t("crew.runsFor", { time: format.duration(Math.max(0, (at - agent.startedAt) / SECOND_MS)) });
   const facts = [agent.hostTitle, ...modelsOf(agent).map(modelName), ...(runsFor === null ? [] : [runsFor])];
   return (
-    <Paper component="article" aria-label={work} className={classNames(classes.card, surfaces.glass)} data-testid="agent" data-pid={agent.pid} data-doing={agent.doing}>
+    <Paper component="article" aria-label={work} className={classNames(classes.card, surfaces.glass)} data-testid="agent" data-alerted={isAlerted(agent.pid) || undefined} data-pid={agent.pid} data-doing={agent.doing}>
       <Group gap="xs" wrap="nowrap" align="flex-start">
         <HostMark host={agent.host} size={22} />
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>

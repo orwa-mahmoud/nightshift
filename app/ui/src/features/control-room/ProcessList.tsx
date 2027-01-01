@@ -5,6 +5,8 @@ import { Folded } from "@shared/ui/Folded";
 import { IconPower } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { countBelow } from "./agent-words";
+import { useIsAlerted } from "./alerts/alerted";
+import classes from "./crew.module.css";
 import type { StopTarget } from "./use-stopping";
 import { useLiveWords } from "./words";
 
@@ -24,11 +26,14 @@ interface Props {
 export const ProcessList = ({ processes, onStop, busy, noteOf }: Props) => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const { say } = useLiveWords();
+  const isAlerted = useIsAlerted();
+  // What the person came for is not left behind the fold.
+  const shown = [...processes].sort((one, other) => Number(isAlerted(other.pid)) - Number(isAlerted(one.pid)));
   return (
     <Stack gap={6} data-testid="processes">
-      <Folded items={processes} rows={ROWS}>
+      <Folded items={shown} rows={ROWS}>
         {(process) => (
-          <Group key={process.pid} gap="xs" wrap="nowrap" justify="space-between">
+          <Group key={process.pid} className={classes.process} data-alerted={isAlerted(process.pid) || undefined} gap="xs" wrap="nowrap" justify="space-between">
             <Stack gap={0} miw={0} style={{ overflowWrap: "anywhere" }}>
               <Text size="sm" dir="auto">{process.name}</Text>
               <Text size="xs" c="dimmed">{[t("processNumber", { pid: String(process.pid) }), noteOf?.(process)].filter(Boolean).join(" · ")}</Text>

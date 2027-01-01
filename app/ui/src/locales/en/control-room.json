@@ -223,5 +223,57 @@
     "goOn": "Go on with it here",
     "folderGone": "The folder it worked in is not there any more, so it cannot be opened again.",
     "opensNot": "{{agent}} cannot open this session again from here."
+  },
+  "alerts": {
+    "title": "Needs you",
+    "none": "Nothing needs you now.",
+    "limits": "Change the limits",
+    "level": {
+      "notice": "Notice",
+      "warning": "Warning"
+    },
+    "kinds": {
+      "largeConversation": "Large conversations",
+      "unusedConversations": "Conversations not used any more",
+      "allSessions": "All sessions together",
+      "lowDisk": "Free disk space",
+      "leftProcess": "Programs left behind by an agent",
+      "idleAgent": "Idle agents that hold memory"
+    },
+    "line": {
+      "largeConversation_one": "{{shown}} large conversation takes {{size}}.",
+      "largeConversation_other": "{{shown}} large conversations take {{size}}.",
+      "unusedConversations_one": "{{shown}} conversation not used for {{after}} takes {{size}}.",
+      "unusedConversations_other": "{{shown}} conversations not used for {{after}} take {{size}}.",
+      "allSessions": "All sessions together take {{size}}.",
+      "lowDisk": "Only {{size}} are free on the disk.",
+      "leftProcess_one": "{{shown}} program whose agent is gone holds {{size}} of memory.",
+      "leftProcess_other": "{{shown}} programs whose agent is gone hold {{size}} of memory.",
+      "idleAgent_one": "{{shown}} agent, idle for {{after}} or more, holds {{size}} of memory.",
+      "idleAgent_other": "{{shown}} agents, idle for {{after}} or more, hold {{size}} of memory."
+    },
+    "show": {
+      "largeConversation": "Show and choose them",
+      "unusedConversations": "Show and choose them",
+      "allSessions": "Open the list",
+      "lowDisk": "See what takes room",
+      "leftProcess": "Show them",
+      "idleAgent": "Show them"
+    },
+    "aside": {
+      "of": "Put aside: {{line}}",
+      "title": "Put aside for",
+      "day": "A day",
+      "week": "A week",
+      "month": "30 days",
+      "about": "It comes back sooner when it gets clearly worse."
+    },
+    "again": "Show what was put aside",
+    "only": "Only these are shown: {{kind}}",
+    "marked": "Marked below: {{kind}}",
+    "all": "Show all",
+    "unmark": "Remove the marks",
+    "gone": "None of these is left.",
+    "notification": "Control Room: a new warning"
   }
 }

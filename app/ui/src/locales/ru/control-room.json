@@ -253,5 +253,65 @@
     "goOn": "Продолжить здесь",
     "folderGone": "Папки, в которой он работал, больше нет, поэтому открыть его снова нельзя.",
     "opensNot": "{{agent}} не может снова открыть этот сеанс отсюда."
+  },
+  "alerts": {
+    "title": "Нужны вы",
+    "none": "Сейчас ничего не требует вашего внимания.",
+    "limits": "Изменить пределы",
+    "level": {
+      "notice": "Заметка",
+      "warning": "Предупреждение"
+    },
+    "kinds": {
+      "largeConversation": "Большие беседы",
+      "unusedConversations": "Беседы, которыми больше не пользуются",
+      "allSessions": "Все сеансы вместе",
+      "lowDisk": "Свободное место на диске",
+      "leftProcess": "Программы, оставшиеся после агента",
+      "idleAgent": "Бездействующие агенты, занимающие память"
+    },
+    "line": {
+      "largeConversation_one": "{{shown}} большая беседа занимает {{size}}.",
+      "largeConversation_few": "{{shown}} большие беседы занимают {{size}}.",
+      "largeConversation_many": "{{shown}} больших бесед занимают {{size}}.",
+      "largeConversation_other": "{{shown}} большой беседы занимают {{size}}.",
+      "unusedConversations_one": "{{shown}} беседа без обращений дольше {{after}} занимает {{size}}.",
+      "unusedConversations_few": "{{shown}} беседы без обращений дольше {{after}} занимают {{size}}.",
+      "unusedConversations_many": "{{shown}} бесед без обращений дольше {{after}} занимают {{size}}.",
+      "unusedConversations_other": "{{shown}} беседы без обращений дольше {{after}} занимают {{size}}.",
+      "allSessions": "Все сеансы вместе занимают {{size}}.",
+      "lowDisk": "На диске свободно только {{size}}.",
+      "leftProcess_one": "{{shown}} программа, чей агент завершился, занимает {{size}} памяти.",
+      "leftProcess_few": "{{shown}} программы, чей агент завершился, занимают {{size}} памяти.",
+      "leftProcess_many": "{{shown}} программ, чей агент завершился, занимают {{size}} памяти.",
+      "leftProcess_other": "{{shown}} программы, чей агент завершился, занимают {{size}} памяти.",
+      "idleAgent_one": "{{shown}} агент без работы ({{after}} или дольше) занимает {{size}} памяти.",
+      "idleAgent_few": "{{shown}} агента без работы ({{after}} или дольше) занимают {{size}} памяти.",
+      "idleAgent_many": "{{shown}} агентов без работы ({{after}} или дольше) занимают {{size}} памяти.",
+      "idleAgent_other": "{{shown}} агента без работы ({{after}} или дольше) занимают {{size}} памяти."
+    },
+    "show": {
+      "largeConversation": "Показать и выбрать",
+      "unusedConversations": "Показать и выбрать",
+      "allSessions": "Открыть список",
+      "lowDisk": "Посмотреть, что занимает место",
+      "leftProcess": "Показать",
+      "idleAgent": "Показать"
+    },
+    "aside": {
+      "of": "Отложить: {{line}}",
+      "title": "Отложить на",
+      "day": "День",
+      "week": "Неделю",
+      "month": "30 дней",
+      "about": "Вернётся раньше, если станет явно хуже."
+    },
+    "again": "Показать отложенное",
+    "only": "Показано только это: {{kind}}",
+    "marked": "Отмечено ниже: {{kind}}",
+    "all": "Показать всё",
+    "unmark": "Убрать отметки",
+    "gone": "Ничего из этого не осталось.",
+    "notification": "Центр управления: новое предупреждение"
   }
 }

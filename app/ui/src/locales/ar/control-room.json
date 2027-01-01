@@ -283,5 +283,73 @@
     "goOn": "تابعها هنا",
     "folderGone": "لم يعد المجلد الذي عملت فيه موجودًا، لذا لا يمكن فتحها من جديد.",
     "opensNot": "لا يستطيع {{agent}} فتح هذه الجلسة من جديد من هنا."
+  },
+  "alerts": {
+    "title": "يحتاج إليك",
+    "none": "لا شيء يحتاج إليك الآن.",
+    "limits": "تغيير الحدود",
+    "level": {
+      "notice": "ملاحظة",
+      "warning": "تحذير"
+    },
+    "kinds": {
+      "largeConversation": "محادثات كبيرة",
+      "unusedConversations": "محادثات لم تعد مستخدمة",
+      "allSessions": "كل الجلسات معًا",
+      "lowDisk": "المساحة الفارغة على القرص",
+      "leftProcess": "برامج تركها وكيل خلفه",
+      "idleAgent": "وكلاء خاملون يشغلون الذاكرة"
+    },
+    "line": {
+      "largeConversation_zero": "لا محادثات كبيرة ({{size}}).",
+      "largeConversation_one": "محادثة كبيرة واحدة تشغل {{size}}.",
+      "largeConversation_two": "محادثتان كبيرتان تشغلان {{size}}.",
+      "largeConversation_few": "{{shown}} محادثات كبيرة تشغل {{size}}.",
+      "largeConversation_many": "{{shown}} محادثة كبيرة تشغل {{size}}.",
+      "largeConversation_other": "{{shown}} محادثة كبيرة تشغل {{size}}.",
+      "unusedConversations_zero": "لا محادثات غير مستخدمة منذ {{after}} ({{size}}).",
+      "unusedConversations_one": "محادثة واحدة لم تُستخدم منذ {{after}} تشغل {{size}}.",
+      "unusedConversations_two": "محادثتان لم تُستخدما منذ {{after}} تشغلان {{size}}.",
+      "unusedConversations_few": "{{shown}} محادثات لم تُستخدم منذ {{after}} تشغل {{size}}.",
+      "unusedConversations_many": "{{shown}} محادثة لم تُستخدم منذ {{after}} تشغل {{size}}.",
+      "unusedConversations_other": "{{shown}} محادثة لم تُستخدم منذ {{after}} تشغل {{size}}.",
+      "allSessions": "كل الجلسات معًا تشغل {{size}}.",
+      "lowDisk": "بقي على القرص {{size}} فقط.",
+      "leftProcess_zero": "لا برامج انتهى وكيلها ({{size}}).",
+      "leftProcess_one": "برنامج واحد انتهى وكيله يشغل {{size}} من الذاكرة.",
+      "leftProcess_two": "برنامجان انتهى وكيلهما يشغلان {{size}} من الذاكرة.",
+      "leftProcess_few": "{{shown}} برامج انتهى وكيلها تشغل {{size}} من الذاكرة.",
+      "leftProcess_many": "{{shown}} برنامجًا انتهى وكيلها تشغل {{size}} من الذاكرة.",
+      "leftProcess_other": "{{shown}} برنامج انتهى وكيلها تشغل {{size}} من الذاكرة.",
+      "idleAgent_zero": "لا وكلاء خاملين منذ {{after}} ({{size}}).",
+      "idleAgent_one": "وكيل واحد خامل منذ {{after}} أو أكثر يشغل {{size}} من الذاكرة.",
+      "idleAgent_two": "وكيلان خاملان منذ {{after}} أو أكثر يشغلان {{size}} من الذاكرة.",
+      "idleAgent_few": "{{shown}} وكلاء خاملون منذ {{after}} أو أكثر يشغلون {{size}} من الذاكرة.",
+      "idleAgent_many": "{{shown}} وكيلًا خاملًا منذ {{after}} أو أكثر يشغلون {{size}} من الذاكرة.",
+      "idleAgent_other": "{{shown}} وكيل خامل منذ {{after}} أو أكثر يشغلون {{size}} من الذاكرة."
+    },
+    "show": {
+      "largeConversation": "عرضها وتحديدها",
+      "unusedConversations": "عرضها وتحديدها",
+      "allSessions": "فتح القائمة",
+      "lowDisk": "عرض ما يشغل المساحة",
+      "leftProcess": "عرضها",
+      "idleAgent": "عرضهم"
+    },
+    "aside": {
+      "of": "تنحية جانبًا: {{line}}",
+      "title": "تنحية لمدة",
+      "day": "يوم",
+      "week": "أسبوع",
+      "month": "30 يومًا",
+      "about": "يعود قبل ذلك إذا ساء الأمر بوضوح."
+    },
+    "again": "عرض ما نُحّي جانبًا",
+    "only": "تُعرض هذه فقط: {{kind}}",
+    "marked": "محدد أدناه: {{kind}}",
+    "all": "عرض الكل",
+    "unmark": "إزالة العلامات",
+    "gone": "لم يبقَ أي منها.",
+    "notification": "غرفة التحكم: تحذير جديد"
   }
 }

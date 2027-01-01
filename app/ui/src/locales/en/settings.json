@@ -275,6 +275,10 @@
       "name": "Voice",
       "about": "Dictate your messages and have the answers read aloud."
     },
+    "alerts": {
+      "name": "Alerts",
+      "about": "What the Control Room tells you by itself, and from which figures."
+    },
     "app": {
       "name": "The app",
       "about": "Your name, updates, the tour, and pages you seldom need."
@@ -384,5 +388,48 @@
       "done": "You sign what you do from now on. Settings says what is signed."
     },
     "refused": "Your key could not be made. Enter your name in Settings, then try again."
+  },
+  "alerts": {
+    "title": "What you are told",
+    "shows": {
+      "off": "Off",
+      "notice": "Notice only",
+      "both": "Both"
+    },
+    "hints": {
+      "largeConversation": "One conversation that takes much of the disk.",
+      "unusedConversations": "What the conversations of one agent take together that you have not used for some days.",
+      "allSessions": "What the conversations of every agent take together.",
+      "lowDisk": "How much room is left on the disk.",
+      "leftProcess": "What an agent started and left running when it ended.",
+      "idleAgent": "An agent with nothing to do for some hours, with everything it started."
+    },
+    "from": {
+      "notice": "Notice from",
+      "warning": "Warning from"
+    },
+    "below": {
+      "notice": "Notice below",
+      "warning": "Warning below"
+    },
+    "needs": "Enter a size above 0. The notice comes first, then the warning.",
+    "after": {
+      "days": "Days without use",
+      "hours": "Hours without work",
+      "needs": "Enter a whole number from 1 to {{max}}."
+    },
+    "own": {
+      "add": "Other limits for one agent",
+      "remove": "Remove the limits of {{agent}}"
+    },
+    "notify": {
+      "label": "Notifications outside the page",
+      "hint": "A new warning also shows as a notification of your browser while the app is open and not in front.",
+      "refused": "Your browser does not allow notifications from this page. Allow them in its settings for this page, then switch this on again."
+    },
+    "units": {
+      "megabyte": "MB",
+      "gigabyte": "GB"
+    }
   }
 }

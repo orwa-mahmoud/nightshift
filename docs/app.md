@@ -231,7 +231,7 @@ in a project of Nightshift or not.
 Four dials stand on top: the memory, the processor, the disk and the agents at work. The memory and the
 processor are split into what the **agents** themselves take, what they **started**, **Nightshift**, and
 **everything else**, each with a line of the last hour. The filter narrows the page to one project or to
-Nightshift's work. Under the crew, **Other programs** names the largest programs no agent started. They are
+Nightshift's work. At the end of the page, **Other programs** names the largest programs no agent started. They are
 there to look at, and nothing on the page stops them.
 
 **Crew** has a card for each running agent of Claude Code, Codex, Cursor and Antigravity: what it works on and
@@ -251,6 +251,27 @@ minute, which keeps the lines going, and with no page open there is none. The li
 and begin anew when the app starts. Memory that several programs share is counted once in the whole, and a
 figure that the system does not tell reads **Could not be read**. On Windows, a program left behind is not told
 apart from the others.
+
+### What needs you
+
+Beside the crew, **Needs you** tells what passed a limit you set, one short line for each kind, or that nothing
+does. A notice is a quiet line. A warning stands out, and the menu counts the warnings on every page of the app.
+**Settings → Alerts** has each kind with its two limits, and turns it off or to notices only:
+
+| What is told | Notice | Warning |
+| --- | --- | --- |
+| One conversation is large | 500 MB | 1 GB |
+| Conversations of one agent, unused for 10 days, take together | 1 GB | 5 GB |
+| The sessions of all agents take together | 20 GB | 50 GB |
+| Free room on the disk falls to | 50 GB | 20 GB |
+| A program whose agent is gone holds memory | 500 MB | 2 GB |
+| An agent idle for 2 hours, with all it started, holds memory | 1 GB | 4 GB |
+
+The days and the hours are yours to change too, and for what is told of one agent, that agent can have limits of its
+own. An alert stops and deletes nothing. Its link opens the list of sessions with the ones it is about chosen, or
+marks the agents and programs on the page. **Put aside** hides it for a day, a week or 30 days. It comes back sooner
+when it is clearly worse: a quarter more, or a notice that became a warning. Your browser can tell a new
+warning while the app is open behind other windows, once you switch that on in Settings.
 
 ### Read what an agent does
 
@@ -287,8 +308,8 @@ with the reason. A session cannot be chosen, and the page says why, while
 - its agent keeps it in files that other sessions share, as the database of Cursor's editor;
 - another session continues it and needs its files, as a fork in Codex does.
 
-What an agent keeps for all its sessions together, such as the list of past requests, stays. Beside the sessions is the room that Nightshift's own records, worktrees and build
-output take in each project, with the way to its clean-up.
+What an agent keeps for all its sessions together, such as the list of past requests, stays. Beside the sessions is
+the room that Nightshift's own records, worktrees and build output take in each project, with the way to its clean-up.
 
 - The first look measures every session. After that only what changed is measured.
 - Files that several sessions share, such as the database of Cursor's editor, are a striped block of their own. A

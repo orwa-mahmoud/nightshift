@@ -223,5 +223,57 @@
     "goOn": "यहाँ आगे बढ़ाएँ",
     "folderGone": "जिस फ़ोल्डर में इसने काम किया था वह अब नहीं है, इसलिए इसे फिर नहीं खोला जा सकता।",
     "opensNot": "{{agent}} यह सत्र यहाँ से फिर नहीं खोल सकता।"
+  },
+  "alerts": {
+    "title": "आपकी ज़रूरत है",
+    "none": "अभी किसी बात के लिए आपकी ज़रूरत नहीं है।",
+    "limits": "सीमाएँ बदलें",
+    "level": {
+      "notice": "सूचना",
+      "warning": "चेतावनी"
+    },
+    "kinds": {
+      "largeConversation": "बड़ी बातचीत",
+      "unusedConversations": "अब इस्तेमाल न होने वाली बातचीत",
+      "allSessions": "सभी सत्र मिलाकर",
+      "lowDisk": "डिस्क पर खाली जगह",
+      "leftProcess": "एजेंट के पीछे छूटे प्रोग्राम",
+      "idleAgent": "मेमोरी घेरे निष्क्रिय एजेंट"
+    },
+    "line": {
+      "largeConversation_one": "{{shown}} बड़ी बातचीत {{size}} लेती है।",
+      "largeConversation_other": "{{shown}} बड़ी बातचीत {{size}} लेती हैं।",
+      "unusedConversations_one": "{{after}} से इस्तेमाल न हुई {{shown}} बातचीत {{size}} लेती है।",
+      "unusedConversations_other": "{{after}} से इस्तेमाल न हुई {{shown}} बातचीत {{size}} लेती हैं।",
+      "allSessions": "सभी सत्र मिलाकर {{size}} लेते हैं।",
+      "lowDisk": "डिस्क पर केवल {{size}} खाली है।",
+      "leftProcess_one": "{{shown}} प्रोग्राम, जिसका एजेंट बंद हो चुका है, {{size}} मेमोरी घेरे है।",
+      "leftProcess_other": "{{shown}} प्रोग्राम, जिनका एजेंट बंद हो चुका है, {{size}} मेमोरी घेरे हैं।",
+      "idleAgent_one": "{{after}} या ज़्यादा से निष्क्रिय {{shown}} एजेंट {{size}} मेमोरी घेरे है।",
+      "idleAgent_other": "{{after}} या ज़्यादा से निष्क्रिय {{shown}} एजेंट {{size}} मेमोरी घेरे हैं।"
+    },
+    "show": {
+      "largeConversation": "दिखाएँ और चुनें",
+      "unusedConversations": "दिखाएँ और चुनें",
+      "allSessions": "सूची खोलें",
+      "lowDisk": "देखें क्या जगह लेता है",
+      "leftProcess": "दिखाएँ",
+      "idleAgent": "दिखाएँ"
+    },
+    "aside": {
+      "of": "अलग रखें: {{line}}",
+      "title": "इतने समय के लिए अलग रखें",
+      "day": "एक दिन",
+      "week": "एक हफ़्ता",
+      "month": "30 दिन",
+      "about": "हालत साफ़ तौर पर बिगड़ने पर यह पहले लौट आता है।"
+    },
+    "again": "अलग रखा हुआ दिखाएँ",
+    "only": "केवल ये दिख रहे हैं: {{kind}}",
+    "marked": "नीचे चिह्नित: {{kind}}",
+    "all": "सब दिखाएँ",
+    "unmark": "चिह्न हटाएँ",
+    "gone": "इनमें से कुछ नहीं बचा।",
+    "notification": "कंट्रोल रूम: नई चेतावनी"
   }
 }

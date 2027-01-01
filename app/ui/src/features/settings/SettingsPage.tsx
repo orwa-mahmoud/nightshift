@@ -42,6 +42,7 @@ import { PlanWarningsSection } from "./PlanWarningsSection";
 import { ReviewSection } from "./ReviewSection";
 import { ScheduleAgentSection } from "./ScheduleAgentSection";
 import { ContextSection } from "./ContextSection";
+import { AlertsSection } from "./AlertsSection";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { AskBeforeSection } from "./AskBeforeSection";
 import { ChatSection } from "./ChatSection";
@@ -320,6 +321,7 @@ export const SettingsPage = () => {
       </>
     ),
     [GROUPS.voice]: <VoiceSection voice={current.voice} call={call} />,
+    [GROUPS.alerts]: <AlertsSection />,
     [GROUPS.app]: (
       <>
         <PersonSection />
