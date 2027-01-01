@@ -1,6 +1,5 @@
 //! The SQLite files `ns` keeps in the person's own data folder, outside every workspace and Git:
-//! opened in WAL mode with short writes, so a reader never waits long on a writer. Only `ns`
-//! writes them.
+//! with short writes. Only `ns` writes them.
 
 use std::path::Path;
 use std::time::Duration;
@@ -10,19 +9,42 @@ use rusqlite::Connection;
 /// How long a write waits for another writer before it gives up.
 const BUSY_WAIT: Duration = Duration::from_secs(5);
 
-/// Open, or create, the database at `path` with the folder above it.
+/// Open, or create, the database at `path` with the folder above it, for several users at once: in
+/// WAL mode, so a reader never waits long on a writer.
 ///
 /// # Errors
 /// The folder cannot be created or the file is not a database this build can open, with the path.
 pub fn open(path: &Path) -> Result<Connection, String> {
+    connect(path, "WAL")
+}
+
+/// Open, or create, the database at `path` with the folder above it, for a caller that holds it
+/// alone. WAL mode makes and removes two files beside the database for each such user, also one
+/// that only reads; without it, reading writes nothing.
+///
+/// # Errors
+/// As [`open`].
+pub fn open_alone(path: &Path) -> Result<Connection, String> {
+    let conn = connect(path, "DELETE")?;
+    // A large answer is put in order in memory, not in a file.
+    conn.pragma_update(None, "temp_store", "MEMORY")
+        .map_err(|e| failed(path, &e))?;
+    Ok(conn)
+}
+
+fn failed(path: &Path, e: &rusqlite::Error) -> String {
+    format!("opening {} failed: {e}", path.display())
+}
+
+fn connect(path: &Path, journal: &str) -> Result<Connection, String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("creating {} failed: {e}", dir.display()))?;
     }
-    let failed = |e: rusqlite::Error| format!("opening {} failed: {e}", path.display());
+    let failed = |e: rusqlite::Error| failed(path, &e);
     let conn = Connection::open(path).map_err(failed)?;
     conn.busy_timeout(BUSY_WAIT).map_err(failed)?;
-    conn.pragma_update(None, "journal_mode", "WAL")
+    conn.pragma_update(None, "journal_mode", journal)
         .map_err(failed)?;
     conn.pragma_update(None, "synchronous", "NORMAL")
         .map_err(failed)?;

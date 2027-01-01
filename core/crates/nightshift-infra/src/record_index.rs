@@ -48,7 +48,12 @@ fn hold(file: &Path) -> Result<std::fs::File, String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(failed)?;
     }
-    let lock = std::fs::File::create(&path).map_err(failed)?;
+    let lock = std::fs::File::options()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(failed)?;
     lock.lock().map_err(failed)?;
     Ok(lock)
 }
@@ -91,27 +96,29 @@ fn put(tx: &Transaction<'_>, path: &str, d: &Decision) -> rusqlite::Result<()> {
 
 impl Index {
     /// Open the index at `file`, creating its tables; one written by another version of them is
-    /// emptied, to be filled again from the records.
+    /// emptied, to be filled again from the records. One of this version is only opened: nothing
+    /// is written to it.
     ///
     /// # Errors
     /// The file cannot be opened or written, with the path.
     fn open(file: &Path) -> Result<Self, String> {
-        let conn = crate::sqlite::open(file)?;
+        let conn = crate::sqlite::open_alone(file)?;
         let found: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(failed("read its version"))?;
-        if found != SCHEMA {
-            conn.execute_batch(
-                "DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS decisions;
-                 DROP TABLE IF EXISTS decisions_fts;",
-            )
-            .map_err(failed("drop its old tables"))?;
+        if found == SCHEMA {
+            return Ok(Self { conn });
         }
         conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS files (
+            "DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS decisions;
+             DROP TABLE IF EXISTS decisions_fts;",
+        )
+        .map_err(failed("drop its old tables"))?;
+        conn.execute_batch(
+            "CREATE TABLE files (
                 path TEXT PRIMARY KEY, modified_ns INTEGER NOT NULL, size INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS decisions (
+            CREATE TABLE decisions (
                 path TEXT NOT NULL, id TEXT NOT NULL,
                 title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
                 state TEXT NOT NULL, run TEXT NOT NULL, item TEXT NOT NULL, by TEXT NOT NULL,
@@ -124,7 +131,7 @@ impl Index {
                 recorded_by TEXT NOT NULL, for_person TEXT NOT NULL, confirmed_by TEXT NOT NULL,
                 PRIMARY KEY (path, id)
             );
-            CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts
+            CREATE VIRTUAL TABLE decisions_fts
                 USING fts5(path UNINDEXED, id UNINDEXED, title, text);",
         )
         .map_err(failed("create its tables"))?;
@@ -618,6 +625,54 @@ mod tests {
             [] as [std::string::String; 0]
         );
         drop(index);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    /// The app reads an index many times for each time a record changes.
+    #[test]
+    fn an_index_that_is_only_read_is_not_written() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-still", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("index.db");
+        let (index, files) = filled(&dir);
+        drop(index);
+        drop(hold(&file).expect("it is held"));
+        let stand = || {
+            let mut all: Vec<_> = std::fs::read_dir(&dir)
+                .expect("the folder is read")
+                .map(|e| {
+                    let e = e.expect("an entry");
+                    let meta = e.metadata().expect("its facts");
+                    (
+                        e.file_name(),
+                        meta.len(),
+                        meta.modified().expect("its time"),
+                    )
+                })
+                .collect();
+            all.sort();
+            all
+        };
+        let before = stand();
+        let held = hold(&file).expect("it is held again");
+        let mut again = Index::open(&file).expect("it opens again");
+        let stamps: Vec<Stamp> = files
+            .iter()
+            .map(|(p, t)| Stamp {
+                path: p.clone(),
+                modified_ns: 1,
+                size: i64::try_from(t.len()).unwrap(),
+            })
+            .collect();
+        let read = again
+            .refresh(&stamps, &mut |_| panic!("nothing changed"))
+            .expect("it is in step");
+        assert_eq!(read, 0);
+        assert_eq!(ids(&again, &Query::default()), ["a", "bb", "ccc"]);
+        assert_eq!(stand(), before, "also while it is open");
+        drop(again);
+        drop(held);
+        assert_eq!(stand(), before);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
 
