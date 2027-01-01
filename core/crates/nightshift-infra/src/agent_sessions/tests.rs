@@ -1,11 +1,5 @@
 //! What each agent's adapter reads of a made-up home, in the shapes the agents write.
 
-#![allow(
-    clippy::disallowed_methods,
-    clippy::disallowed_types,
-    reason = "a test prepares and reads the disk from outside the program"
-)]
-
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 

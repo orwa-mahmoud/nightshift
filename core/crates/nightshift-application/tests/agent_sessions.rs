@@ -1,17 +1,13 @@
 //! Every session of every agent over a made-up home: what is measured again, what a project that is
 //! gone leaves, and how one agent's trouble leaves the others as they are.
 
-#![allow(
-    clippy::disallowed_methods,
-    clippy::disallowed_types,
-    reason = "a test prepares and reads the disk from outside the program"
-)]
-
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use nightshift_application::app::agent_sessions::all;
+use nightshift_application::system::fs::OnDisk as _;
+use nightshift_application::system::{env, fs};
 use serde_json::{json, Value};
 
 const LAMP: &str = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -30,22 +26,22 @@ impl Home {
     fn new(name: &str) -> Self {
         let held = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
         nightshift_application::connect(nightshift_infra::adapters());
-        let root = std::env::temp_dir().join(format!("ns-all-{name}-{}", std::process::id()));
-        if root.exists() {
-            std::fs::remove_dir_all(&root).expect("an earlier home is removed");
+        let root = env::temp_dir().join(format!("ns-all-{name}-{}", env::process_id()));
+        if root.is_there() {
+            fs::remove_dir_all(&root).expect("an earlier home is removed");
         }
-        std::fs::create_dir_all(&root).expect("the home is made");
+        fs::create_dir_all(&root).expect("the home is made");
         for (names, at) in [
             (["HOME", "USERPROFILE"], ""),
             (["XDG_DATA_HOME", "LOCALAPPDATA"], "data"),
             (["XDG_CONFIG_HOME", "APPDATA"], "config"),
         ] {
             for name in names {
-                std::env::set_var(name, root.join(at));
+                env::set_var(name, root.join(at));
             }
         }
         for name in ["CLAUDE_CONFIG_DIR", "CODEX_HOME"] {
-            std::env::remove_var(name);
+            env::remove_var(name);
         }
         Self {
             root,
@@ -55,8 +51,8 @@ impl Home {
 
     fn write(&self, path: &str, text: &str) -> PathBuf {
         let file = self.root.join(path);
-        std::fs::create_dir_all(file.parent().expect("a parent")).expect("the folders are made");
-        std::fs::write(&file, text).expect("the file is written");
+        fs::create_dir_all(file.parent().expect("a parent")).expect("the folders are made");
+        fs::write(&file, text).expect("the file is written");
         file
     }
 
@@ -72,7 +68,7 @@ impl Home {
 
 impl Drop for Home {
     fn drop(&mut self) {
-        if let Err(e) = std::fs::remove_dir_all(&self.root) {
+        if let Err(e) = fs::remove_dir_all(&self.root) {
             eprintln!("{} was not removed: {e}", self.root.display());
         }
     }
@@ -94,7 +90,7 @@ fn of<'a>(list: &'a Value, field: &str, is: &str) -> &'a Value {
 fn only_what_changed_is_measured_again() {
     let home = Home::new("again");
     let project = home.root.join("lamp");
-    std::fs::create_dir_all(&project).expect("the project is made");
+    fs::create_dir_all(&project).expect("the project is made");
     let lamp = home.claude(LAMP, &project, "Fix the lamp");
     home.claude(HALL, &project, "Sweep the hall");
     let first = look();
@@ -103,7 +99,7 @@ fn only_what_changed_is_measured_again() {
     assert_eq!(again["measured"], 0, "{again}");
     assert_eq!(again["sessions"], first["sessions"]);
 
-    let mut open = std::fs::OpenOptions::new()
+    let mut open = fs::OpenOptions::new()
         .append(true)
         .open(lamp)
         .expect("it opens");
@@ -145,11 +141,11 @@ fn an_agents_sum_is_that_of_its_sessions() {
 fn a_session_of_a_deleted_project_stays_and_is_marked() {
     let home = Home::new("gone");
     let project = home.root.join("lamp");
-    std::fs::create_dir_all(&project).expect("the project is made");
+    fs::create_dir_all(&project).expect("the project is made");
     home.claude(LAMP, &project, "Fix the lamp");
     let gone = |look: &Value| of(&look["sessions"], "id", LAMP)["project"]["gone"].clone();
     assert_eq!(gone(&look()), false);
-    std::fs::remove_dir_all(&project).expect("the project is deleted");
+    fs::remove_dir_all(&project).expect("the project is deleted");
     let after = look();
     assert_eq!(gone(&after), true, "{after}");
     assert_eq!(after["measured"], 0);
@@ -164,7 +160,7 @@ fn each_agent_says_how_it_stands_and_none_hides_another() {
         ".codex/sessions/2027/01/02/conversation-7.bin",
         "another shape",
     );
-    std::fs::create_dir_all(home.root.join(".gemini/antigravity-cli/conversations"))
+    fs::create_dir_all(home.root.join(".gemini/antigravity-cli/conversations"))
         .expect("the folder is made");
     let look = look();
     let state = |agent: &str| of(&look["agents"], "agent", agent)["state"].clone();
@@ -179,7 +175,7 @@ fn an_agent_whose_sessions_moved_elsewhere_is_told_as_changed() {
     let home = Home::new("moved");
     home.claude(LAMP, &home.root, "Fix the lamp");
     look();
-    std::fs::rename(
+    fs::rename(
         home.root.join(".claude/projects"),
         home.root.join(".claude/conversations"),
     )
