@@ -162,6 +162,24 @@ pub struct LoggedFinding {
     pub disposition: Option<String>,
 }
 
+impl LoggedFinding {
+    /// Its title and the first line of its evidence, as one line.
+    #[must_use]
+    pub fn headline(&self) -> String {
+        let Finding {
+            title, evidence, ..
+        } = &self.finding;
+        let evidence = evidence.lines().next();
+        on_one_line(
+            &[Some(title.as_str()), evidence]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(SEPARATOR),
+        )
+    }
+}
+
 /// Every finding of the log `text`, which people call `log`, open and settled, in the order they
 /// stand.
 #[must_use]

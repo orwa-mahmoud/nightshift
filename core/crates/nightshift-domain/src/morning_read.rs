@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::finding::{on_one_line, LoggedFinding};
+
 /// The middle dot that separates the fields of a review entry.
 pub const DOT: &str = "·";
 
@@ -273,58 +275,23 @@ pub fn parked(lot: &str, dispositions: &str) -> Vec<Parked> {
 static DATE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}").expect("the date pattern compiles"));
 
-fn snag_row(entry: &str, day: &str) -> Option<(String, String)> {
-    let parts: Vec<&str> = entry.split(&format!(" {DOT} ")).collect();
-    let disposition = parts
-        .get(2)
-        .filter(|p| !DATE.is_match(trim(p)) || trim(p).len() != 10)
-        .map_or_else(|| "open".to_owned(), |p| trim(p).to_owned());
-    let date = DATE.find_iter(entry).last().map(|m| m.as_str());
-    let in_shift = day.is_empty() || date.is_some_and(|d| d >= day);
-    (!disposition.to_lowercase().starts_with("fixed") && in_shift)
-        .then(|| (trim(parts[0]).to_owned(), disposition))
-}
-
-/// `(finding, disposition)` for each snag-log entry below the rule that is not fixed and is dated
-/// on or after `day` (every entry when `day` is empty). An entry without a disposition is open.
+/// The title of the snag `one` and how it stands, when it is not fixed: how it was settled, or `open`.
+/// `None` for a fixed one, and for one of another shift than the one that began on `day`. A snag with a
+/// file of its own, `filed`, is this shift's for as long as it is open. Any other is when the last day
+/// it names is `day` or later, and when it is open and names none. An empty `day` takes every shift.
 #[must_use]
-pub fn snags(log: &str, day: &str) -> Vec<(String, String)> {
-    snag_entries(log)
-        .iter()
-        .filter_map(|entry| snag_row(entry, day))
-        .collect()
-}
-
-/// Each snag-log entry below the rule: a `- ` bullet with the wrapped and indented lines that
-/// belong to it.
-#[must_use]
-pub fn snag_entries(log: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut started = false;
-    let mut entry = String::new();
-    let mut flush = |entry: &mut String| {
-        if !entry.is_empty() {
-            out.push(std::mem::take(entry));
-        }
-    };
-    for raw in scrub(log) {
-        if !started {
-            started = raw.trim_end_matches(' ') == "---";
-            continue;
-        }
-        let t = raw.trim_end_matches(' ');
-        if t.is_empty() || ends_entry(t) {
-            flush(&mut entry);
-        } else if let Some(rest) = t.strip_prefix("- ") {
-            flush(&mut entry);
-            trim(rest).clone_into(&mut entry);
-        } else if !entry.is_empty() {
-            entry.push(' ');
-            entry.push_str(trim(t));
-        }
-    }
-    flush(&mut entry);
-    out
+pub fn not_fixed(one: &LoggedFinding, filed: bool, day: &str) -> Option<(String, String)> {
+    let plain = |text: &str| on_one_line(&scrub(text).join(" "));
+    let is_open = one.disposition.is_none();
+    let stands = one
+        .disposition
+        .as_deref()
+        .map_or_else(|| "open".to_owned(), plain);
+    let named = DATE.find_iter(&one.text).last();
+    let in_shift =
+        day.is_empty() || (filed && is_open) || named.map_or(is_open, |last| last.as_str() >= day);
+    (in_shift && !stands.to_lowercase().starts_with("fixed"))
+        .then(|| (plain(&one.finding.title), stands))
 }
 
 /// Whose a change group is: the item whose mark span a commit landed in, or the commit itself.

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::morning_read::{
-    building, collapse_repeats, gate_commands, log_lines, parked, review, snags, LogLines, Owner,
+    building, collapse_repeats, gate_commands, log_lines, not_fixed, parked, review, LogLines,
+    Owner,
 };
 
 const FS: &str = "\u{1f}";
@@ -95,8 +96,9 @@ fn snags_match_the_shell() {
             &[("op", "snags"), ("fs", FS), ("dot", "·"), ("day", day)],
             &[],
         );
-        let ours = snags(SNAGS, day)
+        let ours = nightshift_domain::finding::logged("", SNAGS)
             .iter()
+            .filter_map(|one| not_fixed(one, false, day))
             .fold(String::new(), |o, (f, d)| o + &format!("{f}{FS}{d}\n"));
         assert_eq!(ours, theirs, "snags since {day:?}");
         assert!(

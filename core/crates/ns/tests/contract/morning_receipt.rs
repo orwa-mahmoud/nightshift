@@ -261,3 +261,90 @@ fn the_page_says_when_the_profile_names_a_report_no_catalog_holds() {
     // A view with sections of its own takes none from the profile, so there is nothing to say.
     assert!(!page("reviewer").contains("gone-report"));
 }
+
+/// The lines of the page's list of what is not fixed.
+fn not_fixed_on_the_page(f: &Fixture) -> Vec<String> {
+    let (out, err, code) =
+        crate::competition::ns_with(f, &["morning-receipt", "--view", "owner"], &[]);
+    assert_eq!(code, 0, "{out}{err}");
+    out.split("## Found but not fixed\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn snag(f: &Fixture, name: &str, header: &str, body: &str) {
+    f.file(
+        &format!("shifts/night/inbox/snags/{name}.md"),
+        &format!("---\nkind: snag\n{header}---\n{body}"),
+    );
+}
+
+#[test]
+fn the_list_of_what_is_not_fixed_reads_each_snags_own_record() {
+    let f = Fixture::new("mr-snag-files");
+    site(&f);
+    f.file("shifts/night/inbox/snag-log.md", "# Snag log\n\n---\n");
+    let settled = "created: 2026-12-12 01:00\nclosed: 2026-12-12\n";
+    snag(
+        &f,
+        "fixed-aa01",
+        &format!("status: fixed\n{settled}"),
+        "# A fixed one\n\nSeen twice\n\n**What was done:** fixed in abc1234\n",
+    );
+    snag(
+        &f,
+        "bare-aa02",
+        &format!("status: fixed\n{settled}"),
+        "# A fixed one with no evidence\n\n**What was done:** fixed in abc1234\n",
+    );
+    snag(
+        &f,
+        "long-aa03",
+        "status: open\ncreated: 2026-12-12 02:00\n",
+        "# An open one\n\nSeen · fixed once, and back\n\n**Cause:** not known\n\n- a list\n",
+    );
+    snag(
+        &f,
+        "early-aa04",
+        "status: open\ncreated: 2026-12-01 02:00\n",
+        "# An open one from before the shift went on\n",
+    );
+    snag(
+        &f,
+        "kept-aa05",
+        &format!("status: accepted-tradeoff\n{settled}"),
+        "# A kept one\n\nSlow\n\n**What was done:** accepted-tradeoff: it costs more to change\n",
+    );
+    assert_eq!(
+        not_fixed_on_the_page(&f),
+        [
+            "- An open one from before the shift went on — open",
+            "- A kept one — accepted-tradeoff: it costs more to change",
+            "- An open one — open",
+        ]
+    );
+}
+
+#[test]
+fn the_plan_room_lists_an_open_snag_whatever_its_evidence_says() {
+    let f = Fixture::new("mr-plan-room-snags");
+    site(&f);
+    f.file("shifts/night/inbox/snag-log.md", "# Snag log\n\n---\n");
+    snag(
+        &f,
+        "open-aa01",
+        "status: open\ncreated: 2026-12-12 02:00\n",
+        "# The header is lost\n\nThe reply · ignored by the page\n\nMore\n",
+    );
+    let (out, err, code) = crate::competition::ns_with(&f, &["plan-enter"], &[]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("review snag The header is lost · The reply · ignored by the page\n"),
+        "{out}"
+    );
+}

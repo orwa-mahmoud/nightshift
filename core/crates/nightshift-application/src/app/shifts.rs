@@ -349,7 +349,7 @@ fn snags_in(
     Ok(Some(Snags {
         path: relative(project, &file),
         entries,
-        filed: records::snags(&log).1,
+        filed: records::snags_filed(&log),
     }))
 }
 
