@@ -69,7 +69,7 @@ fn left_behind(
 /// The records of the worktrees that follow the shift's own rules: its own, once it is done, and
 /// every one of a filed shift.
 fn settled_records(shift: &Shift) -> Vec<(PathBuf, Of<'static>)> {
-    if !is_over(shift) {
+    if !shift.is_over() {
         return Vec::new();
     }
     let runtime = |dir: &Path| dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
@@ -405,17 +405,12 @@ pub fn is_named(shift: &Shift, folder: &str) -> bool {
 /// itself: whoever reviews the shift still builds and runs it there.
 const BUILT_LATELY: Duration = Duration::from_hours(24);
 
-/// Whether `shift` is over, so that nobody goes on in its worktrees.
-fn is_over(shift: &Shift) -> bool {
-    shift.archive.is_some() || shift.standing() == ShiftState::Ended
-}
-
 /// The worktrees whose build output may go by itself: every shift that worked in one is over, and the
 /// owner lets worktrees go by themselves. One no shift is known for may be anybody's, so it stays.
 fn done_with(project: &Path, site: &Site) -> Result<BTreeMap<PathBuf, Place>, String> {
     let shifts = coordinators(project)?;
     let mut over = BTreeSet::new();
-    for shift in shifts.iter().filter(|shift| is_over(shift)) {
+    for shift in shifts.iter().filter(|shift| shift.is_over()) {
         if cleanup::enabled(&site_of(project, shift)?)? {
             over.insert(shift.archive.as_ref().unwrap_or(&shift.live_name));
         }

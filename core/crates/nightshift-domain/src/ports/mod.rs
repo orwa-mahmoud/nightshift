@@ -18,6 +18,7 @@ pub mod programs;
 pub mod random;
 pub mod record_index;
 pub mod secrets;
+pub mod trash;
 
 /// One adapter for every port.
 pub struct Ports {
@@ -39,4 +40,5 @@ pub struct Ports {
     pub random: Box<dyn random::Random>,
     pub record_indexes: Box<dyn record_index::RecordIndexes>,
     pub secrets: Box<dyn secrets::Secrets>,
+    pub trash: Box<dyn trash::Trash>,
 }

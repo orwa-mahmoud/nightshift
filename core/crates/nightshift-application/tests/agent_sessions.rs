@@ -1,20 +1,59 @@
 //! Every session of every agent over a made-up home: what is measured again, what a project that is
 //! gone leaves, and how one agent's trouble leaves the others as they are.
 
-use std::io::Write as _;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use nightshift_application::app::agent_sessions::all;
+use nightshift_application::app::agent_sessions::{all, take_out, Asked};
+use nightshift_application::app::projects;
 use nightshift_application::system::fs::OnDisk as _;
-use nightshift_application::system::{env, fs};
+use nightshift_application::system::{env, fs, process};
+use nightshift_domain::ports::{trash::Trash, Ports};
 use serde_json::{json, Value};
 
 const LAMP: &str = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+const STUCK: &str = "99999999-2222-4333-8444-555555555555";
 const HALL: &str = "11111111-2222-4333-8444-555555555555";
 
 /// Whoever has the process's environment, which every test of this file reads.
 static ENVIRONMENT: Mutex<()> = Mutex::new(());
+
+/// Whether the system of the tests has a Trash, which every home begins with.
+static HAS_TRASH: AtomicBool = AtomicBool::new(true);
+
+/// A Trash in the made-up home, so that the person's own is left alone.
+struct HomeTrash;
+
+fn trash() -> PathBuf {
+    PathBuf::from(env::var_os("HOME").expect("a home")).join("trash")
+}
+
+impl Trash for HomeTrash {
+    fn takes(&self, _path: &Path) -> bool {
+        HAS_TRASH.load(Ordering::SeqCst)
+    }
+
+    /// Takes every set but one of the session [`STUCK`].
+    fn put(&self, sets: &[Vec<PathBuf>]) -> Vec<io::Result<()>> {
+        let one = |set: &Vec<PathBuf>| {
+            if set
+                .iter()
+                .any(|path| path.to_string_lossy().contains(STUCK))
+            {
+                return Err(io::Error::other("the disk said no"));
+            }
+            fs::create_dir_all(trash())?;
+            for path in set {
+                let name = path.to_string_lossy().replace(['/', '\\', ':'], "+");
+                fs::rename(path, trash().join(name))?;
+            }
+            Ok(())
+        };
+        sets.iter().map(one).collect()
+    }
+}
 
 /// A person's home with nothing in it, removed afterwards.
 struct Home {
@@ -25,7 +64,11 @@ struct Home {
 impl Home {
     fn new(name: &str) -> Self {
         let held = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
-        nightshift_application::connect(nightshift_infra::adapters());
+        nightshift_application::connect(Ports {
+            trash: Box::new(HomeTrash),
+            ..nightshift_infra::adapters()
+        });
+        HAS_TRASH.store(true, Ordering::SeqCst);
         let root = env::temp_dir().join(format!("ns-all-{name}-{}", env::process_id()));
         if root.is_there() {
             fs::remove_dir_all(&root).expect("an earlier home is removed");
@@ -186,4 +229,123 @@ fn an_agent_whose_sessions_moved_elsewhere_is_told_as_changed() {
         "changed",
         "{look}"
     );
+}
+
+/// Takes the sessions `ids` of Claude Code out and answers what the program says: those that went, and
+/// why each of the others stayed.
+fn taken_out(ids: &[&str], for_good: bool) -> (Vec<String>, Vec<(String, String)>) {
+    let sessions: Vec<Value> = ids
+        .iter()
+        .map(|id| json!({ "agent": "claude", "id": id }))
+        .collect();
+    let asked = Asked::parse(&json!({ "sessions": sessions, "forGood": for_good }));
+    let told = take_out(&asked.expect("sessions are named")).expect("the projects are read");
+    let text = |one: &Value, field: &str| one[field].as_str().expect("a text").to_owned();
+    let list = |field: &str| told[field].as_array().expect("a list").clone();
+    (
+        list("moved").iter().map(|one| text(one, "id")).collect(),
+        list("kept")
+            .iter()
+            .map(|one| (text(one, "id"), text(one, "why")))
+            .collect(),
+    )
+}
+
+fn stayed(id: &str, why: &str) -> Vec<(String, String)> {
+    vec![(id.to_owned(), why.to_owned())]
+}
+
+#[test]
+fn a_session_goes_with_all_that_is_its_own_and_nothing_of_another() {
+    let home = Home::new("goes");
+    let lamp = home.claude(LAMP, &home.root, "Fix the lamp");
+    let hall = home.claude(HALL, &home.root, "Sweep the hall");
+    let edited = |id: &str| home.write(&format!(".claude/file-history/{id}/a@v1"), "before");
+    let (own, others) = (edited(LAMP), edited(HALL));
+    let printed = home.write(&format!(".claude/projects/one/{LAMP}/a.txt"), "printed");
+    let before = look();
+    assert_eq!(of_claude(&before, LAMP)["stays"], Value::Null, "{before}");
+    assert_eq!(taken_out(&[LAMP], false), (vec![LAMP.to_owned()], vec![]));
+    for gone in [&lamp, &own, &printed] {
+        assert!(!gone.is_there(), "{}", gone.display());
+    }
+    assert!(hall.is_there() && others.is_there());
+    assert_eq!(fs::paths_in(trash()).expect("it is there").len(), 3);
+    let after = look();
+    let bytes = |look: &Value, id: &str| of_claude(look, id)["bytes"].as_u64();
+    assert_eq!(
+        of(&after["agents"], "agent", "claude")["bytes"].as_u64(),
+        bytes(&before, HALL),
+        "the room shows at once"
+    );
+}
+
+fn of_claude<'a>(look: &'a Value, id: &str) -> &'a Value {
+    of(&look["sessions"], "id", id)
+}
+
+#[test]
+fn one_that_started_to_run_or_cannot_be_moved_stays_and_the_others_go() {
+    let home = Home::new("runs");
+    for id in [LAMP, HALL, STUCK] {
+        home.claude(id, &home.root, "Fix the lamp");
+    }
+    assert_eq!(of_claude(&look(), LAMP)["stays"], Value::Null);
+    let pid = env::process_id().to_string();
+    let noted = json!({ "pid": env::process_id(), "sessionId": LAMP, "procStart": process::start_time(&pid) });
+    home.write(".claude/sessions/1.json", &noted.to_string());
+    let (moved, mut kept) = taken_out(&[LAMP, HALL, STUCK, "gone"], false);
+    kept.sort();
+    assert_eq!(moved, [HALL]);
+    let mut expected = [
+        stayed(LAMP, "running"),
+        stayed(STUCK, "failed"),
+        stayed("gone", "gone"),
+    ]
+    .concat();
+    expected.sort();
+    assert_eq!(kept, expected);
+    let after = look();
+    assert_eq!(of_claude(&after, LAMP)["stays"], "running");
+    assert_eq!(of_claude(&after, STUCK)["title"], "Fix the lamp");
+}
+
+#[test]
+fn a_session_of_a_shift_that_is_not_over_stays_until_it_is() {
+    let home = Home::new("shift");
+    let project = home.root.join("lamp");
+    home.claude(LAMP, &project, "Fix the lamp");
+    home.write("lamp/.nightshift/state-version", "5\n");
+    let night = "lamp/.nightshift/shifts/night";
+    let list = |mark: &str| {
+        let text = format!("# Punch List\n\n- [{mark}] **Fix the lamp.** <!-- id: ab12 -->\n");
+        home.write(&format!("{night}/punch-list.md"), &text);
+    };
+    list(" ");
+    home.write(&format!("{night}/runtime/.shift-session"), LAMP);
+    projects::add(&project.display().to_string(), false).expect("the project is listed");
+    assert_eq!(of_claude(&look(), LAMP)["stays"], "shift");
+    assert_eq!(taken_out(&[LAMP], true), (vec![], stayed(LAMP, "shift")));
+    list("x");
+    home.write(&format!("{night}/runtime/.ended"), "");
+    let after = look();
+    assert_eq!(of_claude(&after, LAMP)["stays"], Value::Null, "{after}");
+    assert_eq!(
+        of_claude(&after, LAMP)["pointers"][0]["id"],
+        "night",
+        "the question names it"
+    );
+}
+
+#[test]
+fn without_a_trash_a_session_goes_only_when_the_person_agreed_that_it_is_for_good() {
+    let home = Home::new("for-good");
+    let lamp = home.claude(LAMP, &home.root, "Fix the lamp");
+    home.write(&format!(".claude/projects/one/{LAMP}/a.txt"), "printed");
+    HAS_TRASH.store(false, Ordering::SeqCst);
+    assert_eq!(of(&look()["agents"], "agent", "claude")["trash"], false);
+    assert_eq!(taken_out(&[LAMP], false), (vec![], stayed(LAMP, "noTrash")));
+    assert!(lamp.is_there());
+    assert_eq!(taken_out(&[LAMP], true), (vec![LAMP.to_owned()], vec![]));
+    assert!(!lamp.is_there() && !trash().is_there());
 }

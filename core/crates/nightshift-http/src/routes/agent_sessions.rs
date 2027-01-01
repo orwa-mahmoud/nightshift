@@ -2,12 +2,12 @@
 
 use serde_json::Value;
 
-use nightshift_application::app::agent_sessions::{self, ShowError};
+use nightshift_application::app::agent_sessions::{self, Asked, ShowError};
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::health;
 
 use super::health::answer;
-use super::{internal, text_field, Call};
+use super::{body, internal, text_field, Call};
 use crate::Answer;
 
 fn all() -> Answer {
@@ -30,6 +30,14 @@ fn show(body: &[u8]) -> Answer {
     }
 }
 
+fn take_out(asked: &Value) -> Answer {
+    match Asked::parse(asked).map(|asked| agent_sessions::take_out(&asked)) {
+        Ok(Ok(told)) => Answer::json(status("ok"), &told),
+        Ok(Err(e)) => internal("taking out sessions of agents", &e),
+        Err(why) => Answer::error(status("badRequest"), error("invalidRequest"), Some(&why)),
+    }
+}
+
 /// The answer when `call` is a route of the agents' sessions; `None` when it is not one.
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
@@ -44,6 +52,7 @@ pub fn route(call: &Call) -> Option<Answer> {
     match call.method {
         "GET" if is("all") => Some(all()),
         "POST" if is("show") => Some(show(call.body)),
+        "POST" if is("trash") => Some(take_out(&body(call))),
         "GET" if is("nightshift") => Some(of_nightshift(false)),
         "POST" if is("nightshift") => Some(of_nightshift(true)),
         _ => None,

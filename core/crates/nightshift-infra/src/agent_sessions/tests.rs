@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Tie, Words};
 use serde_json::json;
 
 use super::{antigravity::Antigravity, claude::Claude, codex::Codex, cursor::Cursor};
@@ -247,6 +247,51 @@ fn a_list_in_another_shape_is_told_and_the_sessions_stay() {
     );
 }
 
+const FORK: &str = "22222222-2222-4333-8444-555555555555";
+
+/// A home of Codex with a session, one forked from it, and one that is neither, a day each.
+fn forked(name: &str, ending: &str) -> Home {
+    let home = Home::new(name);
+    let goes_on = json!({ "history_base": { "thread_id": ID, "end_ordinal_exclusive": 9 } });
+    for (day, id, about) in [
+        ("01", ID, json!({})),
+        ("02", FORK, goes_on),
+        ("03", OTHER, json!({})),
+    ] {
+        let ending = if id == FORK { ending } else { "jsonl" };
+        let line = json!({ "type": "session_meta", "payload": about });
+        let at =
+            format!(".codex/sessions/2027/01/{day}/rollout-2027-01-{day}T03-04-05-{id}.{ending}");
+        home.write(&at, &format!("{line}\n"));
+    }
+    home
+}
+
+fn ties(home: &Home) -> [Option<Tie>; 3] {
+    let found = found(&Codex, &home.places(".codex"));
+    [ID, FORK, OTHER].map(|id| session(&found, id).tie)
+}
+
+const SAID: &str = "CREATE TABLE thread_turns (thread_id TEXT, rollout_ordinal INTEGER);
+    CREATE TABLE thread_history_projection_state (thread_id TEXT, next_rollout_ordinal INTEGER);";
+
+#[test]
+fn a_codex_session_that_another_goes_on_from_is_tied_to_it() {
+    let home = forked("codex-fork", "jsonl");
+    home.database(".codex/thread_history_1.sqlite", SAID);
+    assert_eq!(ties(&home), [Some(Tie::Continued), None, None]);
+}
+
+#[test]
+fn a_compressed_codex_session_that_may_go_on_from_another_ties_the_older_ones() {
+    let home = forked("codex-packed", "jsonl.zst");
+    let first_turn = |at: u32| format!("{SAID} INSERT INTO thread_turns VALUES ('{FORK}', {at});");
+    home.database(".codex/thread_history_1.sqlite", &first_turn(9));
+    assert_eq!(ties(&home), [Some(Tie::Untold), None, None]);
+    home.database(".codex/thread_history_2.sqlite", &first_turn(1));
+    assert_eq!(ties(&home), [None; 3]);
+}
+
 #[test]
 fn files_with_names_of_another_kind_are_counted_as_unknown() {
     let home = Home::new("renamed");
@@ -286,17 +331,25 @@ fn cursor_has_the_sessions_of_its_command_line_and_of_its_editor() {
     );
     let listed = json!({ "name": "Sweep the hall", "workspaceIdentifier": { "uri": { "fsPath": "/w/hall" } } });
     let draft = json!({ "isDraft": true });
+    let transcript = |id: &str| format!(".cursor/projects/w-hall/agent-transcripts/{id}/{id}.txt");
+    home.write(&transcript(FORK), "said to the editor");
     home.database(
         "applications/Cursor/User/globalStorage/state.vscdb",
         &format!("CREATE TABLE composerHeaders (composerId TEXT, lastUpdatedAt INTEGER, value TEXT, isSubagent INTEGER);
             INSERT INTO composerHeaders VALUES ('{OTHER}', 1700000000001, '{listed}', 0);
+            INSERT INTO composerHeaders VALUES ('{FORK}', 1, '{listed}', 1);
             INSERT INTO composerHeaders VALUES ('99999999-2222-4333-8444-555555555555', 1, '{draft}', 0);"),
     );
     let found = found(&Cursor, &home.places(".cursor"));
     assert_eq!(
         (found.sessions.len(), found.missed.len()),
-        (2, 0),
+        (3, 0),
         "{found:?}"
+    );
+    assert_eq!(
+        [ID, OTHER, FORK].map(|id| session(&found, id).tie),
+        [None, Some(Tie::Shared), Some(Tie::Shared)],
+        "what the editor has in its database is not in files of its own alone"
     );
     let one = session(&found, ID);
     assert_eq!(one.paths.len(), 2);

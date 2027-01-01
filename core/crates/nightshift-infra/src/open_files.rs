@@ -62,7 +62,7 @@ impl OpenFiles for SystemOpenFiles {
 
 /// A file under `folder` that another program still holds open after a moment's wait.
 #[cfg(windows)]
-fn held_in(folder: &Path) -> Option<HeldOpen> {
+pub(crate) fn held_in(folder: &Path) -> Option<HeldOpen> {
     let mut held = None;
     let free = patiently(|| {
         held = sys::open_elsewhere(folder);

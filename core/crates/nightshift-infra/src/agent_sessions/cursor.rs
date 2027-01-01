@@ -6,7 +6,7 @@ use std::io;
 use std::path::Path;
 
 use nightshift_domain::agent_sessions::is_id;
-use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Tie, Words};
 use serde_json::Value;
 
 use super::{asked, beginning, entries, json, store, text, Gathered};
@@ -35,15 +35,22 @@ fn add(gathered: &mut Gathered, id: &str, folder: &Path) {
     session.paths.push(folder.to_path_buf());
 }
 
-/// The sessions the editor lists in its database at `path`. Drafts and what its agents started
-/// themselves are none.
-fn of_editor(path: &Path) -> Result<Vec<Session>, String> {
+/// What the editor lists in its database.
+#[derive(Default)]
+struct Listed {
+    sessions: Vec<Session>,
+    /// The id of everything in it, also of drafts and of what its agents started themselves, which
+    /// are no sessions.
+    ids: BTreeSet<String>,
+}
+
+/// What the editor lists in its database at `path`.
+fn of_editor(path: &Path) -> Result<Listed, String> {
     let told = |e: rusqlite::Error| format!("{}: {e}", path.display());
     let open = crate::sqlite::open_anothers(path)?;
     let mut query = open
         .prepare(
-            "SELECT composerId, lastUpdatedAt, value FROM composerHeaders \
-             WHERE COALESCE(isSubagent, 0) = 0",
+            "SELECT composerId, lastUpdatedAt, value, COALESCE(isSubagent, 0) FROM composerHeaders",
         )
         .map_err(told)?;
     let rows = query
@@ -52,28 +59,31 @@ fn of_editor(path: &Path) -> Result<Vec<Session>, String> {
                 row.get::<_, String>(0)?,
                 row.get::<_, Option<i64>>(1)?,
                 row.get::<_, Option<String>>(2)?,
+                row.get::<_, bool>(3)?,
             ))
         })
         .map_err(told)?;
-    let mut sessions = Vec::new();
+    let mut listed = Listed::default();
     for row in rows {
-        let (id, used, about) = row.map_err(told)?;
+        let (id, used, about, is_started_by_agent) = row.map_err(told)?;
+        listed.ids.insert(id.clone());
         let about: Value = about
             .and_then(|about| serde_json::from_str(&about).ok())
             .unwrap_or_default();
-        if is_id(&id) && about["isDraft"] != true {
-            sessions.push(Session {
+        if is_id(&id) && !is_started_by_agent && about["isDraft"] != true {
+            listed.sessions.push(Session {
                 id,
                 told: Words {
                     title: text(&about, "/name"),
                     folder: text(&about, "/workspaceIdentifier/uri/fsPath"),
                     used: used.or_else(|| about["createdAt"].as_i64()),
                 },
+                tie: Some(Tie::Shared),
                 ..Session::default()
             });
         }
     }
-    Ok(sessions)
+    Ok(listed)
 }
 
 /// The name in the database of a session of the command line, which keeps it as the digits of its JSON.
@@ -155,10 +165,21 @@ impl AgentSessions for Cursor {
             found.places += 1;
             let listed = of_editor(&editor).unwrap_or_else(|why| {
                 found.missed.push(why);
-                Vec::new()
+                Listed::default()
             });
+            let is_read = found.missed.is_empty();
+            for session in &mut found.sessions {
+                // The editor writes a transcript too, of what it keeps in its database.
+                let is_editors = if is_read {
+                    listed.ids.contains(&session.id)
+                } else {
+                    session.record.is_none()
+                };
+                session.tie = is_editors.then_some(Tie::Shared);
+            }
             let known: BTreeSet<&str> = found.sessions.iter().map(|s| s.id.as_str()).collect();
             let alone: Vec<Session> = listed
+                .sessions
                 .into_iter()
                 .filter(|session| !known.contains(session.id.as_str()))
                 .collect();

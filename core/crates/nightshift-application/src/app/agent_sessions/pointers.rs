@@ -1,6 +1,6 @@
 //! What of Nightshift points to an agent's session: a shift that it worked, and a decision that names it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_sessions::ids_in;
@@ -14,6 +14,7 @@ use crate::app::projects::{State, Summary};
 use crate::app::records::{
     agents_of, filed_shifts, folder_names, in_folder, layout, shared, title_at, RecordError,
 };
+use crate::app::shifts;
 use crate::kept::Kept;
 use crate::project::workspace::records_folder;
 use crate::record::decisions::{self, DECISIONS};
@@ -32,6 +33,8 @@ pub struct Pointer {
     project: String,
     id: String,
     title: String,
+    /// It is a shift that is not over.
+    is_open_shift: bool,
 }
 
 impl Pointer {
@@ -72,6 +75,11 @@ impl Pointers {
         }
     }
 
+    /// Whether a shift that is not over names `session`.
+    pub fn is_of_open_shift(&self, session: &str) -> bool {
+        self.to(session).iter().any(|by| by.is_open_shift)
+    }
+
     pub fn to(&self, session: &str) -> &[Pointer] {
         self.0.get(session).map_or(&[], Vec::as_slice)
     }
@@ -82,18 +90,24 @@ fn of_project(project: &Summary) -> Result<Named, RecordError> {
     let path = Path::new(&project.path);
     let records = records_folder(path);
     let live = records.join(shared(table, "shifts")?);
-    let mut shifts: Vec<(String, PathBuf)> = folder_names(&live)?
+    let mut folders: Vec<(String, PathBuf)> = folder_names(&live)?
         .into_iter()
         .map(|name| (listed_shift_id(None, &name), live.join(name)))
         .collect();
-    shifts.extend(
+    folders.extend(
         filed_shifts(table, path)?
             .into_iter()
             .map(|filed| (filed.id(), filed.dir)),
     );
+    let open: HashSet<String> = shifts::open(path)?.into_iter().collect();
+    let shift = value("SESSION_POINTERS", "shift");
     let mut named = Vec::new();
-    for (id, folder) in shifts {
-        named.extend(of_shift(table, &project.id, &id, &folder)?);
+    for (id, folder) in folders {
+        let mut of_this = of_shift(table, &project.id, &id, &folder)?;
+        for (by, _) in &mut of_this {
+            by.is_open_shift = by.kind == shift && open.contains(&by.id);
+        }
+        named.extend(of_this);
     }
     named.extend(of_decisions(&project.id, &records.join(DECISIONS)));
     Ok(named)
@@ -126,6 +140,7 @@ fn of_shift(
             project: project.to_owned(),
             id: id.to_owned(),
             title: title_at(table, folder)?.unwrap_or_else(|| id.to_owned()),
+            is_open_shift: false,
         };
         let mut named = vec![(shift, ids)];
         named.extend(of_decisions(project, &folder.join(DECISIONS)));
@@ -155,6 +170,7 @@ fn of_decisions(project: &str, folder: &Path) -> Named {
                 project: project.to_owned(),
                 id: decisions::id_of(&file)?,
                 title: decision::title(&text),
+                is_open_shift: false,
             };
             (!ids.is_empty()).then_some((by, ids))
         })

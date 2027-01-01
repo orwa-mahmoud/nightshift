@@ -24,6 +24,20 @@ pub struct Session {
     pub record: Option<PathBuf>,
     /// What an index of the agent says of it, which may change while its own files do not.
     pub told: Words,
+    /// What ties it to other sessions, so that it cannot be taken away without harm; `None` when
+    /// nothing does.
+    pub tie: Option<Tie>,
+}
+
+/// What ties a session to others of its agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tie {
+    /// The agent keeps it, or a part of it, in files it shares with others.
+    Shared,
+    /// Another session goes on from it and reads its beginning there.
+    Continued,
+    /// Another session goes on from one that cannot be told, and it may be this one.
+    Untold,
 }
 
 /// What a session is about, as far as it is known.
