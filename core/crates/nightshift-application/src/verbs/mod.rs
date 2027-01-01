@@ -12,6 +12,7 @@ mod catalog;
 mod catalog_index;
 mod character;
 pub mod clean;
+mod clear_leftovers;
 mod competition;
 mod computer_use;
 mod continuity_handoff;
@@ -286,6 +287,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     ("evidence-compare", evidence_compare::run, ""),
     ("hook", crate::hooks::run, ""),
     ("link-workspace", link_workspace::run, ""),
+    (crate::leftovers::VERB, clear_leftovers::run, ""),
     (crate::shift::leaving::VERB, see_off::run, ""),
     (crate::shift::gate_usage::SETTLE_STOP, settle_stop::run, ""),
     ("version", version, ""),

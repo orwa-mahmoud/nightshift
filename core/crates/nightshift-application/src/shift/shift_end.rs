@@ -491,6 +491,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
     end_watchman(site);
     crate::receipt::computer_use::start_last(site);
     crate::checkout::worktree_cleanup::start(site, true);
+    crate::leftovers::start(site);
     whistle(site, summary);
     is_plain_file(&ended) && !armed.is_there()
 }

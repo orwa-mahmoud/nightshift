@@ -51,6 +51,14 @@ pub fn remove(file: &Path) -> Result<(), String> {
     ports().record_indexes.remove(file)
 }
 
+/// Delete the index at `file` for good, once it is free, with the lock beside it.
+///
+/// # Errors
+/// It cannot be held or removed.
+pub fn forget(file: &Path) -> Result<(), String> {
+    ports().record_indexes.forget(file)
+}
+
 /// Wait for the index at `file` to be free and hold it until the answer is dropped.
 ///
 /// # Errors

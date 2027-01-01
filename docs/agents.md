@@ -200,7 +200,12 @@ What a build or an install makes again goes with it. When one of these does not 
 [says what it found and asks you](app.md#programs-that-run-from-a-shifts-worktrees); from the command line the
 folder stays.
 
-To keep every worktree, the shift's own at Archive included, set `shift.autoRemoveMergedWorktrees` to `false` in
+What a build or an install made in a worktree goes before the worktree does: once every shift that worked in
+it is finished or archived and nothing was built there for a day, Nightshift clears its build output, as
+**Clear it** in **Health** does. It looks as a shift ends and, while the app is open, once a day. Your files,
+changes nobody committed, reports and evidence stay, and a build makes the rest again.
+
+To keep every worktree with its build output, the shift's own at Archive included, set `shift.autoRemoveMergedWorktrees` to `false` in
 `rules.json`, or turn off **Automatically remove merged Builder worktrees** in the app's settings.
 
 ## Competitions

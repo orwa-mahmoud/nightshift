@@ -98,6 +98,9 @@ pub fn parse(text: &str) -> Result<Release, String> {
     })
 }
 
+/// The ending of the file of a project's index.
+pub const INDEX_ENDING: &str = "db";
+
 /// The release manifest of the plugin copy at `root`.
 ///
 /// # Errors
@@ -149,11 +152,17 @@ pub fn user_data() -> Option<PathBuf> {
     Some(base.join("nightshift"))
 }
 
-/// Where a project's index is kept: in the person's own data folder, named for the project.
+/// The folder of every project's index, in the person's own data folder.
+#[must_use]
+pub fn record_indexes() -> Option<PathBuf> {
+    user_data().map(|d| d.join("index"))
+}
+
+/// Where a project's index is kept: in [`record_indexes`], named for the project.
 #[must_use]
 pub fn record_index(project: &Path) -> Option<PathBuf> {
     let id = nightshift_domain::project::id(&project.display().to_string());
-    user_data().map(|d| d.join("index").join(format!("{id}.db")))
+    record_indexes().map(|d| d.join(format!("{id}.{INDEX_ENDING}")))
 }
 
 /// The per-user store of installed cores: `core` in [`user_data`].

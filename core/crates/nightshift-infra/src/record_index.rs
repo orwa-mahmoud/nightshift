@@ -43,19 +43,30 @@ fn remove(file: &Path) -> Result<(), String> {
 /// # Errors
 /// The lock beside the index cannot be made or taken, with its path.
 fn hold(file: &Path) -> Result<std::fs::File, String> {
-    let path = file.with_extension("lock");
+    let path = lock_of(file);
     let failed = |e: std::io::Error| format!("holding {} failed: {e}", path.display());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(failed)?;
     }
-    let lock = std::fs::File::options()
-        .create(true)
-        .write(true)
-        .truncate(false)
-        .open(&path)
-        .map_err(failed)?;
-    lock.lock().map_err(failed)?;
-    Ok(lock)
+    loop {
+        let lock = std::fs::File::options()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(failed)?;
+        lock.lock().map_err(failed)?;
+        // Whoever held it before may have taken the index away with its lock, which then keeps
+        // nobody out.
+        if path.exists() {
+            return Ok(lock);
+        }
+    }
+}
+
+/// The file whoever uses the index at `file` holds.
+fn lock_of(file: &Path) -> std::path::PathBuf {
+    file.with_extension("lock")
 }
 
 fn failed(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
@@ -229,6 +240,16 @@ impl RecordIndexes for SqliteIndexes {
 
     fn remove(&self, file: &Path) -> Result<(), String> {
         remove(file)
+    }
+
+    fn forget(&self, file: &Path) -> Result<(), String> {
+        let held = hold(file)?;
+        remove(file)?;
+        let lock = lock_of(file);
+        std::fs::remove_file(&lock)
+            .map_err(|e| format!("removing {} failed: {e}", lock.display()))?;
+        drop(held);
+        Ok(())
     }
 
     fn hold(&self, file: &Path) -> Result<Box<dyn Any>, String> {

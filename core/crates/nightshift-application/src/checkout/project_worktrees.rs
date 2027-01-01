@@ -105,6 +105,18 @@ pub fn all(site: &Site) -> io::Result<Vec<Place>> {
     Ok(out)
 }
 
+/// Every worktree a shift of the project, or one of its agents, has on record, once for each shift
+/// that does: several may have worked in the same one.
+///
+/// # Errors
+/// A folder of the records cannot be read.
+pub fn of_shifts(site: &Site) -> io::Result<Vec<Place>> {
+    let runs = runs(site)?;
+    let mut out = named_in(&runs, checkouts::records_in);
+    out.extend(named_in(&runs, session_worktrees::claimed_in));
+    Ok(out)
+}
+
 fn named_in(runs: &[Run], records: impl Fn(&Path) -> Vec<PathBuf>) -> Vec<Place> {
     runs.iter()
         .flat_map(|run| {
