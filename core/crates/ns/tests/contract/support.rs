@@ -793,7 +793,9 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
         arg == std::ffi::OsStr::new("stop-shift") || arg == std::ffi::OsStr::new("reset-shift")
     });
     let project = command.get_current_dir().map(Path::to_path_buf);
-    let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
+    // By itself, or started by another program, such as a sandbox.
+    let core = std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns"));
+    let ran = if command.get_program() == core || command.get_args().any(|arg| arg == core) {
         run_core(&mut command, stdin)
     } else {
         crate::recorded::shell_with_input(&mut command, stdin)

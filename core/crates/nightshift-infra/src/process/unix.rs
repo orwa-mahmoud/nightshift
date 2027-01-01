@@ -268,10 +268,26 @@ pub fn parent(pid: &str) -> Option<String> {
         .or_else(|| Entry::of(pid).map(|e| e.parent.to_string()))
 }
 
+/// A command line as `ps` shows it: a tab or a line end inside a word is its code, so it does not read
+/// as the end of the word.
+#[cfg(target_os = "macos")]
+fn as_ps_shows(line: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(line.len());
+    for c in line.chars() {
+        if c.is_ascii_control() {
+            let _ = write!(out, "\\{:03o}", u32::from(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 pub fn command_line(pid: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
     if let Some(words) = words(pid) {
-        return Some(words.given.join(" "));
+        return Some(as_ps_shows(&words.given.join(" ")));
     }
     ps(pid, &["-ww", "-o", "args="])
         .or_else(|| proc_files::command_line(pid))

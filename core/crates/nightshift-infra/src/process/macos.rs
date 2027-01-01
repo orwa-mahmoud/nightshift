@@ -310,4 +310,23 @@ mod tests {
         assert_eq!(sys::alive(&id), Alive::No);
         std::fs::remove_dir_all(&folder).expect("the folder is removed");
     }
+
+    /// What says which command of a program runs reads its words, and a break inside one ends none.
+    #[test]
+    fn a_word_that_holds_a_tab_or_a_line_end_is_shown_as_ps_shows_it() {
+        let mut child = Command::new("sh")
+            .args(["-c", "read line; :", "a\tb", "c\nd", "é"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .expect("it starts");
+        let pid = child.id().to_string();
+        let shown = sys::command_line(&pid).expect("it is told");
+        let mut ps = Command::new("ps");
+        ps.args(["-ww", "-o", "args=", "-p", &pid])
+            .env("LC_ALL", "C.UTF-8");
+        let out = ps.output().expect("ps runs");
+        child.kill().expect("it ends");
+        child.wait().expect("it is collected");
+        assert_eq!(shown, String::from_utf8_lossy(&out.stdout).trim_end());
+    }
 }
