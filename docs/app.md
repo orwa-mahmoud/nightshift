@@ -267,7 +267,8 @@ on a [worktree an archived shift left](agents.md#what-archiving-leaves), which n
 lost before it goes, and the Archive's **Delete logs** for logs. **Clear it** removes only what a
 build or an install makes again; evidence, reports and results in the same folders stay, and it names them.
 Nothing in a worktree is cleared while its shift is at work or a program is in it.
-Nothing is removed without the click. On **Projects**, a project over a limit shows a small badge with the
+The build output of a finished shift also goes by itself, [a day after the last build](agents.md#worktrees-leave-by-themselves);
+everything else these buttons remove waits for the click. On **Projects**, a project over a limit shows a small badge with the
 total and words for the colour; under both limits it shows nothing. The limits are
 [`disk.warnAt` and `disk.alertAt`](knobs.md#how-much-room-the-nightshift-folder-takes).
 

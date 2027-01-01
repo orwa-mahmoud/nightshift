@@ -6,6 +6,7 @@ mod clock;
 mod computer;
 mod disk_use;
 mod environment;
+mod file_identity;
 mod files;
 mod keychain;
 mod lock;

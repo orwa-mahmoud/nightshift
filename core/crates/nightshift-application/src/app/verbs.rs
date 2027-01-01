@@ -104,17 +104,19 @@ fn launch(
     }
     let verb = args.first().map_or("", String::as_str);
     let limit = time_for(verb);
-    let done = crate::system::process::run_bounded_on(cmd, Some(input), limit, OUTPUT_LIMIT)
-        .map_err(|e| {
-            eprintln!(
-                "ns ui: ns {verb} could not start in {}: {e}",
-                project.display()
-            );
-            VerbError::Refused {
-                code: None,
-                stderr: e.to_string(),
-            }
-        })?;
+    let done = crate::system::process::run_bounded_on(cmd, Some(input), limit, OUTPUT_LIMIT);
+    // The system tells of what it changed only later, and the same request may read it now.
+    crate::told_changes::all_changed();
+    let done = done.map_err(|e| {
+        eprintln!(
+            "ns ui: ns {verb} could not start in {}: {e}",
+            project.display()
+        );
+        VerbError::Refused {
+            code: None,
+            stderr: e.to_string(),
+        }
+    })?;
     if done.timed_out {
         eprintln!(
             "ns ui: ns {verb} ran past {}s in {}",

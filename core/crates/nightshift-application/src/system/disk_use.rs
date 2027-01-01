@@ -29,6 +29,14 @@ pub fn walk(folders: &[PathBuf], mut each: impl FnMut(&Path, u64)) -> io::Result
     ports().disk.walk(folders, &mut each)
 }
 
+/// [`walk`], with whether anything else holds each of them too.
+///
+/// # Errors
+/// A file or a folder cannot be read; the message names it.
+pub fn walk_held(folders: &[PathBuf], mut each: impl FnMut(&Path, u64, &Held)) -> io::Result<()> {
+    ports().disk.walk_held(folders, &mut each)
+}
+
 /// The room of the file, folder or link at `path` itself, and whether anything else holds it too.
 ///
 /// # Errors
@@ -47,13 +55,8 @@ pub fn freed_by(path: &Path) -> Freed {
             removal.take((), held(path)?);
             return Ok(removal);
         }
-        let mut failed = Ok(());
-        walk(&[path.to_path_buf()], |path, _| match held(path) {
-            Ok(held) => removal.take((), held),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => failed = Err(e),
-        })?;
-        failed.map(|()| removal)
+        walk_held(&[path.to_path_buf()], |_, _, held| removal.take((), *held))?;
+        Ok(removal)
     };
     known(path, "gives back", removal().map(Removal::total))
 }

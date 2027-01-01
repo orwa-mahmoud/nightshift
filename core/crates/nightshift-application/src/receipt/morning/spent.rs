@@ -164,8 +164,37 @@ impl Page<'_> {
             sec.push(format!("| {} | {v} |", dim_label(dim)));
         }
         sec.push(String::new());
-        let word = if segs == 1 { "segment" } else { "segments" };
-        let first = host.split(' ').next().unwrap_or("");
-        sec.push(format!("{host} {MIDDOT} {segs} {word}. {}", overlap(first)));
+        sec.push(ran_on(&host, segs));
+    }
+}
+
+/// The line that names the hosts and models a shift ran on. A host whose model no reading names
+/// stands by its own name.
+fn ran_on(hosts: &str, segs: usize) -> String {
+    let word = if segs == 1 { "segment" } else { "segments" };
+    let first = hosts.split(' ').next().unwrap_or("");
+    let named: Vec<&str> = hosts.split(';').map(str::trim).collect();
+    format!(
+        "{} {MIDDOT} {segs} {word}. {}",
+        named.join("; "),
+        overlap(first)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{overlap, ran_on};
+
+    #[test]
+    fn a_host_without_a_model_leaves_no_gap_in_the_line() {
+        let claude = overlap("claude");
+        assert_eq!(
+            ran_on("claude ; claude opus", 2),
+            format!("claude; claude opus · 2 segments. {claude}")
+        );
+        assert_eq!(
+            ran_on("claude ", 1),
+            format!("claude · 1 segment. {claude}")
+        );
     }
 }

@@ -14,7 +14,7 @@ import { TermsCard } from "./contract/TermsCard";
 import { TERMS } from "./contract/TermsDialog";
 import { ShiftTeam } from "./contract/ShiftTeam";
 import { ComputerUsePanel } from "./ComputerUsePanel";
-import { ITEM_TABS, type OpensItem } from "./item-records";
+import { CHANGES_SECTION, ITEM_TABS, type OpensItem } from "./item-records";
 import { ItemCards } from "./ItemCards";
 import { ShiftMoments } from "./ShiftMoments";
 import { ShiftFindings } from "./shift-findings";
@@ -65,6 +65,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
   const [listView, showListView] = useListView();
   const lists = { layout: listView, onLayout: showListView };
   const openFindings = useCallback((id: string) => { onOpenItem(id, ITEM_TABS.findings); }, [onOpenItem]);
+  const openChanges = useCallback((id: string) => { onOpenItem(id, ITEM_TABS.plan, CHANGES_SECTION); }, [onOpenItem]);
   const fullView = (label: string, open: () => void) => (
     <PageAction label={`${tCommon("record.full")}: ${label}`} icon={<IconArrowsMaximize size={16} />} onClick={open} />
   );
@@ -79,7 +80,7 @@ export const ShiftSectionView = ({ section, projectId, shift, night, timeline, c
         <Stack gap="md">
           <EvidenceImage src={receiptImageUrl(projectId, shift.id, TIMELINE_IMAGE)} label={t("tabs.timeline")} version={shift.state === SHIFT_STATES.armed ? now : undefined} optional />
           <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
-            <ShiftMoments projectId={projectId} shift={shift} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={onOpenDecision} />
+            <ShiftMoments projectId={projectId} shift={shift} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={onOpenDecision} onOpenChanges={openChanges} />
           </QueryState>
         </Stack>
       )}

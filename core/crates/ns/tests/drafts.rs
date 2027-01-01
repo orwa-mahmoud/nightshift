@@ -76,6 +76,7 @@ impl Place {
             .arg("--project")
             .arg(self.root.join("project"))
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
+            .env_remove("CLAUDE_PROJECT_DIR")
             .env_remove("NIGHTSHIFT_SHIFT")
             .env("HOME", &self.root)
             .env("USERPROFILE", &self.root)

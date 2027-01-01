@@ -1,6 +1,5 @@
-//! The events stream the open screens listen on: a server-sent event for each change. The
-//! person's project records are watched by looking at them a few times a second, so the stream
-//! needs no notification service from the system.
+//! The events stream the open screens listen on: a server-sent event for each change. The system's
+//! file notifications tell of them, and [`OwnLook`] of what they leave out of a shift at work.
 
 use nightshift_application::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,11 +12,13 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tiny_http::Request;
 
+use crate::own_look::OwnLook;
 use crate::Shared;
 use nightshift_application::app::contract::value;
-use nightshift_application::app::records::record_folders;
+use nightshift_application::app::records::{beside_records, record_folders};
 use nightshift_application::app::{projects, settings, shifts, timeline};
 use nightshift_application::project::workspace::records_folder;
+use nightshift_application::told_changes;
 
 /// How long the watcher gathers changes before it tells the screens, so one burst is one event.
 const CHANGE_BATCH: Duration = Duration::from_millis(150);
@@ -62,6 +63,11 @@ impl Hub {
         };
         self.all().push((id, tx));
         (id, rx)
+    }
+
+    /// Whether a screen listens.
+    fn is_heard(&self) -> bool {
+        !self.all().is_empty()
     }
 
     fn unlisten(&self, id: u64) {
@@ -354,6 +360,14 @@ fn folders(w: &Watched) -> BTreeSet<PathBuf> {
     all
 }
 
+/// The folders in the projects' records that hold none.
+fn left_out(w: &Watched) -> BTreeSet<PathBuf> {
+    w.ready
+        .iter()
+        .flat_map(|(p, state)| beside_records(state, Path::new(&p.path)))
+        .collect()
+}
+
 /// Watches every folder of `list`, and returns them. A folder made inside a new one before that one
 /// was watched is told by nobody, so they are looked at again until nothing more has come.
 fn watch(
@@ -361,8 +375,11 @@ fn watch(
     list: &Watched,
 ) -> BTreeSet<PathBuf> {
     let mut watching = folders(list);
+    let left_out = left_out(list);
     loop {
-        watcher.set(&watching);
+        watcher.set(&watching, &left_out);
+        // What changed before a folder was watched, nobody told.
+        told_changes::all_changed();
         let now = folders(list);
         if now == watching {
             return watching;
@@ -371,9 +388,19 @@ fn watch(
     }
 }
 
-/// Wait for a change, then gather every change in the next batch window.
-fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
-    let first = rx.recv().ok()?;
+/// Every change of the next batch window once one came, or none when none came `within` that time;
+/// `None` once the notifications ended. Each is handed to `heard` as it comes.
+fn batch(
+    rx: &Receiver<PathBuf>,
+    within: Duration,
+    heard: impl Fn(&Path),
+) -> Option<BTreeSet<PathBuf>> {
+    let first = match rx.recv_timeout(within) {
+        Ok(first) => first,
+        Err(RecvTimeoutError::Timeout) => return Some(BTreeSet::new()),
+        Err(RecvTimeoutError::Disconnected) => return None,
+    };
+    heard(&first);
     let mut paths = BTreeSet::from([first]);
     let until = nightshift_application::system::clock::instant() + CHANGE_BATCH;
     while let Some(left) =
@@ -381,12 +408,30 @@ fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
     {
         match rx.recv_timeout(left) {
             Ok(p) => {
+                heard(&p);
                 paths.insert(p);
             }
             Err(_) => break,
         }
     }
     Some(paths)
+}
+
+/// The folders of the shifts at work in every ready project, as the system spells them.
+fn at_work(list: &Watched) -> BTreeSet<PathBuf> {
+    list.ready
+        .iter()
+        .flat_map(|(p, _)| {
+            shifts::folders_at_work(Path::new(&p.path)).unwrap_or_else(|e| {
+                eprintln!(
+                    "ns ui: the shifts at work in {} were not found: {e:?}",
+                    p.path
+                );
+                Vec::new()
+            })
+        })
+        .map(|folder| real(&folder))
+        .collect()
 }
 
 /// Whether a change at `rel`, inside the records folder, changes nothing a screen shows.
@@ -464,6 +509,7 @@ pub fn watch_projects(shared: Arc<Shared>) {
     std::thread::spawn(move || {
         if let Some(following) = Following::start() {
             let missed = watched.send(()).is_err();
+            told_changes::listen();
             following.follow(&shared, missed);
         }
     });
@@ -472,12 +518,31 @@ pub fn watch_projects(shared: Arc<Shared>) {
     }
 }
 
-/// The changed paths with their folders' links resolved, as the watched folders are.
-fn real_paths(paths: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
-    paths
-        .iter()
-        .map(|p| real(p.parent().unwrap_or(p)).join(p.file_name().unwrap_or_default()))
-        .collect()
+/// Tells those who keep what they read of the records which of them changed: by the path the system
+/// names, and by the one the project list leads to.
+fn tell_readers(list: &Watched, changed: &[PathBuf]) {
+    for path in changed {
+        told_changes::changed(path);
+        // The person's own folders hold no records.
+        let mut is_known = [&list.list_folder, &list.app, &list.person]
+            .into_iter()
+            .flatten()
+            .any(|own| path.starts_with(own));
+        for (p, state) in &list.ready {
+            if let Ok(below) = path.strip_prefix(state) {
+                told_changes::changed(&records_folder(Path::new(&p.path)).join(below));
+                is_known = true;
+            }
+        }
+        if !is_known {
+            told_changes::all_changed();
+        }
+    }
+}
+
+/// A changed path with its folder's links resolved, as the watched folders are.
+fn real_path(path: &Path) -> PathBuf {
+    real(path.parent().unwrap_or(path)).join(path.file_name().unwrap_or_default())
 }
 
 /// The watch on the project list and each ready project's records.
@@ -572,8 +637,23 @@ impl Following {
         }
     }
 
-    /// Sends what each change brings until the notifications end. With `missed`, a screen may have
-    /// read the records before their folders were watched, and reads everything again first.
+    /// What the screens know as the following begins. With `missed`, one may have read the records
+    /// before their folders were watched, and reads everything again.
+    fn begun(shared: &Shared, list: &Watched, missed: bool) -> Sent {
+        let mut sent = Sent::default();
+        for (p, state) in &list.ready {
+            remember_project(p, state, &mut sent);
+        }
+        if missed {
+            projects_changed(shared, list, &mut sent);
+            for (p, _) in &list.ready {
+                all_records_changed(shared, p);
+            }
+        }
+        sent
+    }
+
+    /// Sends what each change brings until the notifications end; `missed` as [`Self::begun`] takes it.
     fn follow(self, shared: &Shared, missed: bool) {
         let Self {
             mut watcher,
@@ -583,18 +663,19 @@ impl Following {
             folders: mut watching,
         } = self;
         let schedules = schedules_folder();
-        let mut sent = Sent::default();
-        for (p, state) in &list.ready {
-            remember_project(p, state, &mut sent);
-        }
-        if missed {
-            projects_changed(shared, &list, &mut sent);
-            for (p, _) in &list.ready {
-                all_records_changed(shared, p);
+        let mut sent = Self::begun(shared, &list, missed);
+        let mut own = OwnLook::new();
+        while let Some(paths) = batch(&changes, own.wait(), |path| {
+            tell_readers(&list, &[real_path(path)]);
+        }) {
+            let mut changed: Vec<PathBuf> = paths.iter().map(|path| real_path(path)).collect();
+            own.told(&changed);
+            let found = own.changed(shared.events.is_heard(), || at_work(&list));
+            tell_readers(&list, &found);
+            changed.extend(found);
+            if changed.is_empty() {
+                continue;
             }
-        }
-        while let Some(paths) = batch(&changes) {
-            let changed = real_paths(&paths);
             if Self::moves_projects(&list, list_file.as_deref(), &changed)
                 && read_projects(&mut list)
             {

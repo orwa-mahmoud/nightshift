@@ -15,6 +15,7 @@ pub trait FolderWatch: Send + Sync {
 
 /// A watch that runs until it is dropped.
 pub trait Watching: Send {
-    /// Watch exactly these folders, each without the folders inside it.
-    fn set(&mut self, folders: &BTreeSet<PathBuf>);
+    /// Watch exactly `folders`, each without the folders inside it. Where the system reports whole
+    /// trees, it is asked for nothing of what is in a folder of `left_out`, there already or not.
+    fn set(&mut self, folders: &BTreeSet<PathBuf>, left_out: &BTreeSet<PathBuf>);
 }

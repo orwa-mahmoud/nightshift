@@ -235,6 +235,7 @@ impl Computer {
         std::env::set_var("NS_HOSTS_PROBE_SECONDS", "5");
         for name in [
             "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
             "NIGHTSHIFT_PLUGIN_ROOT",
             "CLAUDE_CONFIG_DIR",
             "CLAUDE_CODE_PLUGIN_CACHE_DIR",
@@ -6680,11 +6681,13 @@ fn the_overview_of_every_project_lists_the_processes_once() {
     let page = nightshift_application::app::overview::every_project().expect("the list reads");
     assert_eq!(page["running"].as_array().unwrap().len(), 3, "{page:#}");
     let listings = std::fs::read_to_string(&asked)
-        .unwrap()
+        .unwrap_or_default()
         .lines()
         .filter(|line| line.starts_with("-ax -o pid= -o uid="))
         .count();
-    assert_eq!(listings, 1);
+    // macOS says it without a program being started.
+    let needed = usize::from(cfg!(not(target_os = "macos")));
+    assert_eq!(listings, needed);
 }
 
 /// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a

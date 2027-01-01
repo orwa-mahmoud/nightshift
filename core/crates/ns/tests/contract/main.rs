@@ -67,6 +67,7 @@ mod hooks;
 mod hosts;
 mod inbox;
 mod integrate;
+mod leftovers;
 mod link_workspace;
 mod loop_guard;
 mod messages;

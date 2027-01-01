@@ -16,6 +16,7 @@ mod answer;
 mod events;
 pub mod guard;
 mod instance;
+mod own_look;
 mod routes;
 mod sign_in;
 mod start_command;
@@ -40,6 +41,7 @@ use nightshift_application::project::site::Site;
 use nightshift_application::project::state_dir;
 use nightshift_application::project::workspace::{self, WorkspaceError};
 use nightshift_application::record::migrate;
+use nightshift_application::told_changes;
 use nightshift_domain::fits::{titled, PLAN};
 use nightshift_domain::state_kind::StateKind;
 use tiny_http::{Request, Server};
@@ -502,6 +504,7 @@ fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
     if routes::is_upload(method, url, &content_type) {
         let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
         let answer = routes::upload(shared, url, &content_type, length, request.as_reader());
+        told_changes::all_changed();
         return answer::send(request, &answer);
     }
     let image = nightshift_application::app::settings::is_image_type(&content_type);
@@ -531,6 +534,10 @@ fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
         body: &body,
     };
     let mut answer = routes::route(shared, &call);
+    // It may have had another program change the records.
+    if method != "GET" {
+        told_changes::all_changed();
+    }
     if method == "GET" && sign_in::is_loaded(path_of(url)) {
         answer = answer.with_header("content-security-policy", INERT);
     }
@@ -563,6 +570,9 @@ fn signed_in(shared: &Shared, body: &[u8]) -> Answer {
     }
 }
 
+/// How often an app that stays open clears what is left behind.
+const LEFTOVERS_EVERY: std::time::Duration = std::time::Duration::from_hours(24);
+
 /// The app's conversations, planning councils, proposal boards, characters and delegations.
 struct Conversations {
     chat: Arc<Chat>,
@@ -587,6 +597,12 @@ fn conversations(
     std::thread::spawn(|| {
         for folder in nightshift_application::installed::old_versions::clear() {
             eprintln!("ns ui: cleared {}, which nothing uses", folder.display());
+        }
+        loop {
+            for line in nightshift_application::leftovers::clear() {
+                eprintln!("ns ui: {line}");
+            }
+            nightshift_application::system::clock::sleep(LEFTOVERS_EVERY);
         }
     });
     let chat = Chat::new(

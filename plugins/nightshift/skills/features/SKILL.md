@@ -153,8 +153,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **contract-on-the-shift-page** — A shift's page shows its contract and its gates, with how often each changed. While
   the shift runs or is paused, both are changed there one section at a time, and who works it in its Settings.
   → app: the shift's page; in a conversation `shift.read-contract`, `shift.set-section`, `shift.set-gates`
-- **contract-history** — Every change to a shift's contract and gates is kept with who made it, when, and the text
-  before and after, and filed with the shift. → the shift's `runtime/contract-history.jsonl`
+- **change-history** — Every change to a shift's contract, gates and items is kept with its author, time and old and
+  new text. → app: the shift's page, an item's Changes; `runtime/contract-history.jsonl`
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
   chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
   commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.
@@ -260,9 +260,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   is typed. → skill archive, docs archive.md, app: Archive, `ns tick --help`, `ns delete-shift --help`
 - **history** — Condenses old shifts into a summary and pages by subject that keep every decision and rejected option
   in force, by rules the owner can change. → skill organize-history, `ns history-rules --help`, app: History
-- **free-space** — Shows what the Nightshift folder takes and removes, after a yes, build output, logs, old records or
-  worktrees whose work is merged. → skill history-cleanup, skill clean, `ns retain-history --help`,
-  `ns release-worktrees --help`, app: a project's Health
+- **free-space** — Shows what takes room and, after a yes, removes build output, logs, old records or merged
+  worktrees. Old build output of finished shifts goes by itself. → skill history-cleanup, skill clean,
+  `ns retain-history --help`, `ns release-worktrees --help`, app: a project's Health
 - **find-old-work** — Searches every decision of the project, opens the conversation behind a record, and brings back a short
   excerpt of a shift's earlier session. → `ns conversation --help`, `ns recall --help`, app: Decisions
 

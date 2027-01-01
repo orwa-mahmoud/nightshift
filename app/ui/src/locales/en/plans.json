@@ -1150,7 +1150,7 @@
         },
         "autoRemoveMergedWorktrees": {
           "name": "Remove merged folders",
-          "hint": "Deletes a Builder's whole folder once its work is merged and checked, and the shift's own folder when it is archived. The branches stay."
+          "hint": "Deletes a Builder's whole folder once its work is merged and checked, and the shift's own folder when it is archived. The branches stay. The build output of a finished shift goes a day after the last build."
         },
         "recordComputerUse": {
           "name": "Record use of the computer",

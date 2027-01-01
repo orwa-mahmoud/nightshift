@@ -117,7 +117,7 @@ export const ShiftPage = () => {
   }, [shiftId, onOpenDecision]);
   const current = shift.data;
   const openReceipt = useCallback((id: string) => { if (current !== undefined) openRecord(openedByReceipt(current, id)); }, [current, openRecord]);
-  const openItem = useCallback<OpensItem>((id, tab) => { openRecord({ kind: OPEN_KINDS.item, id, tab }); }, [openRecord]);
+  const openItem = useCallback<OpensItem>((id, tab, section) => { openRecord({ kind: OPEN_KINDS.item, id, tab, section }); }, [openRecord]);
   const setLog = useCallback((log: LogRecord | null) => { setOpened({ shiftId, record: null, log }); }, [shiftId]);
   // The review list opened last; null until one is.
   const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingKind | null } | null>(null);

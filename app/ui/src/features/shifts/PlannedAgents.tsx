@@ -1,5 +1,5 @@
 import { AGREEMENTS, type Assignment, REVIEW_CHOICES, type ReviewersSaid } from "@contracts/plans";
-import type { ShiftDetail, ShiftItem } from "@contracts/shifts";
+import { AGENT_ROLES, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { HostMark } from "@shared/agents/HostMark";
@@ -10,7 +10,11 @@ import { useLimitWords } from "@shared/records/use-limit-words";
 import { withKeys } from "@shared/ui/keys";
 import { IconUser } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { coordinatorModels } from "./shift-insights";
+import type { Cast } from "./floor/cast";
+import { coordinatorAt, coordinatorOf } from "./item-facts";
+
+/** The model a record names; null when it names only the agent. */
+const modelOf = (model: string | undefined): string | null => (model === undefined || model === "" ? null : model);
 
 /** One agent of a role: the sign of its host, and its name. */
 interface Planned {
@@ -27,7 +31,7 @@ export interface PlannedRole {
 }
 
 /** Who a shift's list plans to work on an item, by role: the item's own lines first, then the shift's for every item. */
-export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: ShiftItem): readonly PlannedRole[] => {
+export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: ShiftItem, cast: Cast): readonly PlannedRole[] => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const nameOf = useAssignmentName(projectId);
@@ -41,12 +45,15 @@ export const usePlannedRoles = (projectId: string, shift: ShiftDetail, item: Shi
   /** The item's own line, else the shift's, which says so. */
   const said = <T,>(mine: T | null, shifts: T | null): { readonly line: T | null; readonly note?: string } => (mine !== null || shifts === null ? { line: mine } : { line: shifts, note: forAll });
 
-  /** Who builds when no line names a Builder: any of the shift's, else the Coordinator. */
+  /** Who builds when no line names a Builder: the Coordinator when it did, else any of the shift's, else the Coordinator. */
   const unnamed = (): Omit<PlannedRole, "label"> => {
+    const isHandedOut = shift.agents.some((one) => one.itemId === item.id && one.role === AGENT_ROLES.builder);
+    const worked = isHandedOut ? [] : coordinatorAt(cast, item.id);
+    if (worked.length > 0) return { agents: worked.map(({ host, connection, model }) => agent(seatFrom({ host, connection, model: modelOf(model), effort: null }))), note: tPlans("agents.coordinatorBuilds") };
     if (builders !== null && builders.atOnce > 0) return { agents: builders.seats.map(({ seat }) => agent(seat)), note: tPlans("agents.oneOfTheBuilders") };
-    const [ran] = coordinatorModels(shift);
-    const main = planned.coordinator ?? (ran === undefined ? undefined : seatFrom({ ...ran, effort: null }));
-    return { agents: main === undefined ? [] : [agent(main)], note: tPlans("agents.coordinatorBuilds") };
+    const ran = coordinatorOf(shift, cast);
+    const main = planned.coordinator ?? (ran?.host === undefined ? null : seatFrom({ host: ran.host, connection: ran.connection ?? null, model: modelOf(ran.model), effort: null }));
+    return { agents: main === null ? [] : [agent(main)], note: tPlans("agents.coordinatorBuilds") };
   };
   const builder = said(own.builder, roles.builder);
   const building = builder.line === null ? unnamed() : { agents: [agent(builder.line)], note: builder.note };

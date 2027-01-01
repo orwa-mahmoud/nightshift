@@ -2,7 +2,7 @@
 //! the parked decisions and the snags.
 
 use nightshift_domain::morning_read::{
-    collapse_repeats, log_lines, order_review, parked, review, snags, LogLines, Owner, Parked,
+    collapse_repeats, log_lines, not_fixed, order_review, parked, review, LogLines, Owner, Parked,
     Signaled,
 };
 use nightshift_domain::punch::{item_id_for, ItemState};
@@ -274,18 +274,19 @@ impl Page<'_> {
     }
 
     pub(super) fn snags_section(&self) -> Section {
+        let log = self.site.path("snag-log")?;
+        let page = crate::receipt::receipts::dir(self.site);
         some(
-            snags(
-                &self
-                    .site
-                    .path("snag-log")
-                    .map_or_default(|log| crate::record::snags::shown(&log)),
-                &self.day,
-            )
-            .into_iter()
-            .filter(|(f, _)| !f.is_empty())
-            .map(|(f, d)| format!("- {f} {DASH} {d}"))
-            .collect(),
+            crate::record::snags::listed("", &log)
+                .iter()
+                .filter_map(|one| {
+                    let filed = crate::record::snags::is_own_file(&one.file);
+                    let (title, stands) = not_fixed(&one.finding, filed, &self.day)?;
+                    let line = format!("- {title} {DASH} {stands}");
+                    let from = one.file.parent().unwrap_or(&log);
+                    Some(crate::record::trail::moved(self.site, &line, from, &page))
+                })
+                .collect(),
         )
     }
 }

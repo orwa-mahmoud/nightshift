@@ -5,13 +5,15 @@ use crate::system::fs::OnDisk as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::checkout::git::GIT_FOLDER;
 use crate::filing::filed_shift::{self as in_archive, RECORD_EXTENSION};
 use crate::project::site::Site;
 use crate::project::workspace::{records_folder, records_name};
 use crate::record::record_files;
 use crate::shift::punch_file;
+use crate::verbs::start_preflight::worktree_root;
 use nightshift_domain::layout::{
-    LayoutTable, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, STATE_FOLDER,
+    LayoutTable, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, STATE_FOLDER, WORKTREES_FOLDER,
 };
 use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
 
@@ -301,9 +303,14 @@ fn is_shift_of_a_group(table: &LayoutTable, dir: &Path) -> Result<bool, RecordEr
 /// # Errors
 /// A folder cannot be listed, or the layout keeps no archive.
 pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, RecordError> {
+    static READ: Kept<PathBuf, Vec<Filed>> = Kept::new();
     let root = archive_root(table, project)?;
+    READ.or_read_if_told(root.clone(), &root, || filed_shifts_in(table, &root))
+}
+
+fn filed_shifts_in(table: &LayoutTable, root: &Path) -> Result<Vec<Filed>, RecordError> {
     let mut out = Vec::new();
-    for archive in folder_names(&root)? {
+    for archive in folder_names(root)? {
         let mut names = folder_names(&root.join(&archive).join(LAYOUT_3_SHIFTS_FOLDER))?;
         for name in folder_names(&root.join(&archive))? {
             if !names.contains(&name)
@@ -315,7 +322,7 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
         names.retain(|n| *n != archive);
         names.push(archive.clone());
         for name in names {
-            if let Some(dir) = filed_in(table, &root, &archive, &name)? {
+            if let Some(dir) = filed_in(table, root, &archive, &name)? {
                 out.push(Filed {
                     archive: archive.clone(),
                     name,
@@ -769,6 +776,27 @@ pub fn record_folders(root: &Path, project: Option<&Path>) -> BTreeSet<PathBuf> 
         found.extend(current.into_iter().filter(|d| d.holds_folder()));
     }
     found
+}
+
+/// The folders in the records folder `root` of `project` that hold no record and may change far more
+/// often than the records do: the worktrees with the code and builds in them, and Git's own. They
+/// need not be there yet.
+#[must_use]
+pub fn beside_records(root: &Path, project: &Path) -> BTreeSet<PathBuf> {
+    let chosen = Site::open(project, None)
+        .inspect_err(|e| {
+            eprintln!(
+                "ns ui: the worktrees of {} were not found: {e}",
+                project.display()
+            );
+        })
+        .ok()
+        .map(|site| crate::system::fs::resolved_or_same(&worktree_root(&site)));
+    [root.join(WORKTREES_FOLDER), root.join(GIT_FOLDER)]
+        .into_iter()
+        .chain(chosen)
+        .filter(|folder| folder != root && folder.starts_with(root))
+        .collect()
 }
 
 #[cfg(test)]

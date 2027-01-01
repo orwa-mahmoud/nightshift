@@ -16,7 +16,9 @@ use crate::filing::filed_shift;
 use crate::host::host_adapter;
 use crate::project::site::Site;
 use crate::record::decisions::{store_imported, StoreError};
-use crate::record::decisions_table::{paths, rows, rows_of, sources, Page, Rows, Source, Table};
+use crate::record::decisions_table::{
+    paths, rows_of, sources, sources_held, Page, Rows, Source, Table,
+};
 use crate::record::revise::{revise, Revised, ATTEMPTS};
 use crate::record::shared_text::kept;
 use crate::rules::labels::{Labels, PRIORITIES};
@@ -370,8 +372,8 @@ pub fn build(site: &Site) -> Result<(), String> {
 }
 
 /// Every decision of the project, live and filed, as its index lists them. `None` when the archive
-/// root is refused.
-fn project_rows(site: &Site) -> Option<Rows> {
+/// root is refused. `held` gives the text of a record the caller has read already.
+fn project_rows(site: &Site, held: impl Fn(&str) -> Option<String>) -> Option<Rows> {
     let ns = site.state().root();
     let root = archive::root(site)?;
     let root_rel = root
@@ -387,19 +389,19 @@ fn project_rows(site: &Site) -> Option<Rows> {
     let under: Vec<&str> = under.iter().map(String::as_str).collect();
     let found = paths(ns, &under);
     let priorities = Labels::of(Some(site), PRIORITIES);
-    Some(rows(
-        ns,
-        &found,
+    Some(rows_of(
+        &sources_held(ns, &found, held),
         Page::Project,
         Table::Decisions,
         &priorities,
     ))
 }
 
-/// The files of the open decisions in the order the project's index lists them.
+/// The files of the open decisions in the order the project's index lists them. `held` gives the text
+/// of a record the caller has read already.
 #[must_use]
-pub fn open_in_order(site: &Site) -> Vec<String> {
-    project_rows(site).map_or_default(|rows| rows.open)
+pub fn open_in_order(site: &Site, held: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    project_rows(site, held).map_or_default(|rows| rows.open)
 }
 
 /// The shift's parking-lot page, then the project's index of every decision, live and filed.
@@ -428,7 +430,7 @@ pub fn index_page(site: &Site) -> Result<(), String> {
     let Some(index) = index_file(site) else {
         return Ok(());
     };
-    let all = project_rows(site).ok_or_else(|| archive::root_outside(site))?;
+    let all = project_rows(site, |_| None).ok_or_else(|| archive::root_outside(site))?;
     if all.lines.is_empty() {
         return Ok(());
     }

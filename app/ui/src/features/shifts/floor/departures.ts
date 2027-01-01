@@ -5,6 +5,7 @@ import { NAMESPACES } from "@core/constants";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { type Cast, castOf, type Figure } from "./cast";
+import { ownModelOf } from "../shift-insights";
 import { floorAt } from "./replay";
 import { type Departure, stageAt } from "./stage";
 
@@ -36,7 +37,7 @@ export const useDepartureWords = (): ((departure: Departure, cast: Cast, number:
 /** Everyone who left an item of a shift before it was done, as its records stand now. */
 export const departuresOf = (shift: Pick<ShiftDetail, "items" | "models">, timeline: Night): { readonly cast: Cast; readonly departures: readonly Departure[] } => {
   // Who left is told by agent, so no character is needed.
-  const cast = castOf(timeline.events, timeline.seats.map((seat) => ({ ...seat, character: null })), shift.models[0]);
+  const cast = castOf(timeline.events, timeline.seats.map((seat) => ({ ...seat, character: null })), ownModelOf(shift));
   const at = Number.MAX_SAFE_INTEGER;
   // A line about an item needs no number to tell an agent from another of its model.
   return { cast: { ...cast, figures: cast.figures.map((figure) => ({ ...figure, twin: null })) }, departures: stageAt(floorAt(shift.items, timeline.events, at, timeline.after), cast, at).departures };

@@ -6,6 +6,7 @@
 use std::any::Any;
 use std::path::Path;
 
+use crate::open_files::{in_use, patiently};
 use nightshift_domain::person::Actor;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::ports::record_index::{Query, RecordIndex, RecordIndexes, Sort, Stamp};
@@ -43,14 +44,35 @@ fn remove(file: &Path) -> Result<(), String> {
 /// # Errors
 /// The lock beside the index cannot be made or taken, with its path.
 fn hold(file: &Path) -> Result<std::fs::File, String> {
-    let path = file.with_extension("lock");
+    let path = lock_of(file);
     let failed = |e: std::io::Error| format!("holding {} failed: {e}", path.display());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(failed)?;
     }
-    let lock = std::fs::File::create(&path).map_err(failed)?;
-    lock.lock().map_err(failed)?;
-    Ok(lock)
+    let mut options = std::fs::File::options();
+    options.create(true).write(true).truncate(false);
+    loop {
+        let lock = patiently(|| options.open(&path)).map_err(failed)?;
+        lock.lock().map_err(failed)?;
+        // Whoever held it before may have taken the index away with its lock, which then keeps
+        // nobody out, also when another has made a new one since.
+        let mine = crate::file_identity::of(&lock).map_err(failed)?;
+        match std::fs::File::open(&path) {
+            Ok(there) => {
+                if crate::file_identity::of(&there).map_err(failed)?.which == mine.which {
+                    return Ok(lock);
+                }
+            }
+            // Windows refuses a file that was taken away until the last who has it open lets go.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || in_use(&e) => {}
+            Err(e) => return Err(failed(e)),
+        }
+    }
+}
+
+/// The file whoever uses the index at `file` holds.
+fn lock_of(file: &Path) -> std::path::PathBuf {
+    file.with_extension("lock")
 }
 
 fn failed(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
@@ -91,27 +113,29 @@ fn put(tx: &Transaction<'_>, path: &str, d: &Decision) -> rusqlite::Result<()> {
 
 impl Index {
     /// Open the index at `file`, creating its tables; one written by another version of them is
-    /// emptied, to be filled again from the records.
+    /// emptied, to be filled again from the records. One of this version is only opened: nothing
+    /// is written to it.
     ///
     /// # Errors
     /// The file cannot be opened or written, with the path.
     fn open(file: &Path) -> Result<Self, String> {
-        let conn = crate::sqlite::open(file)?;
+        let conn = crate::sqlite::open_alone(file)?;
         let found: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(failed("read its version"))?;
-        if found != SCHEMA {
-            conn.execute_batch(
-                "DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS decisions;
-                 DROP TABLE IF EXISTS decisions_fts;",
-            )
-            .map_err(failed("drop its old tables"))?;
+        if found == SCHEMA {
+            return Ok(Self { conn });
         }
         conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS files (
+            "DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS decisions;
+             DROP TABLE IF EXISTS decisions_fts;",
+        )
+        .map_err(failed("drop its old tables"))?;
+        conn.execute_batch(
+            "CREATE TABLE files (
                 path TEXT PRIMARY KEY, modified_ns INTEGER NOT NULL, size INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS decisions (
+            CREATE TABLE decisions (
                 path TEXT NOT NULL, id TEXT NOT NULL,
                 title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
                 state TEXT NOT NULL, run TEXT NOT NULL, item TEXT NOT NULL, by TEXT NOT NULL,
@@ -124,7 +148,7 @@ impl Index {
                 recorded_by TEXT NOT NULL, for_person TEXT NOT NULL, confirmed_by TEXT NOT NULL,
                 PRIMARY KEY (path, id)
             );
-            CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts
+            CREATE VIRTUAL TABLE decisions_fts
                 USING fts5(path UNINDEXED, id UNINDEXED, title, text);",
         )
         .map_err(failed("create its tables"))?;
@@ -222,6 +246,16 @@ impl RecordIndexes for SqliteIndexes {
 
     fn remove(&self, file: &Path) -> Result<(), String> {
         remove(file)
+    }
+
+    fn forget(&self, file: &Path) -> Result<(), String> {
+        let held = hold(file)?;
+        remove(file)?;
+        let lock = lock_of(file);
+        std::fs::remove_file(&lock)
+            .map_err(|e| format!("removing {} failed: {e}", lock.display()))?;
+        drop(held);
+        Ok(())
     }
 
     fn hold(&self, file: &Path) -> Result<Box<dyn Any>, String> {
@@ -621,6 +655,54 @@ mod tests {
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
 
+    /// The app reads an index many times for each time a record changes.
+    #[test]
+    fn an_index_that_is_only_read_is_not_written() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-still", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("index.db");
+        let (index, files) = filled(&dir);
+        drop(index);
+        drop(hold(&file).expect("it is held"));
+        let stand = || {
+            let mut all: Vec<_> = std::fs::read_dir(&dir)
+                .expect("the folder is read")
+                .map(|e| {
+                    let e = e.expect("an entry");
+                    let meta = e.metadata().expect("its facts");
+                    (
+                        e.file_name(),
+                        meta.len(),
+                        meta.modified().expect("its time"),
+                    )
+                })
+                .collect();
+            all.sort();
+            all
+        };
+        let before = stand();
+        let held = hold(&file).expect("it is held again");
+        let mut again = Index::open(&file).expect("it opens again");
+        let stamps: Vec<Stamp> = files
+            .iter()
+            .map(|(p, t)| Stamp {
+                path: p.clone(),
+                modified_ns: 1,
+                size: i64::try_from(t.len()).unwrap(),
+            })
+            .collect();
+        let read = again
+            .refresh(&stamps, &mut |_| panic!("nothing changed"))
+            .expect("it is in step");
+        assert_eq!(read, 0);
+        assert_eq!(ids(&again, &Query::default()), ["a", "bb", "ccc"]);
+        assert_eq!(stand(), before, "also while it is open");
+        drop(again);
+        drop(held);
+        assert_eq!(stand(), before);
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
     #[test]
     fn a_changed_file_is_read_again_and_a_removed_one_leaves() {
         let dir = std::env::temp_dir().join(format!("ns-index-{}-change", std::process::id()));
@@ -680,5 +762,32 @@ mod tests {
         );
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn one_at_a_time_holds_an_index_that_is_taken_away_again_and_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let dir = std::env::temp_dir().join(format!("ns-index-held-{}", std::process::id()));
+        let file = dir.join("one.db");
+        let (holders, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..200 {
+                        let held = hold(&file).expect("it is held");
+                        most.fetch_max(
+                            holders.fetch_add(1, Ordering::SeqCst) + 1,
+                            Ordering::SeqCst,
+                        );
+                        std::thread::yield_now();
+                        holders.fetch_sub(1, Ordering::SeqCst);
+                        drop(held);
+                        SqliteIndexes.forget(&file).expect("it is taken away");
+                    }
+                });
+            }
+        });
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+        assert_eq!(most.into_inner(), 1);
     }
 }

@@ -8,31 +8,45 @@
 )]
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use nightshift_application::app::find::{among, Destination, Project, Sources};
 use nightshift_application::system::clock::{self, Precision};
 use nightshift_domain::calendar::{civil_from_days, days_from_civil};
 use nightshift_domain::find::Kind;
 
-/// A folder of its own, removed afterwards.
-struct Folder(PathBuf);
+/// Whoever has the process's environment, which every test of this file reads.
+static ENVIRONMENT: Mutex<()> = Mutex::new(());
+
+/// A folder of its own, which the person's data folder is in too, removed afterwards.
+struct Folder {
+    root: PathBuf,
+    _environment: MutexGuard<'static, ()>,
+}
 
 impl Folder {
     fn new(name: &str) -> Self {
+        let held = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
         nightshift_application::connect(nightshift_infra::adapters());
         let root = std::env::temp_dir().join(format!("ns-find-{name}-{}", std::process::id()));
         if root.exists() {
             std::fs::remove_dir_all(&root).expect("an earlier folder is removed");
         }
         std::fs::create_dir_all(&root).expect("the folder is made");
-        Self(root)
+        for name in ["XDG_DATA_HOME", "LOCALAPPDATA"] {
+            std::env::set_var(name, root.join("data"));
+        }
+        Self {
+            root,
+            _environment: held,
+        }
     }
 }
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        if let Err(e) = std::fs::remove_dir_all(&self.0) {
-            eprintln!("{} was not removed: {e}", self.0.display());
+        if let Err(e) = std::fs::remove_dir_all(&self.root) {
+            eprintln!("{} was not removed: {e}", self.root.display());
         }
     }
 }
@@ -82,7 +96,7 @@ fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, pas
 }
 
 fn plant(folder: &Folder) -> Sources {
-    let project = folder.0.join("plant");
+    let project = folder.root.join("plant");
     write(&project.join(".nightshift/state-version"), "5\n");
     run(
         &project,

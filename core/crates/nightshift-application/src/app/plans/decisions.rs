@@ -2,7 +2,7 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::filing::filed_shift;
 use crate::project::site::Site;
@@ -22,6 +22,7 @@ use crate::app::records::{
 };
 use crate::app::verbs;
 use crate::app::verbs::VerbError;
+use crate::kept::Kept;
 
 /// The folders a walk for decisions and receipts does not enter: other checkouts, a shift's own
 /// process files, its agents' folders and the receipts repository.
@@ -51,35 +52,50 @@ pub(in crate::app) const DECISIONS_DIR: &str = "inbox/decisions";
 /// The folder name that holds a shift's receipts.
 const RECEIPTS_DIR: &str = "receipts";
 
-/// Every decision file and receipt under the records folder, as `(relative path, is decision)`.
+/// Finds the Markdown files in the folder `rel` of the records folder `root` and below it, relative to
+/// `root`.
 fn walk(root: &Path, rel: &str, found: &mut Vec<String>) -> Result<(), PlansError> {
-    let dir = if rel.is_empty() {
-        root.to_path_buf()
-    } else {
-        root.join(rel)
-    };
+    let dir = root.join(rel);
     for sub in folder_names(&dir)?
         .into_iter()
         .filter(|n| !SKIPPED.contains(&n.as_str()))
     {
-        walk(
-            root,
-            &if rel.is_empty() {
-                sub.clone()
-            } else {
-                format!("{rel}/{sub}")
-            },
-            found,
-        )?;
+        walk(root, &format!("{rel}/{sub}"), found)?;
     }
-    for name in crate::app::records::file_names(&dir, |n| has_extension(n, "md"))? {
-        found.push(if rel.is_empty() {
-            name
-        } else {
-            format!("{rel}/{name}")
-        });
+    for name in markdown_in(&dir)? {
+        found.push(format!("{rel}/{name}"));
     }
     Ok(())
+}
+
+/// The Markdown files below the records folder `root`, relative to it, without those [`walk`] skips.
+/// What was filed, in `archive`, seldom changes.
+fn listed(root: &Path, archive: &str) -> Result<Vec<String>, PlansError> {
+    static FILED: Kept<PathBuf, Vec<String>> = Kept::new();
+    let mut found = Vec::new();
+    for sub in folder_names(root)? {
+        if SKIPPED.contains(&sub.as_str()) {
+            continue;
+        }
+        let read = || {
+            let mut below = Vec::new();
+            walk(root, &sub, &mut below).map(|()| below)
+        };
+        found.extend(if sub == archive {
+            let dir = root.join(&sub);
+            FILED.or_read_if_told(dir.clone(), &dir, read)?
+        } else {
+            read()?
+        });
+    }
+    found.extend(markdown_in(root)?);
+    Ok(found)
+}
+
+fn markdown_in(dir: &Path) -> Result<Vec<String>, PlansError> {
+    Ok(crate::app::records::file_names(dir, |n| {
+        has_extension(n, "md")
+    })?)
 }
 
 /// Each decision linked to its shift's records, live or filed: the receipt they keep for its item,
@@ -180,8 +196,7 @@ impl Places {
     fn of(project: &Path) -> Result<Self, PlansError> {
         let site = site(project)?;
         let archive = archive_folder(site.table(), project)?;
-        let mut paths = Vec::new();
-        walk(site.state().root(), "", &mut paths)?;
+        let paths = listed(site.state().root(), &archive)?;
         let (mut decisions, mut receipts) = (Vec::new(), Vec::new());
         for path in paths {
             let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));

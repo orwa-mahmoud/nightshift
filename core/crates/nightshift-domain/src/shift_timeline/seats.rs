@@ -1,11 +1,13 @@
 //! Who worked a shift, each agent on the agent CLI and model its records name.
 
-use super::sources::{lines, session_item, session_lines, session_role};
+use super::sources::{lines, session_item, session_lines, session_role, TakenUp};
 use super::stamps::stamp;
 use super::{Index, Records};
 use crate::agent_line::AgentLine;
+use crate::receipts_index::only_closes;
+use crate::session_spend::Spend;
 use crate::shift_cast::{CharacterName, Named};
-use crate::shift_records::{agent_dir_parts, items, AgentRole};
+use crate::shift_records::{agent_dir_parts, items, AgentRole, ShiftItem};
 use crate::{leaving, session_spend};
 
 /// A stretch of work at one item: who held it, on which agent and model, and for how long.
@@ -107,30 +109,61 @@ fn coordinators(text: Option<&str>) -> Vec<(i64, Option<CharacterName>)> {
         .collect()
 }
 
+/// The stretch of one session, once for each model that worked in it.
+fn spent_seats(spend: &Spend, item: &ShiftItem) -> Vec<Seat> {
+    let whole = |at: Option<u64>| at.and_then(|n| i64::try_from(n).ok());
+    let Some(from) = whole(spend.started_at) else {
+        return Vec::new();
+    };
+    let seat = |(host, model)| Seat {
+        from,
+        to: whole(spend.ended_at),
+        item_id: item.id.clone(),
+        role: session_role(spend, item),
+        host,
+        connection: spend.connection.clone(),
+        model,
+        subagent: false,
+        character: None,
+    };
+    spend.worked().into_iter().map(seat).collect()
+}
+
 /// The stretches the sessions of one receipt or ledger record.
 fn session_seats(name: &str, text: &str, receipt: bool, idx: &Index) -> Vec<Seat> {
     let Some(item) = session_item(name, idx) else {
         return Vec::new();
     };
-    let whole = |at: Option<u64>| at.and_then(|n| i64::try_from(n).ok());
-    session_lines(text, receipt)
+    let spends: Vec<Spend> = session_lines(text, receipt)
         .into_iter()
         .filter_map(session_spend::parse)
-        .filter_map(|spend| {
-            let (host, model) = spend.agent()?;
-            Some(Seat {
-                from: whole(spend.started_at)?,
-                to: whole(spend.ended_at),
-                item_id: item.id.clone(),
-                role: session_role(&spend, item),
-                host,
-                connection: spend.connection,
-                model,
-                subagent: false,
-                character: None,
-            })
-        })
+        .collect();
+    let by_agent = spends.iter().any(|s| session_role(s, item).is_some());
+    let only_closed = |spend: &Spend| {
+        let seconds = spend.working_seconds.and_then(|n| i64::try_from(n).ok());
+        by_agent
+            && session_role(spend, item).is_none()
+            && only_closes(&spend.outcome, seconds.unwrap_or(0))
+    };
+    spends
+        .iter()
+        .filter(|spend| !only_closed(spend))
+        .flat_map(|spend| spent_seats(spend, item))
         .collect()
+}
+
+/// The stretch the Coordinator works now at the item it has in hand, which has no end yet.
+fn working_seats(records: &Records, idx: &Index) -> Vec<Seat> {
+    let label = lines(records.in_hand.as_deref()).next().unwrap_or_default();
+    let item = idx
+        .labelled(label)
+        .filter(|item| TakenUp::of(records, idx).holds(item));
+    let spend = records.working.as_deref().and_then(session_spend::parse);
+    let (Some(item), Some(mut spend)) = (item, spend) else {
+        return Vec::new();
+    };
+    spend.ended_at = None;
+    spent_seats(&spend, item)
 }
 
 impl Seat {
@@ -195,13 +228,14 @@ fn add_logged(seats: &mut Vec<Seat>, logged: Seat) {
     }
 }
 
-/// One worker on one agent: the nearest stretch that names its model speaks for one that does not.
+/// A stretch that names no model is the model's that the nearest stretch of the same part of the same
+/// item names, on the same agent. What another item was worked with says nothing of this one.
 fn name_models(seats: &mut [Seat]) {
     let named: Vec<Seat> = seats.iter().filter(|s| !s.unnamed()).cloned().collect();
     for s in seats.iter_mut().filter(|s| s.unnamed()) {
         s.model = named
             .iter()
-            .filter(|n| n.host == s.host && n.role == s.role)
+            .filter(|n| n.host == s.host && n.same_part(s))
             .min_by_key(|n| (n.from - s.from).abs())
             .map_or_default(|n| n.model.clone());
     }
@@ -223,6 +257,7 @@ pub fn seats(records: &Records) -> Vec<Seat> {
             }
         }
     }
+    seats.extend(working_seats(records, &idx));
     for launched in records
         .workers
         .iter()

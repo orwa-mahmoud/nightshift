@@ -1,7 +1,7 @@
 import type { ComputerUse } from "@contracts/computer-use";
 import { COMPUTER_USE_PATH } from "@contracts/computer-use";
 import type { PlanAgentsResponse } from "@contracts/plans";
-import type { ArchiveRequest, DeleteShiftRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDeletePreview, ShiftDetail, ShiftDiffResponse, ShiftEdit, ShiftItemToPlan, StopRequest, WaitingChangeAnswer, ShiftContract } from "@contracts/shifts";
+import type { ArchiveRequest, DeleteShiftRequest, ExtendRequest, ResumeRequest, RuleChangeRequest, ShiftActionReceipt, ShiftDeletePreview, ShiftDetail, ShiftDiffResponse, ShiftEdit, ShiftItemToPlan, StopRequest, WaitingChangeAnswer, ItemChanges, ShiftContract } from "@contracts/shifts";
 import { SHIFT_PATHS } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { type Night, nightOf } from "./night";
@@ -109,6 +109,10 @@ export const readShiftContract = (projectId: string, shiftId: string, signal?: A
 
 export const useShiftContract = (projectId: string, shiftId: string, enabled: boolean) =>
   useQuery({ queryKey: QUERY_KEYS.shiftContract(projectId, shiftId), queryFn: ({ signal }) => readShiftContract(projectId, shiftId, signal), enabled });
+
+/** Every change of one item since its shift began. */
+export const useItemChanges = (projectId: string, shiftId: string, itemId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.itemChanges(projectId, shiftId, itemId), queryFn: ({ signal }) => getJson<ItemChanges>(fillPath(SHIFT_PATHS.itemChanges, { projectId, shiftId, itemId }), signal) });
 
 /** Who each agent the list of a shift names works as. */
 export const useShiftAgents = (projectId: string, shiftId: string) =>

@@ -3,7 +3,7 @@
 //! is reported to the log and left out, so one damaged file never hides the rest.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::at_once;
 use crate::planning::plan_record;
@@ -167,6 +167,45 @@ fn lines_in_hand(project: &Path, name: &str) -> Vec<String> {
     }
 }
 
+/// What the folder of one shift says of the work on it.
+#[derive(Clone)]
+struct Worked {
+    teammate: Option<String>,
+    title: Option<String>,
+    /// Its session lines, every item's.
+    lines: Vec<String>,
+    /// What `lines` and the work beside the items spent.
+    spent: Vec<(Model, Tokens)>,
+}
+
+/// [`Worked`] of the shift in `dir`, read again once something in that folder changed. One with a
+/// record that cannot be read is read each time, and that record is left out.
+fn worked_in(table: &LayoutTable, dir: &Path) -> Worked {
+    fn refs(lines: &[String]) -> Vec<&str> {
+        lines.iter().map(String::as_str).collect()
+    }
+    static READ: crate::kept::Kept<PathBuf, Worked> = crate::kept::Kept::new();
+    let with = |lines: Vec<String>, spent| Worked {
+        teammate: started_by(table, dir),
+        title: punch_title(punch_list(table, dir).as_deref()),
+        lines,
+        spent,
+    };
+    let read = || {
+        let lines = kept_sessions(table, dir)?;
+        let spent = shift_spend::by_model(table, dir, &refs(&lines));
+        spent
+            .map(|spent| with(lines, spent))
+            .map_err(|e| unreadable(dir, &e))
+    };
+    READ.or_read(dir.to_path_buf(), dir, |_| true, read)
+        .unwrap_or_else(|_| {
+            let lines = session_lines(table, dir);
+            let spent = spent(table, dir, &refs(&lines));
+            with(lines, spent)
+        })
+}
+
 fn sessions_of(project: &Summary) -> Vec<Placed> {
     let path = Path::new(&project.path);
     let read = || -> Result<Vec<Placed>, RecordError> {
@@ -187,17 +226,18 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
         // A shift part of which is filed already has the same sessions in both places.
         let mut counted = HashSet::new();
         for (name, id, dir, filed) in dirs {
-            let teammate = started_by(table, &dir);
+            let own = worked_in(table, &dir);
             let at = Place {
                 project_id: project.id.clone(),
                 project_name: project.name.clone(),
                 shift: name,
                 shift_id: id,
-                shift_title: punch_title(punch_list(table, &dir).as_deref()),
+                shift_title: own.title,
                 filed,
-                teammate,
+                teammate: own.teammate,
             };
-            let mut lines = session_lines(table, &dir);
+            let mut lines = own.lines;
+            let kept_lines = lines.len();
             if !filed {
                 lines.extend(lines_in_hand(path, &at.shift));
             }
@@ -207,10 +247,10 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
             counted.extend(lines.iter().map(|line| (at.shift.clone(), line.clone())));
             let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
             let sessions = session_spend::dedupe(&refs);
-            let all = if is_whole {
-                spent(table, &dir, &refs)
-            } else {
-                Vec::new()
+            let all = match is_whole {
+                true if found == kept_lines => own.spent,
+                true => spent(table, &dir, &refs),
+                false => Vec::new(),
             };
             worked.push((at, sessions, all));
         }

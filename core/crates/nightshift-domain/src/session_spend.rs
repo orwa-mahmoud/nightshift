@@ -2,6 +2,7 @@
 //! A receipt carries its lines in its `<!-- session-data` block; an item's session ledger is the
 //! lines alone.
 
+use crate::model_names::shown;
 use crate::session_words::{CONNECTION_FIELD, EARLIER_SHIFT_FIELD, SHIFT_FIELD};
 use crate::shift_records::{agent_name_parts, spent_by_model, Model, Tokens};
 use crate::usage_read::STAND_IN_MODEL;
@@ -101,6 +102,42 @@ impl Spend {
         let last = self.model.as_deref()?.rsplit('+').next()?;
         let (host, model) = last.split_once('/').unwrap_or((last, ""));
         (!host.is_empty()).then(|| (host.to_owned(), model.to_owned()))
+    }
+
+    /// The models that worked in it, each once: of two spellings of one model the later stands, a
+    /// family alone gives way to its version, and a host that names a model beside one it does not
+    /// name has the named one.
+    #[must_use]
+    pub fn worked(&self) -> Vec<Model> {
+        let named: Vec<Model> = match (&self.host, &self.model) {
+            (Some(host), model) => vec![(host.clone(), model.clone().unwrap_or_default())],
+            (None, model) => model
+                .as_deref()
+                .unwrap_or_default()
+                .split('+')
+                .map(|one| one.split_once('/').unwrap_or((one, "")))
+                .filter(|(host, _)| !host.is_empty())
+                .map(|(host, model)| (host.to_owned(), model.to_owned()))
+                .collect(),
+        };
+        let is_unnamed = |model: &str| model.is_empty() || model == UNNAMED;
+        let gives_way = |at: usize, (host, model): &Model| {
+            let name = shown(model);
+            named.iter().enumerate().any(|(other, (on, by))| {
+                if other == at || on != host || is_unnamed(by) {
+                    return false;
+                }
+                let by = shown(by);
+                let is_later_spelling = by == name && other > at;
+                is_unnamed(model) || is_later_spelling || by.starts_with(&format!("{name} "))
+            })
+        };
+        named
+            .iter()
+            .enumerate()
+            .filter(|(at, one)| !gives_way(*at, one))
+            .map(|(_, one)| one.clone())
+            .collect()
     }
 
     /// Whether it was on `host`, and on `model` when one is named.

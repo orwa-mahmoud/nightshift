@@ -6,8 +6,11 @@ import type { ProjectDecision } from "@shared/decisions/answer";
 export const ITEM_TABS = { plan: "plan", receipt: "receipt", evidence: "evidence", review: "review", decisions: "decisions", findings: "findings", ran: "ran", usage: "usage" } as const;
 export type ItemTab = (typeof ITEM_TABS)[keyof typeof ITEM_TABS];
 
-/** Opens an item of the shift at one of its parts. */
-export type OpensItem = (itemId: string, tab: ItemTab) => void;
+/** The section of an item's plan that lists its changes. */
+export const CHANGES_SECTION = "changes";
+
+/** Opens an item of the shift at one of its parts, and its plan at a section when one is named. */
+export type OpensItem = (itemId: string, tab: ItemTab, section?: string) => void;
 
 /** How the words of a finding name items: "item 3", "items 3, 4 and 7". */
 const NAMED_ITEMS = /\bitems?\s((?:[#\d\s,&]|and\b)+)/gi;

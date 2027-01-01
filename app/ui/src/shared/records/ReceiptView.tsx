@@ -194,7 +194,7 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt,
       key: "criteria",
       title: criteria?.heading ?? t("receipt.parts.criteria"),
       icon: partIcon(SECTION_ICONS.criteria),
-      comments: commentsOn(review, criteria?.heading ?? t("receipt.parts.criteria")).length,
+      count: commentsOn(review, criteria?.heading ?? t("receipt.parts.criteria")).length,
       content: (
         <CommentedPart target={target} title={criteria?.heading ?? t("receipt.parts.criteria")} part="criteria" review={review} canWrite={canWrite && criteria !== undefined}>
           <Criteria criteria={answered} notes={criteriaNotes} context={context} />
@@ -221,7 +221,7 @@ export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt,
           key: `${String(index)}-${section.heading}`,
           title: section.heading,
           icon: partIcon(kind === undefined ? IconAlignLeft : SECTION_ICONS[kind]),
-          comments: commentsOn(review, section.heading).length,
+          count: commentsOn(review, section.heading).length,
           content: (
             <CommentedPart target={target} title={section.heading} part={kind ?? "text"} review={review} canWrite={canWrite}>
               {contentOf(kind, section)}

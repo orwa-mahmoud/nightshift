@@ -721,9 +721,10 @@ pub const WORKER_MARKS: [&str; 5] = [
     "NIGHTSHIFT_WORKER_EFFORT",
 ];
 
-/// Leave the marks of the shift a test may be running inside out of `command`, except those the
-/// test set for itself.
+/// Leave the marks of the shift a test may be running inside out of `command`, and what names the
+/// conversation that works it, except those the test set for itself.
 pub fn without_worker_marks(command: &mut Command) {
+    without_conversation_ids(command);
     let own: Vec<std::ffi::OsString> = command.get_envs().map(|(k, _)| k.to_owned()).collect();
     for mark in WORKER_MARKS {
         if !own.iter().any(|k| k == std::ffi::OsStr::new(mark)) {
@@ -732,13 +733,20 @@ pub fn without_worker_marks(command: &mut Command) {
     }
 }
 
-/// What names the conversation a command runs in to the host's own record of it. A test run from
-/// inside a conversation would hand them to every command it starts, which would then read that
-/// conversation's record and not the test's.
-const CONVERSATION_IDS: [&str; 2] = ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"];
+/// What names the conversation a command runs in to the host's own record of it, and the project that
+/// conversation is open in. A test run from inside a conversation would hand them to every command it
+/// starts, which would then read that conversation's record, or work on that project, and not the
+/// test's.
+const CONVERSATION_IDS: [&str; 5] = [
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "CLAUDE_PROJECT_DIR",
+    "CODEX_PROJECT_DIR",
+    "CURSOR_PROJECT_DIR",
+];
 
-/// Leave the ids of the conversation a test may be running inside out of `command`, except those
-/// the test set for itself.
+/// Leave what names the conversation a test may be running inside out of `command`, except what the
+/// test set for itself.
 pub fn without_conversation_ids(command: &mut Command) {
     let own: Vec<std::ffi::OsString> = command.get_envs().map(|(k, _)| k.to_owned()).collect();
     for id in CONVERSATION_IDS {
@@ -785,7 +793,6 @@ fn run_core(command: &mut Command, stdin: Option<&[u8]>) -> crate::recorded::Ran
 pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
     git_identity();
     without_worker_marks(&mut command);
-    without_conversation_ids(&mut command);
     if cfg!(windows) {
         windows_fixture_folders(&mut command);
     }
@@ -793,7 +800,9 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
         arg == std::ffi::OsStr::new("stop-shift") || arg == std::ffi::OsStr::new("reset-shift")
     });
     let project = command.get_current_dir().map(Path::to_path_buf);
-    let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
+    // By itself, or started by another program, such as a sandbox.
+    let core = std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns"));
+    let ran = if command.get_program() == core || command.get_args().any(|arg| arg == core) {
         run_core(&mut command, stdin)
     } else {
         crate::recorded::shell_with_input(&mut command, stdin)

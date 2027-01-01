@@ -4,7 +4,8 @@
 
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::{fmt, io};
 
@@ -256,7 +257,7 @@ pub fn build_cleared(site: &Site, tree: &Place) -> Result<(), String> {
         let (mut bytes, mut build) = (0, 0);
         disk_use::walk(std::slice::from_ref(&tree.path), |path, room| {
             bytes += room;
-            if part_of(path, std::slice::from_ref(tree), &[], &builds) == Part::Build {
+            if part_of(path, tree, &builds) == Part::Build {
                 build += room;
             }
         })
@@ -453,38 +454,39 @@ fn figure(site: &Site) -> Result<Figure, String> {
     let logs = log_places(site).map_err(|e| e.to_string())?;
     let folders = folders_of(site, &trees);
     let mut parts = Parts::default();
-    let mut sizes: BTreeMap<PathBuf, (u64, u64)> = BTreeMap::new();
+    // The bytes of each worktree, and those of its build output.
+    let mut sizes = vec![(0, 0); trees.len()];
     let builds = builds_of(&trees);
     // A piece is `None` for what stays whatever a person removes on the Health page.
     let mut removal: Removal<Option<Piece>> = Removal::default();
-    let mut unread = Ok(());
-    disk_use::walk(&folders, |path, room| {
-        let part = part_of(path, &trees, &logs, &builds);
+    let trees_at = Within::of(trees.iter().map(|tree| tree.path.as_path()));
+    let logs = Within::of(logs.iter().map(PathBuf::as_path));
+    disk_use::walk_held(&folders, |path, room, held| {
+        let at = trees_at.holder(path);
+        let tree = at.map(|at| &trees[at]);
+        let part = match tree {
+            Some(tree) => part_of(path, tree, &builds),
+            None if logs.holder(path).is_some() => Part::Logs,
+            None => Part::Records,
+        };
         match part {
             Part::Worktrees => parts.worktrees += room,
             Part::Build => parts.build += room,
             Part::Logs => parts.logs += room,
             Part::Records => parts.records += room,
         }
-        if let Some(tree) = owner(path, &trees) {
-            let slot = sizes.entry(tree.path.clone()).or_default();
-            slot.0 += room;
-            if part == Part::Build {
-                slot.1 += room;
-            }
+        let is_build = part == Part::Build;
+        if let Some((bytes, build)) = at.map(|at| &mut sizes[at]) {
+            *bytes += room;
+            *build += if is_build { room } else { 0 };
         }
-        let piece = owner(path, &trees).map(|tree| Piece {
+        let piece = tree.map(|tree| Piece {
             path: tree.shown.clone(),
-            build: part == Part::Build,
+            build: is_build,
         });
-        match disk_use::held(path) {
-            Ok(held) => removal.take(piece, held),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => unread = Err(format!("{}: {e}", path.display())),
-        }
+        removal.take(piece, *held);
     })
     .map_err(|e| e.to_string())?;
-    unread?;
     let gives = removal
         .by_parts()
         .into_iter()
@@ -495,14 +497,12 @@ fn figure(site: &Site) -> Result<Figure, String> {
         .collect();
     let trees = trees
         .into_iter()
-        .map(|tree| {
-            let (bytes, build) = sizes.get(&tree.path).copied().unwrap_or((0, 0));
-            Tree {
-                path: tree.shown,
-                bytes,
-                build,
-                shift: tree.shift,
-            }
+        .zip(sizes)
+        .map(|(tree, (bytes, build))| Tree {
+            path: tree.shown,
+            bytes,
+            build,
+            shift: tree.shift,
         })
         .collect();
     Ok(Figure {
@@ -542,30 +542,38 @@ enum Part {
     Records,
 }
 
-fn owner<'a>(path: &Path, trees: &'a [Place]) -> Option<&'a Place> {
-    trees
-        .iter()
-        .filter(|tree| path.starts_with(&tree.path))
-        .max_by_key(|tree| tree.path.as_os_str().len())
+/// Folders and files, asked which of them holds a path. A project has a worktree for each shift and
+/// agent and hundreds of thousands of files, so each file asks once for each folder above it and never
+/// of every worktree.
+struct Within<'a>(HashMap<&'a OsStr, usize>);
+
+impl<'a> Within<'a> {
+    fn of(places: impl Iterator<Item = &'a Path>) -> Self {
+        Self(
+            places
+                .enumerate()
+                .map(|(at, place)| (place.as_os_str(), at))
+                .collect(),
+        )
+    }
+
+    /// The number of the innermost one that is `path` or holds it.
+    fn holder(&self, path: &Path) -> Option<usize> {
+        path.ancestors()
+            .find_map(|folder| self.0.get(folder.as_os_str()).copied())
+    }
 }
 
-fn part_of(
-    path: &Path,
-    trees: &[Place],
-    logs: &[PathBuf],
-    builds: &BTreeMap<PathBuf, Build>,
-) -> Part {
-    if let Some(tree) = owner(path, trees) {
-        let made = builds
-            .get(&tree.path)
-            .zip(path.strip_prefix(&tree.path).ok())
-            .is_some_and(|(build, within)| build.holds(&paths::shown(within)));
-        return if made { Part::Build } else { Part::Worktrees };
-    }
-    if logs.iter().any(|log| path == log || path.starts_with(log)) {
-        Part::Logs
+/// Whether `path`, in the worktree `tree`, is build output.
+fn part_of(path: &Path, tree: &Place, builds: &BTreeMap<PathBuf, Build>) -> Part {
+    let is_made = builds
+        .get(&tree.path)
+        .zip(path.strip_prefix(&tree.path).ok())
+        .is_some_and(|(build, within)| build.holds(&paths::shown(within)));
+    if is_made {
+        Part::Build
     } else {
-        Part::Records
+        Part::Worktrees
     }
 }
 

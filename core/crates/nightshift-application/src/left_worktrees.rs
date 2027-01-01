@@ -2,12 +2,14 @@
 //! other one stays, and taking one away when the owner chooses it.
 
 use crate::system::fs::OnDisk as _;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::at_once;
 use crate::checkout::checkouts;
 use crate::checkout::project_disk;
-use crate::checkout::project_worktrees;
+use crate::checkout::project_worktrees::{self, Place};
 use crate::checkout::worktree_aside;
 use crate::checkout::worktree_build::Cleared;
 use crate::checkout::worktree_choice;
@@ -67,8 +69,7 @@ fn left_behind(
 /// The records of the worktrees that follow the shift's own rules: its own, once it is done, and
 /// every one of a filed shift.
 fn settled_records(shift: &Shift) -> Vec<(PathBuf, Of<'static>)> {
-    let done = shift.archive.is_some() || shift.standing() == ShiftState::Ended;
-    if !done {
+    if !is_over(shift) {
         return Vec::new();
     }
     let runtime = |dir: &Path| dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
@@ -398,6 +399,64 @@ pub fn is_named(shift: &Shift, folder: &str) -> bool {
             .archive
             .as_deref()
             .map_or(shift.live_name == folder, |filed| filed == folder)
+}
+
+/// How long nothing was built in a worktree whose shift is over before its build output goes by
+/// itself: whoever reviews the shift still builds and runs it there.
+const BUILT_LATELY: Duration = Duration::from_hours(24);
+
+/// Whether `shift` is over, so that nobody goes on in its worktrees.
+fn is_over(shift: &Shift) -> bool {
+    shift.archive.is_some() || shift.standing() == ShiftState::Ended
+}
+
+/// The worktrees whose build output may go by itself: every shift that worked in one is over, and the
+/// owner lets worktrees go by themselves. One no shift is known for may be anybody's, so it stays.
+fn done_with(project: &Path, site: &Site) -> Result<BTreeMap<PathBuf, Place>, String> {
+    let shifts = coordinators(project)?;
+    let mut over = BTreeSet::new();
+    for shift in shifts.iter().filter(|shift| is_over(shift)) {
+        if cleanup::enabled(&site_of(project, shift)?)? {
+            over.insert(shift.archive.as_ref().unwrap_or(&shift.live_name));
+        }
+    }
+    let mut out: BTreeMap<PathBuf, Place> = BTreeMap::new();
+    let mut stay = BTreeSet::new();
+    let places = project_worktrees::of_shifts(site)
+        .map_err(|e| format!("the worktrees of {} cannot be read: {e}", project.display()))?;
+    for place in places.into_iter().filter(|p| p.path.holds_folder()) {
+        if over.contains(&place.shift) {
+            out.insert(place.path.clone(), place);
+        } else {
+            stay.insert(place.path);
+        }
+    }
+    out.retain(|path, _| !stay.contains(path));
+    Ok(out)
+}
+
+/// Clear the build output of every worktree of `project` whose shifts are over and where nothing was
+/// built for a day: what each clear did, by the worktree. One that cannot be cleared is told and left.
+///
+/// # Errors
+/// The project's shifts, its worktrees or the owner's setting cannot be read.
+pub fn clear_old_builds(project: &Path) -> Result<Vec<(PathBuf, Cleared)>, String> {
+    let site = Site::open(project, None)
+        .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?;
+    let mut out = Vec::new();
+    for (path, place) in done_with(project, &site)? {
+        let cleared = match worktree_release::has_old_build(&place.record, BUILT_LATELY) {
+            Ok(false) => continue,
+            Ok(true) => clear_build(project, &place.shown),
+            Err(why) => Err(why),
+        };
+        match cleared {
+            Ok(Ok(done)) => out.push((path, done)),
+            Ok(Err(why)) => eprintln!("ns: the build output in {} stays: {why}", path.display()),
+            Err(why) => eprintln!("ns: the build output in {} stays: {why}", path.display()),
+        }
+    }
+    Ok(out)
 }
 
 /// Clear the build output of the worktree at `path`, which the owner chose: what a build or an

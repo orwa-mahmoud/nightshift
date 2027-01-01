@@ -8,7 +8,7 @@
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use nightshift_domain::loop_guard::fingerprint;
 use nightshift_domain::worktree_keep::{kept_branch, Keep, Pending, Place};
@@ -277,6 +277,28 @@ pub fn may_go(workspace: &Path, record: &Path, of: Of, occupants: &Occupants) ->
     of.is_kept(co, &branch)?;
     looked_through(of, record, co, &now)?;
     occupants.vacant(&now)
+}
+
+/// Whether the worktree `record` names has build output, and nothing in it was written for `rest`.
+///
+/// # Errors
+/// Git cannot answer, or a folder cannot be looked through.
+pub fn has_old_build(record: &Path, rest: Duration) -> Result<bool, String> {
+    let path = field(record, "path").ok_or("its record names no folder")?;
+    let now = place(record, Path::new(&path));
+    let folders = worktree_contents::tools_folders(&now, &known(record))?;
+    let mut lately = false;
+    for folder in &folders {
+        fs::walk(&now.join(folder), |_, facts| {
+            // A time that is not known, or still to come, says nothing of how long ago it was.
+            lately |= facts
+                .modified
+                .and_then(|at| crate::system::clock::age(at).ok())
+                .is_none_or(|age| age < rest);
+        })
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(!folders.is_empty() && !lately)
 }
 
 /// Clear the build output of the worktree `record` names, when it belongs to `workspace` and nothing

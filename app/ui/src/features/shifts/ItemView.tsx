@@ -1,7 +1,7 @@
-import { CRITERION_ANSWERS, ITEM_SECTIONS, type ItemSection, type ItemSectionPart, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
+import { CRITERION_ANSWERS, ITEM_SECTIONS, type ItemSectionPart, type ShiftDetail, type ShiftItem } from "@contracts/shifts";
 import type { Night } from "./night";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Group, Paper, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Group, Paper, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { editableOf } from "@shared/items/draft";
 import { ItemEditor } from "@shared/items/ItemEditor";
@@ -13,8 +13,8 @@ import { answeredCriteria, criteriaSection, receiptParts } from "@shared/records
 import { CriteriaList } from "@shared/records/ReceiptSections";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import { partIcon, type RecordSectionEntry, RecordSections } from "@shared/records/RecordSections";
-import { IconAdjustments, IconAlignLeft, IconChecks, IconGitCommit, IconListDetails, IconPaperclip, IconTarget, IconUsers, IconUsersGroup, type TablerIcon } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
+import { IconAdjustments, IconAlignLeft, IconChecks, IconGitCommit, IconHistory, IconListDetails, IconPaperclip, IconTarget, IconUsers, IconUsersGroup, type TablerIcon } from "@tabler/icons-react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useItemFacts } from "./item-facts";
 import { canChangeList, isToDo, shiftList } from "./item-changes";
@@ -22,6 +22,9 @@ import { HelperLine } from "./HelperLine";
 import { helpersIn } from "./night";
 import { ItemMark } from "./ItemMark";
 import { ItemMenu } from "./ItemMenu";
+import { CHANGES_SECTION } from "./item-records";
+import { ItemChangesList, useItemPartTitle } from "./ItemChangesList";
+import changesClasses from "./item-changes-list.module.css";
 import { ItemStanding } from "./ItemStanding";
 import { laterKind } from "./LaterRibbon";
 import { movedItems } from "./moved-work";
@@ -34,6 +37,8 @@ interface Props {
   readonly shift: ShiftDetail;
   readonly item: ShiftItem;
   readonly timeline: Night | undefined;
+  /** The section it opens at; undefined for the first. */
+  readonly opensAt?: string | undefined;
 }
 
 /** The icon each section has in the list. */
@@ -47,21 +52,23 @@ const SECTION_ICONS: Readonly<Record<ItemSectionPart, TablerIcon>> = {
 };
 
 /** How the item stands, when it was worked, for how long and with how many tokens. */
-const Standing = ({ projectId, shift, item, timeline, onEdit }: Props & Readonly<{ onEdit: () => void }>) => {
+const Standing = ({ projectId, shift, item, night, onEdit, onChanges }: Pick<Props, "projectId" | "shift" | "item"> & Readonly<{ night: ReturnType<typeof useShiftNight>; onEdit: () => void; /** Opens what changed in it; undefined when nothing did, or it cannot be shown now. */ onChanges: (() => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
-  const { pace, cast, work } = useShiftNight(shift, timeline);
-  const { working, started, startedAt, endedAt, time, tokens } = useItemFacts({ shift, work, pace, cast })(item);
+  const { pace, cast, work } = night;
+  const { working, started, startedAt, endedAt, time, tokens, who } = useItemFacts({ shift, work, pace, cast })(item);
   const changedBy = useChangedBy();
   const changed = item.modified !== undefined && item.modified !== item.created;
   const later = laterKind(item);
-  const facts = [
+  const lastChange = [format.dateTime(item.modified ?? ""), ...(item.modifiedBy === undefined ? [] : [changedBy(item.modifiedBy)])].join(" · ");
+  const facts: readonly { readonly label: string; readonly said: ReactNode }[] = [
+    { label: t("listColumns.who"), said: who },
     { label: t("listColumns.started"), said: startedAt === undefined ? "" : format.dateTime(startedAt) },
     { label: t("listColumns.ended"), said: endedAt === undefined ? "" : format.dateTime(endedAt) },
     { label: t("listColumns.time"), said: time },
     { label: t("listColumns.usage"), said: tokens === undefined ? "" : t("receiptCard.usage", { tokens: format.compact(tokens) }) },
     ...(item.created === undefined ? [] : [{ label: t("later.created"), said: format.dateTime(item.created) }]),
-    ...(changed ? [{ label: t("later.modified"), said: [format.dateTime(item.modified ?? ""), ...(item.modifiedBy === undefined ? [] : [changedBy(item.modifiedBy)])].join(" · ") }] : []),
+    ...(changed ? [{ label: t("later.modified"), said: onChanges === undefined ? lastChange : <Anchor component="button" type="button" size="sm" ta="start" onClick={onChanges}>{lastChange}</Anchor> }] : []),
   ].filter(({ said }) => said !== "");
   return (
     <Paper withBorder radius="md" p="md" component="section" aria-label={t("itemWindow.label")}>
@@ -73,7 +80,8 @@ const Standing = ({ projectId, shift, item, timeline, onEdit }: Props & Readonly
         {facts.map(({ label, said }) => <Fact key={label} label={label}>{said}</Fact>)}
       </Group>
       <Group gap="xs" wrap="nowrap" style={{ flex: "none" }}>
-        {later !== null && <Badge variant="light" color={later === "added" ? "teal" : "grape"}>{t(`later.${later}`)}</Badge>}
+        {later === "added" && <Badge variant="light" color="teal">{t("later.added")}</Badge>}
+        {later === "changed" && (onChanges === undefined ? <Badge variant="light" color="grape">{t("later.changed")}</Badge> : <Badge component="button" type="button" variant="light" color="grape" className={changesClasses.opens} onClick={onChanges}>{t("later.changed")}</Badge>)}
         <ItemMenu projectId={projectId} shift={shift} item={item} work={work} onEdit={onEdit} />
       </Group>
       </Group>
@@ -104,18 +112,17 @@ const DoneWhen = ({ projectId, shift, item }: Pick<Props, "projectId" | "shift" 
 };
 
 /** One item of a shift as it was planned: how it stands, then one section at a time, those its template adds included. */
-export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
+export const ItemView = ({ projectId, shift, item, timeline, opensAt }: Props) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const { t: tPlans } = useTranslation(NAMESPACES.plans);
+  const titleOf = useItemPartTitle();
   const links = useMemo(() => recordLinks(projectId, shift.punchList ?? null), [projectId, shift.punchList]);
-  const roles = usePlannedRoles(projectId, shift, item);
+  const night = useShiftNight(shift, timeline);
+  const roles = usePlannedRoles(projectId, shift, item, night.cast);
   const helpers = useMemo(() => helpersIn(timeline?.events ?? []).filter(({ itemId }) => itemId === item.id), [timeline, item.id]);
   const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState<string | null>(opensAt ?? null);
+  const changes = item.changes ?? 0;
   const editable = editableOf(item);
-  const titleOf = ({ part, name }: ItemSection): string => {
-    if (part === ITEM_SECTIONS.own) return name ?? "";
-    return part === ITEM_SECTIONS.setup ? t("itemView.setup") : tPlans(`edit.${part}`);
-  };
   const written = (item.sections ?? []).map((section) => {
     const title = titleOf(section);
     return {
@@ -132,16 +139,21 @@ export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
       ),
     };
   });
+  const rest = written.filter(({ part }) => part !== ITEM_SECTIONS.what);
+  const afterCommit = rest.findIndex(({ part }) => part === ITEM_SECTIONS.commit) + 1 || rest.length;
   const sections: readonly RecordSectionEntry[] = [
     ...written.filter(({ part }) => part === ITEM_SECTIONS.what),
     ...(item.criteria.length === 0 ? [] : [{ key: "done", title: t("itemView.done"), icon: partIcon(IconTarget), content: <DoneWhen projectId={projectId} shift={shift} item={item} /> }]),
     ...(roles.length === 0 ? [] : [{ key: "who", title: t("itemView.who"), icon: partIcon(IconUsers), content: <RecordPart title={t("itemView.who")} part="who"><PlannedRoles roles={roles} /></RecordPart> }]),
     ...(helpers.length === 0 ? [] : [{ key: "helpers", title: t("helper.title"), icon: partIcon(IconUsersGroup), content: <RecordPart title={t("helper.title")} part="helpers"><Stack gap="md">{helpers.map((helper) => <HelperLine key={helper.id} helper={helper} itemNumber={item.number} onItem />)}</Stack></RecordPart> }]),
-    ...written.filter(({ part }) => part !== ITEM_SECTIONS.what),
+    ...rest.slice(0, afterCommit),
+    ...(changes === 0 ? [] : [{ key: CHANGES_SECTION, title: t("itemChanges.title"), icon: partIcon(IconHistory), count: changes, content: <RecordPart title={t("itemChanges.title")} part={CHANGES_SECTION}><ItemChangesList projectId={projectId} shiftId={shift.id} itemId={item.id} /></RecordPart> }]),
+    ...rest.slice(afterCommit),
   ];
-  const standing = <Standing projectId={projectId} shift={shift} item={item} timeline={timeline} onEdit={() => { setEditing(true); }} />;
+  const isEditing = editing && editable !== null && canChangeList(shift) && isToDo(item);
+  const standing = <Standing projectId={projectId} shift={shift} item={item} night={night} onEdit={() => { setEditing(true); }} onChanges={changes === 0 || isEditing ? undefined : () => { setPicked(CHANGES_SECTION); }} />;
   const titleOnly = written.length === 0 && item.criteria.length === 0 && <Text size="sm" c="dimmed">{t("itemView.titleOnly")}</Text>;
-  if (editing && editable !== null && canChangeList(shift) && isToDo(item)) {
+  if (isEditing) {
     return (
       <Stack gap="md" data-testid="item-view">
         {standing}
@@ -153,7 +165,7 @@ export const ItemView = ({ projectId, shift, item, timeline }: Props) => {
   }
   return (
     <div data-testid="item-view">
-      {sections.length === 0 ? <Stack gap="md">{standing}{titleOnly}</Stack> : <RecordSections label={t("itemView.list")} sections={sections} above={standing} below={titleOnly} />}
+      {sections.length === 0 ? <Stack gap="md">{standing}{titleOnly}</Stack> : <RecordSections label={t("itemView.list")} sections={sections} above={standing} below={titleOnly} from={{ picked, onPick: setPicked }} />}
     </div>
   );
 };

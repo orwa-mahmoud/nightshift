@@ -237,11 +237,14 @@ const NO_TOKENS: TokenCount = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0
 
 const modelKey = (model: ShiftModel): string => `${placeOf(model)}/${model.model}`;
 
-/** The models the Coordinator itself worked on: the shift's own, without those only its agents used. */
-export const coordinatorModels = (shift: ShiftDetail): readonly ShiftModel[] => {
-  const agentModels = new Set(shift.agents.flatMap((agent) => agent.models.map(modelKey)));
-  const ownModels = shift.models.filter((model) => !agentModels.has(modelKey(model)));
-  return ownModels.length === 0 ? shift.models : ownModels;
+/**
+ * What the Coordinator of a shift ran on, for where no stretch of its work is on record: its model
+ * when the shift names one alone, and only its agent when it changed model. Undefined when nothing tells.
+ */
+export const ownModelOf = ({ models }: Pick<ShiftSummary, "models">): ShiftModel | undefined => {
+  const [first] = models;
+  if (first === undefined || models.length === 1) return first;
+  return models.every(({ host }) => host === first.host) ? { host: first.host, connection: null, model: "" } : undefined;
 };
 
 const addTokens = (left: TokenCount, right: TokenCount): TokenCount => ({

@@ -70,6 +70,32 @@ fn shell_kill() -> Command {
     cmd
 }
 
+extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+}
+
+/// What `kill -0` says, without starting it.
+#[allow(unsafe_code)]
+fn asked(pid: i32) -> std::io::Result<()> {
+    // SAFETY: it reads nothing of this program, and signal 0 is sent to nobody.
+    match unsafe { kill(pid, 0) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+/// What macOS itself says of `pid`; `None` on Linux, and for another user's process.
+#[cfg(target_os = "macos")]
+fn told(pid: &str) -> Option<super::macos::Process> {
+    super::macos::process(pid.parse().ok()?)
+}
+
+/// The words the process `pid` was started with, as macOS has them.
+#[cfg(target_os = "macos")]
+fn words(pid: &str) -> Option<super::macos::Words> {
+    super::macos::words(pid.parse().ok()?)
+}
+
 /// The state of a process as one letter, with what else `ps` adds to it.
 fn state(pid: &str) -> Option<String> {
     ps(pid, &["-o", "stat="])
@@ -77,24 +103,30 @@ fn state(pid: &str) -> Option<String> {
         .or_else(|| Entry::of(pid).map(|e| e.state))
 }
 
+/// Whether the process ended and waits to be collected.
+fn is_left(pid: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    if let Some(process) = told(pid) {
+        return process.ended;
+    }
+    state(pid).is_some_and(|s| s.starts_with('Z'))
+}
+
 pub fn alive(pid: &str) -> Alive {
-    let asks = ["-0", pid];
-    let asked = answered(Command::new("kill"), &asks).or_else(|_| answered(shell_kill(), &asks));
-    let Ok(out) = asked else {
+    let Ok(id) = pid.parse() else {
         return Alive::Unknown;
     };
-    if out.status.success() {
+    match asked(id) {
         // A process that ended keeps its id until its parent collects it; it runs nothing.
-        let ended = state(pid).is_some_and(|s| s.starts_with('Z'));
-        return if ended { Alive::No } else { Alive::Yes };
-    }
-    let err = String::from_utf8_lossy(&out.stderr).to_lowercase();
-    if err.contains("no such process") {
-        Alive::No
-    } else {
-        Alive::Unknown
+        Ok(()) if is_left(pid) => Alive::No,
+        Ok(()) => Alive::Yes,
+        Err(e) if e.raw_os_error() == Some(NO_SUCH_PROCESS) => Alive::No,
+        Err(_) => Alive::Unknown,
     }
 }
+
+/// The system's number for a process that is not there.
+const NO_SUCH_PROCESS: i32 = 3;
 
 /// The id Linux gives the time since the computer last started; `None` on another system.
 static BOOT: LazyLock<Option<String>> = LazyLock::new(|| {
@@ -115,9 +147,20 @@ pub fn start_time(pid: &str) -> String {
     since_boot(pid).unwrap_or_else(|| start_by_the_clock(pid))
 }
 
+/// A start as `ps` writes it.
+#[cfg(target_os = "macos")]
+fn as_ps_writes(started: i64) -> String {
+    chrono::DateTime::from_timestamp(started, 0)
+        .map_or_default(|at| at.format("%a %b %e %H:%M:%S %Y").to_string())
+}
+
 /// `ps` writes the time in the language and the time zone of whoever asks, so both are fixed:
 /// the same process reads the same from a terminal, a scheduler and the app.
 fn start_by_the_clock(pid: &str) -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(process) = told(pid) {
+        return as_ps_writes(process.started);
+    }
     let mut cmd = Command::new("ps");
     cmd.args(["-o", "lstart=", "-p", pid])
         .env("LC_ALL", "C")
@@ -126,8 +169,25 @@ fn start_by_the_clock(pid: &str) -> String {
 }
 
 /// Every process, as [`alive`] and [`start_time`] tell each: one that ended and was not
-/// collected runs nothing, and another user's may not be asked about.
+/// collected runs nothing, and another user's may not be asked about. macOS leaves those out.
 pub fn listing() -> Listing {
+    #[cfg(target_os = "macos")]
+    return Some(
+        super::macos::ids()?
+            .into_iter()
+            .filter_map(super::macos::process)
+            .map(|one| {
+                let alive = if one.ended { Alive::No } else { Alive::Yes };
+                (one.pid, (alive, as_ps_writes(one.started)))
+            })
+            .collect(),
+    );
+    #[cfg(not(target_os = "macos"))]
+    listing_by_ps()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn listing_by_ps() -> Listing {
     let mut cmd = Command::new("ps");
     cmd.args([
         "-ax", "-o", "pid=", "-o", "uid=", "-o", "stat=", "-o", "lstart=",
@@ -153,10 +213,12 @@ pub fn listing() -> Listing {
 }
 
 /// The id of the user who may ask about every process.
+#[cfg(not(target_os = "macos"))]
 const ROOT: &str = "0";
 
 /// The id, the user, the state and the start in one line of [`listing`]. The start holds
 /// spaces, and keeps them as [`start_time`] does.
+#[cfg(not(target_os = "macos"))]
 fn listed(line: &str) -> Option<(u32, &str, &str, &str)> {
     let (pid, rest) = first_word(line)?;
     let (user, rest) = first_word(rest)?;
@@ -185,6 +247,10 @@ fn said(cmd: Command) -> String {
 }
 
 pub fn started(pid: &str) -> Option<i64> {
+    #[cfg(target_os = "macos")]
+    if let Some(process) = told(pid) {
+        return Some(process.started);
+    }
     let lived = match ps(pid, &["-o", "etime="]) {
         Some(said) => super::table::centiseconds(&said)? / 100,
         None => Entry::of(pid)?.age()?,
@@ -193,18 +259,46 @@ pub fn started(pid: &str) -> Option<i64> {
 }
 
 pub fn parent(pid: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if let Some(process) = told(pid) {
+        return Some(process.parent.to_string());
+    }
     ps(pid, &["-o", "ppid="])
         .map(|p| p.chars().filter(|c| !c.is_whitespace()).collect())
         .or_else(|| Entry::of(pid).map(|e| e.parent.to_string()))
 }
 
+/// A command line as `ps` shows it: a tab or a line end inside a word is its code, so it does not read
+/// as the end of the word.
+#[cfg(target_os = "macos")]
+fn as_ps_shows(line: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(line.len());
+    for c in line.chars() {
+        if c.is_ascii_control() {
+            let _ = write!(out, "\\{:03o}", u32::from(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 pub fn command_line(pid: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if let Some(words) = words(pid) {
+        return Some(as_ps_shows(&words.given.join(" ")));
+    }
     ps(pid, &["-ww", "-o", "args="])
         .or_else(|| proc_files::command_line(pid))
         .filter(|a| !a.is_empty())
 }
 
 pub fn cwd(pid: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if let Some(folder) = pid.parse().ok().and_then(super::macos::cwd) {
+        return Some(folder.display().to_string());
+    }
     if let Ok(p) = std::fs::read_link(format!("/proc/{pid}/cwd")) {
         return Some(p.display().to_string());
     }
@@ -252,24 +346,30 @@ pub fn inside(folders: &[PathBuf]) -> Result<Vec<(usize, Inside)>, String> {
     if has_proc() {
         return Ok(inside_proc(folders));
     }
-    let said =
-        lsof(&["-n", "-P", "-w", "-Fpcfn"]).ok_or("lsof did not say what processes have open")?;
-    let (mut pid, mut name, mut runs) = (0, String::new(), false);
+    #[cfg(target_os = "macos")]
+    let found = inside_macos(folders);
+    #[cfg(not(target_os = "macos"))]
+    let found = None;
+    found.ok_or_else(|| "the system did not say what processes there are".to_owned())
+}
+
+/// As macOS has it: another user's process is left out.
+#[cfg(target_os = "macos")]
+fn inside_macos(folders: &[PathBuf]) -> Option<Vec<(usize, Inside)>> {
+    use super::macos;
     let mut out = Vec::new();
-    for line in said.lines() {
-        match line.split_at_checked(1) {
-            Some(("p", id)) => pid = id.parse().unwrap_or(0),
-            Some(("c", command)) => command.clone_into(&mut name),
-            // The working folder and the program's own code; every other one is a file it opened.
-            Some(("f", kind)) => runs = matches!(kind, "cwd" | "txt"),
-            Some(("n", path)) => out.extend(holder(folders, Path::new(path)).map(|at| {
-                let name = name.clone();
-                (at, Inside { pid, name, runs })
-            })),
-            _ => {}
-        }
+    for one in macos::ids()?.into_iter().filter_map(macos::process) {
+        let runs_from = macos::cwd(one.pid)
+            .into_iter()
+            .chain(macos::loaded(one.pid))
+            .map(|path| (path, true));
+        let has_open = macos::open_files(one.pid).into_iter().map(|p| (p, false));
+        out.extend(runs_from.chain(has_open).filter_map(|(path, runs)| {
+            let (pid, name) = (one.pid, one.name.clone());
+            Some((holder(folders, &path)?, Inside { pid, name, runs }))
+        }));
     }
-    Ok(out)
+    Some(out)
 }
 
 /// As `/proc` has it: the sockets that listen, each found again among a process's open files.
@@ -365,6 +465,10 @@ pub fn named(name: &str) -> Option<Vec<String>> {
 pub fn climbing() -> impl Fn(u32) -> Option<(u32, String)> {
     |pid: u32| {
         let pid = pid.to_string();
+        #[cfg(target_os = "macos")]
+        if let Some((process, words)) = told(&pid).zip(words(&pid)) {
+            return Some((process.parent, program(words.given.first()?)));
+        }
         let Some(said) = ps(&pid, &["-o", "ppid=", "-o", "comm="]) else {
             return Entry::of(&pid).map(|e| (e.parent, program(&e.name)));
         };
@@ -464,6 +568,18 @@ pub fn variables(pids: &[u32], names: &[&str]) -> Vec<(u32, String, String)> {
             .flat_map(|(pid, held)| picked(pid, held.split('\0'), names))
             .collect();
     }
+    #[cfg(target_os = "macos")]
+    return pids
+        .iter()
+        .filter_map(|pid| Some((*pid, super::macos::words(*pid)?.environment)))
+        .flat_map(|(pid, held)| picked(pid, held.iter().map(String::as_str), names))
+        .collect();
+    #[cfg(not(target_os = "macos"))]
+    variables_by_ps(pids, names)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn variables_by_ps(pids: &[u32], names: &[&str]) -> Vec<(u32, String, String)> {
     let ids: Vec<String> = pids.iter().map(u32::to_string).collect();
     let mut cmd = ps_naming();
     cmd.args(["eww", "-o", "pid=", "-o", "command=", "-p", &ids.join(",")]);
@@ -501,6 +617,10 @@ pub fn end_group(pid: u32, how: Signal) -> bool {
 }
 
 pub fn finished(pid: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    if let Some(process) = told(pid) {
+        return process.ended;
+    }
     state(pid).is_none_or(|s| s.is_empty() || s.starts_with('Z'))
 }
 

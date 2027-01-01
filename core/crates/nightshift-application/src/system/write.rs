@@ -6,7 +6,7 @@ use std::path::Path;
 use nightshift_domain::ports::files::Readers;
 pub use nightshift_domain::unfinished_write::{earlier_part_of, part_of};
 
-use super::fs::{self, OnDisk as _};
+use super::fs::{self, told, OnDisk as _};
 use super::ports;
 
 /// The text of the file at `path`, to change and write back; empty when there is none yet.
@@ -33,7 +33,7 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
 /// # Errors
 /// As [`replace`].
 pub fn replace_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    ports().files.replace(path, bytes, Readers::Anyone)
+    told(path, ports().files.replace(path, bytes, Readers::Anyone))
 }
 
 /// As [`replace`], for a file only the person who runs the program may read.
@@ -41,7 +41,10 @@ pub fn replace_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// # Errors
 /// As [`replace`], or the file cannot be kept from others.
 pub fn replace_private(path: &Path, text: &str) -> io::Result<()> {
-    ports().files.replace(path, text.as_bytes(), Readers::Owner)
+    told(
+        path,
+        ports().files.replace(path, text.as_bytes(), Readers::Owner),
+    )
 }
 
 /// Add `text` at the end of the file at `path`, making it when it is not there.
@@ -49,11 +52,11 @@ pub fn replace_private(path: &Path, text: &str) -> io::Result<()> {
 /// # Errors
 /// It cannot be written.
 pub fn append(path: &Path, text: &str) -> io::Result<()> {
-    fs::OpenOptions::new()
+    let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(path)?
-        .write_all(text.as_bytes())
+        .open(path)?;
+    told(path, file.write_all(text.as_bytes()))
 }
 
 /// Write a marker of Nightshift's own at `path`; a link in its place is removed first.
@@ -72,7 +75,7 @@ pub fn marker(path: &Path, text: &str) -> io::Result<()> {
 /// # Errors
 /// `to` is a link, or one of the two cannot be read or written.
 pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
-    ports().files.copy_whole(from, to)
+    told(to, ports().files.copy_whole(from, to))
 }
 
 /// Remove the file, the link or the folder with all it holds at `path`; one that is not there is
@@ -81,5 +84,5 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
 /// # Errors
 /// It is there and cannot be removed.
 pub fn drop_path(path: &Path) -> io::Result<()> {
-    ports().files.drop_path(path)
+    told(path, ports().files.drop_path(path))
 }

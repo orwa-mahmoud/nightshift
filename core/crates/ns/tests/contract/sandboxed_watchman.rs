@@ -14,8 +14,7 @@ use nightshift_application::system::process::{pid_alive, Alive};
 
 use crate::start_watchman::RULES;
 use crate::support::{
-    end_all_in, execute, native_hook, native_watchman, plugin_root, sleeper, system_path, Fixture,
-    HookCall, WatchCall,
+    end_all_in, execute, native_hook, native_watchman, plugin_root, Fixture, HookCall, WatchCall,
 };
 
 const SESSION: &str = "0e6b6f0e-1111-4222-8333-444455556666";
@@ -29,11 +28,28 @@ fn program(dir: &Path, name: &str, body: &str) {
     fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("it is made runnable");
 }
 
+/// What Codex's sandbox refuses a command that looks for a process outside it: a signal, even the
+/// empty one that only asks whether it is there.
+#[cfg(target_os = "macos")]
+const SANDBOX: &str =
+    "(version 1) (allow default) (deny signal) (allow signal (target same-sandbox))";
+
+/// `ns` as a command in Codex's sandbox runs it. Only macOS has that sandbox: elsewhere the command
+/// says that it runs in one, and sees every process.
+fn ns_inside() -> Command {
+    #[cfg(target_os = "macos")]
+    {
+        let mut ns = Command::new("/usr/bin/sandbox-exec");
+        ns.args(["-p", SANDBOX, env!("CARGO_BIN_EXE_ns")]);
+        ns
+    }
+    #[cfg(not(target_os = "macos"))]
+    Command::new(env!("CARGO_BIN_EXE_ns"))
+}
+
 /// A project whose armed shift `night` a Codex conversation owns.
 struct Night {
     f: Fixture,
-    /// The programs a command in the sandbox finds: none may look at a process outside it.
-    blind: PathBuf,
 }
 
 impl Night {
@@ -51,18 +67,17 @@ impl Night {
             "shifts/night/runtime/.shift-session",
             &format!("{SESSION}\n\n\n\ncodex\n"),
         );
-        let blind = f.project.join(".blind");
-        for name in ["kill", "ps"] {
-            let refused = format!("echo '{name}: Operation not permitted' >&2\nexit 1\n");
-            program(&blind, name, &refused);
-        }
-        Self { f, blind }
+        Self { f }
     }
 
     /// What `ns` answers in the project and its status, run by a command in Codex's sandbox when
     /// `inside`.
     fn ns(&self, inside: bool, args: &[&str]) -> (String, i32) {
-        let mut ns = Command::new(env!("CARGO_BIN_EXE_ns"));
+        let mut ns = if inside {
+            ns_inside()
+        } else {
+            Command::new(env!("CARGO_BIN_EXE_ns"))
+        };
         ns.args(args)
             .arg("--project")
             .arg(&self.f.project)
@@ -71,9 +86,6 @@ impl Night {
             .env_remove("NIGHTSHIFT_SHIFT")
             .env_remove("CODEX_SANDBOX_NETWORK_DISABLED")
             .env("CODEX_SANDBOX", if inside { "seatbelt" } else { "" });
-        if inside {
-            ns.env("PATH", system_path(&self.blind));
-        }
         let (out, err, code) = execute(ns, None);
         (format!("{out}{err}"), code)
     }
@@ -139,6 +151,7 @@ fn the_next_hook_replaces_a_watchman_the_sandbox_holds_with_one_outside() {
     assert_eq!(n.watchman(), Some(outside));
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn a_command_in_the_sandbox_takes_no_watchman_outside_for_gone() {
     let n = Night::new("sandbox-blind");
@@ -173,6 +186,7 @@ fn a_stop_from_inside_the_sandbox_is_obeyed_and_start_goes_on() {
     assert!(!goes_on.contains("refuse watchman"), "{goes_on}");
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn a_shift_is_not_filed_from_inside_the_sandbox_while_its_agent_may_still_work() {
     let n = Night::new("sandbox-filing");
@@ -181,7 +195,7 @@ fn a_shift_is_not_filed_from_inside_the_sandbox_while_its_agent_may_still_work()
     crate::support::write_record(&list, done.replace("- [ ]", "- [x]")).expect("its item is done");
     n.f.file("shifts/night/STOP", "stopped by owner\n");
     fs::remove_file(list.with_file_name("runtime/.shift-armed")).expect("it is off shift");
-    let mut worker = sleeper();
+    let mut worker = crate::support::sleeper();
     let lease = format!("s1\ncodex\n1\nn1\n{}\n\n", worker.id());
     n.f.file("shifts/night/runtime/.shift-lease", &lease);
 

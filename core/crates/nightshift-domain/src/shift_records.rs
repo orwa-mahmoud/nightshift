@@ -718,15 +718,12 @@ fn filed_pointer(line: &str) -> Option<(String, String)> {
     (!label.is_empty() && !path.is_empty()).then(|| (label.to_owned(), path.to_owned()))
 }
 
-/// A snag log's entries, the bullets after its `---` divider, each with the wrapped and indented
-/// lines that belong to it, and where it was filed.
+/// Where the snag log `text` says it was filed, by the last line that says so: a label and a path.
 #[must_use]
-pub fn snags(text: &str) -> (Vec<String>, Option<(String, String)>) {
-    let filed = text
-        .lines()
+pub fn snags_filed(text: &str) -> Option<(String, String)> {
+    text.lines()
         .rev()
-        .find_map(|line| filed_pointer(line.trim()));
-    (crate::morning_read::snag_entries(text), filed)
+        .find_map(|line| filed_pointer(line.trim()))
 }
 
 /// Who wrote a message.
@@ -903,7 +900,7 @@ pub fn shift_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option
 mod tests {
     use super::{
         archive_date, items, listed_shift_id, message_text, messages, parse_shift_id, punch_title,
-        segments, sessions, shift_branch, snags, SessionTime, ShiftId,
+        segments, sessions, shift_branch, snags_filed, SessionTime, ShiftId,
     };
     use crate::punch::ItemState;
 
@@ -1016,25 +1013,9 @@ mod tests {
     }
 
     #[test]
-    fn snags_read_after_the_divider_and_name_where_they_were_filed() {
-        let (entries, filed) =
-            snags("# Snags\n\nintro\n\n---\n- one\nFiled: archive; archive/x.md\n");
-        assert_eq!(entries, ["one"]);
+    fn a_snag_log_names_where_it_was_filed() {
+        let filed = snags_filed("# Snags\n\nintro\n\n---\n- one\nFiled: archive; archive/x.md\n");
         assert_eq!(filed, Some(("archive".into(), "archive/x.md".into())));
-    }
-
-    #[test]
-    fn a_snag_keeps_the_wrapped_lines_that_belong_to_it() {
-        let (entries, _) = snags(
-            "# Snags\n\n---\n- The contract names one branch; Start gave\n  the run its own · accepted\n- Second\n\nA paragraph after.\n",
-        );
-        assert_eq!(
-            entries,
-            [
-                "The contract names one branch; Start gave the run its own · accepted",
-                "Second"
-            ]
-        );
     }
 
     #[test]

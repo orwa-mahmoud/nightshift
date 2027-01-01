@@ -80,6 +80,12 @@ pub trait RecordIndexes: Send + Sync {
     /// A file is there and cannot be removed, with its path.
     fn remove(&self, file: &Path) -> Result<(), String>;
 
+    /// Delete the index at `file` for good, once it is free, with the lock beside it.
+    ///
+    /// # Errors
+    /// It cannot be held, or a file is there and cannot be removed, with its path.
+    fn forget(&self, file: &Path) -> Result<(), String>;
+
     /// Wait for this index to be free and hold it until the answer is dropped. Opening, filling,
     /// reading and rebuilding are one piece of work: another request, or another `ns`, that found the
     /// index half built would empty it or take the file away under this one.

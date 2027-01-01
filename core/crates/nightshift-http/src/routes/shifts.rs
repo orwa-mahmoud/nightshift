@@ -10,12 +10,15 @@ use std::path::{Path, PathBuf};
 use nightshift_application::app::contract::{
     number as contract_number, path_match, status, text, value,
 };
+use nightshift_application::app::item_changes::{self, ItemTexts};
 use nightshift_application::app::shifts::{RecordError, Shift, Snags};
 use nightshift_application::app::verbs::VerbError;
 use nightshift_application::app::{
     commands, health, plan_agents, projects, shift_actions, shift_contract, shift_edits, shifts,
     verbs,
 };
+use nightshift_application::project::site::Site;
+use nightshift_application::shift::list_history::{self, ItemFacts};
 use nightshift_domain::calendar::utc_text;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::shift_records::Sender;
@@ -177,6 +180,22 @@ fn snags_json(snags: &Snags) -> Value {
     })
 }
 
+/// When each item of a live `shift` was created and last changed, by its id; none for a filed one.
+fn item_facts(project: &Path, shift: &Shift) -> Vec<(String, ItemFacts)> {
+    if shift.archive.is_some() {
+        return Vec::new();
+    }
+    let Ok(site) = Site::open(project, Some(shift.live_name.clone())) else {
+        return Vec::new();
+    };
+    let started = shifts::worked(shift)
+        .ok()
+        .and_then(|w| w.started)
+        .map(utc_text);
+    let ids: Vec<String> = shift.items.iter().map(|i| i.id.clone()).collect();
+    list_history::facts(&site, &ids, started.as_deref())
+}
+
 fn detail(
     project: &Path,
     shift: &Shift,
@@ -198,24 +217,15 @@ fn detail(
     let listed = punch
         .as_ref()
         .map(|text| nightshift_domain::plan_records::plan(&shift.live_name, text, None));
-    let started = shifts::worked(shift)
-        .ok()
-        .and_then(|w| w.started)
-        .map(utc_text);
-    let ids: Vec<String> = shift.items.iter().map(|i| i.id.clone()).collect();
-    let facts = (shift.archive.is_none())
-        .then(|| {
-            nightshift_application::project::site::Site::open(
-                project,
-                Some(shift.live_name.clone()),
-            )
-            .ok()
-            .map(|site| {
-                nightshift_application::shift::list_history::facts(&site, &ids, started.as_deref())
-            })
-        })
-        .flatten()
-        .unwrap_or_default();
+    let facts = item_facts(project, shift);
+    // A history that cannot be read leaves the rest of the shift readable.
+    let texts = ItemTexts::of(shift, punch.as_deref().unwrap_or_default()).unwrap_or_else(|e| {
+        eprintln!(
+            "ns ui: the history of the items of {} was not read: {e}",
+            shift.live_name
+        );
+        ItemTexts::default()
+    });
     let priorities = super::drafts::priorities(project);
     let items: Vec<Value> = shift
         .items
@@ -236,7 +246,12 @@ fn detail(
                 .map_or_default(|part| nightshift_application::app::plan_edits::revision(&part));
             let form = super::plans::item_form_json(&i.body, receipt, &json!(priority), &revision);
             let fact = facts.iter().find(|(id, _)| id == &i.id).map(|(_, f)| f);
-            item_json(i, &own_parts, form, fact)
+            let mut told = item_json(i, &own_parts, form, fact);
+            let changes = texts.changes(&i.id, fact.is_some_and(|f| f.changed_later));
+            if !changes.is_empty() {
+                told["changes"] = json!(changes.len());
+            }
+            told
         })
         .collect();
     let more = json!({
@@ -602,6 +617,26 @@ fn contract(project_id: &str, shift_id: &str) -> Answer {
     }
 }
 
+/// Every change of one item since the shift began.
+fn item_changes_of(project_id: &str, shift_id: &str, item: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let read = shifts::one(&project, shift_id).and_then(|(shift, _)| {
+        // What was changed by hand since the last look is noted first, so the history holds it.
+        note_list(&project, &shift);
+        let is_noted = item_facts(&project, &shift)
+            .iter()
+            .any(|(id, facts)| id == item && facts.changed_later);
+        item_changes::whole(&project, &shift, item, is_noted)
+    });
+    match read {
+        Ok(whole) => Answer::json(status("ok"), &whole),
+        Err(e) => record_error("reading the changes of an item", e),
+    }
+}
+
 /// Who each agent of a shift works as, by its own lines and what they fall back on.
 fn who_works(project_id: &str, shift_id: &str) -> Answer {
     let project = match ready_project(project_id) {
@@ -647,6 +682,9 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("contract") {
         return Some(contract(&h[0], &h[1]));
+    }
+    if let Some(h) = at("itemChanges") {
+        return Some(item_changes_of(&h[0], &h[1], &h[2]));
     }
     if let Some(h) = at("agents") {
         return Some(who_works(&h[0], &h[1]));
