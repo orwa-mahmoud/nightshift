@@ -1,0 +1,70 @@
+{
+  "storage": {
+    "title": "智能体的会话",
+    "looking": "正在测量每个会话。第一次需要的时间较长，之后只测量有变化的内容。",
+    "sessions_other": "{{shown}} 个会话",
+    "ofGone_other": "其中 {{shown}} 个属于已删除的项目，{{size}}",
+    "sharedPart": "其中 {{size}} 在会话共用的文件里",
+    "shared": "未知",
+    "sharedMeans": "它与其他会话共用文件，或者文件无法读取。",
+    "untitled": "无标题",
+    "list": "打开列表",
+    "again": "重新查看",
+    "at": "查看于 {{when}}。",
+    "nothing": "这台电脑上没有任何智能体保存的会话。",
+    "largestFirst": "最大的在前",
+    "show": "在文件夹中显示",
+    "shown": "已在文件管理器中显示。",
+    "unknown_other": "有 {{count}} 个文件的格式 Nightshift 不认识。",
+    "states": {
+      "none": "还没有会话",
+      "notInstalled": "未安装",
+      "changed": "{{agent}} 保存会话的方式 Nightshift 不认识，更新之后可能如此，因此无法列出。",
+      "inPart": "它保存的内容有一部分无法读取，可能缺少某个会话或标题。",
+      "failed": "无法读取它的文件夹。"
+    },
+    "picture": {
+      "label": "按占用空间显示的会话",
+      "together_other": "{{agent}} 的 {{shown}} 个较小会话",
+      "shared": "{{agent}} 的会话共用的文件",
+      "share": "{{size}}，占全部的 {{percent}}",
+      "used": "上次使用：{{when}}"
+    },
+    "columns": {
+      "agent": "智能体",
+      "project": "项目",
+      "size": "大小",
+      "used": "上次使用",
+      "running": "现在",
+      "folder": "项目文件夹",
+      "pointers": "在 Nightshift 中被提到"
+    },
+    "running": {
+      "yes": "正在运行",
+      "no": "未运行",
+      "unknown": "未知"
+    },
+    "folder": {
+      "there": "在磁盘上",
+      "gone": "项目已删除",
+      "temporary": "临时文件夹",
+      "unknown": "项目未知"
+    },
+    "pointers": {
+      "somewhere": "被班次或决定提到",
+      "none": "未被提到",
+      "more_other": "另有 {{count}} 个"
+    },
+    "nightshift": {
+      "title": "Nightshift 自己的文件",
+      "measuring": "正在测量",
+      "unread": "无法读取",
+      "clean": "清理",
+      "cleanOf": "清理 {{project}}",
+      "again": "重新测量",
+      "notMeasured": "无法重新测量。请再试一次。",
+      "none": "列表中还没有项目。",
+      "measured": "最早的数值测量于 {{when}}。"
+    }
+  }
+}

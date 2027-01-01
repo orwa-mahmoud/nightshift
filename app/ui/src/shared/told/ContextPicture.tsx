@@ -1,18 +1,17 @@
 import { TOLD_KINDS, type ToldEntry, type ToldKind } from "@contracts/told";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
-import { useElementSize } from "@mantine/hooks";
 import { useFormat } from "@shared/format";
-import { FIELDSET_RESET } from "@shared/ui/fieldset";
 import { Folded } from "@shared/ui/Folded";
+import { BlockPicture, PictureBlock } from "@shared/ui/BlockPicture";
+import picture from "@shared/ui/block-picture.module.css";
+import { classNames } from "@core/class-names";
 import { useTranslation } from "react-i18next";
 import classes from "./context-picture.module.css";
 import { type ContextBlock, contextBlocks } from "./context-map";
 import { entryKey, HOLDS, holdOf, takesRoom, tokensOf } from "./standing";
 import { useEntryName } from "./use-entry-name";
 
-/** The picture's shape until its own size is known. */
-const ASPECT = 2.4;
 /** How many of the parts read only when needed show before the rest is asked for. */
 const LATER_SHOWN = 8;
 
@@ -36,22 +35,17 @@ const Block = ({ block, total, onOpen, onKind }: Readonly<{ block: ContextBlock;
   const share = t("picture.share", { tokens: format.compact(tokens), percent: format.percent(tokens / total) });
   const said = alone ? [name, share, t(`standings.${first.standing}`)] : [name, share];
   return (
-    <Tooltip.Floating label={<>{said.map((line) => <div key={line}>{line}</div>)}</>}>
-      <UnstyledButton
-        className={classes.block}
-        data-testid="context-block"
-        data-kind={kind}
-        data-hold={hold}
-        aria-label={said.join(", ")}
-        style={{ insetInlineStart: `${String(box.x)}%`, top: `${String(box.y)}%`, width: `${String(box.width)}%`, height: `${String(box.height)}%` }}
-        onClick={() => { if (alone) onOpen(first); else onKind(kind); }}
-      >
-        <span className={classes.fill}>
-          <span className={classes.name}><bdi>{name}</bdi></span>
-          <span className={classes.size}>{format.compact(tokens)}</span>
-        </span>
-      </UnstyledButton>
-    </Tooltip.Floating>
+    <PictureBlock
+      box={box}
+      name={name}
+      size={format.compact(tokens)}
+      said={said}
+      striped={hold === HOLDS.short}
+      onPress={() => { if (alone) onOpen(first); else onKind(kind); }}
+      data-testid="context-block"
+      data-kind={kind}
+      data-hold={hold}
+    />
   );
 };
 
@@ -61,7 +55,7 @@ const HoldLine = ({ hold, entries }: Readonly<{ hold: ContextBlock["hold"]; entr
   const format = useFormat();
   return (
     <div className={classes.holding} data-testid="context-hold" data-hold={hold}>
-      <span className={classes.sample} data-hold={hold} aria-hidden />
+      <span className={classNames(classes.sample, hold === HOLDS.short ? picture.striped : undefined)} data-hold={hold} aria-hidden />
       <div>
         <Text size="sm" fw={600}>{t(`hold.${hold}`)}</Text>
         <Text size="xs" c="dimmed">{t("picture.parts", { count: entries.length, tokens: format.compact(tokensOf(entries)) })}</Text>
@@ -75,9 +69,7 @@ export const ContextPicture = ({ entries, onOpen, onKind }: PictureProps) => {
   const { t } = useTranslation(NAMESPACES.told);
   const format = useFormat();
   const nameOf = useEntryName();
-  const { ref, width, height } = useElementSize();
   const total = tokensOf(entries.filter(takesRoom));
-  const blocks = contextBlocks(entries, width > 0 && height > 0 ? width / height : ASPECT);
   const later = entries.filter((entry) => holdOf(entry) === HOLDS.later).sort((left, right) => right.tokens - left.tokens);
   const kinds = Object.values(TOLD_KINDS).filter((kind) => entries.some((entry) => entry.kind === kind));
   return (
@@ -86,12 +78,9 @@ export const ContextPicture = ({ entries, onOpen, onKind }: PictureProps) => {
         {Object.values(HOLDS).map((hold) => <HoldLine key={hold} hold={hold} entries={entries.filter((entry) => holdOf(entry) === hold)} />)}
       </div>
       {total > 0 && (
-        <fieldset style={FIELDSET_RESET} aria-label={t("picture.label")}>
-          {/* The blocks are placed by percentages, which a fieldset does not measure by its own height. */}
-          <div ref={ref} className={classes.picture}>
-            {blocks.map((block) => <Block key={block.key} block={block} total={total} onOpen={onOpen} onKind={onKind} />)}
-          </div>
-        </fieldset>
+        <BlockPicture label={t("picture.label")}>
+          {(aspect) => contextBlocks(entries, aspect).map((block) => <Block key={block.key} block={block} total={total} onOpen={onOpen} onKind={onKind} />)}
+        </BlockPicture>
       )}
       <Group gap="xs" role="group" aria-label={t("picture.kinds")}>
         {kinds.map((kind) => (

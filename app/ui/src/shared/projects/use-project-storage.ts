@@ -16,7 +16,7 @@ export const isProjectStorage = (value: unknown): value is ProjectStorage => {
 };
 
 /** How often a figure that is being measured is asked for again. */
-const MEASURING_EVERY_MS = 5_000;
+export const MEASURING_EVERY_MS = 5_000;
 
 const waitingForStorage = (data: ProjectStorage | undefined): boolean =>
   data !== undefined && (data.state === STORAGE_STATES.unmeasured || (data.state === STORAGE_STATES.measured && (data.due || data.parts === null || data.trees.some((tree) => tree.clearing))));

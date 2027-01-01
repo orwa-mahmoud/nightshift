@@ -1,0 +1,75 @@
+{
+  "storage": {
+    "title": "Agents' sessions",
+    "looking": "Measuring every session. The first time takes longer; after that only what changed is measured.",
+    "sessions_one": "{{shown}} session",
+    "sessions_other": "{{shown}} sessions",
+    "ofGone_one": "{{shown}} of a deleted project, {{size}}",
+    "ofGone_other": "{{shown}} of deleted projects, {{size}}",
+    "sharedPart": "{{size}} of it in files its sessions share",
+    "shared": "Not known",
+    "sharedMeans": "It shares its files with other sessions, or they could not be read.",
+    "untitled": "No title",
+    "list": "Open the list",
+    "again": "Look again",
+    "at": "Looked at {{when}}.",
+    "nothing": "No agent keeps a session on this computer.",
+    "largestFirst": "largest first",
+    "show": "Show in its folder",
+    "shown": "Shown in the file manager.",
+    "unknown_one": "{{count}} file is in a form Nightshift does not know.",
+    "unknown_other": "{{count}} files are in a form Nightshift does not know.",
+    "states": {
+      "none": "No sessions yet",
+      "notInstalled": "Not installed",
+      "changed": "{{agent}} keeps its sessions in a way Nightshift does not know, as after an update, so they cannot be listed.",
+      "inPart": "A part of what it keeps could not be read, so a session or a title may be missing.",
+      "failed": "Its folders could not be read."
+    },
+    "picture": {
+      "label": "Sessions by the room they take",
+      "together_one": "{{shown}} smaller session of {{agent}}",
+      "together_other": "{{shown}} smaller sessions of {{agent}}",
+      "shared": "Files the sessions of {{agent}} share",
+      "share": "{{size}}, {{percent}} of all",
+      "used": "Last used {{when}}"
+    },
+    "columns": {
+      "agent": "Agent",
+      "project": "Project",
+      "size": "Size",
+      "used": "Last used",
+      "running": "Now",
+      "folder": "Project folder",
+      "pointers": "Named in Nightshift"
+    },
+    "running": {
+      "yes": "Running",
+      "no": "Not running",
+      "unknown": "Not known"
+    },
+    "folder": {
+      "there": "On the disk",
+      "gone": "Project deleted",
+      "temporary": "Temporary folder",
+      "unknown": "Project not known"
+    },
+    "pointers": {
+      "somewhere": "By a shift or a decision",
+      "none": "Nowhere",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more"
+    },
+    "nightshift": {
+      "title": "Nightshift's own files",
+      "measuring": "Being measured",
+      "unread": "Could not be read",
+      "clean": "Clean up",
+      "cleanOf": "Clean up {{project}}",
+      "again": "Measure again",
+      "notMeasured": "It could not be measured again. Try once more.",
+      "none": "No project is on the list yet.",
+      "measured": "The oldest figure is of {{when}}."
+    }
+  }
+}

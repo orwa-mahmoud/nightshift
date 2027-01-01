@@ -263,6 +263,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **free-space** — Shows what takes room and, after a yes, removes build output, logs, old records or merged
   worktrees. Old build output of finished shifts goes by itself. → skill history-cleanup, skill clean,
   `ns retain-history --help`, `ns release-worktrees --help`, app: a project's Health
+- **agent-sessions** — Shows how much disk the sessions of Claude Code, Codex, Cursor and Antigravity take, also those
+  of deleted projects, and lists them by size, last use, agent and project. Deletes none. → docs app.md, app: Control Room
 - **find-old-work** — Searches every decision of the project, opens the conversation behind a record, and brings back a short
   excerpt of a shift's earlier session. → `ns conversation --help`, `ns recall --help`, app: Decisions
 

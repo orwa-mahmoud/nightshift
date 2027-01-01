@@ -1,0 +1,95 @@
+{
+  "storage": {
+    "title": "جلسات الوكلاء",
+    "looking": "يجري قياس كل جلسة. تستغرق المرة الأولى وقتًا أطول، وبعدها لا يُقاس إلا ما تغيّر.",
+    "sessions_zero": "لا جلسات",
+    "sessions_one": "جلسة واحدة",
+    "sessions_two": "جلستان",
+    "sessions_few": "{{shown}} جلسات",
+    "sessions_many": "{{shown}} جلسة",
+    "sessions_other": "{{shown}} جلسة",
+    "ofGone_zero": "لا شيء من مشاريع محذوفة",
+    "ofGone_one": "واحدة من مشروع محذوف، {{size}}",
+    "ofGone_two": "اثنتان من مشاريع محذوفة، {{size}}",
+    "ofGone_few": "{{shown}} من مشاريع محذوفة، {{size}}",
+    "ofGone_many": "{{shown}} من مشاريع محذوفة، {{size}}",
+    "ofGone_other": "{{shown}} من مشاريع محذوفة، {{size}}",
+    "sharedPart": "منها {{size}} في ملفات تتشاركها جلساته",
+    "shared": "غير معروف",
+    "sharedMeans": "تتشارك ملفاتها مع جلسات أخرى، أو تعذّرت قراءتها.",
+    "untitled": "بلا عنوان",
+    "list": "افتح القائمة",
+    "again": "انظر مجددًا",
+    "at": "آخر نظرة {{when}}.",
+    "nothing": "لا يحتفظ أي وكيل بجلسة على هذا الحاسوب.",
+    "largestFirst": "الأكبر أولًا",
+    "show": "أظهرها في مجلدها",
+    "shown": "ظهرت في مدير الملفات.",
+    "unknown_zero": "لا ملفات بصيغة لا يعرفها Nightshift.",
+    "unknown_one": "ملف واحد بصيغة لا يعرفها Nightshift.",
+    "unknown_two": "ملفان بصيغة لا يعرفها Nightshift.",
+    "unknown_few": "{{count}} ملفات بصيغة لا يعرفها Nightshift.",
+    "unknown_many": "{{count}} ملفًا بصيغة لا يعرفها Nightshift.",
+    "unknown_other": "{{count}} ملف بصيغة لا يعرفها Nightshift.",
+    "states": {
+      "none": "لا جلسات بعد",
+      "notInstalled": "غير مثبّت",
+      "changed": "يحفظ {{agent}} جلساته بطريقة لا يعرفها Nightshift، كما يحدث بعد تحديث، فلا يمكن سردها.",
+      "inPart": "تعذّرت قراءة جزء مما يحفظه، فقد تنقص جلسة أو عنوان.",
+      "failed": "تعذّرت قراءة مجلداته."
+    },
+    "picture": {
+      "label": "الجلسات بحسب المساحة التي تشغلها",
+      "together_zero": "لا جلسات أصغر من {{agent}}",
+      "together_one": "جلسة أصغر من {{agent}}",
+      "together_two": "جلستان أصغر من {{agent}}",
+      "together_few": "{{shown}} جلسات أصغر من {{agent}}",
+      "together_many": "{{shown}} جلسة أصغر من {{agent}}",
+      "together_other": "{{shown}} جلسة أصغر من {{agent}}",
+      "shared": "ملفات تتشاركها جلسات {{agent}}",
+      "share": "{{size}}، أي {{percent}} من الكل",
+      "used": "آخر استخدام {{when}}"
+    },
+    "columns": {
+      "agent": "الوكيل",
+      "project": "المشروع",
+      "size": "الحجم",
+      "used": "آخر استخدام",
+      "running": "الآن",
+      "folder": "مجلد المشروع",
+      "pointers": "مذكورة في Nightshift"
+    },
+    "running": {
+      "yes": "تعمل",
+      "no": "لا تعمل",
+      "unknown": "غير معروف"
+    },
+    "folder": {
+      "there": "على القرص",
+      "gone": "المشروع محذوف",
+      "temporary": "مجلد مؤقت",
+      "unknown": "المشروع غير معروف"
+    },
+    "pointers": {
+      "somewhere": "في وردية أو قرار",
+      "none": "غير مذكورة",
+      "more_zero": "ولا شيء غيرها",
+      "more_one": "وواحدة أخرى",
+      "more_two": "واثنتان أخريان",
+      "more_few": "و{{count}} أخرى",
+      "more_many": "و{{count}} أخرى",
+      "more_other": "و{{count}} أخرى"
+    },
+    "nightshift": {
+      "title": "ملفات Nightshift نفسه",
+      "measuring": "يجري قياسه",
+      "unread": "تعذّرت قراءته",
+      "clean": "تنظيف",
+      "cleanOf": "تنظيف {{project}}",
+      "again": "قِس مجددًا",
+      "notMeasured": "تعذّر القياس مجددًا. حاول مرة أخرى.",
+      "none": "لا مشروع في القائمة بعد.",
+      "measured": "أقدم رقم من {{when}}."
+    }
+  }
+}

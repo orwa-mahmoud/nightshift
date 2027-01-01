@@ -276,6 +276,26 @@ The record is one small file in the shift's folder. A long shift's older samples
 of each figure is kept. To record nothing, turn off **Record use of the computer** in the settings, for a
 project or for one shift: [`shift.recordComputerUse`](knobs.md#shift-handoff-and-archive).
 
+## The room agents' sessions take
+
+The storage bay of the **Control Room** shows every session that Claude Code, Codex, Cursor and Antigravity keep
+on the disk, also those of projects that are deleted. Each block is as large as the room its session takes, with
+everything that belongs to it, and each agent has its sum. Small sessions of one agent stand as one block. A
+block opens its session: its project, its size, when it was last used, whether it runs, the shifts and decisions
+that name it, and **Show in its folder**, which opens the system's file manager there. **Open the list** has them
+all, to search, to filter by agent, project and more, and to sort by size, last use, agent or project.
+
+Nothing there is changed or deleted. Beside it is the room that Nightshift's own records, worktrees and build
+output take in each project, with the way to its clean-up.
+
+- The first look measures every session. After that only what changed is measured.
+- Files that several sessions share, such as the database of Cursor's editor, are a striped block of their own. A
+  session that is only in such a file is listed without a size.
+- An agent that is not installed, or that keeps its sessions in a way Nightshift does not know, says so in its
+  place, and the others show as ever.
+- On Windows the system does not say which file a program holds open, so whether a session runs is known there for
+  Claude Code alone.
+
 ## The 3D Floor
 
 **Show on the floor**, on a shift's page, draws the shift as a room. It only watches: nothing on the Floor
