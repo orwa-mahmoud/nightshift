@@ -376,6 +376,11 @@ pub trait Programs: Send + Sync {
     /// # Errors
     /// No browser could be started.
     fn open_url(&self, url: &str) -> io::Result<()>;
+    /// Show the file or folder at `path` in the system's own file manager, in the folder that holds it.
+    ///
+    /// # Errors
+    /// No file manager could be started.
+    fn show_in_folder(&self, path: &Path) -> io::Result<()>;
 }
 
 #[cfg(test)]

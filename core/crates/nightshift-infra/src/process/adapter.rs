@@ -278,4 +278,8 @@ impl Programs for SystemPrograms {
     fn open_url(&self, url: &str) -> io::Result<()> {
         running::open_url(url)
     }
+
+    fn show_in_folder(&self, path: &Path) -> io::Result<()> {
+        running::show_in_folder(path)
+    }
 }

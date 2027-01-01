@@ -732,19 +732,24 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The folder where the system's desktop applications keep their data; `None` when Windows names none.
+pub(crate) fn applications_folder() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        Some(PathBuf::from(home_text()).join("Library/Application Support"))
+    } else if cfg!(windows) {
+        crate::system::env::var_os("APPDATA").map(PathBuf::from)
+    } else {
+        Some(
+            crate::system::env::var_os("XDG_CONFIG_HOME")
+                .map_or_else(|| PathBuf::from(home_text()).join(".config"), PathBuf::from),
+        )
+    }
+}
+
 /// Every local folder Cursor opened.
 pub(crate) fn cursor_folders() -> Vec<String> {
-    let root = if cfg!(target_os = "macos") {
-        PathBuf::from(home_text()).join("Library/Application Support/Cursor/User/workspaceStorage")
-    } else if cfg!(windows) {
-        let Some(appdata) = crate::system::env::var_os("APPDATA") else {
-            return Vec::new();
-        };
-        PathBuf::from(appdata).join("Cursor/User/workspaceStorage")
-    } else {
-        crate::system::env::var_os("XDG_CONFIG_HOME")
-            .map_or_else(|| PathBuf::from(home_text()).join(".config"), PathBuf::from)
-            .join("Cursor/User/workspaceStorage")
+    let Some(root) = applications_folder().map(|at| at.join("Cursor/User/workspaceStorage")) else {
+        return Vec::new();
     };
     let Ok(dirs) = fs::read_dir(root) else {
         return Vec::new();

@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use nightshift_domain::ports::Ports;
 
+pub mod agent_sessions;
 pub mod app_store;
 pub mod clock;
 pub mod disk_use;

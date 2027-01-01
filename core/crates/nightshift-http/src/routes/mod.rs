@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use crate::{Answer, Shared};
 
+mod agent_sessions;
 mod agents;
 mod attestation;
 mod board;
@@ -508,6 +509,7 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| told::route(shared, call))
         .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))
+        .or_else(|| agent_sessions::route(call))
         .or_else(|| updates::route(shared, call))
     {
         return answer;

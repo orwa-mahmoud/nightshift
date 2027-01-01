@@ -1,6 +1,7 @@
 //! What the program needs from outside itself, each need a trait: the ports. The operations work
 //! through them, infrastructure holds one adapter for each, and `ns` connects the two at start.
 
+pub mod agent_sessions;
 pub mod app_store;
 pub mod clock;
 pub mod disk;
@@ -19,6 +20,8 @@ pub mod secrets;
 
 /// One adapter for every port.
 pub struct Ports {
+    /// One for each agent.
+    pub agent_sessions: Vec<Box<dyn agent_sessions::AgentSessions>>,
     pub app_stores: Box<dyn app_store::AppStores>,
     pub clock: Box<dyn clock::Clock>,
     pub disk: Box<dyn disk::DiskUse>,

@@ -1,0 +1,285 @@
+//! Every session that the agents keep on the computer: what each takes, where it worked, whether it runs
+//! and what of Nightshift still points to it. Sizes are remembered, so only what changed is measured.
+
+mod measured;
+mod pointers;
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use nightshift_domain::agent_sessions::project_folder;
+use nightshift_domain::path_text::name_of;
+use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use serde_json::{json, Value};
+
+use super::contract::value;
+use super::projects::{self, Summary};
+use crate::host::accounts;
+use crate::project::{paths, projects as listed};
+use crate::system::fs::OnDisk as _;
+use crate::system::process::{self, Alive};
+use crate::system::{agent_sessions as system, clock};
+use measured::{Measured, Memory};
+use pointers::{Pointer, Pointers};
+
+/// One look at a time: another that asks meanwhile finds everything measured.
+static LOOK: Mutex<()> = Mutex::new(());
+
+/// Why a session cannot be shown in its folder.
+#[derive(Debug)]
+pub enum ShowError {
+    /// The agent keeps no such session now.
+    NotFound,
+    /// The agent's folders could not be read, or no file manager started.
+    Failed(String),
+}
+
+fn places(agent: &str) -> Places {
+    Places {
+        home: paths::home().unwrap_or_default(),
+        settings: accounts::settings_folders(agent),
+        applications: listed::applications_folder(),
+    }
+}
+
+/// How what an agent keeps stands, in the contract's words.
+fn standing(found: &Found, kept_before: bool, unread: usize) -> &'static str {
+    let count = found.sessions.len();
+    let has_changed = if count == 0 {
+        found.unknown > 0 || found.places == 0 && kept_before
+    } else {
+        unread == count
+    };
+    value(
+        "SESSION_AGENT_STATES",
+        if has_changed {
+            "changed"
+        } else if !found.missed.is_empty() {
+            "inPart"
+        } else if count == 0 {
+            "none"
+        } else {
+            "read"
+        },
+    )
+}
+
+/// The sessions of `found` that a process works now; `None` where neither the agent nor the system tells.
+fn running(agent: &dyn AgentSessions, places: &Places, found: &Found) -> Option<HashSet<String>> {
+    let noted = agent.workers(places);
+    let tells = noted.is_some();
+    let mut at_work: HashSet<String> = noted
+        .into_iter()
+        .flatten()
+        .filter(|one| process::recorded(&one.pid, &one.start) == Alive::Yes)
+        .map(|one| one.session)
+        .collect();
+    let (ids, records): (Vec<&String>, Vec<PathBuf>) = found
+        .sessions
+        .iter()
+        .filter_map(|session| Some((&session.id, session.record.clone()?)))
+        .unzip();
+    if records.is_empty() {
+        return Some(at_work);
+    }
+    let Ok(held) = process::inside_each(&records) else {
+        return tells.then_some(at_work);
+    };
+    at_work.extend(
+        ids.into_iter()
+            .zip(held)
+            .filter(|(_, by)| !by.is_empty())
+            .map(|(id, _)| id.clone()),
+    );
+    Some(at_work)
+}
+
+/// The project a session worked in, as the contract shapes it.
+struct Projects {
+    listed: Vec<Summary>,
+    /// What was found of each folder.
+    seen: BTreeMap<String, Value>,
+}
+
+impl Projects {
+    fn of(&mut self, folder: &str) -> Value {
+        if let Some(known) = self.seen.get(folder) {
+            return known.clone();
+        }
+        let own = project_folder(folder);
+        let holder = self
+            .listed
+            .iter()
+            .filter(|project| Path::new(own).starts_with(&project.path))
+            .max_by_key(|project| project.path.len());
+        let path = holder.map_or(own, |project| project.path.as_str());
+        let told = json!({
+            "id": holder.map(|project| &project.id),
+            "name": holder.map_or_else(|| name_of(own), |project| project.name.as_str()),
+            "path": path,
+            "gone": !Path::new(path).is_there(),
+            "temporary": listed::under_temp(path),
+        });
+        self.seen.insert(folder.to_owned(), told.clone());
+        told
+    }
+}
+
+/// One session as the contract shapes it.
+fn session_json(
+    agent: &str,
+    session: &Session,
+    measured: Option<&Measured>,
+    at_work: Option<&HashSet<String>>,
+    projects: &mut Projects,
+    pointers: &Pointers,
+) -> Value {
+    let words = session
+        .told
+        .clone()
+        .or(measured.map_or_else(Words::default, |of| of.words.clone()));
+    let is_apart = !session.paths.is_empty();
+    json!({
+        "agent": agent,
+        "id": session.id,
+        "title": words.title,
+        "folder": words.folder,
+        "project": words.folder.as_deref().map(|folder| projects.of(folder)),
+        "bytes": measured.filter(|_| is_apart).map(|of| of.bytes),
+        "usedAt": words.used,
+        "running": at_work.filter(|_| is_apart).map(|ids| ids.contains(&session.id)),
+        "pointers": pointers.to(&session.id).iter().map(Pointer::json).collect::<Vec<_>>(),
+    })
+}
+
+/// What one look has in hand.
+struct Look {
+    memory: Memory,
+    projects: Projects,
+    pointers: Pointers,
+    sessions: Vec<Value>,
+}
+
+impl Look {
+    /// What `agent` keeps, with its sessions added to the others.
+    fn take(&mut self, agent: &dyn AgentSessions) -> Value {
+        let key = agent.agent();
+        let places = places(key);
+        let found = match agent.find(&places) {
+            Ok(Some(found)) => found,
+            Ok(None) => return agent_json(key, value("SESSION_AGENT_STATES", "notInstalled")),
+            Err(why) => {
+                eprintln!("ns: the sessions of {key} could not be read: {why}");
+                return agent_json(key, value("SESSION_AGENT_STATES", "failed"));
+            }
+        };
+        for why in &found.missed {
+            eprintln!("ns: a part of what {key} keeps could not be read: {why}");
+        }
+        let kept_before = self.memory.has_any(key);
+        let mut bytes = 0;
+        let mut unread = 0;
+        let at_work = running(agent, &places, &found);
+        for session in &found.sessions {
+            let measured = self.memory.session(agent, session);
+            bytes += measured.as_ref().map_or(0, |of| of.bytes);
+            let says_nothing = |words: &Words| words.title.is_none() && words.folder.is_none();
+            let own = measured.as_ref().is_none_or(|of| says_nothing(&of.words));
+            unread += usize::from(session.record.is_some() && own && says_nothing(&session.told));
+            self.sessions.push(session_json(
+                key,
+                session,
+                measured.as_ref(),
+                at_work.as_ref(),
+                &mut self.projects,
+                &self.pointers,
+            ));
+        }
+        let stores: Vec<Value> = found
+            .stores
+            .iter()
+            .filter_map(|store| {
+                let room = self.memory.store(agent, &store.files)?;
+                bytes += room;
+                let path = store.files.first()?.display().to_string();
+                Some(json!({ "path": path, "bytes": room, "sessions": store.sessions }))
+            })
+            .collect();
+        self.memory.keep_only(key, &found);
+        let mut told = agent_json(key, standing(&found, kept_before, unread));
+        told["bytes"] = json!(bytes);
+        told["sessions"] = json!(found.sessions.len());
+        told["stores"] = json!(stores);
+        told["unknown"] = json!(found.unknown);
+        told
+    }
+}
+
+fn agent_json(key: &str, state: &str) -> Value {
+    json!({ "agent": key, "state": state, "bytes": 0, "sessions": 0, "stores": [], "unknown": 0 })
+}
+
+/// Every session of every agent, with what each agent's take together.
+///
+/// # Errors
+/// The list of projects cannot be read.
+pub fn all() -> Result<Value, String> {
+    let _one = LOOK.lock().unwrap_or_else(PoisonError::into_inner);
+    let listed = projects::list()?.1;
+    let mut look = Look {
+        memory: Memory::read(),
+        pointers: Pointers::of(&listed),
+        projects: Projects {
+            listed,
+            seen: BTreeMap::new(),
+        },
+        sessions: Vec::new(),
+    };
+    let agents: Vec<Value> = system::all()
+        .iter()
+        .map(|agent| look.take(agent.as_ref()))
+        .collect();
+    let measured = look.memory.measured();
+    if let Err(why) = look.memory.keep() {
+        eprintln!("ns: the sizes of the agents' sessions could not be kept: {why}");
+    }
+    Ok(json!({
+        "agents": agents,
+        "sessions": look.sessions,
+        "measured": measured,
+        "at": clock::epoch_millis(),
+    }))
+}
+
+/// Show the session `id` of `agent` in the system's file manager.
+///
+/// # Errors
+/// There is no such session, or it cannot be shown.
+pub fn show(agent: &str, id: &str) -> Result<(), ShowError> {
+    let failed = |e: std::io::Error| ShowError::Failed(e.to_string());
+    let one = system::all()
+        .iter()
+        .find(|one| one.agent() == agent)
+        .ok_or(ShowError::NotFound)?;
+    let found = one
+        .find(&places(agent))
+        .map_err(failed)?
+        .ok_or(ShowError::NotFound)?;
+    let session = found
+        .sessions
+        .into_iter()
+        .find(|session| session.id == id)
+        .ok_or(ShowError::NotFound)?;
+    let path = session
+        .record
+        .or_else(|| session.paths.into_iter().next())
+        .or_else(|| {
+            found
+                .stores
+                .into_iter()
+                .find_map(|s| s.files.into_iter().next())
+        })
+        .ok_or(ShowError::NotFound)?;
+    process::show_in_folder(&path).map_err(failed)
+}
