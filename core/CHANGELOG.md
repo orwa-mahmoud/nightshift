@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.16.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.15.0...core-v0.16.0) (2027-01-01)
+
+
+### Features
+
+* a session of any agent is read in the app and followed while it works ([25845b9](https://github.com/orwa-mahmoud/nightshift/commit/25845b947a38270d8d18d50a5e424425b90fe99c))
+* a session's title keeps words that begin with a sign ([37a3b1c](https://github.com/orwa-mahmoud/nightshift/commit/37a3b1c465b1a3eaa3ee727e750c167b9d3ffab8))
+* tell what runs on the computer and whose it is ([e780627](https://github.com/orwa-mahmoud/nightshift/commit/e7806272dea632970d0a82b7f90b9707d6b6e789))
+* the core lists every agent's sessions with the room they take ([7343022](https://github.com/orwa-mahmoud/nightshift/commit/73430228ea4f02e517aa123fdc3fc44f79ac08a1))
+* the core moves sessions of agents to the system's Trash ([3aaa851](https://github.com/orwa-mahmoud/nightshift/commit/3aaa85150232e83227a8b3f53cc6b48ad7f68cf8))
+* the core tells what passes the limits a person set ([120f473](https://github.com/orwa-mahmoud/nightshift/commit/120f4735bbdd46c0d232edd8c3f984a45137e6d2))
+
+
+### Bug Fixes
+
+* projects that only compressed Codex sessions name are offered to add ([02ebf30](https://github.com/orwa-mahmoud/nightshift/commit/02ebf305bc82d857aeb65582bd4839d949b3188b))
+* the core compiles for Windows ([da8ee65](https://github.com/orwa-mahmoud/nightshift/commit/da8ee6572fa4fe1378165c83222962ef34ef1a8c))
+
 ## [0.15.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.14.0...core-v0.15.0) (2027-01-01)
 
 
