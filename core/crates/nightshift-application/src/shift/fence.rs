@@ -357,6 +357,11 @@ pub fn read(site: &Site) -> Reading {
             _ => return Reading::unavailable(),
         }
     }
+    // A conversation whose host tells no process is known by what it did last.
+    if !active && matches!(holder(site), Some(Occupant::Seen { .. })) {
+        active = true;
+        fenced = false;
+    }
     let verdict = if !active && !duplicate && fenced {
         Fence::Proceed
     } else {

@@ -96,3 +96,34 @@ fn fence_check_reads_the_fence_as_the_shell_does() {
         });
     }
 }
+
+/// Codex records no process on macOS and Linux, so only what its conversation did last tells it is there.
+#[test]
+fn a_conversation_with_no_process_on_record_is_known_by_what_it_did_last() {
+    let now = crate::status::now();
+    for (name, pulse, action, code) in [
+        ("ch-at-work", now, "refuse", 1),
+        ("ch-silent", now - 24 * 60 * 60, "proceed", 0),
+    ] {
+        let f = Fixture::new(name);
+        site(&f, "", "", "codex");
+        f.file(
+            "shifts/night/runtime/.shift-lease",
+            "sid-1\ncodex\n1\n\n\n\n",
+        );
+        f.file(
+            "shifts/night/runtime/.shift-pulse",
+            &format!("{pulse} working\n"),
+        );
+        let project = f.project.display().to_string();
+        let asked = ["continuity-handoff", "fence-check", "--project", &project];
+        let (out, err, status) = crate::competition::ns_with(&f, &asked, &[]);
+        let told: serde_json::Value = serde_json::from_str(&out).expect("json");
+        assert_eq!(
+            (told["action"].as_str(), status),
+            (Some(action), code),
+            "{name}: {out}{err}"
+        );
+        assert_eq!(told["priorWorkerActive"], action == "refuse", "{name}");
+    }
+}
