@@ -18,6 +18,7 @@ use nightshift_application::app::contract::value;
 use nightshift_application::app::records::{beside_records, record_folders};
 use nightshift_application::app::{projects, settings, shifts, timeline};
 use nightshift_application::project::workspace::records_folder;
+use nightshift_application::told_changes;
 
 /// How long the watcher gathers changes before it tells the screens, so one burst is one event.
 const CHANGE_BATCH: Duration = Duration::from_millis(150);
@@ -372,6 +373,8 @@ fn watch(
     let left_out = left_out(list);
     loop {
         watcher.set(&watching, &left_out);
+        // What changed before a folder was watched, nobody told.
+        told_changes::all_changed();
         let now = folders(list);
         if now == watching {
             return watching;
@@ -473,11 +476,34 @@ pub fn watch_projects(shared: Arc<Shared>) {
     std::thread::spawn(move || {
         if let Some(following) = Following::start() {
             let missed = watched.send(()).is_err();
+            told_changes::listen();
             following.follow(&shared, missed);
         }
     });
     if waiting.recv_timeout(WATCH_START) == Err(RecvTimeoutError::Timeout) {
         eprintln!("ns ui: the system is slow to watch the project folders; the screens hear of changes once it does");
+    }
+}
+
+/// Tells those who keep what they read of the records which of them changed: by the path the system
+/// names, and by the one the project list leads to.
+fn tell_readers(list: &Watched, changed: &[PathBuf]) {
+    for path in changed {
+        told_changes::changed(path);
+        // The person's own folders hold no records.
+        let mut is_known = [&list.list_folder, &list.app, &list.person]
+            .into_iter()
+            .flatten()
+            .any(|own| path.starts_with(own));
+        for (p, state) in &list.ready {
+            if let Ok(below) = path.strip_prefix(state) {
+                told_changes::changed(&records_folder(Path::new(&p.path)).join(below));
+                is_known = true;
+            }
+        }
+        if !is_known {
+            told_changes::all_changed();
+        }
     }
 }
 
@@ -604,6 +630,7 @@ impl Following {
         }
         while let Some(paths) = batch(&changes) {
             let changed = real_paths(&paths);
+            tell_readers(&list, &changed);
             if Self::moves_projects(&list, list_file.as_deref(), &changed)
                 && read_projects(&mut list)
             {

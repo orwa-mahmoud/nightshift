@@ -40,6 +40,7 @@ use nightshift_application::project::site::Site;
 use nightshift_application::project::state_dir;
 use nightshift_application::project::workspace::{self, WorkspaceError};
 use nightshift_application::record::migrate;
+use nightshift_application::told_changes;
 use nightshift_domain::fits::{titled, PLAN};
 use nightshift_domain::state_kind::StateKind;
 use tiny_http::{Request, Server};
@@ -502,6 +503,7 @@ fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
     if routes::is_upload(method, url, &content_type) {
         let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
         let answer = routes::upload(shared, url, &content_type, length, request.as_reader());
+        told_changes::all_changed();
         return answer::send(request, &answer);
     }
     let image = nightshift_application::app::settings::is_image_type(&content_type);
@@ -531,6 +533,10 @@ fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
         body: &body,
     };
     let mut answer = routes::route(shared, &call);
+    // It may have had another program change the records.
+    if method != "GET" {
+        told_changes::all_changed();
+    }
     if method == "GET" && sign_in::is_loaded(path_of(url)) {
         answer = answer.with_header("content-security-policy", INERT);
     }

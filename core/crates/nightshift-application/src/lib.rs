@@ -55,6 +55,7 @@ mod hooks;
 pub mod host_registry;
 mod kept;
 pub mod left_worktrees;
+pub mod told_changes;
 mod verbs;
 mod watchman;
 

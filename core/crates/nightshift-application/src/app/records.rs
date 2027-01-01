@@ -303,9 +303,14 @@ fn is_shift_of_a_group(table: &LayoutTable, dir: &Path) -> Result<bool, RecordEr
 /// # Errors
 /// A folder cannot be listed, or the layout keeps no archive.
 pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, RecordError> {
+    static READ: Kept<PathBuf, Vec<Filed>> = Kept::new();
     let root = archive_root(table, project)?;
+    READ.or_read_if_told(root.clone(), &root, || filed_shifts_in(table, &root))
+}
+
+fn filed_shifts_in(table: &LayoutTable, root: &Path) -> Result<Vec<Filed>, RecordError> {
     let mut out = Vec::new();
-    for archive in folder_names(&root)? {
+    for archive in folder_names(root)? {
         let mut names = folder_names(&root.join(&archive).join(LAYOUT_3_SHIFTS_FOLDER))?;
         for name in folder_names(&root.join(&archive))? {
             if !names.contains(&name)
@@ -317,7 +322,7 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
         names.retain(|n| *n != archive);
         names.push(archive.clone());
         for name in names {
-            if let Some(dir) = filed_in(table, &root, &archive, &name)? {
+            if let Some(dir) = filed_in(table, root, &archive, &name)? {
                 out.push(Filed {
                     archive: archive.clone(),
                     name,

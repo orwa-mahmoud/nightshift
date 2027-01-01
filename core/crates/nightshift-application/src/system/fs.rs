@@ -12,12 +12,19 @@ pub use nightshift_domain::ports::files::{
 use nightshift_domain::ports::files::{Files, OpenFile, Opening, Taken};
 
 use super::{clock, ports};
+use crate::told_changes;
 
 /// How often a file another process holds is looked at again.
 const LOCK_LOOK: Duration = Duration::from_millis(50);
 
 fn files() -> &'static dyn Files {
     ports().files.as_ref()
+}
+
+/// Hands on what came of a change at `path`, and tells it to those who keep what they read.
+pub(super) fn told<T>(path: &Path, done: T) -> T {
+    told_changes::changed(path);
+    done
 }
 
 /// The bytes of the file at `path`.
@@ -41,7 +48,7 @@ pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
 /// # Errors
 /// It cannot be written.
 pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
-    files().write(path.as_ref(), bytes.as_ref())
+    told(path.as_ref(), files().write(path.as_ref(), bytes.as_ref()))
 }
 
 /// Copy the file `from` to `to`; gives the bytes copied.
@@ -49,7 +56,7 @@ pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> 
 /// # Errors
 /// One of the two cannot be read or written.
 pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
-    files().copy(from.as_ref(), to.as_ref())
+    told(to.as_ref(), files().copy(from.as_ref(), to.as_ref()))
 }
 
 /// What the disk says of `path`, a link followed.
@@ -149,7 +156,7 @@ pub fn walk(path: &Path, mut each: impl FnMut(&Path, &Metadata)) -> io::Result<(
 /// # Errors
 /// It is there already, or cannot be made.
 pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
-    files().make_folder(path.as_ref())
+    told(path.as_ref(), files().make_folder(path.as_ref()))
 }
 
 /// Make the folder `path` with every folder above it.
@@ -157,7 +164,7 @@ pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
 /// # Errors
 /// One cannot be made.
 pub fn create_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
-    files().make_folders(path.as_ref())
+    told(path.as_ref(), files().make_folders(path.as_ref()))
 }
 
 /// Remove the file or the link `path`.
@@ -165,7 +172,7 @@ pub fn create_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
 /// # Errors
 /// It is not there, or cannot be removed.
 pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
-    files().remove_file(path.as_ref())
+    told(path.as_ref(), files().remove_file(path.as_ref()))
 }
 
 /// Remove the empty folder `path`.
@@ -173,7 +180,7 @@ pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
 /// # Errors
 /// It holds something, or cannot be removed.
 pub fn remove_dir(path: impl AsRef<Path>) -> io::Result<()> {
-    files().remove_folder(path.as_ref())
+    told(path.as_ref(), files().remove_folder(path.as_ref()))
 }
 
 /// Remove the folder `path` with all it holds.
@@ -181,7 +188,7 @@ pub fn remove_dir(path: impl AsRef<Path>) -> io::Result<()> {
 /// # Errors
 /// Something in it cannot be removed.
 pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
-    files().remove_folder_all(path.as_ref())
+    told(path.as_ref(), files().remove_folder_all(path.as_ref()))
 }
 
 /// Move `from` to `to`, on the same disk.
@@ -189,7 +196,8 @@ pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
 /// # Errors
 /// It cannot be moved.
 pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    files().rename(from.as_ref(), to.as_ref())
+    let done = files().rename(from.as_ref(), to.as_ref());
+    told(from.as_ref(), told(to.as_ref(), done))
 }
 
 /// `path` with every link followed, in the form a person and every other program read.
@@ -219,7 +227,7 @@ pub fn read_link(path: impl AsRef<Path>) -> io::Result<PathBuf> {
 /// # Errors
 /// It cannot be made.
 pub fn symlink(to: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
-    files().link(to.as_ref(), link.as_ref())
+    told(link.as_ref(), files().link(to.as_ref(), link.as_ref()))
 }
 
 /// Make at `to` the link that is at `from`, leading where it says.
@@ -227,7 +235,7 @@ pub fn symlink(to: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
 /// # Errors
 /// `from` is no link, or the system makes none.
 pub fn copy_link(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    files().copy_link(from.as_ref(), to.as_ref())
+    told(to.as_ref(), files().copy_link(from.as_ref(), to.as_ref()))
 }
 
 /// Give the file `file` the second name `name`.
@@ -235,7 +243,10 @@ pub fn copy_link(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()>
 /// # Errors
 /// The name is taken, or the disk gives none.
 pub fn hard_link(file: impl AsRef<Path>, name: impl AsRef<Path>) -> io::Result<()> {
-    files().second_name(file.as_ref(), name.as_ref())
+    told(
+        name.as_ref(),
+        files().second_name(file.as_ref(), name.as_ref()),
+    )
 }
 
 /// Set who may do what with `path`.
@@ -243,7 +254,7 @@ pub fn hard_link(file: impl AsRef<Path>, name: impl AsRef<Path>) -> io::Result<(
 /// # Errors
 /// It cannot be changed.
 pub fn set_permissions(path: impl AsRef<Path>, to: Permissions) -> io::Result<()> {
-    files().set_permissions(path.as_ref(), to)
+    told(path.as_ref(), files().set_permissions(path.as_ref(), to))
 }
 
 /// Whether only the person who runs the program can have written the file at `path` and can read it,
@@ -334,7 +345,11 @@ impl OpenOptions {
     /// # Errors
     /// It cannot be opened.
     pub fn open(&self, path: impl AsRef<Path>) -> io::Result<File> {
-        files().open(path.as_ref(), self.0).map(File)
+        let opened = files().open(path.as_ref(), self.0).map(File);
+        if self.0.write || self.0.append {
+            return told(path.as_ref(), opened);
+        }
+        opened
     }
 }
 
