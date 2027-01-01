@@ -126,11 +126,7 @@ impl Gate<'_> {
             return None;
         }
         let log = self.path("snag-log")?;
-        let logged = crate::record::snags::logged("", &log).unwrap_or_else(|e| {
-            eprintln!("nightshift: {} cannot be read: {e}", log.display());
-            Vec::new()
-        });
-        let lines: Vec<String> = logged
+        let lines: Vec<String> = crate::record::snags::listed("", &log)
             .into_iter()
             .filter(|one| one.finding.disposition.is_none())
             .map(|one| format!("{} {}", one.finding.finding.id, one.finding.finding.title))

@@ -128,6 +128,15 @@ pub fn logged(name: &str, log: &Path) -> io::Result<Vec<Logged>> {
     Ok(out)
 }
 
+/// As [`logged`], for a page to show: empty when it cannot be read, which is said.
+#[must_use]
+pub fn listed(name: &str, log: &Path) -> Vec<Logged> {
+    logged(name, log).unwrap_or_else(|e| {
+        eprintln!("nightshift: {} cannot be read: {e}", log.display());
+        Vec::new()
+    })
+}
+
 /// The log at `log` with an entry for each snag that has a file; `None` when the project keeps
 /// neither the log nor a file.
 ///

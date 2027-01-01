@@ -389,12 +389,9 @@ pub fn review(site: &Site) -> Vec<String> {
     }
     let snags = site
         .path("snag-log")
-        .map_or_default(|log| crate::record::snags::shown(&log));
-    for line in open_in(&snags, REVIEW_DISPOSITIONS) {
-        out.push(format!(
-            "review snag {}",
-            line.strip_prefix("- ").unwrap_or(&line)
-        ));
+        .map_or_default(|log| crate::record::snags::listed("", &log));
+    for one in snags.iter().filter(|one| one.finding.disposition.is_none()) {
+        out.push(format!("review snag {}", one.finding.headline()));
     }
     let armed = site.path("armed").is_some_and(|p| p.holds_file());
     let ended = site.path("ended").is_some_and(|p| is_plain_file(&p));
