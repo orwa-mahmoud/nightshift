@@ -11,6 +11,15 @@ use super::hosts;
 static CLIS: LazyLock<Vec<Cli>> =
     LazyLock::new(|| hosts::names().into_iter().map(described).collect());
 
+/// The applications of each host, by the names a person sees them under.
+static APPLICATIONS: LazyLock<Vec<(&'static str, Vec<String>)>> = LazyLock::new(|| {
+    let of = |host: &'static str| {
+        let named = hosts::field(host, "APPLICATIONS").unwrap_or_default();
+        (host, named.split_whitespace().map(str::to_owned).collect())
+    };
+    hosts::names().into_iter().map(of).collect()
+});
+
 fn described(host: &str) -> Cli {
     let of = |name: &str| hosts::field(host, name).unwrap_or_default();
     let words = |text: String| {
@@ -44,6 +53,23 @@ pub fn cli(host: &str) -> Option<&'static Cli> {
 pub fn programs() -> impl Iterator<Item = &'static str> {
     CLIS.iter()
         .flat_map(|cli| cli.programs.iter().map(String::as_str))
+}
+
+/// The host whose CLI runs under the name `program`.
+#[must_use]
+pub fn host_of(program: &str) -> Option<&'static str> {
+    CLIS.iter()
+        .find(|cli| cli.programs.iter().any(|known| known == program))
+        .map(|cli| cli.host.as_str())
+}
+
+/// The host one of whose applications is called `name`.
+#[must_use]
+pub fn host_of_application(name: &str) -> Option<&'static str> {
+    APPLICATIONS
+        .iter()
+        .find(|(_, known)| known.iter().any(|known| known == name))
+        .map(|(host, _)| *host)
 }
 
 /// Whether a program or an application called `name` works for an agent: a host's CLI, or the

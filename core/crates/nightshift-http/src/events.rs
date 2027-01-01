@@ -66,7 +66,7 @@ impl Hub {
     }
 
     /// Whether a screen listens.
-    fn is_heard(&self) -> bool {
+    pub fn is_heard(&self) -> bool {
         !self.all().is_empty()
     }
 

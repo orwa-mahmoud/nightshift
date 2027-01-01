@@ -7,6 +7,7 @@ pub mod disk;
 pub mod environment;
 pub mod files;
 pub mod folder_watch;
+pub mod load;
 pub mod locks;
 pub mod memory;
 pub mod network;
@@ -25,6 +26,7 @@ pub struct Ports {
     pub environment: Box<dyn environment::Environment>,
     pub files: Box<dyn files::Files>,
     pub folder_watch: Box<dyn folder_watch::FolderWatch>,
+    pub load: Box<dyn load::Load>,
     pub locks: Box<dyn locks::Locks>,
     pub memory: Box<dyn memory::Memory>,
     pub network: Box<dyn network::Network>,

@@ -73,7 +73,8 @@ pub const AGE_SLACK: i64 = 1;
 
 /// A process id is given again once its holder ended, so a parent that is younger than its child is
 /// another process.
-fn started_by(child: &Row, parent: &Row) -> bool {
+#[must_use]
+pub fn started_by(child: &Row, parent: &Row) -> bool {
     child.parent == parent.pid
         && child.pid != parent.pid
         && child
@@ -166,6 +167,8 @@ pub trait Processes: Send + Sync {
     /// # Errors
     /// It cannot be opened, or the system does not say.
     fn inside(&self, folder: &Path) -> Result<Vec<Inside>, String>;
+    /// The files the process `pid` has open, where the system tells them.
+    fn open_files(&self, pid: u32) -> Vec<PathBuf>;
     /// The addresses that any of `pids` listens at.
     fn listeners(&self, pids: &[u32]) -> Vec<Listener>;
     /// The processes whose program has this name.

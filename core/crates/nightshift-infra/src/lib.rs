@@ -9,6 +9,7 @@ mod environment;
 mod file_identity;
 mod files;
 mod keychain;
+mod load;
 mod lock;
 mod network;
 mod open_files;
@@ -36,6 +37,7 @@ pub fn adapters() -> Ports {
         environment: Box::new(environment::ProcessEnvironment),
         files: Box::new(files::Disk),
         folder_watch: Box::new(record_watch::Notifications),
+        load: Box::new(load::SystemLoad),
         locks: Box::new(lock::FolderLocks),
         memory: Box::new(computer::SystemMemory),
         network: Box::new(network::Curl),

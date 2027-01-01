@@ -13,6 +13,7 @@ pub mod download;
 pub mod env;
 pub mod fs;
 pub mod keychain;
+pub mod load;
 pub mod lock;
 pub mod memory;
 pub mod network;

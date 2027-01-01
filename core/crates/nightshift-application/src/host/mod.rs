@@ -26,6 +26,7 @@ pub mod prompt;
 pub mod pulse;
 pub mod registrations;
 pub mod running_programs;
+pub(crate) mod seen_processes;
 pub mod told;
 pub mod turn;
 pub mod usage;

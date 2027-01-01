@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 pub use nightshift_domain::ports::processes::{
-    parents, tree, Alive, Inside, Listener, Row, Signal,
+    parents, started_by, tree, Alive, Inside, Listener, Row, Signal,
 };
 use nightshift_domain::ports::processes::{Listing, Processes as System};
 use nightshift_domain::ports::programs::Programs;
@@ -112,6 +112,12 @@ pub fn parent(pid: &str) -> Option<String> {
 #[must_use]
 pub fn command_line(pid: &str) -> Option<String> {
     system().command_line(pid)
+}
+
+/// The files the process `pid` has open, where the system tells them.
+#[must_use]
+pub fn open_files(pid: u32) -> Vec<PathBuf> {
+    system().open_files(pid)
 }
 
 /// A process's working folder; `None` when the system cannot say.

@@ -33,6 +33,11 @@ pub fn listeners(_pids: &[u32]) -> Vec<Listener> {
     Vec::new()
 }
 
+/// None: Windows tells which files a process has open only to a program with more rights.
+pub fn open_files(_pid: u32) -> Vec<PathBuf> {
+    Vec::new()
+}
+
 /// Runs Windows PowerShell without the module path of the PowerShell that started this process:
 /// PowerShell 7 puts its own modules on `PSModulePath`, and Windows PowerShell then fails to load
 /// the ones it ships.

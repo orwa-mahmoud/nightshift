@@ -14,6 +14,7 @@ pub mod commands;
 pub mod computer_use;
 pub mod connectors;
 pub mod contract;
+pub mod control_room;
 pub mod council;
 pub mod delegations;
 pub mod drafts;

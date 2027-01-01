@@ -47,6 +47,7 @@ pub mod computer_use;
 pub mod contract_given;
 pub mod contract_history;
 pub mod contract_words;
+pub mod control_room;
 pub mod conversation_size;
 pub mod council;
 pub mod database;

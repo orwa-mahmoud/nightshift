@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::host::asked_agent::{is_agents, one_of, RUNNERS};
-use crate::system::process::{self, Alive, Inside, Listener, Row, Signal};
+use crate::host::seen_processes::Seen;
+use crate::system::process::{self, Alive, Inside, Listener, Signal};
 
 /// What holds a worktree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,14 +63,6 @@ impl Running {
     }
 }
 
-/// Nightshift's own program, which watches over a shift.
-const NIGHTSHIFT: &str = "ns";
-/// The verb by which it serves its app, as any other server.
-const SERVES: &str = "ui";
-const SHELLS: [&str; 7] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh"];
-/// The part of an application's path on macOS that its own processes share.
-const APPLICATION: &str = ".app/Contents/";
-
 /// How long a program is given to close once it was asked.
 const CLOSES: Duration = Duration::from_secs(6);
 const LOOKS_AGAIN: Duration = Duration::from_millis(100);
@@ -84,158 +76,6 @@ const PAGES: [&str; 4] = ["/", "/ui/", "/app/", "/docs"];
 
 /// How long an address that showed no page is believed to show none.
 const NO_PAGE_FOR: Duration = Duration::from_secs(60);
-
-/// The process list, with the command line of each process.
-struct Seen {
-    rows: Vec<Row>,
-    commands: HashMap<u32, String>,
-}
-
-/// The name of a program without its folder and the `-` of a login shell.
-fn base(word: &str) -> &str {
-    let name = word.rsplit(['/', '\\']).next().unwrap_or(word);
-    name.trim_start_matches('-').trim_end_matches(".exe")
-}
-
-impl Seen {
-    /// The processes as they are now. A path below one of `folders` is read from there on: a folder's
-    /// name may hold blanks, which a command line does not mark.
-    fn now(folders: &[PathBuf]) -> Option<Self> {
-        let shorter = |command: String| {
-            folders.iter().fold(command, |command, folder| {
-                command.replace(&format!("{}/", folder.display()), "")
-            })
-        };
-        let commands = process::commands()?.into_iter();
-        Some(Self {
-            rows: process::table()?,
-            commands: commands.map(|(pid, c)| (pid, shorter(c))).collect(),
-        })
-    }
-
-    fn command(&self, pid: u32) -> &str {
-        self.commands.get(&pid).map_or("", String::as_str)
-    }
-
-    /// The program a process runs, and the words given to it. It is read from the command line, which
-    /// a runtime may have changed to say more; the process list settles where a path with blanks ends.
-    fn words(&self, pid: u32) -> (&str, impl Iterator<Item = &str>) {
-        let command = self.command(pid);
-        let name = self.rows.iter().find(|r| r.pid == pid).map(|r| &r.name);
-        let end = name.filter(|n| !n.is_empty()).and_then(|name| {
-            let end = command.find(&format!("/{name}"))? + 1 + name.len();
-            let whole = command[end..].is_empty() || command[end..].starts_with(' ');
-            (command.starts_with('/') && whole).then_some(end)
-        });
-        let end = end.unwrap_or_else(|| command.find(' ').unwrap_or(command.len()));
-        (base(&command[..end]), command[end..].split_whitespace())
-    }
-
-    fn program(&self, pid: u32) -> &str {
-        self.words(pid).0
-    }
-
-    fn is_agent(&self, pid: u32) -> bool {
-        let (first, mut rest) = self.words(pid);
-        let second = rest.next().unwrap_or("");
-        // An agent's own program may be a script: its runtime is named before it.
-        is_agents(first)
-            || one_of(first, &RUNNERS) && is_agents(base(second))
-            || first == NIGHTSHIFT && second != SERVES
-    }
-
-    fn is_shell(&self, pid: u32) -> bool {
-        SHELLS.contains(&self.program(pid))
-    }
-
-    /// A shell with no script and no command to run waits for a person to type.
-    fn is_terminal(&self, pid: u32) -> bool {
-        self.is_shell(pid)
-            && self
-                .words(pid)
-                .1
-                .all(|word| word.starts_with('-') && !word.starts_with("--") && !word.contains('c'))
-    }
-
-    fn application(&self, pid: u32) -> Option<&str> {
-        let (before, _) = self.command(pid).split_once(APPLICATION)?;
-        before.rsplit('/').next()
-    }
-
-    /// The agent or the application that runs the process `pid` for itself: the nearest one above
-    /// it with no shell between them. What a shell runs was started on its own.
-    fn works_for(&self, pid: u32) -> Option<(Kind, u32, String)> {
-        let above = process::parents(&self.rows, pid).into_iter().map(|r| r.pid);
-        for one in std::iter::once(pid).chain(above) {
-            if self.is_agent(one) {
-                return Some((Kind::Agent, one, self.agent_name(one)));
-            }
-            if let Some(name) = self.application(one) {
-                let agent = is_agents(name);
-                let kind = if agent { Kind::Agent } else { Kind::Other };
-                return Some((kind, one, name.to_owned()));
-            }
-            if self.is_shell(one) {
-                return None;
-            }
-        }
-        None
-    }
-
-    fn agent_name(&self, pid: u32) -> String {
-        let (first, mut rest) = self.words(pid);
-        if first == NIGHTSHIFT {
-            return "Nightshift".to_owned();
-        }
-        if is_agents(first) {
-            return first.to_owned();
-        }
-        base(rest.next().unwrap_or(first)).to_owned()
-    }
-
-    /// What a person calls the process `pid`: the script or module a runtime runs, else the program.
-    fn called(&self, pid: u32) -> String {
-        let (first, mut words) = self.words(pid);
-        if !one_of(first, &RUNNERS) && !SHELLS.contains(&first) {
-            return first.to_owned();
-        }
-        while let Some(word) = words.next() {
-            match word {
-                "-m" => return words.next().unwrap_or(first).to_owned(),
-                "-c" | "-e" => break,
-                _ if word.starts_with('-') => {}
-                _ => return base(word).to_owned(),
-            }
-        }
-        first.to_owned()
-    }
-
-    /// The topmost process above `pid`, or itself, that runs from the same folder and is a program of
-    /// its own.
-    fn top(&self, pid: u32, there: &[u32]) -> u32 {
-        process::parents(&self.rows, pid)
-            .into_iter()
-            .map(|r| r.pid)
-            .take_while(|up| !self.is_agent(*up) && !self.is_terminal(*up))
-            .filter(|up| there.contains(up))
-            .last()
-            .unwrap_or(pid)
-    }
-
-    /// `top` and every process below it, without the agents it started and theirs.
-    fn below(&self, top: u32) -> Vec<u32> {
-        let all: Vec<u32> = process::tree(&self.rows, &[top])
-            .iter()
-            .map(|r| r.pid)
-            .collect();
-        let agents: Vec<u32> = all.iter().copied().filter(|p| self.is_agent(*p)).collect();
-        let theirs: Vec<u32> = process::tree(&self.rows, &agents)
-            .iter()
-            .map(|r| r.pid)
-            .collect();
-        all.into_iter().filter(|p| !theirs.contains(p)).collect()
-    }
-}
 
 /// Names the process `pid` for as long as it runs.
 fn id_of(pid: u32) -> String {
@@ -453,20 +293,26 @@ pub fn shut_down(program: &Running, force: bool) -> Result<Ended, String> {
     if program.kind != Kind::Program {
         return Err(format!("{} is not shut down from here", program.name));
     }
+    Ok(end(&program.pids, force))
+}
+
+/// Ask each of `pids` to close, or, with `force`, end it at once, and wait until they are gone.
+#[must_use]
+pub fn end(pids: &[u32], force: bool) -> Ended {
     let how = if force { Signal::Kill } else { Signal::Term };
     let runs = |pid: &u32| matches!(process::pid_alive(&pid.to_string()), Alive::Yes);
-    for pid in &program.pids {
+    for pid in pids {
         // One that ended with the process above it needs no signal; what still runs is seen below.
         let _ = process::signal(*pid, how);
     }
-    let end = crate::system::clock::instant() + CLOSES;
+    let until = crate::system::clock::instant() + CLOSES;
     loop {
-        let left: Vec<u32> = program.pids.iter().copied().filter(runs).collect();
+        let left: Vec<u32> = pids.iter().copied().filter(runs).collect();
         if left.is_empty() {
-            return Ok(Ended::Yes);
+            return Ended::Yes;
         }
-        if crate::system::clock::instant() >= end {
-            return Ok(Ended::Refused(left));
+        if crate::system::clock::instant() >= until {
+            return Ended::Refused(left);
         }
         crate::system::clock::sleep(LOOKS_AGAIN);
     }
@@ -475,6 +321,7 @@ pub fn shut_down(program: &Running, force: bool) -> Result<Ended, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system::process::Row;
 
     /// A process list from rows of pid, parent and command line.
     fn seen(all: &[(u32, u32, &str)]) -> Seen {
@@ -487,10 +334,10 @@ mod tests {
             age: None,
             name: String::new(),
         };
-        Seen {
-            rows: all.iter().map(row).collect(),
-            commands: all.iter().map(|(p, _, c)| (*p, (*c).to_owned())).collect(),
-        }
+        Seen::of(
+            all.iter().map(row).collect(),
+            all.iter().map(|(p, _, c)| (*p, (*c).to_owned())).collect(),
+        )
     }
 
     fn inside(pids: &[u32]) -> Vec<Inside> {

@@ -63,6 +63,10 @@ impl Processes for SystemProcesses {
         super::inside(folder)
     }
 
+    fn open_files(&self, pid: u32) -> Vec<PathBuf> {
+        sys::open_files(pid)
+    }
+
     fn listeners(&self, pids: &[u32]) -> Vec<Listener> {
         super::listeners(pids)
     }

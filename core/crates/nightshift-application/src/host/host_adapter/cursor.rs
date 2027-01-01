@@ -8,9 +8,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::control_room::Conversation;
 use serde_json::Value;
 
-use super::{cli, record_line, Cursor, HostAdapter, Places};
+use super::{cli, record_line, Cursor, Held, HostAdapter, Places};
 use crate::crew::worker::{Ask, Refused};
 use crate::host::accounts::Settings;
 use crate::host::usage;
@@ -21,6 +22,9 @@ use crate::shift::fence::lease_pid_live;
 use crate::shift::gate_usage;
 use crate::shift::lease;
 use crate::shift::shift_records::session_line;
+
+/// The file the CLI keeps a conversation in.
+const STORE: &str = "store.db";
 
 impl HostAdapter for Cursor {
     fn project_folders(&self) -> Vec<String> {
@@ -192,6 +196,19 @@ impl HostAdapter for Cursor {
     /// A finished CLI worker's stream-json log. A model named the way Cursor's picker names it
     /// ("Grok 4.7 256K Extra High") is recorded as one word; with no result the model is kept and
     /// the tokens stay unavailable.
+    /// The CLI keeps the store of the conversation it holds open: `<id>/store.db`.
+    fn held_by(&self, _at: &Settings, agent: &Held<'_>) -> Vec<Conversation> {
+        let named = |path: &Path| {
+            let id = path.parent()?.file_name()?.to_str()?;
+            (path.file_name()? == STORE).then(|| id.to_owned())
+        };
+        agent
+            .open_records(named)
+            .into_iter()
+            .map(|(id, record)| agent.conversation(self.name(), id, record))
+            .collect()
+    }
+
     fn worker_usage(&self, site: &Site, log: &Path) -> io::Result<()> {
         let text = super::printed_last(site, log);
         let Some((model, fields)) = cursor_stream_usage(&text) else {

@@ -8,6 +8,7 @@ mod codex_trust;
 mod cursor;
 
 use crate::system::fs;
+use crate::system::process;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -16,6 +17,8 @@ pub use cursor::{
     cursor_worker_id, cursor_worker_ran, cursor_worker_write, CursorLaunch, CursorStore,
 };
 use nightshift_domain::allowance::Reading;
+use nightshift_domain::asked_agent::one_request;
+use nightshift_domain::control_room::{Conversation, Doing};
 use nightshift_domain::conversation_size::ConversationSize;
 use nightshift_domain::told::Heard;
 
@@ -265,6 +268,24 @@ pub trait HostAdapter {
         false
     }
 
+    /// The variable that names the conversation to what its agent runs, as [`Self::conversation`]
+    /// reads it.
+    fn conversation_variable(&self) -> Option<String> {
+        None
+    }
+
+    /// The conversations a running agent of this host holds, by what the host keeps of them with the
+    /// settings `at`. Empty when it keeps nothing that says.
+    fn held_by(&self, _at: &Settings, _agent: &Held<'_>) -> Vec<Conversation> {
+        Vec::new()
+    }
+
+    /// The model the last reply of `record`, a conversation's own record, came from; empty when it
+    /// names none. Only the end of the record is read.
+    fn last_model(&self, record: &Path) -> String {
+        self.model_named(record)
+    }
+
     /// How big the conversation this command runs in has grown, by the host's own record of it,
     /// found from the conversation's id. `None` when the host names no conversation to a command, or
     /// its record gives no reading.
@@ -299,6 +320,74 @@ pub trait HostAdapter {
     fn heard(&self, _record: &Path) -> io::Result<Heard> {
         Ok(Heard::default())
     }
+}
+
+/// A running agent, as its adapter is asked about it.
+pub struct Held<'a> {
+    /// The process the agent began with.
+    pub pid: u32,
+    /// Its own processes.
+    pub own: &'a [u32],
+    /// The words its command was given.
+    pub words: &'a [&'a str],
+}
+
+impl Held<'_> {
+    /// The files of its own processes that are open and that `names` a conversation by, each
+    /// conversation once.
+    fn open_records(&self, names: impl Fn(&Path) -> Option<String>) -> Vec<(String, PathBuf)> {
+        let mut found: Vec<(String, PathBuf)> = Vec::new();
+        for path in self.own.iter().flat_map(|pid| process::open_files(*pid)) {
+            if let Some(id) = names(&path) {
+                if found.iter().all(|(known, _)| *known != id) {
+                    found.push((id, path));
+                }
+            }
+        }
+        found
+    }
+
+    /// The word after one of `flags`, or joined to it by `=`.
+    fn given(&self, flags: &[&str]) -> Option<&str> {
+        self.words.iter().enumerate().find_map(|(at, word)| {
+            if flags.contains(word) {
+                return self.words.get(at + 1).copied();
+            }
+            let (flag, value) = word.split_once('=')?;
+            flags.contains(&flag).then_some(value)
+        })
+    }
+
+    /// A conversation it holds, of a host whose records do not say what the agent does now. One that
+    /// was asked for a single answer works until it ends.
+    fn conversation(&self, host: &str, id: String, record: PathBuf) -> Conversation {
+        let is_asked_once = crate::host::asked_agent::cli(host)
+            .is_some_and(|cli| one_request(self.words.iter().copied(), &cli.asks));
+        Conversation {
+            id,
+            title: None,
+            folder: self.folder(),
+            doing: if is_asked_once {
+                Doing::Working
+            } else {
+                Doing::Unknown
+            },
+            since: None,
+            record: Some(record),
+        }
+    }
+
+    /// The folder its first process works in.
+    fn folder(&self) -> Option<String> {
+        process::cwd(&self.pid.to_string())
+    }
+}
+
+/// When the file at `path` was last written, in milliseconds since 1970.
+fn written_at(path: &Path) -> Option<i64> {
+    let at = fs::metadata(path).ok()?.modified().ok()?;
+    let passed = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+    i64::try_from(passed.as_millis()).ok()
 }
 
 /// Where a host keeps its Nightshift copies.

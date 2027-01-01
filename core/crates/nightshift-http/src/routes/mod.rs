@@ -14,6 +14,7 @@ mod characters;
 mod chat;
 pub(crate) use chat::{is_upload, upload};
 mod computer_use;
+mod control_room;
 mod council;
 mod delegations;
 mod drafts;
@@ -501,6 +502,7 @@ fn answered(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| sharing::route(shared, call))
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
+        .or_else(|| control_room::route(shared, call))
         .or_else(|| council::route(shared, call))
         .or_else(|| board::route(shared, call))
         .or_else(|| characters::route(shared, call))

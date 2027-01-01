@@ -4,12 +4,16 @@ use crate::system::fs::OnDisk as _;
 use std::path::Path;
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::control_room::Conversation;
 
-use super::{cli, HostAdapter, Places};
+use super::{cli, Held, HostAdapter, Places};
 use crate::crew::worker::{Ask, Refused};
 use crate::host::accounts::Settings;
 use crate::project::site::Site;
 use crate::rules::verdicts::Verdicts;
+
+/// The folder the CLI keeps its conversations in.
+const CONVERSATIONS: &str = "conversations";
 
 /// Antigravity.
 pub struct Antigravity;
@@ -29,6 +33,20 @@ impl HostAdapter for Antigravity {
             inspected: base.holds_folder() || crate::host::cli::found(self.name()).path.is_none(),
             verify: "Run `agy plugin list` and look for nightshift.".to_owned(),
         }
+    }
+
+    /// The CLI keeps the conversation it holds open, in a file named by it.
+    fn held_by(&self, _at: &Settings, agent: &Held<'_>) -> Vec<Conversation> {
+        let named = |path: &Path| {
+            let is_kept = path.parent()?.file_name()? == CONVERSATIONS;
+            let id = path.file_stem()?.to_str()?;
+            (is_kept && path.extension()? == "db").then(|| id.to_owned())
+        };
+        agent
+            .open_records(named)
+            .into_iter()
+            .map(|(id, record)| agent.conversation(self.name(), id, record))
+            .collect()
     }
 
     fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {

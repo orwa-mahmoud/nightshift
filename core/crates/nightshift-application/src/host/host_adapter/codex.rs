@@ -6,9 +6,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::control_room::{Conversation, Doing};
 use nightshift_domain::conversation_size::ConversationSize;
 
-use super::{cli, codex_trust, record_line, HooksState, HostAdapter, Places, PLUGIN_KEY};
+use super::{cli, codex_trust, record_line, Held, HooksState, HostAdapter, Places, PLUGIN_KEY};
 use crate::crew::worker::{Ask, Refused};
 use crate::host::accounts::{self, Settings};
 use crate::host::codex_chat;
@@ -17,6 +18,26 @@ use crate::host::usage;
 use crate::project::site::Site;
 use crate::rules::verdicts::Verdicts;
 use crate::shift::gate_usage;
+
+/// The variable that names the thread to what its agent runs.
+const THREAD: &str = "CODEX_THREAD_ID";
+/// The length of a thread's id, which ends its rollout's name.
+const ID_LENGTH: usize = 36;
+
+/// The thread whose rollout `path` is.
+fn rollout_thread(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    let stem = name.strip_prefix("rollout-")?.strip_suffix(".jsonl")?;
+    let id = stem.get(stem.len().checked_sub(ID_LENGTH)?..)?;
+    Some(id.to_owned())
+}
+
+/// The folder a rollout's first line says its thread works in.
+fn rollout_folder(record: &Path) -> Option<String> {
+    let first = crate::record::growing_file::first_to_last(record, |lines| lines.next()).ok()??;
+    let begun: serde_json::Value = serde_json::from_str(&first).ok()?;
+    begun["payload"]["cwd"].as_str().map(str::to_owned)
+}
 
 /// Codex.
 pub struct Codex;
@@ -55,11 +76,35 @@ impl HostAdapter for Codex {
     /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
     /// also make it the session a command is bound to (`hosts::bound_session`).
     fn conversation(&self) -> Option<String> {
-        crate::system::env::var("CODEX_THREAD_ID").ok()
+        crate::system::env::var(THREAD).ok()
     }
 
     fn names_conversation(&self) -> bool {
         true
+    }
+
+    fn conversation_variable(&self) -> Option<String> {
+        Some(THREAD.to_owned())
+    }
+
+    /// Codex keeps the rollout of each thread it holds open.
+    fn held_by(&self, _at: &Settings, agent: &Held<'_>) -> Vec<Conversation> {
+        agent
+            .open_records(rollout_thread)
+            .into_iter()
+            .map(|(id, record)| Conversation {
+                id,
+                title: None,
+                folder: rollout_folder(&record).or_else(|| agent.folder()),
+                doing: match self.turn_over(&record) {
+                    Some(true) => Doing::Idle,
+                    Some(false) => Doing::Working,
+                    None => Doing::Unknown,
+                },
+                since: super::written_at(&record),
+                record: Some(record),
+            })
+            .collect()
     }
 
     fn conversation_size(&self) -> Option<ConversationSize> {

@@ -335,6 +335,20 @@ fn inside_proc(folders: &[PathBuf]) -> Vec<(usize, Inside)> {
     out
 }
 
+/// The files a process has open, where this user may see them.
+pub fn open_files(pid: u32) -> Vec<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return super::macos::open_files(pid);
+    #[cfg(not(target_os = "macos"))]
+    std::fs::read_dir(format!("/proc/{pid}/fd"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|fd| std::fs::read_link(fd.path()).ok())
+        .filter(|path| path.is_absolute())
+        .collect()
+}
+
 /// Whether Linux's own files tell of processes.
 fn has_proc() -> bool {
     std::fs::symlink_metadata("/proc/self/cwd").is_ok()
