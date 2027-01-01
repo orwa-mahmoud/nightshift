@@ -288,8 +288,8 @@ struct Marked {
 struct State {
     look: Option<Look>,
     reading: Reading,
-    /// The processor time of the whole computer at the last reading.
-    worked: Option<i64>,
+    /// The processor time of the whole computer at the last reading, and when that was read.
+    worked: Option<(i64, i64)>,
     room: (i64, Option<Room>),
     work: (i64, Work),
     marked: HashMap<u32, Marked>,
@@ -451,7 +451,8 @@ impl State {
         if at - self.room.0 >= ROOM_FOR || at < self.room.0 {
             self.room = (at, paths::home().and_then(|home| load::room(&home)));
         }
-        self.look = Seen::now(&[]).map(|seen| self.looked(at, seen));
+        // What the processes worked is told of the moment they were listed.
+        self.look = Seen::now(&[]).map(|seen| self.looked(clock::epoch_millis(), seen));
     }
 
     fn looked(&mut self, at: i64, seen: Seen) -> Look {
@@ -678,13 +679,15 @@ impl State {
                 (one.pid, share)
             })
             .collect();
-        let worked = load::processor_time();
-        let passed = at - self.reading.at;
+        let worked = load::processor_time().map(|time| (clock::epoch_millis(), time));
         let whole = self
             .worked
             .zip(worked)
             .filter(|_| self.reading.tells(at))
-            .and_then(|(before, now)| u64::try_from((now - before) * SECOND / passed).ok());
+            .filter(|((from, _), (to, _))| to > from)
+            .and_then(|((from, before), (to, now))| {
+                u64::try_from((now - before) * SECOND / (to - from)).ok()
+            });
         let by_group = |figure: fn(&Share) -> Option<u64>| {
             shares.iter().filter_map(move |(pid, share)| {
                 let group = owners.all.get(pid).map_or(Group::Other, |o| o.group);
