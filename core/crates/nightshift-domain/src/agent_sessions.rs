@@ -38,7 +38,8 @@ pub fn ids_in(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// The first words of a message of the person, without what the agent's program put around them;
-/// `None` when nothing in it is theirs.
+/// `None` when nothing in it is theirs. A message that an agent cut short may end inside what was put
+/// around it.
 #[must_use]
 pub fn first_words(message: &str) -> Option<String> {
     let mut rest = message.trim();
@@ -47,15 +48,16 @@ pub fn first_words(message: &str) -> Option<String> {
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
             .collect();
-        if name.is_empty() {
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
             break;
         }
-        let (inside, after) = rest.split_once(&format!("</{name}>"))?;
+        let closed = rest.split_once(&format!("</{name}>"));
         if ASKED.contains(&name.as_str()) {
+            let inside = closed.map_or(rest, |(inside, _)| inside);
             rest = inside.split_once('>')?.1;
             break;
         }
-        rest = after.trim_start();
+        rest = closed?.1.trim_start();
     }
     if rest.starts_with(RULES) {
         return None;
@@ -91,6 +93,11 @@ mod tests {
         assert_eq!(first_words("<command-name>/clear</command-name>"), None);
         assert_eq!(first_words("# AGENTS.md instructions\n\nRules"), None);
         assert_eq!(first_words("<3 this").as_deref(), Some("<3 this"));
+        assert_eq!(
+            first_words("<USER_REQUEST>\nFix the hea").as_deref(),
+            Some("Fix the hea")
+        );
+        assert_eq!(first_words("<environment_context>\n<cwd>/w"), None);
     }
 
     #[test]
