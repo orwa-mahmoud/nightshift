@@ -15,7 +15,7 @@ use tiny_http::Request;
 
 use crate::Shared;
 use nightshift_application::app::contract::value;
-use nightshift_application::app::records::record_folders;
+use nightshift_application::app::records::{beside_records, record_folders};
 use nightshift_application::app::{projects, settings, shifts, timeline};
 use nightshift_application::project::workspace::records_folder;
 
@@ -354,6 +354,14 @@ fn folders(w: &Watched) -> BTreeSet<PathBuf> {
     all
 }
 
+/// The folders in the projects' records that hold none.
+fn left_out(w: &Watched) -> BTreeSet<PathBuf> {
+    w.ready
+        .iter()
+        .flat_map(|(p, state)| beside_records(state, Path::new(&p.path)))
+        .collect()
+}
+
 /// Watches every folder of `list`, and returns them. A folder made inside a new one before that one
 /// was watched is told by nobody, so they are looked at again until nothing more has come.
 fn watch(
@@ -361,8 +369,9 @@ fn watch(
     list: &Watched,
 ) -> BTreeSet<PathBuf> {
     let mut watching = folders(list);
+    let left_out = left_out(list);
     loop {
-        watcher.set(&watching);
+        watcher.set(&watching, &left_out);
         let now = folders(list);
         if now == watching {
             return watching;

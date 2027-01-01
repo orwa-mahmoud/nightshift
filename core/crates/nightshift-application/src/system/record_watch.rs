@@ -20,8 +20,9 @@ impl Watcher {
         ports().folder_watch.start(changed).map(Self)
     }
 
-    /// Watch exactly `folders`: start on the new ones, stop on the ones gone.
-    pub fn set(&mut self, folders: &BTreeSet<PathBuf>) {
-        self.0.set(folders);
+    /// Watch exactly `folders`: start on the new ones, stop on the ones gone. The folders `left_out`
+    /// hold none of them, and far more changes in them than a screen shows.
+    pub fn set(&mut self, folders: &BTreeSet<PathBuf>, left_out: &BTreeSet<PathBuf>) {
+        self.0.set(folders, left_out);
     }
 }

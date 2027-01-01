@@ -832,7 +832,7 @@ fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
 
 /// The folder shift worktrees go in: the owner's `shift.worktreeRoot`, from the workspace when
 /// it is relative, or the records' own worktrees folder.
-pub(super) fn worktree_root(site: &Site) -> PathBuf {
+pub(crate) fn worktree_root(site: &Site) -> PathBuf {
     let mut root = prefs::pref(site, "shift", "worktreeRoot");
     if root.is_empty() {
         root = format!("{STATE_FOLDER}/{WORKTREES_FOLDER}");

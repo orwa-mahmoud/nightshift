@@ -822,6 +822,8 @@ dependencies = [
  "keyring-core",
  "nightshift-domain",
  "notify",
+ "objc2-core-foundation",
+ "objc2-core-services",
  "regex",
  "rusqlite",
  "serde_json",
