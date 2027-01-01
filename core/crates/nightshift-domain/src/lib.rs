@@ -84,6 +84,7 @@ pub mod history_entry;
 pub mod history_index;
 pub mod inbox;
 pub mod item_closing;
+pub mod item_history;
 pub mod item_order;
 pub mod json;
 pub mod judging;

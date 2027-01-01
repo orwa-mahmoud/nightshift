@@ -155,6 +155,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   → app: the shift's page; in a conversation `shift.read-contract`, `shift.set-section`, `shift.set-gates`
 - **contract-history** — Every change to a shift's contract and gates is kept with who made it, when, and the text
   before and after, and filed with the shift. → the shift's `runtime/contract-history.jsonl`
+- **item-changes** — An item's window lists every change made to the item since its shift began: when, by whom,
+  which part, and the old and new words together. A shift from before this was kept shows the starting text
+  against the present one. → app: an item's window, Plan, Changes
 - **guards** — Forbids commands, tools, folders, secrets in commits or a wrong commit e-mail during a shift, and
   chooses what it may do with sudo, containers, global packages, daemons and external services. It reads the
   commands and is no sandbox; `protectedDirs` keeps Git, not every edit, away from a folder.

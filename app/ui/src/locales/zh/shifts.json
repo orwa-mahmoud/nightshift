@@ -41,6 +41,14 @@
     "setup": "执行方式",
     "titleOnly": "列表中此条目只有标题。"
   },
+  "itemChanges": {
+    "title": "更改记录",
+    "unkept": "经过未保存的步骤而更改",
+    "unkeptAbout": "此处将这些步骤之前的文本与之后的文本对照显示。每一步在何时、由谁完成均不可知。",
+    "unkeptSame": "更改了什么、何时更改、由谁更改均不可知。",
+    "moved": "在列表中从第 {{from}} 位移到第 {{to}} 位。",
+    "reordered": "只有各行的顺序或间距发生了变化。"
+  },
   "itemWindow": {
     "label": "关于这个条目",
     "tabs": {

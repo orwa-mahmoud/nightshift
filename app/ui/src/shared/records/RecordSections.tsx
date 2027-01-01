@@ -12,9 +12,15 @@ export interface RecordSectionEntry {
   readonly key: string;
   readonly title: string;
   readonly icon: ReactNode;
-  /** How many comments are on it, since a section that is not open cannot show them. */
-  readonly comments?: number;
+  /** How many of what it holds the list says beside its name, since a section that is not open cannot show them: the comments on it, or the changes in it. */
+  readonly count?: number;
   readonly content: ReactNode;
+}
+
+/** The key of the section a person picked, kept by whoever can open one from elsewhere; null while the first one stands open. */
+interface Picked {
+  readonly picked: string | null;
+  readonly onPick: (key: string) => void;
 }
 
 /**
@@ -22,8 +28,9 @@ export interface RecordSectionEntry {
  * it. The list is at the side, or a row on top where the screen is narrow. What stands above and
  * below the section belongs to the whole record, and stays.
  */
-export const RecordSections = ({ label, sections, above, below }: Readonly<{ label: string; sections: readonly RecordSectionEntry[]; above?: ReactNode; below?: ReactNode }>) => {
-  const [picked, setPicked] = useState<string | null>(null);
+export const RecordSections = ({ label, sections, above, below, from }: Readonly<{ label: string; sections: readonly RecordSectionEntry[]; above?: ReactNode; below?: ReactNode; /** Left out when sections are opened only from the list. */ from?: Picked }>) => {
+  const [own, setOwn] = useState<string | null>(null);
+  const { picked, onPick } = from ?? { picked: own, onPick: setOwn };
   const open = sections.find((section) => section.key === picked) ?? sections[0];
   const list = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -35,11 +42,11 @@ export const RecordSections = ({ label, sections, above, below }: Readonly<{ lab
   return (
     <div className={classes.beside}>
       <nav ref={list} className={classNames(classes.side, classes.list)} aria-label={label}>
-        {sections.map(({ key, title, icon, comments = 0 }) => (
-          <UnstyledButton key={key} className={classes.pick} aria-current={key === open?.key ? "true" : undefined} onClick={() => { setPicked(key); }}>
+        {sections.map(({ key, title, icon, count = 0 }) => (
+          <UnstyledButton key={key} className={classes.pick} aria-current={key === open?.key ? "true" : undefined} onClick={() => { onPick(key); }}>
             <span className={classes.icon}>{icon}</span>
             <span className={classes.title}>{title}</span>
-            {comments > 0 && <span className={classes.count}>{comments}</span>}
+            {count > 0 && <span className={classes.count}>{count}</span>}
           </UnstyledButton>
         ))}
       </nav>

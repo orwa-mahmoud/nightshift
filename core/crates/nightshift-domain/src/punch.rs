@@ -971,6 +971,34 @@ pub fn list_view(text: &str) -> Vec<String> {
     out
 }
 
+/// An item as a view of the list holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ViewItem {
+    /// Its id, or its label when it has none.
+    pub key: String,
+    pub label: String,
+    /// Its own line and the lines under it.
+    pub text: String,
+}
+
+/// The items of a view [`list_view`] wrote, in the list's order.
+#[must_use]
+pub fn view_items(view: &[String]) -> Vec<ViewItem> {
+    view.iter()
+        .filter_map(|row| {
+            let mut fields = row.split('\t');
+            (fields.next() == Some("item")).then(|| {
+                let mut next = || fields.next().unwrap_or_default().to_owned();
+                ViewItem {
+                    key: next(),
+                    label: next(),
+                    text: next().replace('\u{1f}', "\n"),
+                }
+            })
+        })
+        .collect()
+}
+
 /// `view`, a list as [`list_view`] recorded it, once Nightshift wrote the contract `was` as `is`: no change
 /// of what the list asks for. `None` when the view is of another contract, whose change is still to be told.
 #[must_use]

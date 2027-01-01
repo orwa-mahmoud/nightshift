@@ -41,6 +41,14 @@
     "setup": "How it is worked",
     "titleOnly": "The list gives this item no more than its title."
   },
+  "itemChanges": {
+    "title": "Changes",
+    "unkept": "Changed in steps that were not kept",
+    "unkeptAbout": "The text before those steps is shown against the one after them. When each was made, and by whom, is not known.",
+    "unkeptSame": "What changed in them, when and by whom is not known.",
+    "moved": "Moved from place {{from}} to place {{to}} on the list.",
+    "reordered": "Only the order of its lines or the space between them changed."
+  },
   "itemWindow": {
     "label": "About this item",
     "tabs": {

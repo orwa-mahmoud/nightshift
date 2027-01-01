@@ -19,6 +19,7 @@ export const QUERY_KEYS = {
   shifts: (projectId: string) => ["shifts", projectId] as const,
   shift: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId] as const,
   shiftContract: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "contract"] as const,
+  itemChanges: (projectId: string, shiftId: string, itemId: string) => ["shifts", projectId, shiftId, "item-changes", itemId] as const,
   shiftAgents: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "agents"] as const,
   receipt: (projectId: string, shiftId: string, receiptId: string) => ["shifts", projectId, shiftId, "receipt", receiptId] as const,
   recordFile: (projectId: string, path: string) => ["record-file", projectId, path] as const,

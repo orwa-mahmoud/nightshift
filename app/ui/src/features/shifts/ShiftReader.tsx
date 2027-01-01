@@ -9,7 +9,7 @@ import { ReceiptRecord } from "./shift-records";
 
 /** What a shift's reader can hold open: an item at one of its tabs, or a page of the shift that is no item's, such as its morning page. */
 export const OPEN_KINDS = { item: "item", page: "page" } as const;
-export type OpenRecord = { readonly kind: typeof OPEN_KINDS.item; readonly id: string; readonly tab: ItemTab } | { readonly kind: typeof OPEN_KINDS.page; readonly id: string };
+export type OpenRecord = { readonly kind: typeof OPEN_KINDS.item; readonly id: string; readonly tab: ItemTab; /** The section its plan opens at; left out for the first. */ readonly section?: string | undefined } | { readonly kind: typeof OPEN_KINDS.page; readonly id: string };
 
 /** What a receipt opens: its item's window on the receipt, or the page it is. */
 export const openedByReceipt = ({ items, receipts }: ItemWindowProps["shift"], receiptId: string): OpenRecord => {
@@ -44,7 +44,7 @@ export const ShiftReader = ({ open, onOpen, ...from }: ItemWindowProps & Readonl
     key: each.id,
     title: `${String(each.number)}. ${each.title}`,
     filePath: fileOf(each),
-    render: () => <ItemWindow {...from} item={each} tab={tab} />,
+    render: () => <ItemWindow {...from} item={each} tab={tab} section={open?.kind === OPEN_KINDS.item && open.id === each.id ? open.section : undefined} />,
   }));
   return (
     <RecordReader

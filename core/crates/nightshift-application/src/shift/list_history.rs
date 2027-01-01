@@ -106,7 +106,11 @@ pub fn settle(site: &Site) {
         .and_then(|text| {
             text.map_or(Ok(()), |text| {
                 contract_history::settle(site, &text)?;
-                record(&seen, &list_view(&text))
+                let now = list_view(&text);
+                if let Some(before) = view_of(&seen) {
+                    contract_history::note_items(site, &before, &now, None)?;
+                }
+                record(&seen, &now)
             })
         });
     if let Err(e) = kept {
@@ -249,6 +253,10 @@ fn note_held(site: &Site, who: &str, gone: &[(String, WentTo)]) -> Result<bool, 
     let parts = contract_history::note(site, &text, who)
         .map_err(|e| format!("the history of the contract was not written: {e}"))?;
     let before = view_of(&seen);
+    if let Some(before) = &before {
+        contract_history::note_items(site, before, &now, Some(who))
+            .map_err(|e| format!("the history of the items was not written: {e}"))?;
+    }
     record(&seen, &now).map_err(|e| format!("{} was not written: {e}", seen.display()))?;
     let Some(before) = before else {
         return Ok(false);

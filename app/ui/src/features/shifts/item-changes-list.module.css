@@ -1,0 +1,53 @@
+/* The changes one under another, a line between them. */
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+.change + .change {
+  padding-block-start: var(--mantine-spacing-md);
+  border-block-start: 1px solid var(--mantine-color-default-border);
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The line under the added words and the one through the removed ones tell them apart without colour. */
+.added,
+.removed {
+  border-radius: 2px;
+  text-decoration-thickness: 1.5px;
+}
+
+.added {
+  background: var(--mantine-color-green-light);
+  color: var(--mantine-color-green-light-color);
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
+.removed {
+  background: var(--mantine-color-red-light);
+  color: var(--mantine-color-red-light-color);
+  text-decoration-line: line-through;
+}
+
+.removed + .added {
+  margin-inline-start: 2px;
+}
+
+.opens {
+  cursor: pointer;
+}
