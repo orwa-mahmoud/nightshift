@@ -206,7 +206,7 @@ it is finished or archived and nothing was built there for a day, Nightshift cle
 changes nobody committed, reports and evidence stay, and a build makes the rest again.
 
 To keep every worktree with its build output, the shift's own at Archive included, set `shift.autoRemoveMergedWorktrees` to `false` in
-`rules.json`, or turn off **Automatically remove merged Builder worktrees** in the app's settings.
+`rules.json`, or turn off **Remove merged folders** in the app's settings.
 
 ## Competitions
 
