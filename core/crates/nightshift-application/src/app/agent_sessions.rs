@@ -7,7 +7,7 @@ mod said;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use nightshift_domain::agent_sessions::project_folder;
 use nightshift_domain::path_text::name_of;
@@ -27,6 +27,63 @@ pub use said::{open, said, OpenError, Which};
 
 /// One look at a time: another that asks meanwhile finds everything measured.
 static LOOK: Mutex<()> = Mutex::new(());
+
+/// One session and the room that is its own.
+#[derive(Debug)]
+pub struct Taken {
+    pub agent: String,
+    pub id: String,
+    pub bytes: u64,
+    /// When it was last used, epoch milliseconds.
+    pub used: Option<i64>,
+}
+
+/// The room all sessions took at the last look.
+#[derive(Debug)]
+pub struct Room {
+    at: i64,
+    pub bytes: u64,
+    pub sessions: Vec<Taken>,
+}
+
+static ROOM: Mutex<Option<Arc<Room>>> = Mutex::new(None);
+
+fn last_room() -> MutexGuard<'static, Option<Arc<Room>>> {
+    ROOM.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Room {
+    fn of(agents: &[Value], sessions: &[Value], at: i64) -> Self {
+        let taken = |one: &Value| {
+            Some(Taken {
+                agent: one["agent"].as_str()?.to_owned(),
+                id: one["id"].as_str()?.to_owned(),
+                bytes: one["bytes"].as_u64()?,
+                used: one["usedAt"].as_i64(),
+            })
+        };
+        Self {
+            at,
+            bytes: agents.iter().filter_map(|one| one["bytes"].as_u64()).sum(),
+            sessions: sessions.iter().filter_map(taken).collect(),
+        }
+    }
+}
+
+/// The room all sessions take, by a look that is no older than `age` milliseconds.
+///
+/// # Errors
+/// As [`all`].
+pub fn room(age: i64) -> Result<Arc<Room>, String> {
+    let is_fresh = |room: &&Arc<Room>| (0..age).contains(&(clock::epoch_millis() - room.at));
+    if let Some(room) = last_room().as_ref().filter(is_fresh) {
+        return Ok(Arc::clone(room));
+    }
+    all()?;
+    last_room()
+        .clone()
+        .ok_or_else(|| "no look at the sessions was kept".to_owned())
+}
 
 /// Why a session cannot be shown in its folder.
 #[derive(Debug)]
@@ -246,11 +303,13 @@ pub fn all() -> Result<Value, String> {
     if let Err(why) = look.memory.keep() {
         eprintln!("ns: the sizes of the agents' sessions could not be kept: {why}");
     }
+    let at = clock::epoch_millis();
+    *last_room() = Some(Arc::new(Room::of(&agents, &look.sessions, at)));
     Ok(json!({
         "agents": agents,
         "sessions": look.sessions,
         "measured": measured,
-        "at": clock::epoch_millis(),
+        "at": at,
     }))
 }
 

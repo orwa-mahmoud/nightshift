@@ -4,6 +4,7 @@
 pub mod agent_sessions;
 mod agent_sign_in;
 pub mod agents;
+pub mod alerts;
 pub mod attestation;
 pub mod board;
 pub mod catalog;

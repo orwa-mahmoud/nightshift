@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use nightshift_domain::delegation::AskBefore;
 use nightshift_domain::plan_warnings::{self, Wanted};
 
+use super::alerts::rules as alerts;
 use super::contract::{list, number, number_in, pattern, value, values};
 
 /// The app's own folder inside the person's Nightshift folder.
@@ -33,6 +34,7 @@ const MODELS: &str = "models";
 const ASK_BEFORE: &str = "askBefore";
 /// Which warnings about a plan the person wants, where the project leaves it to them.
 const PLAN_WARNINGS: &str = plan_warnings::BLOCK;
+const ALERTS: &str = alerts::BLOCK;
 /// The parts of the model choices whose entries are keyed one level further down.
 const MODELS_BY: [&str; 2] = ["roles", "projects"];
 const VOICE_KEYED: [&str; 2] = ["voices", "consent"];
@@ -86,6 +88,7 @@ pub fn defaults() -> Value {
         ATTACHMENTS: { "maxBytes": null },
         CHARACTERS: { "plain": false },
         PLAN_WARNINGS: { plan_warnings::NO_GATES: false, plan_warnings::NO_EVIDENCE: false },
+        ALERTS: alerts::defaults(),
         CHAT: {
             "idleStopMinutes": number_in("DEFAULT_CHAT", "idleStopMinutes"),
             "handoffChars": number_in("DEFAULT_CHAT", "handoffChars"),
@@ -311,6 +314,7 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
             matches!(k, "idleStopMinutes" | "handoffChars") && whole(f, 0, u64::MAX).is_some()
         }),
         MODELS => models(v),
+        ALERTS => nested(ALERTS, v, alerts::is_part),
         "textScale" => {
             let n = whole(
                 v,
@@ -335,9 +339,23 @@ fn ring_mark(v: &Value) -> Option<u64> {
     )
 }
 
-/// Why `settings` cannot stand together, though each could alone, and what to enter instead: the
-/// ring would turn red before it turns amber. `None` when they can.
+/// Tells why a part of the settings cannot stand, and what to enter instead.
+type Check = fn(&Value) -> Option<String>;
+
+/// The settings whose parts can each stand alone and not together, with what tells it.
+const CONFLICTS: [(&str, Check); 2] = [
+    (CONTEXT_THRESHOLDS, ring_conflict),
+    (ALERTS, alerts::conflict),
+];
+
+/// Why `settings` cannot stand together, though each could alone, and what to enter instead. `None`
+/// when they can.
 fn conflict(settings: &Value) -> Option<String> {
+    CONFLICTS.iter().find_map(|(_, check)| check(settings))
+}
+
+/// The ring would turn red before it turns amber.
+fn ring_conflict(settings: &Value) -> Option<String> {
     let mark = |name: &str| ring_mark(&settings[CONTEXT_THRESHOLDS][name]);
     let (amber, red) = (mark("amber")?, mark("red")?);
     (amber > red).then(|| {
@@ -379,6 +397,7 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
         match (key.as_str(), next.get_mut(key.as_str())) {
             (VOICE, Some(Value::Object(kept))) => apply_voice(kept, v),
             (MODELS, Some(Value::Object(kept))) => apply_models(kept, v),
+            (ALERTS, Some(Value::Object(kept))) => alerts::apply(kept, v),
             (
                 "dock" | "colors" | CHAT_PANELS | CONTEXT_THRESHOLDS | ATTACHMENTS | CHARACTERS
                 | CHAT | PLAN_WARNINGS,
@@ -502,9 +521,11 @@ pub fn from_stored(stored: Option<&Value>) -> (Value, Vec<String>) {
             Err(e) => dropped.push(e.field),
         }
     }
-    if conflict(&settings).is_some() {
-        settings[CONTEXT_THRESHOLDS] = defaults()[CONTEXT_THRESHOLDS].take();
-        dropped.push(CONTEXT_THRESHOLDS.into());
+    for (key, check) in CONFLICTS {
+        if check(&settings).is_some() {
+            settings[key] = defaults()[key].take();
+            dropped.push(key.into());
+        }
     }
     (settings, dropped)
 }
@@ -748,7 +769,7 @@ pub fn remove_background() -> Result<Current, String> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     use super::{
         apply, attachment_limit, conflict, defaults, from_stored, handoff_chars, idle_stop,
@@ -1089,5 +1110,39 @@ mod tests {
             models["connections"]["claude/sign-in"]["hidden"],
             json!(["haiku"])
         );
+    }
+
+    #[test]
+    fn a_change_of_one_alert_leaves_the_others_and_a_warning_stays_past_its_notice() {
+        let changed = |settings: &Value, change: Value| {
+            let patch = parse_patch(&json!({ "alerts": change })).expect("valid");
+            apply(settings, &patch)
+        };
+        let own = json!({ "codex": { "notice": 5, "warning": 9 } });
+        let change =
+            json!({ "kinds": { "largeConversation": { "shows": "notice", "agents": own } } });
+        let set = changed(&defaults(), change);
+        let large = &set["alerts"]["kinds"]["largeConversation"];
+        assert_eq!(large["shows"], "notice");
+        assert_eq!(large["notice"], 500_000_000, "what is not named stays");
+        assert_eq!(large["agents"], own);
+        assert_eq!(conflict(&set), None);
+        let none = json!({ "kinds": { "largeConversation": { "agents": { "codex": null } } } });
+        let without = changed(&set, none);
+        assert_eq!(
+            without["alerts"]["kinds"]["largeConversation"]["agents"],
+            json!({})
+        );
+
+        let crossed = json!({ "kinds": { "lowDisk": { "notice": 1 } } });
+        assert!(conflict(&changed(&defaults(), crossed)).is_some());
+        for wrong in [
+            json!({ "kinds": { "allSessions": { "after": 3 } } }),
+            json!({ "kinds": { "lowDisk": { "agents": own } } }),
+            json!({ "kinds": { "idleAgent": { "notice": 0 } } }),
+            json!({ "kinds": { "other": {} } }),
+        ] {
+            assert!(parse_patch(&json!({ "alerts": wrong })).is_err(), "{wrong}");
+        }
     }
 }

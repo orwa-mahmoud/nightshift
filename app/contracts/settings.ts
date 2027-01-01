@@ -1,3 +1,4 @@
+import type { AlertSettings, AlertSettingsPatch } from "./alerts.js";
 import type { ApprovalPolicy } from "./catalog.js";
 
 export const THEME_MODES = { light: "light", dark: "dark", system: "system" } as const;
@@ -301,6 +302,8 @@ export interface AppSettings extends AppAppearance {
   readonly characters: CharacterSettings;
   /** Left out by a core that does not send it yet. */
   readonly planWarnings?: PlanWarningSettings;
+  /** What the person is told of their computer, and from which figures. Left out by a core that does not send it yet. */
+  readonly alerts?: AlertSettings;
   readonly showToolCalls: boolean;
   readonly commentKind: DefaultCommentKind;
   readonly contextThresholds: ContextThresholds;
@@ -344,6 +347,7 @@ export interface SettingsPatch {
   readonly chat?: Partial<ChatSettings>;
   readonly characters?: Partial<CharacterSettings>;
   readonly planWarnings?: Partial<PlanWarningSettings>;
+  readonly alerts?: AlertSettingsPatch;
 }
 
 /** The kinds of the person's own acts that can carry their signature. */

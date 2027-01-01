@@ -328,6 +328,28 @@ pub struct AtWork {
     pub shift: Option<Value>,
 }
 
+/// Something that runs and holds memory: an agent with all it started, or what one left behind.
+#[derive(Debug)]
+pub struct Running {
+    pub pid: u32,
+    pub started_at: Option<i64>,
+    /// The agent's host; `None` when nothing says which agent it was.
+    pub host: Option<&'static str>,
+    pub memory: u64,
+    /// Since when an agent does nothing.
+    pub idle_since: Option<i64>,
+}
+
+/// What of the computer the alerts are about.
+#[derive(Debug)]
+pub struct Watched {
+    pub at: i64,
+    /// What is free on the disk of the home folder, in bytes.
+    pub free: Option<u64>,
+    pub agents: Vec<Running>,
+    pub left: Vec<Running>,
+}
+
 /// What the person wants ended: one process, or the agent that began with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stop {
@@ -408,6 +430,20 @@ impl ControlRoom {
             is_application: agent.seen.is_application,
             shift: agent.shift.as_ref().map(Placed::json),
         })
+    }
+
+    /// What the alerts are about, by the last look of the minute.
+    #[must_use]
+    pub fn watched(&self) -> Watched {
+        let mut state = self.state();
+        state.look_when_older(MINUTE);
+        let look = state.look.as_ref();
+        Watched {
+            at: look.map_or_else(clock::epoch_millis, |look| look.at),
+            free: state.room.1.map(|room| room.free),
+            agents: look.map_or_default(Look::running),
+            left: look.map_or_default(Look::left),
+        }
     }
 
     /// Ends what `asked` names and answers how that went. Only what an agent is or started can be
@@ -816,6 +852,44 @@ impl Look {
             return Stopping::OnShift;
         }
         Stopping::These(all)
+    }
+
+    fn running(&self) -> Vec<Running> {
+        let one = |agent: &Agent| {
+            let (does, since) = agent.doing();
+            Running {
+                pid: agent.seen.pid,
+                started_at: agent.started_at,
+                host: Some(agent.seen.host),
+                memory: total(agent.seen.pid, &self.owners, &self.shares)
+                    .memory
+                    .unwrap_or_default(),
+                idle_since: since.filter(|_| does == Doing::Idle),
+            }
+        };
+        self.agents.iter().map(one).collect()
+    }
+
+    /// What ended agents left running, each with what is below it.
+    fn left(&self) -> Vec<Running> {
+        let all = self.processes(|owner| owner.agent.is_none() && owner.is_left);
+        let pids: HashSet<u32> = all.iter().map(|(row, _)| row.pid).collect();
+        let tops = all.iter().filter(|(row, _)| !pids.contains(&row.parent));
+        let one = |(row, _): &(&Row, Owner)| {
+            let with = self
+                .seen
+                .tree(row.pid)
+                .into_iter()
+                .filter(|pid| pids.contains(pid));
+            Running {
+                pid: row.pid,
+                started_at: started_at(row, self.at),
+                host: None,
+                memory: with.filter_map(|pid| self.share(pid).memory).sum(),
+                idle_since: None,
+            }
+        };
+        tops.map(one).collect()
     }
 
     fn process(&self, row: &Row, owner: Owner) -> Value {
