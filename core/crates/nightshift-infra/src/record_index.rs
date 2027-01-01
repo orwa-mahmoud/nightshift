@@ -6,6 +6,7 @@
 use std::any::Any;
 use std::path::Path;
 
+use crate::open_files::{in_use, patiently};
 use nightshift_domain::person::Actor;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::ports::record_index::{Query, RecordIndex, RecordIndexes, Sort, Stamp};
@@ -48,13 +49,10 @@ fn hold(file: &Path) -> Result<std::fs::File, String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(failed)?;
     }
+    let mut options = std::fs::File::options();
+    options.create(true).write(true).truncate(false);
     loop {
-        let lock = std::fs::File::options()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(&path)
-            .map_err(failed)?;
+        let lock = patiently(|| options.open(&path)).map_err(failed)?;
         lock.lock().map_err(failed)?;
         // Whoever held it before may have taken the index away with its lock, which then keeps
         // nobody out, also when another has made a new one since.
@@ -65,7 +63,8 @@ fn hold(file: &Path) -> Result<std::fs::File, String> {
                     return Ok(lock);
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            // Windows refuses a file that was taken away until the last who has it open lets go.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || in_use(&e) => {}
             Err(e) => return Err(failed(e)),
         }
     }

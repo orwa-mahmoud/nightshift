@@ -12,8 +12,8 @@ const PATIENCE: Duration = Duration::from_secs(2);
 /// How often it is looked at meanwhile.
 const EVERY: Duration = Duration::from_millis(100);
 
-/// Whether the system refused because a file is in use.
-fn in_use(e: &io::Error) -> bool {
+/// Whether the system refused because a file is in use, or is just being taken away.
+pub(crate) fn in_use(e: &io::Error) -> bool {
     const ACCESS_DENIED: i32 = 5;
     const SHARING_VIOLATION: i32 = 32;
     const LOCK_VIOLATION: i32 = 33;
@@ -29,15 +29,15 @@ fn in_use(e: &io::Error) -> bool {
 ///
 /// # Errors
 /// What `act` answered last.
-pub(crate) fn patiently(act: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+pub(crate) fn patiently<T>(act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     again_while(in_use, (PATIENCE, EVERY), act)
 }
 
-fn again_while(
+fn again_while<T>(
     waits: impl Fn(&io::Error) -> bool,
     (patience, every): (Duration, Duration),
-    mut act: impl FnMut() -> io::Result<()>,
-) -> io::Result<()> {
+    mut act: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
     let began = Instant::now();
     loop {
         match act() {
@@ -195,7 +195,10 @@ mod tests {
         });
         assert!(freed.is_ok());
         assert_eq!(tries, 3);
-        assert!(again_while(busy, SOON, || Err(io::ErrorKind::ResourceBusy.into())).is_err());
+        assert!(again_while(busy, SOON, || Err::<(), _>(
+            io::ErrorKind::ResourceBusy.into()
+        ))
+        .is_err());
         tries = 0;
         let refused = again_while(busy, SOON, || {
             tries += 1;
