@@ -1,4 +1,4 @@
-import type { AgentSession, SessionAgent, SessionStore } from "@contracts/agent-sessions";
+import type { AgentSession, AgentSessionsResponse, SessionAgent, SessionStore, TakenOutSessions } from "@contracts/agent-sessions";
 import { type GroupBlock, groupBlocks } from "@shared/ui/treemap";
 
 /** The least share of the picture a session needs to have a block of its own. */
@@ -23,6 +23,20 @@ export const sessionBlocks = (agents: readonly SessionAgent[], sessions: readonl
 
 /** Tells one session from every other, whichever agent it is of. */
 export const sessionKey = ({ agent, id }: Pick<AgentSession, "agent" | "id">): string => `${agent}/${id}`;
+
+/** What is left of a look once the sessions that `moved` names are gone: neither they nor their room. */
+export const without = (look: AgentSessionsResponse, moved: TakenOutSessions["moved"]): AgentSessionsResponse => {
+  const gone = new Set(moved.map(sessionKey));
+  const went = look.sessions.filter((session) => gone.has(sessionKey(session)));
+  return {
+    ...look,
+    sessions: look.sessions.filter((session) => !gone.has(sessionKey(session))),
+    agents: look.agents.map((of) => {
+      const its = went.filter(({ agent }) => agent === of.agent);
+      return { ...of, sessions: of.sessions - its.length, bytes: of.bytes - its.reduce((sum, { bytes }) => sum + (bytes ?? 0), 0) };
+    }),
+  };
+};
 
 /** Where the folder a session worked in stands, as the list filters by it. */
 export const FOLDERS = { there: "there", gone: "gone", temporary: "temporary", unknown: "unknown" } as const;
