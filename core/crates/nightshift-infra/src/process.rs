@@ -7,6 +7,8 @@
 
 mod adapter;
 pub(crate) mod find;
+#[cfg(target_os = "macos")]
+mod macos;
 pub(crate) mod own_memory;
 mod running;
 mod table;
