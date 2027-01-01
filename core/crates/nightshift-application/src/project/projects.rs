@@ -13,6 +13,7 @@
 use crate::host::accounts;
 use crate::project::paths::home_text;
 use crate::record::growing_file;
+use crate::system::agent_sessions;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
 use std::io;
@@ -20,9 +21,9 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_domain::path_text::is_absolute;
+use nightshift_domain::ports::agent_sessions::Places;
 
 use crate::project::paths::resolved_as_far;
-use crate::project::state_dir::files_below;
 use crate::project::workspace::{
     folders, has_link, holds_records, is_chosen, workspace_regardless,
 };
@@ -696,23 +697,33 @@ pub(crate) fn claude_folders() -> Vec<String> {
     out
 }
 
-/// The folder each Codex session ran in, from its first line.
+/// The folder each Codex session ran in, also of one that Codex has compressed since.
 pub(crate) fn codex_folders() -> Vec<String> {
-    accounts::settings_folders("codex")
+    let Some(codex) = agent_sessions::all()
         .iter()
-        .flat_map(|root| [root.join("sessions"), root.join("archived_sessions")])
-        .flat_map(|dir| files_below(&dir))
-        .filter_map(|entry| rollout_cwd(&entry.path()))
+        .find(|one| one.agent() == "codex")
+    else {
+        return Vec::new();
+    };
+    let places = Places {
+        settings: accounts::settings_folders("codex"),
+        ..Places::default()
+    };
+    let found = match codex.find(&places) {
+        Ok(found) => found.unwrap_or_default(),
+        Err(why) => {
+            eprintln!("ns: the folders of Codex's sessions could not be read: {why}");
+            return Vec::new();
+        }
+    };
+    found
+        .sessions
+        .into_iter()
+        .filter_map(|session| {
+            let told = session.told.folder.clone();
+            told.or_else(|| codex.words(&session).ok()?.folder)
+        })
         .collect()
-}
-
-/// The folder a Codex rollout file ran in, from its first line; `None` for any other file.
-fn rollout_cwd(path: &Path) -> Option<String> {
-    let name = path.file_name()?.to_string_lossy();
-    if !(name.starts_with("rollout-") && name.ends_with(".jsonl")) {
-        return None;
-    }
-    growing_file::first_to_last(path, |lines| cwd_in(&lines.next()?)).ok()?
 }
 
 fn percent_decode(text: &str) -> String {
