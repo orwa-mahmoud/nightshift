@@ -163,8 +163,10 @@
   color: var(--mantine-primary-color-filled);
 }
 
+/* Never wider than the card beside its icon, so that a long name is cut inside it. */
 .barTitle {
   flex: none;
+  max-width: calc(100% - 28px);
   padding-inline-end: 4px;
 }
 
@@ -255,6 +257,7 @@
   .barTitle {
     grid-area: 1 / 2;
     min-width: 0;
+    max-width: none;
   }
 
   .barActions {

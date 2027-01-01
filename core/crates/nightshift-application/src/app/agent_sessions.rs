@@ -3,6 +3,7 @@
 
 mod measured;
 mod pointers;
+mod said;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ use crate::system::process::{self, Alive};
 use crate::system::{agent_sessions as system, clock};
 use measured::{Measured, Memory};
 use pointers::{Pointer, Pointers};
+pub use said::{open, said, OpenError, Which};
 
 /// One look at a time: another that asks meanwhile finds everything measured.
 static LOOK: Mutex<()> = Mutex::new(());
@@ -103,16 +105,19 @@ struct Projects {
 }
 
 impl Projects {
+    fn listed() -> Result<Self, String> {
+        Ok(Self {
+            listed: projects::list()?.1,
+            seen: BTreeMap::new(),
+        })
+    }
+
     fn of(&mut self, folder: &str) -> Value {
         if let Some(known) = self.seen.get(folder) {
             return known.clone();
         }
         let own = project_folder(folder);
-        let holder = self
-            .listed
-            .iter()
-            .filter(|project| Path::new(own).starts_with(&project.path))
-            .max_by_key(|project| project.path.len());
+        let holder = projects::holder(&self.listed, own);
         let path = holder.map_or(own, |project| project.path.as_str());
         let told = json!({
             "id": holder.map(|project| &project.id),
@@ -226,14 +231,11 @@ fn agent_json(key: &str, state: &str) -> Value {
 /// The list of projects cannot be read.
 pub fn all() -> Result<Value, String> {
     let _one = LOOK.lock().unwrap_or_else(PoisonError::into_inner);
-    let listed = projects::list()?.1;
+    let projects = Projects::listed()?;
     let mut look = Look {
         memory: Memory::read(),
-        pointers: Pointers::of(&listed),
-        projects: Projects {
-            listed,
-            seen: BTreeMap::new(),
-        },
+        pointers: Pointers::of(&projects.listed),
+        projects,
         sessions: Vec::new(),
     };
     let agents: Vec<Value> = system::all()
@@ -252,25 +254,26 @@ pub fn all() -> Result<Value, String> {
     }))
 }
 
+/// The session `id` among those `agent` keeps, with all that was found of them.
+fn find(agent: &dyn AgentSessions, id: &str) -> Result<(Session, Found), ShowError> {
+    let found = agent
+        .find(&places(agent.agent()))
+        .map_err(|e| ShowError::Failed(e.to_string()))?
+        .ok_or(ShowError::NotFound)?;
+    let session = found.sessions.iter().find(|session| session.id == id);
+    Ok((session.cloned().ok_or(ShowError::NotFound)?, found))
+}
+
 /// Show the session `id` of `agent` in the system's file manager.
 ///
 /// # Errors
 /// There is no such session, or it cannot be shown.
 pub fn show(agent: &str, id: &str) -> Result<(), ShowError> {
-    let failed = |e: std::io::Error| ShowError::Failed(e.to_string());
     let one = system::all()
         .iter()
         .find(|one| one.agent() == agent)
         .ok_or(ShowError::NotFound)?;
-    let found = one
-        .find(&places(agent))
-        .map_err(failed)?
-        .ok_or(ShowError::NotFound)?;
-    let session = found
-        .sessions
-        .into_iter()
-        .find(|session| session.id == id)
-        .ok_or(ShowError::NotFound)?;
+    let (session, found) = find(one.as_ref(), id)?;
     let path = session
         .record
         .or_else(|| session.paths.into_iter().next())
@@ -281,5 +284,5 @@ pub fn show(agent: &str, id: &str) -> Result<(), ShowError> {
                 .find_map(|s| s.files.into_iter().next())
         })
         .ok_or(ShowError::NotFound)?;
-    process::show_in_folder(&path).map_err(failed)
+    process::show_in_folder(&path).map_err(|e| ShowError::Failed(e.to_string()))
 }

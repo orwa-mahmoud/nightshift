@@ -3,7 +3,7 @@ import { Stack } from "@mantine/core";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { CONTROL_ROOM_PAGE_PATHS } from "./paths";
+import { CONTROL_ROOM_PAGE_PATHS } from "@shared/control-room-paths";
 import { SessionsList } from "./storage/SessionsList";
 
 /** Every session the agents keep on the disk, as a list. */

@@ -267,6 +267,8 @@ Reading and answering changes nothing. Do what the feature does only when the ow
   `ns retain-history --help`, `ns release-worktrees --help`, app: a project's Health
 - **agent-sessions** — Shows how much disk the sessions of Claude Code, Codex, Cursor and Antigravity take, also those
   of deleted projects, and lists them by size, last use, agent and project. Deletes none. → docs app.md, app: Control Room
+- **read-session** — Reads any session of an agent, also one opened in a terminal, and follows it while it works. One
+  that has ended can go on as a chat of the app. → docs app.md, app: Control Room
 - **find-old-work** — Searches every decision of the project, opens the conversation behind a record, and brings back a short
   excerpt of a shift's earlier session. → `ns conversation --help`, `ns recall --help`, app: Decisions
 

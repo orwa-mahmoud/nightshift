@@ -3,10 +3,12 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_sessions::{first_words, id_at_start, is_id};
+use nightshift_domain::chat::Event;
 use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use nightshift_domain::said;
 use nightshift_domain::url_text::percent_decoded;
 use serde_json::Value;
 
@@ -101,13 +103,24 @@ impl AgentSessions for Antigravity {
         Ok(installed.then_some(found))
     }
 
-    fn words(&self, session: &Session) -> io::Result<Words> {
-        let transcript = session
+    fn transcript(&self, session: &Session) -> Option<PathBuf> {
+        session
             .paths
             .iter()
             .map(|folder| folder.join(TRANSCRIPT))
-            .find(|file| file.is_file());
-        let Some(transcript) = transcript else {
+            .find(|file| file.is_file())
+    }
+
+    fn said(&self, line: &Value, _at: u64) -> Vec<Event> {
+        said::antigravity(line)
+    }
+
+    fn opens_again(&self, _session: &Session) -> bool {
+        true
+    }
+
+    fn words(&self, session: &Session) -> io::Result<Words> {
+        let Some(transcript) = self.transcript(session) else {
             return Ok(Words::default());
         };
         let said = |line: &Value| asked(&line["content"]);

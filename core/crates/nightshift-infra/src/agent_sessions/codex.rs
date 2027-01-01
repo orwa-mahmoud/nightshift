@@ -6,7 +6,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_sessions::{first_words, id_at_start};
+use nightshift_domain::chat::Event;
 use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use nightshift_domain::said;
 use serde_json::Value;
 
 use super::{asked, beginning, entries, store, text, Gathered};
@@ -141,16 +143,28 @@ impl AgentSessions for Codex {
         Ok(installed.then_some(found))
     }
 
+    /// One that Codex has packed is read by Codex alone.
+    fn transcript(&self, session: &Session) -> Option<PathBuf> {
+        session
+            .record
+            .clone()
+            .filter(|at| at.extension().is_some_and(|ending| ending == "jsonl"))
+    }
+
+    fn said(&self, line: &Value, _at: u64) -> Vec<Event> {
+        said::codex(line)
+    }
+
+    fn opens_again(&self, _session: &Session) -> bool {
+        true
+    }
+
     fn words(&self, session: &Session) -> io::Result<Words> {
         let mut words = Words::default();
-        let plain = session
-            .record
-            .as_deref()
-            .filter(|at| at.extension().is_some_and(|ending| ending == "jsonl"));
-        let Some(record) = plain else {
+        let Some(record) = self.transcript(session) else {
             return Ok(words);
         };
-        for line in beginning(record)? {
+        for line in beginning(&record)? {
             let said: &Value = &line["payload"];
             if line["type"] == "session_meta" {
                 words.folder = text(said, "/cwd");

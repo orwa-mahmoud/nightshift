@@ -205,6 +205,15 @@ impl HostAdapter for Codex {
 
     /// `codex debug models` prints the model catalog as JSON; the models its own picker lists are
     /// the ones kept, in the catalog's order.
+    fn said(
+        &self,
+        session: &str,
+        settings: &Path,
+        before: Option<&str>,
+    ) -> Option<std::io::Result<nightshift_domain::said::Part>> {
+        Some(crate::host::codex_chat::said(session, settings, before))
+    }
+
     fn list_models(&self, cli: &Path, env: &[(String, String)]) -> Option<Listing> {
         let text =
             crate::host::hosts::probe_with(&cli.display().to_string(), "debug models", false, env);

@@ -94,6 +94,18 @@ pub trait HostAdapter {
         None
     }
 
+    /// What was said in `session`, whose agent has its settings in `settings`, when only the agent
+    /// itself can read its record: the part before the place `before`, or the last one. `None` for a
+    /// host that is not asked.
+    fn said(
+        &self,
+        _session: &str,
+        _settings: &Path,
+        _before: Option<&str>,
+    ) -> Option<std::io::Result<nightshift_domain::said::Part>> {
+        None
+    }
+
     /// How many of the session's own subagents are still at work, by the host's own record of
     /// them, counting only those that wrote since `since`. A coordinator waiting on them has not
     /// stopped working: the host wakes it when they report.

@@ -42,6 +42,13 @@ pub fn ids_in(text: &str) -> impl Iterator<Item = &str> {
 /// around it.
 #[must_use]
 pub fn first_words(message: &str) -> Option<String> {
+    task_line(persons_words(message)?)
+}
+
+/// The words of a person in `message`, without what their agent's program put around them; `None` when
+/// they wrote none of it.
+#[must_use]
+pub fn persons_words(message: &str) -> Option<&str> {
     let mut rest = message.trim();
     while let Some(tagged) = rest.strip_prefix('<') {
         let name: String = tagged
@@ -59,10 +66,8 @@ pub fn first_words(message: &str) -> Option<String> {
         }
         rest = closed?.1.trim_start();
     }
-    if rest.starts_with(RULES) {
-        return None;
-    }
-    task_line(rest)
+    let rest = rest.trim();
+    (!rest.is_empty() && !rest.starts_with(RULES)).then_some(rest)
 }
 
 /// The folder of the project that work in `folder` belongs to: a worktree made inside a project is

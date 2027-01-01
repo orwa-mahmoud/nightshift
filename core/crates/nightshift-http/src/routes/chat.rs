@@ -21,7 +21,7 @@ use crate::{Answer, Shared};
 
 const BEARER: &str = "Bearer ";
 
-fn failed(e: ChatError) -> Answer {
+pub(super) fn failed(e: ChatError) -> Answer {
     match e {
         ChatError::Unknown(_) => Answer::not_found(),
         ChatError::Invalid(why) => {

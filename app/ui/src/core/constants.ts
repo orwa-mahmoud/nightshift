@@ -121,6 +121,7 @@ export const QUERY_KEYS = {
   toldReviewSize: (of: string, everyAgent: boolean, host: string) => ["told", "review-size", of, everyAgent, host] as const,
   /** The sessions every agent keeps on the computer, and the room Nightshift's own work takes beside them. */
   agentSessions: ["agent-sessions"],
+  agentSession: (agent: string, id: string) => ["agent-sessions", agent, id] as const,
   nightshiftRoom: ["agent-sessions", "nightshift"],
   /** What agents wait on the person for. */
   asks: ["asks"],

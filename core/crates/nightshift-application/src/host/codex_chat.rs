@@ -7,10 +7,11 @@ use crate::system::fs;
 use crate::system::process::{Child, Command, Run as _, Stdio};
 use std::io;
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
+use nightshift_domain::said::Part;
 use nightshift_domain::session_words::codex_identity_kind;
 use serde_json::{json, Value};
 
@@ -106,8 +107,13 @@ struct Server {
 }
 
 impl Server {
-    fn start() -> io::Result<Self> {
-        let mut child = codex(&["app-server"])
+    /// Codex with its settings in `settings`, or the usual ones.
+    fn start(settings: Option<&Path>) -> io::Result<Self> {
+        let mut command = codex(&["app-server"]);
+        if let Some((name, folder)) = accounts::variable("codex").zip(settings) {
+            command.env(name, folder);
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -173,6 +179,22 @@ impl Drop for Server {
     }
 }
 
+/// What was said in the conversation `thread` of the Codex with its settings in `settings`: the part
+/// before the place `before`, or the last one. Codex reads its own record, packed or not, and changes
+/// nothing of it.
+///
+/// # Errors
+/// Codex could not be asked, or does not give the conversation.
+pub fn said(thread: &str, settings: &Path, before: Option<&str>) -> io::Result<Part> {
+    let mut server = Server::start(Some(settings))?;
+    let page = server.ask(|id| wire::items(id, thread, &json!(before)))?;
+    let listed = page["data"].as_array().into_iter().flatten().rev();
+    Ok(Part {
+        events: listed.flat_map(wire::listed_events).collect(),
+        before: page["nextCursor"].as_str().map(str::to_owned),
+    })
+}
+
 /// What a queued message says, as one text.
 fn text_of(queued: &Value) -> String {
     queued["input"]
@@ -189,7 +211,7 @@ fn text_of(queued: &Value) -> String {
 /// # Errors
 /// Codex could not be asked, or did not give one back.
 pub fn withdraw(thread: &str, message: &str) -> io::Result<usize> {
-    let mut server = Server::start()?;
+    let mut server = Server::start(None)?;
     let mut ids = Vec::new();
     let mut cursor = Value::Null;
     loop {

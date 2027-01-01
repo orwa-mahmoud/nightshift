@@ -11,7 +11,7 @@ import { Crew } from "./Crew";
 import { Dials } from "./Dials";
 import { SCOPES } from "./groups";
 import { OtherPrograms } from "./OtherPrograms";
-import { CONTROL_ROOM_PAGE_PATHS } from "./paths";
+import { CONTROL_ROOM_PAGE_PATHS } from "@shared/control-room-paths";
 import { StorageBay } from "./storage/StorageBay";
 import { Textures } from "./tones";
 import { AwaitedContext } from "./words";

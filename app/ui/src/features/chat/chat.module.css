@@ -122,6 +122,12 @@
   height: 100%;
 }
 
+/* One that names itself in the page card, which stands over it. */
+.named {
+  composes: page;
+  padding-block-start: var(--top-strip);
+}
+
 .folded {
   display: flex;
   flex-direction: column;

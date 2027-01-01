@@ -3,6 +3,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
+
+use crate::chat::Event;
+
 /// Where an agent may keep what it keeps.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Places {
@@ -104,6 +108,13 @@ pub trait AgentSessions: Send + Sync {
     /// # Errors
     /// The record cannot be read.
     fn words(&self, session: &Session) -> io::Result<Words>;
+    /// The file that tells what was said in the session, a step on a line; `None` when the agent keeps
+    /// it in no form that is read here.
+    fn transcript(&self, session: &Session) -> Option<PathBuf>;
+    /// What a line of that file says, which begins at the byte `at` of it.
+    fn said(&self, line: &Value, at: u64) -> Vec<Event>;
+    /// Whether the agent can take the session up again once it has ended.
+    fn opens_again(&self, session: &Session) -> bool;
     /// The processes the agent itself notes as working a session; `None` for an agent that notes none.
     /// A session's record that a process holds open tells the same.
     fn workers(&self, _places: &Places) -> Option<Vec<Worker>> {

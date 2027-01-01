@@ -252,6 +252,21 @@ and begin anew when the app starts. Memory that several programs share is counte
 figure that the system does not tell reads **Could not be read**. On Windows, a program left behind is not told
 apart from the others.
 
+### Read what an agent does
+
+**Read it**, on an agent's card or on a session in the storage bay, opens what was said in that session, from its
+end. **Show what was said before** goes further back. While the agent works, its new steps show within seconds.
+A session is read only while you have it open, and nothing of it is copied into Nightshift's records.
+
+- A chat of the app opens as that chat, and one that works on a shift leads to the shift, where you write to it.
+- A session open in a terminal, or in another program, is for reading only. The page says where to answer it.
+- **Go on with it here** opens a session that has ended as a chat of the app. The agent knows what was said
+  before, and it works only once you send a message. It works for Claude Code, Codex and Antigravity. Cursor
+  takes up no session of its own command line or editor, only one that a program held through its agent
+  protocol.
+- A Cursor session shows neither the times of its steps nor what its tools answered, since Cursor keeps neither.
+  One that was held through its agent protocol cannot be read, and the page says so.
+
 ### The room agents' sessions take
 
 The storage bay of the **Control Room** shows every session that Claude Code, Codex, Cursor and Antigravity keep

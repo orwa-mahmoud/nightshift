@@ -1,3 +1,5 @@
+import type { ChatEvent } from "./chat.js";
+import type { ControlShift } from "./control-room.js";
 import type { ProjectStorage } from "./health.js";
 
 /** The sessions that every agent keeps on the computer, and the room Nightshift's own work takes beside them. */
@@ -6,6 +8,10 @@ export const AGENT_SESSION_PATHS = {
   all: "/api/control-room/sessions",
   /** POST a `ShowSessionRequest`: show the session in the system's file manager. */
   show: "/api/control-room/sessions/show",
+  /** GET a `SessionSaidResponse` of the session `agent` and `id` name: the last of what was said, what was before the place `before`, or what came since the place `after`. */
+  said: "/api/control-room/sessions/said",
+  /** POST a `ShowSessionRequest`: open a session that has ended as a chat that goes on with it; answers an `OpenedSession`. */
+  open: "/api/control-room/sessions/open",
   /** GET a `NightshiftRoomResponse` as it was last measured; POST: measure again what is out of date. */
   nightshift: "/api/control-room/sessions/nightshift",
 } as const;
@@ -89,6 +95,51 @@ export interface AgentSessionsResponse {
 export interface ShowSessionRequest {
   readonly agent: string;
   readonly id: string;
+}
+
+/**
+ * Where a session stands. `chat`: the app holds it. `shift`: it works on a shift. `elsewhere`: another program
+ * has it open. `ended`: no program has. `unknown`: that cannot be told.
+ */
+export const SESSION_STANDINGS = { chat: "chat", shift: "shift", elsewhere: "elsewhere", ended: "ended", unknown: "unknown" } as const;
+
+export type SessionStanding =
+  | { readonly kind: typeof SESSION_STANDINGS.chat; readonly sessionId: string }
+  | { readonly kind: typeof SESSION_STANDINGS.shift; readonly shift: ControlShift }
+  /** `program`: what has it open, by the name a person knows; null when only the system told that something has. */
+  | { readonly kind: typeof SESSION_STANDINGS.elsewhere; readonly program: string | null; readonly isApplication: boolean }
+  /** `opens`: its agent can take it up again. `folderGone`: the folder it worked in is not there any more. */
+  | { readonly kind: typeof SESSION_STANDINGS.ended; readonly opens: boolean; readonly folderGone: boolean }
+  | { readonly kind: typeof SESSION_STANDINGS.unknown };
+
+/** One thing said, with when; an empty time where the agent keeps none. */
+export interface SaidEvent {
+  readonly at: string;
+  readonly event: ChatEvent;
+}
+
+export interface SaidPart {
+  /** What was said, the first first. */
+  readonly events: readonly SaidEvent[];
+  /** The place where the part before this one ends; null when this is the beginning. */
+  readonly before: string | null;
+  /** The place where what comes next begins; null for a record that does not grow. */
+  readonly end: string | null;
+  /** It does not go on from the place asked for, and takes the place of everything read before. */
+  readonly afresh: boolean;
+}
+
+export interface SessionSaidResponse {
+  readonly title: string | null;
+  readonly folder: string | null;
+  readonly project: SessionProject | null;
+  readonly standing: SessionStanding;
+  /** Null when what was said cannot be read. */
+  readonly part: SaidPart | null;
+}
+
+export interface OpenedSession {
+  readonly sessionId: string;
 }
 
 /** The room Nightshift's own work takes in each project: its records, worktrees and build output. */

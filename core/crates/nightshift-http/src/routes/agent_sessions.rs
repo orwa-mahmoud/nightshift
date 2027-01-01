@@ -1,14 +1,16 @@
 //! The sessions every agent keeps on the computer, and the room Nightshift's own work takes beside them.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use nightshift_application::app::agent_sessions::{self, ShowError};
+use nightshift_application::app::agent_sessions::{self, OpenError, ShowError, Which};
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::health;
 
+use nightshift_domain::url_text::query_value;
+
 use super::health::answer;
 use super::{internal, text_field, Call};
-use crate::Answer;
+use crate::{Answer, Shared};
 
 fn all() -> Answer {
     match agent_sessions::all() {
@@ -18,21 +20,63 @@ fn all() -> Answer {
 }
 
 fn show(body: &[u8]) -> Answer {
-    let asked = text_field(body, "agent").and_then(|agent| Ok((agent, text_field(body, "id")?)));
-    let (agent, id) = match asked {
-        Ok(asked) => asked,
+    let (agent, id) = match named(body) {
+        Ok(named) => named,
         Err(answer) => return answer,
     };
     match agent_sessions::show(&agent, &id) {
         Ok(()) => Answer::json(status("ok"), &Value::Null),
-        Err(ShowError::NotFound) => Answer::error(status("notFound"), error("notFound"), None),
-        Err(ShowError::Failed(e)) => internal("showing a session in its folder", &e),
+        Err(why) => failed("showing a session in its folder", &why),
+    }
+}
+
+/// The agent and the session a request names.
+fn named(body: &[u8]) -> Result<(String, String), Answer> {
+    Ok((text_field(body, "agent")?, text_field(body, "id")?))
+}
+
+fn failed(what: &str, why: &ShowError) -> Answer {
+    match why {
+        ShowError::NotFound => Answer::not_found(),
+        ShowError::Failed(e) => internal(what, e),
+    }
+}
+
+fn said(shared: &Shared, url: &str) -> Answer {
+    let asked = |name: &str| query_value(url, name).unwrap_or_default();
+    let (before, after) = (query_value(url, "before"), query_value(url, "after"));
+    let which = match (&before, &after) {
+        (Some(at), _) => Which::Before(at),
+        (None, Some(at)) => Which::After(at),
+        (None, None) => Which::Last,
+    };
+    let (chat, room) = (&shared.chat, &shared.control_room);
+    match agent_sessions::said(&asked("agent"), &asked("id"), which, chat, room) {
+        Ok(said) => Answer::json(status("ok"), &said),
+        Err(why) => failed("reading a session", &why),
+    }
+}
+
+fn open(shared: &Shared, body: &[u8]) -> Answer {
+    let (agent, id) = match named(body) {
+        Ok(named) => named,
+        Err(answer) => return answer,
+    };
+    let refused = |key: &str| Answer::error(status("conflict"), error(key), None);
+    match agent_sessions::open(&agent, &id, &shared.chat, &shared.control_room) {
+        Ok(chat) => Answer::json(status("ok"), &json!({ "sessionId": chat.id })),
+        Err(OpenError::NotFound) => Answer::not_found(),
+        Err(OpenError::Running) => refused("sessionRuns"),
+        Err(OpenError::FolderGone) => refused("sessionFolderGone"),
+        Err(OpenError::NotOffered) => refused("sessionNotOpened"),
+        Err(OpenError::Failed(e)) => internal("opening a session as a chat", &e),
+        Err(OpenError::Chat(e)) => super::chat::failed(e),
     }
 }
 
 /// The answer when `call` is a route of the agents' sessions; `None` when it is not one.
 #[must_use]
-pub fn route(call: &Call) -> Option<Answer> {
+pub(super) fn route(shared: &Shared, call: &Call) -> Option<Answer> {
     let path = crate::path_of(call.url);
     let is = |key: &str| path == value("AGENT_SESSION_PATHS", key);
     let of_nightshift = |again| {
@@ -44,6 +88,8 @@ pub fn route(call: &Call) -> Option<Answer> {
     match call.method {
         "GET" if is("all") => Some(all()),
         "POST" if is("show") => Some(show(call.body)),
+        "GET" if is("said") => Some(said(shared, call.url)),
+        "POST" if is("open") => Some(open(shared, call.body)),
         "GET" if is("nightshift") => Some(of_nightshift(false)),
         "POST" if is("nightshift") => Some(of_nightshift(true)),
         _ => None,

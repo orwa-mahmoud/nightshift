@@ -3,10 +3,12 @@
 
 use std::collections::BTreeSet;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_sessions::is_id;
+use nightshift_domain::chat::Event;
 use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Words};
+use nightshift_domain::said;
 use serde_json::Value;
 
 use super::{asked, beginning, entries, json, store, text, Gathered};
@@ -14,6 +16,8 @@ use super::{asked, beginning, entries, json, store, text, Gathered};
 const SETTINGS: &str = ".cursor";
 /// The editor's database, in the folder of the system's applications.
 const EDITOR: &str = "Cursor/User/globalStorage/state.vscdb";
+/// Where sessions held through the agent protocol are.
+const DIRECT: &str = "acp-sessions";
 /// What a session of the command line keeps what was said in, and beside it where it worked.
 const SAID: &str = "store.db";
 const ABOUT: &str = "meta.json";
@@ -125,7 +129,7 @@ impl AgentSessions for Cursor {
             Ok(())
         };
         let chats = entries(&settings.join("chats"))?;
-        let direct = settings.join("acp-sessions");
+        let direct = settings.join(DIRECT);
         let transcripts = entries(&settings.join("projects"))?;
         for project in chats.iter().flatten().filter(|entry| entry.is_folder) {
             take(&project.path, &mut gathered)?;
@@ -166,6 +170,23 @@ impl AgentSessions for Cursor {
             found.sessions.extend(alone);
         }
         Ok(Some(found))
+    }
+
+    fn transcript(&self, session: &Session) -> Option<PathBuf> {
+        let name = format!("{}.jsonl", session.id);
+        let beside = session.paths.iter().map(|folder| folder.join(&name));
+        beside.into_iter().find(|file| file.is_file())
+    }
+
+    fn said(&self, line: &Value, at: u64) -> Vec<Event> {
+        said::cursor(line, at)
+    }
+
+    /// One that another program held through Cursor's agent protocol. That protocol takes up no session
+    /// of Cursor's own command line or editor.
+    fn opens_again(&self, session: &Session) -> bool {
+        let held = session.paths.iter().filter_map(|folder| folder.parent());
+        held.into_iter().any(|folder| folder.ends_with(DIRECT))
     }
 
     fn words(&self, session: &Session) -> io::Result<Words> {

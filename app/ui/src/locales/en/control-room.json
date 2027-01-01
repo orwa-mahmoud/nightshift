@@ -167,5 +167,22 @@
       "none": "No project is on the list yet.",
       "measured": "The oldest figure is of {{when}}."
     }
+  },
+  "read": {
+    "open": "Read it",
+    "openOf": "Read the conversation of {{name}}",
+    "earlier": "Show what was said before",
+    "nothing": "Nothing was said in it yet.",
+    "gone": "Its agent keeps this session no longer.",
+    "unreadable": "What was said in this session cannot be read: {{agent}} keeps it in a form that only {{agent}} reads.",
+    "shift": "It works on a shift. Write to it on the page of",
+    "terminal": "{{program}} has it open in a terminal. Answer it there; here it is for reading only.",
+    "application": "It is open in the {{program}} application. Answer it there; here it is for reading only.",
+    "elsewhere": "Another program has it open. Answer it there; here it is for reading only.",
+    "unknown": "Whether a program has it open cannot be told, so here it is for reading only.",
+    "ended": "No program has it open. You can go on with it as a chat here.",
+    "goOn": "Go on with it here",
+    "folderGone": "The folder it worked in is not there any more, so it cannot be opened again.",
+    "opensNot": "{{agent}} cannot open this session again from here."
   }
 }

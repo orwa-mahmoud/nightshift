@@ -7,11 +7,12 @@ import { HostMark } from "@shared/agents/HostMark";
 import { useModelName } from "@shared/agents/use-agents";
 import { Figure, Figures } from "@shared/computer-use/Figure";
 import { useFigureWords } from "@shared/computer-use/figure-words";
+import { agentSessionPath } from "@shared/control-room-paths";
 import { useFormat } from "@shared/format";
 import { projectShiftPath } from "@shared/project-tabs";
 import { useProjectNames } from "@shared/project-names";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconChevronDown, IconPower } from "@tabler/icons-react";
+import { IconBook2, IconChevronDown, IconPower } from "@tabler/icons-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -47,7 +48,7 @@ const Place = ({ agent }: Readonly<{ agent: ControlAgent }>) => {
   );
 };
 
-/** The conversations of an application that holds several, each with what it does. */
+/** The conversations of an application that holds several, each with what it does and the way to read it. */
 const Conversations = ({ agent }: Readonly<{ agent: ControlAgent }>) => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   if (agent.conversations.length < 2) return null;
@@ -56,7 +57,7 @@ const Conversations = ({ agent }: Readonly<{ agent: ControlAgent }>) => {
       {agent.conversations.map((one) => (
         <Group key={one.id} gap={8} wrap="nowrap">
           <Swatch tone={DOING_TONES[one.doing]} />
-          <Text size="xs" truncate dir="auto" title={one.title ?? undefined}>{one.title ?? t("crew.untitled")}</Text>
+          <Anchor component={Link} to={agentSessionPath(agent.host, one.id)} size="xs" truncate dir="auto" title={one.title ?? undefined}>{one.title ?? t("crew.untitled")}</Anchor>
           <Text size="xs" c="dimmed" style={{ marginInlineStart: "auto", whiteSpace: "nowrap" }}>{t(`state.${one.doing}`)}</Text>
         </Group>
       ))}
@@ -74,6 +75,7 @@ export const AgentCard = ({ agent, at, onStop, busy }: Readonly<{ agent: Control
   const [open, setOpen] = useState(false);
   const processes = useId();
   const work = workOf(agent);
+  const [only, ...more] = agent.conversations;
   const runsFor = agent.startedAt === null ? null : t("crew.runsFor", { time: format.duration(Math.max(0, (at - agent.startedAt) / SECOND_MS)) });
   const facts = [agent.hostTitle, ...modelsOf(agent).map(modelName), ...(runsFor === null ? [] : [runsFor])];
   return (
@@ -108,6 +110,11 @@ export const AgentCard = ({ agent, at, onStop, busy }: Readonly<{ agent: Control
         <Button variant="subtle" size="compact-sm" color="gray" aria-expanded={open} aria-controls={processes} rightSection={<IconChevronDown size={14} className={classes.chevron} data-open={open || undefined} />} onClick={() => { setOpen((was) => !was); }}>
           {t("processes", { count: agent.processes.length })}
         </Button>
+        {only !== undefined && more.length === 0 && (
+          <Button component={Link} to={agentSessionPath(agent.host, only.id)} variant="subtle" size="compact-sm" ms="auto" leftSection={<IconBook2 size={14} />} aria-label={t("read.openOf", { name: work })}>
+            {t("read.open")}
+          </Button>
+        )}
         <Button variant="light" size="compact-sm" color="red" leftSection={<IconPower size={14} />} loading={busy === agent.pid} aria-label={t("stop.agentOf", { name: work })} onClick={() => { onStop({ agent }); }}>
           {t("stop.agent")}
         </Button>

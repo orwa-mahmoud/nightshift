@@ -17,7 +17,8 @@
     "review": "The agent reads a finished shift of this project and tells you what holds up and what does not.",
     "setup": "The agent sets Nightshift up in this project and asks for what it needs.",
     "audit": "The agent reads what agents are told and says what overlaps, contradicts or is out of date.",
-    "untrack": "The agent lists the files that would leave Git and why, and takes them out once you agree. They stay on your computer."
+    "untrack": "The agent lists the files that would leave Git and why, and takes them out once you agree. They stay on your computer.",
+    "continued": "The agent goes on with a session that was opened outside the app. The chat begins with the last part of it."
   },
   "noSessionsTitle": "What is on your mind?",
   "noSessions": "Start a conversation, and you can come back to it here.",
@@ -44,7 +45,8 @@
     "review": "Review",
     "setup": "Setup",
     "audit": "Text review",
-    "untrack": "Take files out of Git"
+    "untrack": "Take files out of Git",
+    "continued": "Session carried on"
   },
   "state": {
     "starting": "Starting",

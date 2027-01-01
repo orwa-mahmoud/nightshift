@@ -318,6 +318,16 @@ impl Default for ControlRoom {
     }
 }
 
+/// What works a conversation now.
+#[derive(Debug)]
+pub struct AtWork {
+    /// What a person calls the agent.
+    pub program: String,
+    pub is_application: bool,
+    /// The shift it works on, as the contract shapes it.
+    pub shift: Option<Value>,
+}
+
 /// What the person wants ended: one process, or the agent that began with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stop {
@@ -378,6 +388,26 @@ impl ControlRoom {
         let mut state = self.state();
         state.look_when_older(FRESH);
         state.json()
+    }
+
+    /// What works the conversation `session` of `host`; `None` when nothing that runs is known to.
+    #[must_use]
+    pub fn at_work(&self, host: &str, session: &str) -> Option<AtWork> {
+        let mut state = self.state();
+        state.look_when_older(WORK_FOR);
+        let agents = &state.look.as_ref()?.agents;
+        let agent = agents.iter().find(|agent| {
+            agent.seen.host == host
+                && agent
+                    .conversations
+                    .iter()
+                    .any(|(held, _)| held.id == session)
+        })?;
+        Some(AtWork {
+            program: host_registry::title(agent.seen.host),
+            is_application: agent.seen.is_application,
+            shift: agent.shift.as_ref().map(Placed::json),
+        })
     }
 
     /// Ends what `asked` names and answers how that went. Only what an agent is or started can be

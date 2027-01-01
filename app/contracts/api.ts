@@ -70,6 +70,12 @@ export const ERROR_CODES = {
   invalidRequest: "invalid-request",
   /** A conversation whose agent is answering is stopped before it is deleted. */
   conversationAnswering: "conversation-answering",
+  /** A session a program still works is not opened a second time. */
+  sessionRuns: "session-runs",
+  /** An agent takes a session up again in the folder it worked in, which is not there any more. */
+  sessionFolderGone: "session-folder-gone",
+  /** The session's agent cannot take it up again. */
+  sessionNotOpened: "session-not-opened",
   /** A planning council's conversation goes with its council. */
   conversationInCouncil: "conversation-in-council",
   noScreen: "no-screen",

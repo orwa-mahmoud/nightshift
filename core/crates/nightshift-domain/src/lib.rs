@@ -151,6 +151,7 @@ pub mod roster;
 pub mod rule_effect;
 pub mod rule_schema;
 pub mod rules;
+pub mod said;
 pub mod schedule;
 pub mod scheduled;
 pub mod screens;

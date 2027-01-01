@@ -2,11 +2,15 @@
 //! for what the session printed and its subagents, and more under its id beside them.
 
 use std::io;
+use std::path::PathBuf;
 
 use nightshift_domain::agent_sessions::{id_at_start, is_id};
+use nightshift_domain::chat::Event;
 use nightshift_domain::ports::agent_sessions::{
     AgentSessions, Found, Places, Session, Words, Worker,
 };
+use nightshift_domain::said;
+use serde_json::Value;
 
 use super::{asked, beginning, end, entries, json, text, Gathered};
 
@@ -72,6 +76,18 @@ impl AgentSessions for Claude {
             unknown,
             missed: Vec::new(),
         }))
+    }
+
+    fn transcript(&self, session: &Session) -> Option<PathBuf> {
+        session.record.clone()
+    }
+
+    fn said(&self, line: &Value, _at: u64) -> Vec<Event> {
+        said::claude(line)
+    }
+
+    fn opens_again(&self, _session: &Session) -> bool {
+        true
     }
 
     fn words(&self, session: &Session) -> io::Result<Words> {

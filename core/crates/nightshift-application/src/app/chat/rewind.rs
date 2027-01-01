@@ -21,13 +21,14 @@ impl Chat {
         if text.trim().is_empty() {
             return Err(ChatError::Invalid("a message needs some text".into()));
         }
-        let (from, host_session, character) = {
+        let (from, host_session, character, cwd) = {
             let s = self.lock();
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             (
                 l.stored.summary.clone(),
                 l.stored.host_session.clone(),
                 l.stored.character.clone(),
+                l.stored.cwd.clone(),
             )
         };
         if from.purpose == Purpose::Shift {
@@ -85,6 +86,10 @@ impl Chat {
                 .ok_or_else(|| ChatError::Unknown(new.id.clone()))?;
             l.thread.seq = earlier.last().map_or(0, |k| k.seq);
             l.thread.turn = earlier.last().map_or(0, |k| k.turn);
+            if from.purpose == Purpose::Continued {
+                // It works where the session it goes on with did, which its project does not tell.
+                l.stored.cwd = cwd;
+            }
             l.stored.summary.ask_before = from.ask_before;
             l.stored.summary.skills = from.skills;
             l.stored.character = character;

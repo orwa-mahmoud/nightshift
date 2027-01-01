@@ -7,13 +7,15 @@ import { useHostName } from "@shared/agents/use-host-name";
 import { objectSchema, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { agentSessionPath } from "@shared/control-room-paths";
 import { Figure, Figures } from "@shared/computer-use/Figure";
 import { Dialog } from "@shared/ui/Dialog";
 import { DialogFooter } from "@shared/ui/DialogFooter";
 import { WrappedPath } from "@shared/ui/listed";
 import { StateView } from "@shared/ui/StateView";
-import { IconFolderOpen } from "@tabler/icons-react";
+import { IconBook2, IconFolderOpen } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { showSession } from "./api";
 import { FolderMark, PointerLinks, RunningMark } from "./SessionMarks";
 import { useSessionWords } from "./words";
@@ -61,6 +63,9 @@ const SessionView = ({ session }: Readonly<{ session: AgentSession }>) => {
       <DialogFooter note={error === null ? done && <Text size="sm" role="status">{t("storage.shown")}</Text> : <StateView state={{ kind: "failed", message: error }} />}>
         <Button variant="light" leftSection={<IconFolderOpen size={16} />} loading={busy !== null} onClick={() => { call(SHOW_KEY, { agent: session.agent, id: session.id }); }}>
           {t("storage.show")}
+        </Button>
+        <Button component={Link} to={agentSessionPath(session.agent, session.id)} leftSection={<IconBook2 size={16} />}>
+          {t("read.open")}
         </Button>
       </DialogFooter>
     </Stack>
