@@ -389,13 +389,18 @@ fn watch(
 }
 
 /// Every change of the next batch window once one came, or none when none came `within` that time;
-/// `None` once the notifications ended.
-fn batch(rx: &Receiver<PathBuf>, within: Duration) -> Option<BTreeSet<PathBuf>> {
+/// `None` once the notifications ended. Each is handed to `heard` as it comes.
+fn batch(
+    rx: &Receiver<PathBuf>,
+    within: Duration,
+    heard: impl Fn(&Path),
+) -> Option<BTreeSet<PathBuf>> {
     let first = match rx.recv_timeout(within) {
         Ok(first) => first,
         Err(RecvTimeoutError::Timeout) => return Some(BTreeSet::new()),
         Err(RecvTimeoutError::Disconnected) => return None,
     };
+    heard(&first);
     let mut paths = BTreeSet::from([first]);
     let until = nightshift_application::system::clock::instant() + CHANGE_BATCH;
     while let Some(left) =
@@ -403,6 +408,7 @@ fn batch(rx: &Receiver<PathBuf>, within: Duration) -> Option<BTreeSet<PathBuf>> 
     {
         match rx.recv_timeout(left) {
             Ok(p) => {
+                heard(&p);
                 paths.insert(p);
             }
             Err(_) => break,
@@ -534,12 +540,9 @@ fn tell_readers(list: &Watched, changed: &[PathBuf]) {
     }
 }
 
-/// The changed paths with their folders' links resolved, as the watched folders are.
-fn real_paths(paths: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
-    paths
-        .iter()
-        .map(|p| real(p.parent().unwrap_or(p)).join(p.file_name().unwrap_or_default()))
-        .collect()
+/// A changed path with its folder's links resolved, as the watched folders are.
+fn real_path(path: &Path) -> PathBuf {
+    real(path.parent().unwrap_or(path)).join(path.file_name().unwrap_or_default())
 }
 
 /// The watch on the project list and each ready project's records.
@@ -662,14 +665,17 @@ impl Following {
         let schedules = schedules_folder();
         let mut sent = Self::begun(shared, &list, missed);
         let mut own = OwnLook::new();
-        while let Some(paths) = batch(&changes, own.wait()) {
-            let mut changed = real_paths(&paths);
+        while let Some(paths) = batch(&changes, own.wait(), |path| {
+            tell_readers(&list, &[real_path(path)]);
+        }) {
+            let mut changed: Vec<PathBuf> = paths.iter().map(|path| real_path(path)).collect();
             own.told(&changed);
-            changed.extend(own.changed(shared.events.is_heard(), || at_work(&list)));
+            let found = own.changed(shared.events.is_heard(), || at_work(&list));
+            tell_readers(&list, &found);
+            changed.extend(found);
             if changed.is_empty() {
                 continue;
             }
-            tell_readers(&list, &changed);
             if Self::moves_projects(&list, list_file.as_deref(), &changed)
                 && read_projects(&mut list)
             {

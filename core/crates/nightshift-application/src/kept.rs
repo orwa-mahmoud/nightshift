@@ -20,16 +20,39 @@ const AT_REST: Duration = Duration::from_secs(60);
 /// The state each folder at rest was in, and when it was looked at.
 static LOOKED: Mutex<BTreeMap<PathBuf, (Instant, u64)>> = Mutex::new(BTreeMap::new());
 
-/// How long what was just read answers again, when no change was told since: several pages ask at once
-/// when a record changes.
+/// How long an answer that does not last answers again while its folder stands as it stood and no change
+/// was told: several pages ask at once when a record changes.
 const JUST_READ: Duration = Duration::from_secs(1);
 
 /// What was read.
 struct Read<T> {
-    /// The state its folder was in then; `None` when the answer does not last.
-    stamp: Option<u64>,
+    /// The state its folder was in then; `None` when it could not be told.
+    stamp: Option<Stamp>,
+    /// Whether it answers for as long as its folder stands so.
+    lasts: bool,
+    /// When the folder was last looked at for it.
     at: Instant,
     answer: Arc<T>,
+}
+
+/// The state of every file and folder in a folder.
+#[derive(Clone, Copy)]
+struct Stamp {
+    hash: u64,
+    /// Whether the last change is old enough that a later one shows in `hash`.
+    is_settled: bool,
+}
+
+impl<T> Read<T> {
+    /// Whether it answers for its folder `dir`, which is in the state `now`.
+    fn answers(&self, dir: &Path, now: Option<Stamp>) -> bool {
+        let (Some(then), Some(now)) = (self.stamp, now) else {
+            return false;
+        };
+        then.hash == now.hash
+            && (self.lasts && then.is_settled
+                || clock::since(self.at) < JUST_READ && told_changes::stands(dir, self.at))
+    }
 }
 
 /// The place of one reading. Who reads it holds it, so others who ask meanwhile get that answer.
@@ -49,7 +72,7 @@ impl<K: Ord, T: Clone> Kept<K, T> {
 
     /// What `key` names: as it was last read from `dir` while that folder, or file, stands as it did,
     /// else as `read` reads it. An answer that `lasts` refuses, since more than the folder says it,
-    /// answers only those who ask at the same time.
+    /// answers only those who ask at about the same time.
     pub(crate) fn or_read<E>(
         &self,
         key: K,
@@ -57,29 +80,28 @@ impl<K: Ord, T: Clone> Kept<K, T> {
         lasts: impl FnOnce(&T) -> bool,
         read: impl FnOnce() -> Result<T, E>,
     ) -> Result<T, E> {
+        let asked = clock::instant();
         let place = Arc::clone(held(&self.0).entry(key).or_default());
         let mut place = held(&place);
-        if let Some(just) = place
-            .as_ref()
-            .filter(|was| clock::since(was.at) < JUST_READ && told_changes::stands(dir, was.at))
-        {
+        // Somebody else began to read after this was asked, so that answer holds all there was then.
+        if let Some(just) = place.as_ref().filter(|was| was.at > asked) {
             return Ok(just.answer.as_ref().clone());
         }
         let at = clock::instant();
         let stamp = stamp_of(dir);
-        if let Some(was) = place
-            .as_mut()
-            .filter(|was| stamp.is_some() && was.stamp == stamp)
-        {
-            was.at = at;
+        if let Some(was) = place.as_mut().filter(|was| was.answers(dir, stamp)) {
+            if was.lasts {
+                was.at = at;
+            }
             return Ok(was.answer.as_ref().clone());
         }
         *place = None;
         let answer = read()?;
-        let stamp = stamp.filter(|_| lasts(&answer));
-        if stamp.is_some() || told_changes::listens() {
+        let lasts = lasts(&answer);
+        if told_changes::listens() || lasts && stamp.is_some_and(|stamp| stamp.is_settled) {
             *place = Some(Read {
                 stamp,
+                lasts,
                 at,
                 answer: Arc::new(answer.clone()),
             });
@@ -109,12 +131,15 @@ pub(crate) fn look_again(dir: &Path) {
     held(&LOOKED).remove(dir);
 }
 
-/// The state of every file and folder in `dir`, or `None` when it cannot be told or one was written
-/// just now. One at rest is not looked through again while it stands.
-fn stamp_of(dir: &Path) -> Option<u64> {
+/// The state of every file and folder in `dir`, or `None` when it cannot be told. One at rest is not
+/// looked through again while it stands.
+fn stamp_of(dir: &Path) -> Option<Stamp> {
     let looked = held(&LOOKED).get(dir).copied();
-    if let Some((_, stamp)) = looked.filter(|(at, _)| told_changes::stands(dir, *at)) {
-        return Some(stamp);
+    if let Some((_, hash)) = looked.filter(|(at, _)| told_changes::stands(dir, *at)) {
+        return Some(Stamp {
+            hash,
+            is_settled: true,
+        });
     }
     let began = clock::instant();
     let mut hash = DefaultHasher::new();
@@ -126,15 +151,18 @@ fn stamp_of(dir: &Path) -> Option<u64> {
     })
     .ok()?;
     let since = clock::now().duration_since(last).unwrap_or_default();
-    let stamp = hash.finish();
+    let hash = hash.finish();
     if told_changes::listens() {
         if since > AT_REST {
-            held(&LOOKED).insert(dir.to_path_buf(), (began, stamp));
+            held(&LOOKED).insert(dir.to_path_buf(), (began, hash));
         } else {
             held(&LOOKED).remove(dir);
         }
     }
-    (since > SAME_TIME).then_some(stamp)
+    Some(Stamp {
+        hash,
+        is_settled: since > SAME_TIME,
+    })
 }
 
 /// Windows lets no program set a folder's time as these do.
