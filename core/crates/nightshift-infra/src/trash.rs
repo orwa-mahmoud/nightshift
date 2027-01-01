@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::ports::trash::Trash;
 
-#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+#[cfg(all(unix, any(test, not(target_os = "macos"))))]
 mod freedesktop;
 #[cfg(target_os = "macos")]
 mod macos;
