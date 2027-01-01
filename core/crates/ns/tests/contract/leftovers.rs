@@ -7,17 +7,14 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use crate::reading::git;
-use crate::support::{run, Fixture};
+use crate::support::{run, set_modified, Fixture};
 
 const DAY: Duration = Duration::from_hours(24);
 
 /// Runs `ns clear-leftovers` as the person whose home is the fixture's: what it says.
 fn clear(f: &Fixture) -> String {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
-    command
-        .arg("clear-leftovers")
-        .env_remove("XDG_DATA_HOME")
-        .env_remove("LOCALAPPDATA");
+    command.arg("clear-leftovers").env_remove("XDG_DATA_HOME");
     let (out, err, code) = run(command, f, None);
     assert_eq!(code, 0, "{out}{err}");
     out + &err
@@ -35,9 +32,7 @@ fn age(path: &Path, ago: Duration) {
             age(&entry.expect("an entry").path(), ago);
         }
     }
-    fs::File::open(path)
-        .and_then(|open| open.set_modified(SystemTime::now() - ago))
-        .expect("its time is set");
+    set_modified(path, SystemTime::now() - ago);
 }
 
 /// Puts the fixture on the person's list.
