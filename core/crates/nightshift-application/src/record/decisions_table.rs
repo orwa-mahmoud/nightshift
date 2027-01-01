@@ -385,11 +385,21 @@ fn fields_of(text: &str) -> HashMap<String, String> {
 /// The records under `base` at `paths`, read: of a parking lot, each entry it still holds.
 #[must_use]
 pub fn sources(base: &Path, paths: &[String]) -> Vec<Source> {
+    sources_held(base, paths, |_| None)
+}
+
+/// As [`sources`], with the text of each record the caller has read already from `held`.
+pub fn sources_held(
+    base: &Path,
+    paths: &[String],
+    held: impl Fn(&str) -> Option<String>,
+) -> Vec<Source> {
     let layout =
         crate::project::tables::layout_table().map_err(|e| format!("the layout table: {e}"));
     let mut out = Vec::new();
     for path in paths {
-        let text = crate::record::record_files::shown(&base.join(path));
+        let text =
+            held(path).unwrap_or_else(|| crate::record::record_files::shown(&base.join(path)));
         if path.ends_with(LIST) {
             out.extend(listed(base, path, &text, layout.as_ref().copied()));
         } else {

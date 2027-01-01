@@ -79,6 +79,8 @@ struct Records {
     named: HashMap<String, String>,
     /// Where each list is, by the file name its plan has, and how far it has come.
     lists: HashMap<String, (u8, String)>,
+    /// The ids of the records each draft came from, by the draft's page.
+    came_from: BTreeMap<String, Vec<String>>,
 }
 
 /// The path a link in the page at `rel` names, and its fragment; `None` for a link that leaves
@@ -242,6 +244,7 @@ impl Records {
             items: BTreeMap::new(),
             named: HashMap::new(),
             lists: HashMap::new(),
+            came_from: BTreeMap::new(),
             archive: places.archive.clone(),
             root,
         };
@@ -256,18 +259,25 @@ impl Records {
 
     fn read_folder(&mut self, places: &Places, dir: &str, stack: &mut Vec<String>) {
         let here = self.root.join(dir);
-        let names = fs::read_dir(&here).into_iter().flatten().flatten();
-        if names
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .any(|name| revise::is_aside(&name))
+        let all = || -> Vec<fs::DirEntry> {
+            fs::read_dir(&here)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .collect()
+        };
+        let mut entries = all();
+        if entries
+            .iter()
+            .any(|e| revise::is_aside(&e.file_name().to_string_lossy()))
         {
             // One whose writer still runs is that writer's to finish.
             if let Err(e) = revise::recover(&here) {
                 eprintln!("ns: {e}");
             }
+            entries = all();
         }
-        let entries = fs::read_dir(&here);
-        for entry in entries.into_iter().flatten().filter_map(Result::ok) {
+        for entry in entries {
             let name = entry.file_name().to_string_lossy().into_owned();
             let rel = if dir.is_empty() {
                 name.clone()
@@ -314,6 +324,10 @@ impl Records {
     fn index(&mut self, places: &Places) {
         let pages = std::mem::take(&mut self.pages);
         for page in &pages {
+            if page.kind == Kind::Draft {
+                let from = records_in(&record::get(&page.text, "from"));
+                self.came_from.insert(page.rel.clone(), from);
+            }
             if let Kind::List(stage) = page.kind {
                 self.index_list(places, page, stage);
             } else if !page.id.is_empty() {
@@ -346,6 +360,7 @@ impl Records {
                 self.lists.insert(plan, (stage, page.rel.clone()));
             }
         }
+        let files = crate::shift::punch_file::item_files(&list);
         for id in punch::item_ids(&text) {
             if self
                 .items
@@ -355,8 +370,8 @@ impl Records {
                 continue;
             }
             let lines = punch::item_text(&text, Some(&id)).unwrap_or_default();
-            let own = crate::shift::punch_file::item_file(&list, &id);
-            let file = own
+            let file = crate::shift::punch_file::file_of(&files, &id)
+                .unwrap_or(&list)
                 .strip_prefix(&self.root)
                 .map_or_else(|_| page.rel.clone(), crate::project::paths::shown);
             let item = Item {
@@ -388,6 +403,14 @@ impl Records {
         (!names.is_empty()).then_some(names)
     }
 
+    /// The page at `rel`.
+    fn page(&self, rel: &str) -> Option<&Page> {
+        let at = self
+            .pages
+            .binary_search_by(|page| page.rel.as_str().cmp(rel));
+        at.ok().map(|at| &self.pages[at])
+    }
+
     /// The target a link of `page` has now: as it is while it opens, else where what it names went.
     fn target_now(&self, page: &Page, target: &str, moves: &[(String, String)]) -> String {
         let Some((path, fragment)) = named_path(&page.rel, target) else {
@@ -396,7 +419,7 @@ impl Records {
         let outside = path.starts_with("..");
         let found = if outside {
             None
-        } else if self.root.join(&path).is_there() {
+        } else if self.page(&path).is_some() || self.root.join(&path).is_there() {
             self.item_gone_from(&path, &fragment)
         } else {
             self.item_named(&path, &fragment).or_else(|| {
@@ -438,7 +461,7 @@ impl Records {
     /// Where the item `id` is now, when the list at `path` is still there and holds it no longer.
     fn item_gone_from(&self, path: &str, id: &str) -> Option<(String, String)> {
         let item = self.items.get(id).filter(|item| item.list != path)?;
-        let page = self.pages.iter().find(|p| p.rel == path)?;
+        let page = self.page(path)?;
         let gone = matches!(page.kind, Kind::List(_))
             && !punch::item_ids(&crate::shift::punch_file::shown(&self.root.join(path)))
                 .contains(&id.to_owned());
@@ -517,7 +540,7 @@ impl Records {
 
     /// The decisions and snags the draft at `page` came from, and the drafts made from the record there.
     fn origins(&self, page: &Page) -> Vec<&Page> {
-        let came_from = |p: &Page| records_in(&record::get(&p.text, "from"));
+        let came_from = |p: &Page| self.came_from.get(&p.rel).map_or(&[][..], Vec::as_slice);
         if page.kind == Kind::Draft {
             return came_from(page)
                 .iter()
@@ -732,7 +755,9 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
         index: index("decision-index"),
         open: beside(
             crate::filing::archive::site_shares(site, "receipts"),
-            crate::record::decision_pages::open_in_order(site),
+            crate::record::decision_pages::open_in_order(site, |rel| {
+                records.page(rel).map(|page| page.text.clone())
+            }),
         ),
         word: "decision",
     };
