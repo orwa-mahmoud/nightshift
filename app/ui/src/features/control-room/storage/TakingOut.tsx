@@ -87,6 +87,9 @@ interface Came {
   readonly forGood: ReadonlySet<string>;
 }
 
+/** Brings what came of it into view: the button that began it stands below a list that may be long. */
+const intoView = (shown: HTMLElement | null) => { shown?.scrollIntoView({ block: "center" }); };
+
 /** What went and the room it took, and each session that stayed with the reason. */
 const Result = ({ came: { moved, kept }, asked, forGood, onClose }: Readonly<Came & { onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
@@ -97,7 +100,7 @@ const Result = ({ came: { moved, kept }, asked, forGood, onClose }: Readonly<Cam
     { key: "storage.out.deleted", went: moved.filter(({ agent }) => forGood.has(agent)) },
   ] as const;
   return (
-    <Alert color={kept.length === 0 ? "teal" : "yellow"} variant="light" withCloseButton onClose={onClose} data-testid="taken-out">
+    <Alert ref={intoView} color={kept.length === 0 ? "teal" : "yellow"} variant="light" withCloseButton onClose={onClose} data-testid="taken-out">
       <Stack gap="xs">
         {ways.map(({ key, went }) => went.length > 0 && <Text key={key} size="sm">{t(key, { count: went.length, shown: format.number(went.length), size: format.bytes(roomOf(went)) })}</Text>)}
         {kept.length > 0 && (
