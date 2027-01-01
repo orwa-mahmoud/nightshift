@@ -29,7 +29,7 @@ export const PointerLinks = ({ pointers, most = pointers.length }: Readonly<{ po
     <Stack gap={2} miw={0}>
       {pointers.slice(0, most).map((pointer) => (
         <IconLine key={`${pointer.kind}/${pointer.projectId}/${pointer.id}`} icon={pointer.kind === SESSION_POINTERS.shift ? <IconMoonStars size={LINE_ICON} style={{ flex: "none" }} /> : <IconGavel size={LINE_ICON} style={{ flex: "none" }} />} to={pointerPath(pointer)}>
-          {pointer.title}
+          <bdi>{pointer.title}</bdi>
         </IconLine>
       ))}
       {left > 0 && <Text size="xs" c="dimmed">{t("storage.pointers.more", { count: left })}</Text>}
