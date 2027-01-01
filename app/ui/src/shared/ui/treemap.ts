@@ -49,3 +49,36 @@ export const boxesOf = (weights: readonly number[], within: Box, aspect: number)
   }
   return boxes;
 };
+
+/** One block of a picture in groups: a part, or the small ones of its group together. */
+export interface GroupBlock<TGroup, TPart> {
+  readonly group: TGroup;
+  readonly parts: readonly TPart[];
+  readonly weight: number;
+  readonly box: Box;
+}
+
+/**
+ * Every part as a block in proportion to its weight, the parts of a group together and the largest first.
+ * The parts of a group that weigh less than `ownShare` of the whole stand as one block.
+ */
+export const groupBlocks = <TGroup, TPart>(groups: readonly { readonly group: TGroup; readonly parts: readonly TPart[] }[], weightOf: (part: TPart) => number, ownShare: number, aspect: number): readonly GroupBlock<TGroup, TPart>[] => {
+  const sumOf = (parts: readonly TPart[]): number => parts.reduce((sum, part) => sum + weightOf(part), 0);
+  const weighed = groups
+    .map(({ group, parts }) => ({ group, parts: parts.filter((part) => weightOf(part) > 0) }))
+    .map((each) => ({ ...each, weight: sumOf(each.parts) }))
+    .filter(({ weight }) => weight > 0)
+    .sort((left, right) => right.weight - left.weight);
+  const least = weighed.reduce((sum, { weight }) => sum + weight, 0) * ownShare;
+  const places = boxesOf(weighed.map(({ weight }) => weight), WHOLE, aspect);
+  return weighed.flatMap(({ group, parts }, at) => {
+    const small = parts.filter((part) => weightOf(part) < least);
+    // One small part alone keeps its name: joining it to nothing would only hide it.
+    const joined = new Set(small.length > 1 ? small : []);
+    const blocks = [...parts.filter((part) => !joined.has(part)).map((part) => [part]), ...(joined.size === 0 ? [] : [[...joined]])]
+      .map((each) => ({ parts: each, weight: sumOf(each) }))
+      .sort((left, right) => right.weight - left.weight);
+    const boxes = boxesOf(blocks.map(({ weight }) => weight), places[at] ?? WHOLE, aspect);
+    return blocks.map((block, index) => ({ group, ...block, box: boxes[index] ?? WHOLE }));
+  });
+};

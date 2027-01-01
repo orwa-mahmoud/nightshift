@@ -403,6 +403,14 @@ pub fn open_url(url: &str) -> io::Result<()> {
     programs().open_url(url)
 }
 
+/// Show the file or folder at `path` in the system's file manager, in the folder that holds it.
+///
+/// # Errors
+/// No file manager could be started.
+pub fn show_in_folder(path: &Path) -> io::Result<()> {
+    programs().show_in_folder(path)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -2,7 +2,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { STORAGE_COLOURS, STORAGE_STANDING, STORAGE_STATES, type BuildCleared, type Freed, type LeftWorktree, type ProjectStorage, type StorageGives, type StorageParts } from "@contracts/health";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { isoOf } from "@core/time";
-import { Alert, Anchor, Badge, Button, ColorSwatch, Group, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, ColorSwatch, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { enumOf, projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClicksOn } from "@shared/catalog/use-clicks-on";
@@ -18,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { PART_COLOURS, PARTS, StorageBar } from "@shared/projects/StorageBar";
 import { useProjectStorage } from "@shared/projects/use-project-storage";
 import { useLeftWorktrees } from "@shared/worktrees/api";
 import { REMOVE_WORKTREE_KEY, removalOf } from "@shared/worktrees/use-remove-worktree";
@@ -40,7 +41,6 @@ const COLOUR_OF = {
 
 /** How many shifts are shown before the rest wait behind a press. */
 const SHOWN_SHIFTS = 6;
-const WHOLE = 100;
 const ICON = 14;
 
 /** The colour in words, never colour alone. */
@@ -54,19 +54,13 @@ const ColourWords = ({ storage }: Readonly<{ storage: ProjectStorage }>) => {
   );
 };
 
-/** The parts of the total, what can go first, each with its colour in the bar. */
-const PART_COLOURS = { build: "yellow", worktrees: "blue", logs: "grape", records: "teal" } as const satisfies Record<keyof StorageParts, string>;
-const PARTS = ["build", "worktrees", "logs", "records"] as const satisfies readonly (keyof StorageParts)[];
-
 /** What each part is, how much of the total it takes, and whether it can go. */
-const PartsView = ({ projectId, parts, bytes }: Readonly<{ projectId: string; parts: StorageParts; bytes: number }>) => {
+const PartsView = ({ projectId, parts }: Readonly<{ projectId: string; parts: StorageParts }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const format = useFormat();
   return (
     <>
-      <Progress.Root size="lg" radius="xl" aria-hidden>
-        {PARTS.map((part) => <Progress.Section key={part} value={bytes === 0 ? 0 : (parts[part] / bytes) * WHOLE} color={PART_COLOURS[part]} />)}
-      </Progress.Root>
+      <StorageBar parts={parts} />
       <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md" data-testid="storage-parts">
         {PARTS.map((part) => (
           <Stack key={part} gap={2}>
@@ -105,7 +99,7 @@ export const StorageOverview = ({ projectId, freeable }: Readonly<{ projectId: s
                 <ColourWords storage={storage} />
                 {freeable.most > 0 && <Text size="sm" fw={500}>{t("storage.freeable", { size: format.freed(freeable) })}</Text>}
               </Group>
-              {storage.parts !== null && <PartsView projectId={projectId} parts={storage.parts} bytes={storage.bytes} />}
+              {storage.parts !== null && <PartsView projectId={projectId} parts={storage.parts} />}
               <Text size="xs" c="dimmed">
                 {storage.at !== null && t("storage.measured", { when: format.dateTime(isoOf(storage.at)) })}{" "}
                 {storage.due && <output>{t("storage.again")}</output>}

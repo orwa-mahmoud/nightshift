@@ -90,5 +90,73 @@
     "pid": "プロセス",
     "startedAt": "開始",
     "whole": "エージェント全体"
+  },
+  "storage": {
+    "title": "エージェントのセッション",
+    "looking": "すべてのセッションを計測しています。初回は時間がかかりますが、次からは変わったものだけを計測します。",
+    "sessions_other": "{{shown}} 件のセッション",
+    "ofGone_other": "うち {{shown}} 件は削除されたプロジェクトのもの、{{size}}",
+    "sharedPart": "うち {{size}} はセッションが共有するファイル",
+    "shared": "不明",
+    "sharedMeans": "ほかのセッションとファイルを共有しているか、ファイルを読み取れませんでした。",
+    "untitled": "タイトルなし",
+    "list": "一覧を開く",
+    "again": "もう一度調べる",
+    "at": "{{when}} に確認。",
+    "nothing": "このコンピューターにはエージェントのセッションがありません。",
+    "largestFirst": "大きい順",
+    "show": "フォルダーで表示",
+    "shown": "ファイルマネージャーに表示しました。",
+    "unknown_other": "Nightshift の知らない形式のファイルが {{count}} 件あります。",
+    "states": {
+      "none": "セッションはまだありません",
+      "notInstalled": "未インストール",
+      "changed": "{{agent}} のセッションの保存方法が、更新後などで Nightshift の知らないものになっているため、一覧にできません。",
+      "inPart": "保存内容の一部を読み取れなかったため、セッションやタイトルが欠けている可能性があります。",
+      "failed": "フォルダーを読み取れませんでした。"
+    },
+    "picture": {
+      "label": "使っている容量で見たセッション",
+      "together_other": "{{agent}} の小さいセッション {{shown}} 件",
+      "shared": "{{agent}} のセッションが共有するファイル",
+      "share": "{{size}}、全体の {{percent}}",
+      "used": "最後に使用: {{when}}"
+    },
+    "columns": {
+      "agent": "エージェント",
+      "project": "プロジェクト",
+      "size": "サイズ",
+      "used": "最後に使用",
+      "running": "現在",
+      "folder": "プロジェクトのフォルダー",
+      "pointers": "Nightshift での記載"
+    },
+    "running": {
+      "yes": "実行中",
+      "no": "実行していない",
+      "unknown": "不明"
+    },
+    "folder": {
+      "there": "ディスクにある",
+      "gone": "プロジェクト削除済み",
+      "temporary": "一時フォルダー",
+      "unknown": "プロジェクト不明"
+    },
+    "pointers": {
+      "somewhere": "シフトか判断に記載",
+      "none": "記載なし",
+      "more_other": "ほか {{count}} 件"
+    },
+    "nightshift": {
+      "title": "Nightshift 自身のファイル",
+      "measuring": "計測中",
+      "unread": "読み取れませんでした",
+      "clean": "整理する",
+      "cleanOf": "{{project}} を整理する",
+      "again": "もう一度計測",
+      "notMeasured": "計測し直せませんでした。もう一度お試しください。",
+      "none": "一覧にプロジェクトがまだありません。",
+      "measured": "最も古い値は {{when}} のものです。"
+    }
   }
 }

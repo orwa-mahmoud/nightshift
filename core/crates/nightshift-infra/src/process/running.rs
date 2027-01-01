@@ -1,5 +1,6 @@
 //! Starting a program: detached, after another one, supervised, as an owner's command, or for a bounded time.
 
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -290,6 +291,25 @@ pub fn run_bounded_on(
 /// # Errors
 /// The handler could not be started.
 pub fn open_url(url: &str) -> std::io::Result<()> {
+    opener(&[url.as_ref()])
+}
+
+/// Show `path` in the system's file manager: picked out in its folder where the system can do that, else
+/// the folder alone.
+pub fn show_in_folder(path: &Path) -> std::io::Result<()> {
+    if cfg!(target_os = "macos") {
+        opener(&["-R".as_ref(), path.as_ref()])
+    } else if cfg!(windows) {
+        let mut picked = OsString::from("/select,");
+        picked.push(path);
+        opener(&[&picked])
+    } else {
+        opener(&[path.parent().unwrap_or(path).as_ref()])
+    }
+}
+
+/// Start what the system opens things with, and leave it to it.
+fn opener(given: &[&OsStr]) -> std::io::Result<()> {
     let program = if cfg!(target_os = "macos") {
         "open"
     } else if cfg!(windows) {
@@ -298,7 +318,7 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
         "xdg-open"
     };
     Command::new(program)
-        .arg(url)
+        .args(given)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

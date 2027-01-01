@@ -11,10 +11,12 @@ import { Crew } from "./Crew";
 import { Dials } from "./Dials";
 import { SCOPES } from "./groups";
 import { OtherPrograms } from "./OtherPrograms";
+import { CONTROL_ROOM_PAGE_PATHS } from "./paths";
+import { StorageBay } from "./storage/StorageBay";
 import { Textures } from "./tones";
 import { AwaitedContext } from "./words";
 
-/** The whole computer, live: what is used and whose it is, the agents that run, and the largest programs no agent started. */
+/** The whole computer, live: what is used and whose it is, the agents that run, the largest programs no agent started, and the room the agents' sessions take. */
 export const ControlRoomPage = () => {
   const { t } = useTranslation(NAMESPACES.controlRoom);
   const room = useControlRoom();
@@ -36,6 +38,7 @@ export const ControlRoomPage = () => {
           </AwaitedContext>
         )}
       </QueryState>
+      <StorageBay listPath={CONTROL_ROOM_PAGE_PATHS.sessions} />
     </Stack>
   );
 };

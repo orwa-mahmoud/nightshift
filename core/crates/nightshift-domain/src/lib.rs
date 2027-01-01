@@ -13,6 +13,7 @@ pub mod agent_edit;
 pub mod agent_facts;
 pub mod agent_identity;
 pub mod agent_line;
+pub mod agent_sessions;
 pub mod allowance;
 pub mod archive;
 pub mod ask;

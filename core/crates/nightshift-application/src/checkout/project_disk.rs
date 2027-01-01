@@ -148,6 +148,21 @@ pub fn ask(site: &Site) -> Known {
     known(&folder)
 }
 
+/// The same, but measured only when nobody did before, or something was removed since: its age alone is no
+/// reason, for a page that says when it was measured.
+#[must_use]
+pub fn last(site: &Site) -> Known {
+    let Some(folder) = place(site) else {
+        return Known::Unmeasured;
+    };
+    let file = folder.join(MEASURED);
+    let has_figure = records::field(&file, AT).is_some();
+    if (!has_figure || has_outlived(&file)) && !lock::held(&folder.join(LOCK)) {
+        launch(site, &[PROJECT_DISK]);
+    }
+    known(&folder)
+}
+
 /// Measures the disk the project takes and keeps it, unless it is not due or another process
 /// measures it now.
 ///
@@ -218,13 +233,17 @@ fn place(site: &Site) -> Option<PathBuf> {
 
 fn is_due(folder: &Path) -> bool {
     let file = folder.join(MEASURED);
-    is_older(&file, disk_use::EVERY)
-        || records::field(&file, BYTES).is_some()
-            && (records::field(&file, GIVES).is_none()
-                || records::field(&file, OUTDATED).is_some()
-                || trees_of(&|name: &str| records::field(&file, name))
-                    .iter()
-                    .any(|tree| tree.bytes > 0 && !tree.path.is_there()))
+    is_older(&file, disk_use::EVERY) || has_outlived(&file)
+}
+
+/// Whether the figure in `file` tells of something that is gone, or misses what is told today.
+fn has_outlived(file: &Path) -> bool {
+    records::field(file, BYTES).is_some()
+        && (records::field(file, GIVES).is_none()
+            || records::field(file, OUTDATED).is_some()
+            || trees_of(&|name: &str| records::field(file, name))
+                .iter()
+                .any(|tree| tree.bytes > 0 && !tree.path.is_there()))
 }
 
 /// Says that something of the project's folder was removed, so the next look measures it again.

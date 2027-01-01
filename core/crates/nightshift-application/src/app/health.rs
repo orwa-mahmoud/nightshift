@@ -115,7 +115,36 @@ pub fn one(id: &str) -> Result<Value, HealthError> {
 /// # Errors
 /// No such project, or the project list cannot be read.
 pub fn storage(id: &str) -> Result<Value, HealthError> {
-    let p = project(id)?;
+    storage_as(&project(id)?, project_disk::ask)
+}
+
+/// The room every listed project's Nightshift folder takes, each as [`storage`] tells it. What was
+/// measured once stands until something was removed; with `again`, all that is out of date is measured.
+///
+/// # Errors
+/// The project list cannot be read.
+pub fn storage_of_all(again: bool) -> Result<Value, HealthError> {
+    let look = if again {
+        project_disk::ask
+    } else {
+        project_disk::last
+    };
+    let (_, all) = projects::list().map_err(HealthError::Unreadable)?;
+    let there: Vec<Summary> = all
+        .into_iter()
+        .filter(|p| p.state == State::Ready)
+        .collect();
+    let rooms = at_once::each(&there, |p| {
+        let storage = storage_as(p, look).unwrap_or_else(|e| {
+            eprintln!("ns: the room of {} could not be told: {e:?}", p.path);
+            empty_storage("failed", DEFAULT_WARN_AT, DEFAULT_ALERT_AT)
+        });
+        json!({ "projectId": p.id, "name": p.name, "storage": storage })
+    });
+    Ok(json!({ "projects": rooms }))
+}
+
+fn storage_as(p: &Summary, look: fn(&Site) -> Known) -> Result<Value, HealthError> {
     if matches!(p.state, State::NotSetUp) {
         return Ok(empty_storage("notSetUp", DEFAULT_WARN_AT, DEFAULT_ALERT_AT));
     }
@@ -125,7 +154,7 @@ pub fn storage(id: &str) -> Result<Value, HealthError> {
         })?
         .of_project();
     let (warn_at, alert_at) = limits(&site);
-    let known = project_disk::ask(&site);
+    let known = look(&site);
     let shifts = shifts::recorded(Path::new(&p.path)).map_err(|e| {
         HealthError::Unreadable(format!("the shifts of {} cannot be read: {e:?}", p.path))
     })?;

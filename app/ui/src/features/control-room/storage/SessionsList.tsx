@@ -1,0 +1,179 @@
+import type { ColumnInput } from "@adapttable/mantine";
+import type { AgentSession } from "@contracts/agent-sessions";
+import { NAMESPACES } from "@core/constants";
+import { Box, Group, Stack, Text } from "@mantine/core";
+import { HostMark } from "@shared/agents/HostMark";
+import { useHostName } from "@shared/agents/use-host-name";
+import { usePathInWords } from "@shared/projects/use-shown-path";
+import { CardTitle } from "@shared/table/CardTitle";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import { lineCell, momentCell, NAME_WIDTH, wordsCell } from "@shared/table/cells";
+import { useListColumns } from "@shared/table/list-columns";
+import { SORT_DESCENDING } from "@shared/table/row-order";
+import type { StartOrder } from "@shared/table/use-table-address";
+import { QueryState } from "@shared/ui/QueryState";
+import { StateView } from "@shared/ui/StateView";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useAgentSessions } from "./api";
+import { AGENT_COLUMN } from "./list-search";
+import { SessionDialog } from "./SessionDialog";
+import { FolderMark, PointerLinks, RunningMark } from "./SessionMarks";
+import { FOLDERS, folderOf, POINTED, pointedOf, RUNNING, runningOf, sessionKey } from "./sessions";
+import { useSessionWords } from "./words";
+
+const SIZE_COLUMN = "bytes";
+const USED_COLUMN = "usedAt";
+/** The columns a sort starts with the highest of: the largest, and the last used. */
+const HIGHEST_FIRST: readonly string[] = [SIZE_COLUMN, USED_COLUMN];
+
+/** How many of what points to a session a row names; the session itself names them all. */
+const NAMED = 2;
+/** The most room their names take in the table, in pixels; a longer one is cut. */
+const POINTERS_WIDTH = 260;
+
+const AgentCell = ({ agent }: Readonly<{ agent: string }>) => {
+  const nameOf = useHostName();
+  return (
+    <Group gap={6} wrap="nowrap">
+      <HostMark host={agent} />
+      <Text size="sm" style={{ whiteSpace: "nowrap" }}>{nameOf(agent)}</Text>
+    </Group>
+  );
+};
+
+const ProjectCell = ({ session }: Readonly<{ session: AgentSession }>) => {
+  const words = useSessionWords();
+  return (
+    <Stack gap={2} align="flex-start">
+      <Text size="sm" style={{ overflowWrap: "anywhere" }} {...(session.project === null ? { c: "dimmed" } : {})}><bdi>{words.project(session)}</bdi></Text>
+      <FolderMark session={session} />
+    </Stack>
+  );
+};
+
+const SessionCard = ({ session }: Readonly<{ session: AgentSession }>) => {
+  const words = useSessionWords();
+  return (
+    <Stack gap="xs" data-testid="agent-session">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <CardTitle fw={600} lineClamp={2}>{words.title(session)}</CardTitle>
+        <Text fw={600} style={{ flex: "none" }}>{words.size(session)}</Text>
+      </Group>
+      <Group gap="xs">
+        <AgentCell agent={session.agent} />
+        <RunningMark session={session} />
+        <FolderMark session={session} />
+      </Group>
+      <Text size="xs" c="dimmed"><bdi>{words.project(session)}</bdi>{" · "}{words.used(session)}</Text>
+      <PointerLinks pointers={session.pointers} most={NAMED} />
+    </Stack>
+  );
+};
+
+const agentCell = ({ agent }: AgentSession) => <AgentCell agent={agent} />;
+const projectCell = (session: AgentSession) => <ProjectCell session={session} />;
+const runningCell = (session: AgentSession) => <RunningMark session={session} />;
+const pointersCell = ({ pointers }: AgentSession) => <Box maw={POINTERS_WIDTH}><PointerLinks pointers={pointers} most={NAMED} /></Box>;
+const sessionCard = (session: AgentSession) => <SessionCard session={session} />;
+
+/**
+ * The projects to filter by, by name, and by path where several bear one name. Those in the system's
+ * temporary folder are left to the filter of folders: there are many, and none has a name to look for.
+ */
+const projectOptions = (sessions: readonly AgentSession[], pathInWords: (path: string) => string) => {
+  const projects = [...new Map(sessions.flatMap(({ project }) => (project === null || project.temporary ? [] : [[project.path, project.name]]))).entries()];
+  const names = projects.map(([, name]) => name);
+  return projects
+    .map(([path, name]) => ({ value: path, label: names.indexOf(name) !== names.lastIndexOf(name) ? `${name} · ${pathInWords(path)}` : name }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+};
+
+const useColumns = (sessions: readonly AgentSession[]): ColumnInput<AgentSession>[] => {
+  const { t } = useTranslation(NAMESPACES.controlRoom);
+  const { name: heading } = useListColumns();
+  const words = useSessionWords();
+  const nameOf = useHostName();
+  const pathInWords = usePathInWords();
+  return useMemo(
+    () => [
+      { key: "title", header: heading, sortable: true, sortValue: words.title, accessor: wordsCell(words.title, NAME_WIDTH) },
+      {
+        key: AGENT_COLUMN,
+        header: t("storage.columns.agent"),
+        sortable: true,
+        sortValue: ({ agent }) => nameOf(agent),
+        filter: { type: "select", external: true, options: [...new Set(sessions.map(({ agent }) => agent))].map((agent) => ({ value: agent, label: nameOf(agent) })) },
+        accessor: agentCell,
+      },
+      {
+        key: "project",
+        header: t("storage.columns.project"),
+        sortable: true,
+        sortValue: words.project,
+        filter: { type: "select", external: true, options: projectOptions(sessions, pathInWords), getValue: ({ project }) => project?.path ?? "" },
+        accessor: projectCell,
+      },
+      { key: SIZE_COLUMN, header: t("storage.columns.size"), align: "end", sortable: true, sortValue: ({ bytes }) => bytes, accessor: lineCell(words.size, ({ bytes }) => bytes === null) },
+      { key: USED_COLUMN, header: t("storage.columns.used"), sortable: true, sortValue: ({ usedAt }) => usedAt, accessor: momentCell(words.used) },
+      {
+        key: "running",
+        header: t("storage.columns.running"),
+        sortable: true,
+        sortValue: runningOf,
+        filter: { type: "select", external: true, options: Object.values(RUNNING).map((running) => ({ value: running, label: t(`storage.running.${running}`) })), getValue: runningOf },
+        accessor: runningCell,
+      },
+      {
+        key: "folder",
+        header: t("storage.columns.folder"),
+        hidden: true,
+        filter: { type: "select", external: true, options: Object.values(FOLDERS).map((folder) => ({ value: folder, label: t(`storage.folder.${folder}`) })), getValue: folderOf },
+        accessor: (session) => t(`storage.folder.${folderOf(session)}`),
+      },
+      {
+        key: "pointers",
+        header: t("storage.columns.pointers"),
+        filter: { type: "select", external: true, options: Object.values(POINTED).map((kind) => ({ value: kind, label: t(`storage.pointers.${kind}`) })), getValue: pointedOf },
+        accessor: pointersCell,
+      },
+    ],
+    [t, heading, words, nameOf, pathInWords, sessions],
+  );
+};
+
+const NO_SESSIONS: readonly AgentSession[] = [];
+
+/** Every session of every agent, the largest first: searched, filtered and sorted, each opening in full. */
+export const SessionsList = () => {
+  const { t } = useTranslation(NAMESPACES.controlRoom);
+  const read = useAgentSessions();
+  const sessions = read.data?.sessions ?? NO_SESSIONS;
+  const columns = useColumns(sessions);
+  const [open, setOpen] = useState<AgentSession | null>(null);
+  const start = useMemo<StartOrder>(() => ({ column: SIZE_COLUMN, direction: SORT_DESCENDING, columns: columns.flatMap((column) => ("key" in column && "sortable" in column ? [column.key] : [])), note: t("storage.largestFirst") }), [columns, t]);
+  return (
+    <>
+      <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
+        {sessions.length === 0 ? (
+          <StateView state={{ kind: "empty", message: t("storage.nothing") }} />
+        ) : (
+          <CatalogTable<AgentSession>
+            tableId="agent-sessions"
+            label={t("storage.title")}
+            title={t("storage.title")}
+            rows={sessions}
+            rowKey={sessionKey}
+            onRowClick={setOpen}
+            columns={columns}
+            card={sessionCard}
+            highestFirst={HIGHEST_FIRST}
+            startOrder={start}
+            paged
+          />
+        )}
+      </QueryState>
+      <SessionDialog session={open} onClose={() => { setOpen(null); }} />
+    </>
+  );
+};

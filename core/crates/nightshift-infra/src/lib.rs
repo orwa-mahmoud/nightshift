@@ -1,6 +1,7 @@
 //! Nightshift's adapters: one for each port the domain names, with what differs between macOS, Linux
 //! and Windows inside it.
 
+mod agent_sessions;
 mod app_store;
 mod clock;
 mod computer;
@@ -31,6 +32,7 @@ pub use process::keep_own_handles;
 #[must_use]
 pub fn adapters() -> Ports {
     Ports {
+        agent_sessions: agent_sessions::all(),
         app_stores: Box::new(app_store::SqliteStores),
         clock: Box::new(clock::SystemClock),
         disk: Box::new(disk_use::Blocks),
