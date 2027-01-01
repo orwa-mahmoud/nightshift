@@ -13,43 +13,66 @@ pub struct Blocks;
 
 impl DiskUse for Blocks {
     fn walk(&self, folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()> {
-        walk(folders, each)
+        walk(folders, &mut |path, room, _| {
+            each(path, room);
+            Ok(())
+        })
+    }
+
+    fn walk_held(
+        &self,
+        folders: &[PathBuf],
+        each: &mut dyn FnMut(&Path, u64, &Held),
+    ) -> io::Result<()> {
+        walk(folders, &mut |path, room, found| {
+            if let Some(held) = still_there(path, held(path, found))? {
+                each(path, room, &held);
+            }
+            Ok(())
+        })
     }
 
     fn held(&self, path: &Path) -> io::Result<Held> {
-        let found = fs::symlink_metadata(path)?;
-        let room = sys::room(&found);
-        if !found.is_file() {
-            return Ok(Held {
-                room,
-                own: Some(room),
-                names: None,
-                copies: None,
-            });
-        }
-        let (own, copies) = sharing::of(path)?.map_or((None, None), |told| {
-            let several = (told.copies > 1).then_some(OneOf {
-                which: (told.disk, told.blocks),
-                count: told.copies,
-            });
-            (Some(told.own.min(room)), several)
-        });
-        Ok(Held {
-            room,
-            own,
-            names: sys::one_of_several(path, &found),
-            copies,
-        })
+        held(path, &fs::symlink_metadata(path)?)
     }
 }
 
-/// Gives `each` every file and folder under `folders`, with the room it takes, each folder found where
+/// What holds the room of `path`, which was found to be `found`.
+fn held(path: &Path, found: &fs::Metadata) -> io::Result<Held> {
+    let room = sys::room(found);
+    if !found.is_file() {
+        return Ok(Held {
+            room,
+            own: Some(room),
+            names: None,
+            copies: None,
+        });
+    }
+    let (own, copies) = sharing::of(path)?.map_or((None, None), |told| {
+        let several = (told.copies > 1).then_some(OneOf {
+            which: (told.disk, told.blocks),
+            count: told.copies,
+        });
+        (Some(told.own.min(room)), several)
+    });
+    Ok(Held {
+        room,
+        own,
+        names: sys::one_of_several(path, found),
+        copies,
+    })
+}
+
+/// Gives `each` every file and folder under `folders`, with the room it takes and what it was found to be, each folder found where
 /// its path leads and one inside another counted with it. What is removed while it is being read counts
 /// as gone. A file with several names takes its room the first time it is given, and none after that.
 ///
 /// # Errors
 /// A file or a folder cannot be read; the message names it.
-fn walk(folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()> {
+fn walk(
+    folders: &[PathBuf],
+    each: &mut dyn FnMut(&Path, u64, &fs::Metadata) -> io::Result<()>,
+) -> io::Result<()> {
     let mut places = BTreeSet::new();
     for folder in folders {
         places.extend(still_there(folder, crate::files::resolved(folder))?);
@@ -80,11 +103,11 @@ fn walk(folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()>
             let again = sys::one_of_several(&path, &found)
                 .is_some_and(|names| !counted.insert(names.which));
             if again {
-                each(&path, 0);
+                each(&path, 0, &found)?;
                 continue;
             }
         }
-        each(&path, sys::room(&found));
+        each(&path, sys::room(&found), &found)?;
     }
     Ok(())
 }

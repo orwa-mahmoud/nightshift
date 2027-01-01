@@ -15,6 +15,15 @@ pub trait DiskUse: Send + Sync {
     /// # Errors
     /// Something there cannot be read.
     fn walk(&self, folders: &[PathBuf], each: &mut dyn FnMut(&Path, u64)) -> io::Result<()>;
+    /// [`Self::walk`], with whether anything else holds each of them too.
+    ///
+    /// # Errors
+    /// Something there cannot be read.
+    fn walk_held(
+        &self,
+        folders: &[PathBuf],
+        each: &mut dyn FnMut(&Path, u64, &Held),
+    ) -> io::Result<()>;
     /// The room of the file, folder or link at `path` itself, and whether anything else holds it too.
     ///
     /// # Errors
