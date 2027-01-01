@@ -97,11 +97,12 @@ export const ItemTabs = ({ item, tab, onTab, ...from }: ItemWindowProps & Readon
 /** What each tab of an open item is drawn from. */
 interface TabProps {
   readonly item: ShiftItem;
-  /** The section the plan opens at; undefined for the first. */
-  readonly section: string | undefined;
   readonly from: ItemWindowProps;
   readonly records: ReturnType<typeof useItemRecords>;
 }
+
+/** The section the plan opens at; undefined for the first. */
+type OpensAt = Readonly<{ section: string | undefined }>;
 
 /** What a tab says when the item has nothing for it. */
 const Nothing = ({ tab }: Readonly<{ tab: Exclude<ItemTab, "plan" | "evidence"> }>) => {
@@ -117,7 +118,7 @@ const FromReceipt = ({ item, records: { receipt, parts }, without, children }: R
     </QueryState>
   );
 
-const PlanTab = ({ item, section, from: { projectId, shift, timeline } }: Omit<TabProps, "records">) => <ItemView key={item.id} opensAt={section} projectId={projectId} shift={shift} item={item} timeline={timeline} />;
+const PlanTab = ({ item, section, from: { projectId, shift, timeline } }: Omit<TabProps, "records"> & OpensAt) => <ItemView key={item.id} opensAt={section} projectId={projectId} shift={shift} item={item} timeline={timeline} />;
 
 const ReceiptTab = ({ item, from: { projectId, shift, onOpenReceipt }, records }: TabProps) => (
   <FromReceipt item={item} records={records} without={<Nothing tab={ITEM_TABS.receipt} />}>
@@ -181,7 +182,7 @@ const UsageTab = ({ item, records }: Omit<TabProps, "from">) => {
   );
 };
 
-const TABS: Readonly<Record<ItemTab, ComponentType<TabProps>>> = {
+const TABS: Readonly<Record<ItemTab, ComponentType<TabProps & OpensAt>>> = {
   [ITEM_TABS.plan]: PlanTab,
   [ITEM_TABS.receipt]: ReceiptTab,
   [ITEM_TABS.evidence]: EvidenceTab,
