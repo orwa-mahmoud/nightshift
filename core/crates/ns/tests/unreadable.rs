@@ -35,6 +35,7 @@ impl Place {
                 "NIGHTSHIFT_PLUGIN_ROOT",
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
             )
+            .env_remove("CLAUDE_PROJECT_DIR")
             .env_remove("NIGHTSHIFT_SHIFT")
             .output()
             .expect("it runs")

@@ -235,6 +235,7 @@ impl Computer {
         std::env::set_var("NS_HOSTS_PROBE_SECONDS", "5");
         for name in [
             "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
             "NIGHTSHIFT_PLUGIN_ROOT",
             "CLAUDE_CONFIG_DIR",
             "CLAUDE_CODE_PLUGIN_CACHE_DIR",

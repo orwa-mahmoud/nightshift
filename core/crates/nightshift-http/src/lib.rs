@@ -570,6 +570,9 @@ fn signed_in(shared: &Shared, body: &[u8]) -> Answer {
     }
 }
 
+/// How often an app that stays open clears what is left behind.
+const LEFTOVERS_EVERY: std::time::Duration = std::time::Duration::from_hours(24);
+
 /// The app's conversations, planning councils, proposal boards, characters and delegations.
 struct Conversations {
     chat: Arc<Chat>,
@@ -594,6 +597,12 @@ fn conversations(
     std::thread::spawn(|| {
         for folder in nightshift_application::installed::old_versions::clear() {
             eprintln!("ns ui: cleared {}, which nothing uses", folder.display());
+        }
+        loop {
+            for line in nightshift_application::leftovers::clear() {
+                eprintln!("ns ui: {line}");
+            }
+            nightshift_application::system::clock::sleep(LEFTOVERS_EVERY);
         }
     });
     let chat = Chat::new(

@@ -22,6 +22,9 @@ use crate::rules::rules_loader;
 
 const BLOCK: &str = "loopGuard";
 
+/// The ending of the file that holds a session's streak.
+pub const STREAK_ENDING: &str = "streak";
+
 /// One threshold of the rules in force for the site's shift; `default` when no rule states a whole
 /// number.
 fn threshold(site: &Site, key: &str, default: u32) -> u32 {
@@ -54,7 +57,10 @@ fn file(session: &str) -> Option<PathBuf> {
     named
         .then(crate::installed::core_release::user_data)
         .flatten()
-        .map(|d| d.join("sessions").join(format!("{session}.streak")))
+        .map(|d| {
+            d.join("sessions")
+                .join(format!("{session}.{STREAK_ENDING}"))
+        })
 }
 
 fn load(session: &str) -> Option<Streak> {

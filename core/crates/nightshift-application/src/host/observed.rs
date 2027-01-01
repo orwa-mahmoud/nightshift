@@ -216,7 +216,8 @@ pub fn session_of(dir: &Path, call: &str) -> Option<String> {
 /// The folder that remembers where each session's transcript is. It is the person's own, beside
 /// what Nightshift installs for them, since a transcript's place names their home folder and is
 /// no part of a record.
-fn transcripts() -> Option<PathBuf> {
+#[must_use]
+pub fn transcripts() -> Option<PathBuf> {
     crate::installed::core_release::user_data().map(|d| d.join("sessions"))
 }
 

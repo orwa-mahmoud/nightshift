@@ -60,6 +60,7 @@ impl Place {
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
             .env("HOME", self.root.join("home"))
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env_remove("CLAUDE_PROJECT_DIR")
             .env_remove("NIGHTSHIFT_SHIFT");
         if !run.is_empty() {
             command.env("NIGHTSHIFT_SHIFT", run);
