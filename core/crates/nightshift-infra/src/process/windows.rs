@@ -5,6 +5,7 @@ mod native;
 
 use std::fmt::Write as _;
 use std::os::windows::process::CommandExt as _;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use nightshift_domain::ports::processes::{Alive, Inside, Listener, Listing, Row, Signal};
@@ -20,7 +21,7 @@ const ROW: &str =
 
 /// Nothing: Windows does not tell which folder another process works in. Each folder has to be one
 /// that can be read.
-pub fn inside(folders: &[std::path::PathBuf]) -> Result<Vec<(usize, Inside)>, String> {
+pub fn inside(folders: &[PathBuf]) -> Result<Vec<(usize, Inside)>, String> {
     for folder in folders {
         std::fs::read_dir(folder)
             .map_err(|e| format!("{} cannot be read: {e}", folder.display()))?;
