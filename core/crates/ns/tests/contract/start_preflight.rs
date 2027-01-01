@@ -485,14 +485,15 @@ fn a_start_that_binds_is_in_the_shift_log_once_with_its_time() {
         "abc\n/t.jsonl\n\n\ncursor\n",
     );
     for phase in [&["--phase", "bind", "--dry-run"][..], &["--phase", "bind"]] {
-        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
             .arg("start-preflight")
             .args(phase)
             .arg("--project")
             .arg(&f.project)
-            .env_remove("NIGHTSHIFT_SHIFT")
-            .output()
-            .expect("ns runs");
+            .env_remove("NIGHTSHIFT_SHIFT");
+        crate::support::without_conversation_ids(&mut command);
+        let out = command.output().expect("ns runs");
         assert!(out.status.success(), "{out:?}");
     }
     let log = f

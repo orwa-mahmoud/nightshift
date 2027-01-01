@@ -50,6 +50,7 @@ impl Home {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
         command
             .args(args)
+            .env_remove("CLAUDE_PROJECT_DIR")
             .env_remove("NIGHTSHIFT_APP_UI_ROOT")
             .env("NIGHTSHIFT_PLUGIN_ROOT", self.root.join("plugin"))
             .env("HOME", &self.root)
