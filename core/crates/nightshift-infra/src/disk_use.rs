@@ -8,6 +8,8 @@ use std::{fs, io};
 use nightshift_domain::freed::{Held, OneOf};
 use nightshift_domain::ports::disk::DiskUse;
 
+use crate::file_identity::Identity;
+
 /// The adapter for the room things take: the blocks the disk gives a file.
 pub struct Blocks;
 
@@ -121,6 +123,13 @@ fn still_there<T>(path: &Path, read: io::Result<T>) -> io::Result<Option<T>> {
     }
 }
 
+fn one_of(file: Identity) -> Option<OneOf> {
+    (file.names > 1).then_some(OneOf {
+        which: file.which,
+        count: file.names,
+    })
+}
+
 #[cfg(unix)]
 mod sys {
     use std::fs::Metadata;
@@ -139,10 +148,7 @@ mod sys {
 
     /// The disk and the number of a file that has several names; `None` for one with a single name.
     pub fn one_of_several(_path: &Path, found: &Metadata) -> Option<OneOf> {
-        (found.nlink() > 1).then(|| OneOf {
-            which: (found.dev(), found.ino()),
-            count: found.nlink(),
-        })
+        super::one_of(crate::file_identity::told(found))
     }
 }
 
@@ -150,13 +156,9 @@ mod sys {
 mod sys {
     use std::fs::{Metadata, OpenOptions};
     use std::os::windows::fs::OpenOptionsExt as _;
-    use std::os::windows::io::AsRawHandle as _;
     use std::path::Path;
 
     use nightshift_domain::freed::OneOf;
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
-    };
 
     /// The right to ask what a file is, without reading it.
     const ASK_ONLY: u32 = 0;
@@ -168,17 +170,9 @@ mod sys {
 
     /// The disk and the number of a file that has several names; `None` for one with a single name,
     /// and for one that cannot be asked.
-    #[allow(unsafe_code)]
     pub fn one_of_several(path: &Path, _found: &Metadata) -> Option<OneOf> {
         let file = OpenOptions::new().access_mode(ASK_ONLY).open(path).ok()?;
-        let mut told = BY_HANDLE_FILE_INFORMATION::default();
-        // SAFETY: `file` is open, and `told` outlives the call that writes it.
-        let read = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &raw mut told) };
-        let number = (u64::from(told.nFileIndexHigh) << 32) | u64::from(told.nFileIndexLow);
-        (read != 0 && told.nNumberOfLinks > 1).then(|| OneOf {
-            which: (u64::from(told.dwVolumeSerialNumber), number),
-            count: u64::from(told.nNumberOfLinks),
-        })
+        super::one_of(crate::file_identity::of(&file).ok()?)
     }
 }
 

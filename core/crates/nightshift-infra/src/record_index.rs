@@ -57,9 +57,16 @@ fn hold(file: &Path) -> Result<std::fs::File, String> {
             .map_err(failed)?;
         lock.lock().map_err(failed)?;
         // Whoever held it before may have taken the index away with its lock, which then keeps
-        // nobody out.
-        if path.exists() {
-            return Ok(lock);
+        // nobody out, also when another has made a new one since.
+        let mine = crate::file_identity::of(&lock).map_err(failed)?;
+        match std::fs::File::open(&path) {
+            Ok(there) => {
+                if crate::file_identity::of(&there).map_err(failed)?.which == mine.which {
+                    return Ok(lock);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(failed(e)),
         }
     }
 }
@@ -756,5 +763,32 @@ mod tests {
         );
         drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn one_at_a_time_holds_an_index_that_is_taken_away_again_and_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let dir = std::env::temp_dir().join(format!("ns-index-held-{}", std::process::id()));
+        let file = dir.join("one.db");
+        let (holders, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..200 {
+                        let held = hold(&file).expect("it is held");
+                        most.fetch_max(
+                            holders.fetch_add(1, Ordering::SeqCst) + 1,
+                            Ordering::SeqCst,
+                        );
+                        std::thread::yield_now();
+                        holders.fetch_sub(1, Ordering::SeqCst);
+                        drop(held);
+                        SqliteIndexes.forget(&file).expect("it is taken away");
+                    }
+                });
+            }
+        });
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+        assert_eq!(most.into_inner(), 1);
     }
 }
