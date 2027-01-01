@@ -249,6 +249,25 @@ fn a_running_shift_takes_add_change_move_draft_and_delete() {
 }
 
 #[test]
+fn a_running_shift_is_named_by_its_folder_too() {
+    let n = Night::base("items-by-folder");
+    n.0.file(
+        "shifts/2026-12-30-tidy-up/punch-list.md",
+        "# Punch List — Tidy up the notes\n\n## Items\n\n- [ ] **1. One.** <!-- id: ee55 -->\n",
+    );
+    n.0.file("shifts/2026-12-30-tidy-up/runtime/.shift-armed", "");
+    let p = project(&n);
+    let named = ["--project", &p, "--plan", "2026-12-30-tidy-up"];
+    let (out, err, code) = n.ns(&[&named[..], &["--add", "--title", "Two."]].concat());
+    assert_eq!(code, 0, "{out}{err}");
+    let list =
+        n.0.project
+            .join(".nightshift/shifts/2026-12-30-tidy-up/punch-list.md");
+    let list = read_record(list).expect("the list is read");
+    assert!(list.contains("Two."), "{list}");
+}
+
+#[test]
 fn a_paused_shift_takes_the_same_changes() {
     changes(&Night::paused("shift-items-paused"));
 }

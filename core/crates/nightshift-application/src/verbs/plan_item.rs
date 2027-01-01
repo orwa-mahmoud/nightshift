@@ -341,8 +341,8 @@ fn written(
     }
 }
 
-/// The shift `name` that has started and not ended, running or paused; `None` when the name is
-/// no such punch list.
+/// The shift that has started and not ended, running or paused, which `name` is the folder or the
+/// plan of; `None` when there is none.
 pub(super) fn started_run(site: &Site, name: &str) -> Option<String> {
     named_run(site, name, false)
 }
@@ -366,7 +366,10 @@ fn named_run(site: &Site, name: &str, ended: bool) -> Option<String> {
     if site.keeps_shifts() {
         return nightshift_domain::layout::shifts(site.state())
             .into_iter()
-            .find(|r| title(&site.for_shift(r)).is_some_and(|t| was(site, r, &t, name).is_some()));
+            .find(|r| {
+                title(&site.for_shift(r))
+                    .is_some_and(|t| *r == name || was(site, r, &t, name).is_some())
+            });
     }
     title(site)
         .is_some_and(|t| same_title(&t, name) || slug(&t) == name)
