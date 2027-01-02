@@ -733,48 +733,96 @@ fn subfolder(dir: &Path, name: &str) -> Option<PathBuf> {
         .then_some(folder)
 }
 
+/// The record folders of one records folder, in two parts that are listed apart: the filed shifts
+/// are many and seldom change, and the rest is few and changes as the shifts work.
+pub struct RecordFolders {
+    root: PathBuf,
+    /// The folder the filed shifts live in, relative to `root`.
+    archive: String,
+}
+
+impl RecordFolders {
+    /// Those under `root`, which holds the records of `project`, whose archive is the folder it files
+    /// its shifts in; without a project it is a folder of the person's own.
+    #[must_use]
+    pub fn of(root: &Path, project: Option<&Path>) -> Self {
+        let archive = project
+            .map_or_else(
+                || Ok(ARCHIVE.to_owned()),
+                |project| archive_folder(layout()?, project),
+            )
+            .unwrap_or_else(|e| {
+                eprintln!(
+                    "ns ui: the archive of {} was not found: {e:?}",
+                    root.display()
+                );
+                ARCHIVE.to_owned()
+            });
+        Self {
+            root: root.to_path_buf(),
+            archive,
+        }
+    }
+
+    /// The folder the filed shifts live in, there or not.
+    #[must_use]
+    pub fn archive(&self) -> PathBuf {
+        self.root.join(&self.archive)
+    }
+
+    /// The record folders outside the archive that exist now.
+    #[must_use]
+    pub fn live(&self) -> BTreeSet<PathBuf> {
+        self.listed(false)
+    }
+
+    /// The archive and the record folders of the shifts filed in it, as far as they exist now.
+    #[must_use]
+    pub fn filed(&self) -> BTreeSet<PathBuf> {
+        self.listed(true)
+    }
+
+    /// The folders that exist now of the patterns of the archive, or of all the others, each `*`
+    /// expanded to every real subfolder.
+    fn listed(&self, in_archive: bool) -> BTreeSet<PathBuf> {
+        let mut found = BTreeSet::new();
+        let mut listed = BTreeMap::new();
+        for pattern in RECORD_FOLDERS {
+            let pattern = match pattern.strip_prefix(ARCHIVE) {
+                Some(inside) if in_archive => format!("{}{inside}", self.archive),
+                None if !in_archive => pattern.to_owned(),
+                _ => continue,
+            };
+            let mut current = vec![self.root.clone()];
+            for part in pattern.split('/').filter(|p| !p.is_empty()) {
+                current = current
+                    .iter()
+                    .flat_map(|dir| {
+                        if part == EVERY_SUBFOLDER {
+                            listed
+                                .entry(dir.clone())
+                                .or_insert_with(|| subfolders(dir))
+                                .clone()
+                        } else {
+                            Vec::from_iter(subfolder(dir, part))
+                        }
+                    })
+                    .collect();
+            }
+            found.extend(current.into_iter().filter(|d| d.holds_folder()));
+        }
+        found
+    }
+}
+
 /// The record folders under `root` that exist now, each `*` expanded to every real subfolder.
 /// `root` holds the records of `project`, whose archive is the folder it files its shifts in;
 /// without a project it is a folder of the person's own.
 #[must_use]
 pub fn record_folders(root: &Path, project: Option<&Path>) -> BTreeSet<PathBuf> {
-    let archive = project
-        .map_or_else(
-            || Ok(ARCHIVE.to_owned()),
-            |project| archive_folder(layout()?, project),
-        )
-        .unwrap_or_else(|e| {
-            eprintln!(
-                "ns ui: the archive of {} was not found: {e:?}",
-                root.display()
-            );
-            ARCHIVE.to_owned()
-        });
-    let mut found = BTreeSet::new();
-    let mut listed = BTreeMap::new();
-    for pattern in RECORD_FOLDERS {
-        let pattern = match pattern.strip_prefix(ARCHIVE) {
-            Some(inside) => format!("{archive}{inside}"),
-            None => pattern.to_owned(),
-        };
-        let mut current = vec![root.to_path_buf()];
-        for part in pattern.split('/').filter(|p| !p.is_empty()) {
-            current = current
-                .iter()
-                .flat_map(|dir| {
-                    if part == EVERY_SUBFOLDER {
-                        listed
-                            .entry(dir.clone())
-                            .or_insert_with(|| subfolders(dir))
-                            .clone()
-                    } else {
-                        Vec::from_iter(subfolder(dir, part))
-                    }
-                })
-                .collect();
-        }
-        found.extend(current.into_iter().filter(|d| d.holds_folder()));
-    }
+    let folders = RecordFolders::of(root, project);
+    let mut found = folders.live();
+    found.extend(folders.filed());
     found
 }
 
