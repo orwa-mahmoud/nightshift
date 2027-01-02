@@ -4,11 +4,13 @@
 //! others still answer.
 
 use crate::system::fs::OnDisk as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
 use crate::at_once;
+use crate::kept::{Holding, Kept};
 use crate::planning::plans::earliest_date;
 use crate::project::site::Site;
 use crate::project::workspace::records_folder;
@@ -34,6 +36,7 @@ use super::look_up::{
 };
 use super::named_projects;
 use super::projects::Summary;
+use super::records;
 use super::shifts::{self, Shift};
 use super::{find, health, plans};
 
@@ -403,6 +406,63 @@ fn plan_link(project: &str, key: &str) -> String {
     )
 }
 
+/// How long the card of a project someone works in answers again while no change in it is told: who works
+/// there can end without one.
+const OF_THE_MOMENT: Duration = Duration::from_secs(3);
+
+/// One project as the projects page shows it.
+#[derive(Clone)]
+struct Shown {
+    summary: Summary,
+    running: Vec<Value>,
+    card: Value,
+    /// The folders it was read from.
+    folders: Vec<PathBuf>,
+    /// Whether someone works in it, or is still leaving a shift.
+    is_busy: bool,
+}
+
+/// Each project as it was last shown, by its id.
+static SHOWN: Kept<String, Shown> = Kept::new();
+
+impl Shown {
+    fn read(summary: &Summary, processes: &Processes) -> Result<Self, String> {
+        let project = Project::read(summary, processes)?;
+        let folder = Path::new(&summary.path);
+        let archive = records::layout()
+            .and_then(|table| records::archive_root(table, folder))
+            .map_err(|e| unreadable(summary, "archive", e))?;
+        Ok(Self {
+            running: project.running(),
+            card: project.card(),
+            folders: vec![records_folder(folder), archive],
+            is_busy: project
+                .shifts
+                .iter()
+                .any(|shift| shift.state == ShiftState::Armed || !shift.stopping.is_empty()),
+            summary: summary.clone(),
+        })
+    }
+
+    /// How long it holds for `summary`; `None` once the list says something else of the project.
+    fn holding(&self, summary: &Summary) -> Option<Holding<'_>> {
+        (self.summary == *summary).then(|| Holding {
+            folders: &self.folders,
+            at_most: self.is_busy.then_some(OF_THE_MOMENT),
+        })
+    }
+
+    /// `summary` as the page shows it. The page asks for every project when one of them changes, so
+    /// the others answer as they were last read.
+    fn now(summary: &Summary, processes: &Processes) -> Result<Self, String> {
+        SHOWN.while_untold(
+            summary.id.clone(),
+            |was| was.holding(summary),
+            || Self::read(summary, processes),
+        )
+    }
+}
+
 /// What is going on in every ready project, as the projects page shows it.
 ///
 /// # Errors
@@ -411,14 +471,12 @@ pub fn every_project() -> Result<Value, String> {
     let ready = named_projects::ready()?;
     let processes = Processes::listed_once();
     let (mut running, mut each, mut missing) = (Vec::new(), Vec::new(), Vec::new());
-    let read = at_once::each(&ready, |p| {
-        Project::read(p, &processes).map(|project| (project.running(), project.card()))
-    });
+    let read = at_once::each(&ready, |p| Shown::now(p, &processes));
     for (p, read) in ready.iter().zip(read) {
         match read {
-            Ok((at_work, card)) => {
-                running.extend(at_work);
-                each.push(card);
+            Ok(shown) => {
+                running.extend(shown.running);
+                each.push(shown.card);
             }
             Err(why) => {
                 eprintln!("ns ui: {why}");

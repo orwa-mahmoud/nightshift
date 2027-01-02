@@ -3,16 +3,19 @@
 
 use crate::system::fs;
 use nightshift_domain::words::pattern;
+use std::convert::Infallible;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use nightshift_domain::calendar::{civil_from_days, days_from_civil};
 use regex::Regex;
 use serde_json::Value;
 
+use crate::kept::{look_again, Kept};
 use crate::record::growing_file;
 use crate::system::agent_records::{self, OpenRecord};
+use crate::told_changes;
 
 static USER: LazyLock<Regex> =
     LazyLock::new(|| pattern(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"user""#));
@@ -312,10 +315,28 @@ pub fn claude_live_subagents(transcript: &Path, since: std::time::SystemTime) ->
         .count()
 }
 
+/// Whether each subagent had finished when its transcript was last read, by that transcript.
+static FINISHED: Kept<PathBuf, bool> = Kept::new();
+
 /// A subagent's transcript ends in its final reply: its last assistant turn stopped at the end of
 /// the turn, and nothing was handed to it after.
 #[must_use]
 pub fn claude_subagent_finished(agent: &Path) -> bool {
+    if !told_changes::listens() {
+        return ends_in_a_reply(agent);
+    }
+    // Nobody tells of a change to an agent's own files.
+    look_again(agent);
+    let Ok(finished) = FINISHED.or_read(
+        agent.to_path_buf(),
+        agent,
+        |_| true,
+        || Ok::<_, Infallible>(ends_in_a_reply(agent)),
+    );
+    finished
+}
+
+fn ends_in_a_reply(agent: &Path) -> bool {
     let Some(lines) = tail_lines(agent, CLAUDE_TAIL_LINES) else {
         return false;
     };
