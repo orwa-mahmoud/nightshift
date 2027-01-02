@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use crate::rules::owner_request;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::character::{self, Acting, Applied};
-use nightshift_domain::chat::{self as domain, Event, State};
+use nightshift_domain::chat::{self as domain, Event, Purpose, State};
 use nightshift_domain::owner_request::Since;
+use nightshift_domain::told_review;
 use serde_json::Value;
 
 use super::{Chat, ChatError};
@@ -68,6 +69,23 @@ impl Chat {
             .as_ref()
             .map(|c| self.brief_of(c))
             .transpose()
+    }
+
+    /// The texts a reviewer is given, for an agent that does not have them yet; `None` for any other
+    /// conversation.
+    pub(super) fn under_review(&self, id: &str) -> Result<Option<String>, ChatError> {
+        if self.session(id)?.purpose != Purpose::Audit {
+            return Ok(None);
+        }
+        let sheet = self.sheet_file(id);
+        crate::system::fs::read_to_string(&sheet)
+            .map(|texts| Some(told_review::material(&texts)))
+            .map_err(|e| {
+                ChatError::Store(format!(
+                    "the texts under review in {} could not be read: {e}",
+                    sheet.display()
+                ))
+            })
     }
 
     /// `outgoing` as the agent is handed it: `brief` first, when there is one.
@@ -165,7 +183,14 @@ impl Chat {
         } else {
             self.stopped_turn(id)?
         };
+        // The host may not have kept the message the texts went with, when its turn was stopped.
+        let under_review = if needs_handoff || stopped.is_some() {
+            self.under_review(id)?
+        } else {
+            None
+        };
         let brief = [
+            under_review,
             self.act(id, needs_handoff)?,
             self.tell_skills(id, needs_handoff)?,
             stopped,

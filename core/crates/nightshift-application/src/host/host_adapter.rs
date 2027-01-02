@@ -13,8 +13,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use cursor::{
-    cursor_launch, cursor_model_missing, cursor_model_safe, cursor_resume_command, cursor_store,
-    cursor_worker_id, cursor_worker_ran, cursor_worker_write, CursorLaunch, CursorStore,
+    cursor_folder_settings, cursor_launch, cursor_model_missing, cursor_model_safe,
+    cursor_resume_command, cursor_store, cursor_worker_id, cursor_worker_ran, cursor_worker_write,
+    CursorLaunch, CursorStore,
 };
 use nightshift_domain::allowance::Reading;
 use nightshift_domain::asked_agent::one_request;

@@ -406,6 +406,9 @@ fn keys_match(given: &str, expected: &str) -> bool {
 
 /// The assistant's folder, within the app's.
 const ASSISTANT_FOLDER: &str = "assistant";
+/// The folder every reviewer of what agents are told works in, within the app's. It holds none of the
+/// texts: they go with the message.
+const REVIEWER_FOLDER: &str = "reviewer";
 
 /// The folder a session works in, and its project's name: the project's for a project session,
 /// the person's home for the assistant.
@@ -421,13 +424,13 @@ fn folder_for(project: Option<&str>) -> Option<(String, Option<String>)> {
 }
 
 impl Chat {
-    /// The folder the assistant works in: the app's own, empty, so no agent asks the person to
-    /// trust a folder of theirs for a question about their projects.
-    fn own_folder(&self) -> Result<String, ChatError> {
-        let folder = self.folder.join(ASSISTANT_FOLDER);
+    /// The folder `name` of the app's own, made when it is not there. The assistant and a reviewer each
+    /// work in one, so no agent asks the person to trust a folder of theirs for it.
+    fn own_folder(&self, name: &str) -> Result<String, ChatError> {
+        let folder = self.folder.join(name);
         crate::system::fs::create_dir_all(&folder).map_err(|e| {
             ChatError::Store(format!(
-                "the assistant's folder {} could not be made: {e}",
+                "the app's folder {} could not be made: {e}",
                 folder.display()
             ))
         })?;

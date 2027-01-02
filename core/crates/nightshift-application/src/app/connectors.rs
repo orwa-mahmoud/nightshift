@@ -1085,48 +1085,21 @@ mod tests {
         answer["result"]["outcome"]["optionId"].clone()
     }
 
-    /// Cursor asks as `id` whether its call `call` may read, naming `path` when it says one.
-    fn ask_to_read(p: &Played, id: u64, call: &str, path: Option<&str>) -> Value {
-        let mut tool = json!({
-            "toolCallId": call,
-            "title": "Read file",
-            "kind": "read",
-            "status": "pending"
-        });
-        if let Some(path) = path {
-            tool["rawInput"] = json!({ "path": path });
-        }
-        p.print(&format!(
-            "{}\n",
-            json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "method": "session/request_permission",
-                "params": {
-                    "sessionId": "sess-review",
-                    "toolCall": tool,
-                    "options": [
-                        { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
-                        { "optionId": "reject-once", "name": "Reject", "kind": "reject_once" }
-                    ]
-                }
-            })
-        ));
-        answered(p, id)
+    /// A folder for a reviewer to work in.
+    fn reviewer_folder() -> PathBuf {
+        std::env::temp_dir().join(format!("ns-reviewer-{}", crate::record::ids::random_id()))
     }
 
     #[test]
-    fn a_cursor_reviewer_opens_in_ask_mode_without_the_apps_tools_and_reads_only_its_folders() {
+    fn a_cursor_reviewer_opens_in_ask_mode_and_is_kept_from_every_file_the_web_and_the_apps_tools()
+    {
+        let folder = reviewer_folder();
         let (p, agent) = play(
             "cursor",
             Launch {
-                cwd: PathBuf::from("/app/assistant"),
+                cwd: folder.clone(),
                 own_folder: true,
                 model: None,
-                read_dirs: vec![
-                    PathBuf::from("/app/attachments/s1"),
-                    PathBuf::from("/work/project"),
-                ],
                 unattended: Some(Access::Reviewer),
                 ..options()
             },
@@ -1139,7 +1112,7 @@ mod tests {
             json!({ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": 1 } })
         ));
         let opened = sent_as(&p, "session/new");
-        assert_eq!(opened["params"]["cwd"], "/app/attachments/s1");
+        assert_eq!(opened["params"]["cwd"], json!(folder));
         assert_eq!(opened["params"]["mcpServers"], json!([]));
         p.print(&format!(
             "{}\n",
@@ -1154,51 +1127,29 @@ mod tests {
         p.wait_for(|p| p.methods().contains(&"session/prompt".to_owned()));
         let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
         assert!(args.windows(2).any(|pair| pair == ["--mode", "ask"]));
-        assert!(args
-            .windows(2)
-            .any(|pair| pair == ["--add-dir", "/work/project"]));
+        assert!(!args.contains(&"--add-dir".to_owned()), "{args:?}");
+        // Cursor asks nobody before it reads, so its own settings in the folder keep it from it.
+        let settings = std::fs::read_to_string(folder.join(".cursor").join("cli.json")).unwrap();
+        let settings: Value = serde_json::from_str(&settings).unwrap();
+        let denied = settings["permissions"]["deny"].as_array().unwrap();
+        assert!(denied.contains(&json!("Read(**)")), "{denied:?}");
         p.print(include_str!(
             "../../../../../app/fixtures/chat/cursor-pear.jsonl"
         ));
         assert_eq!(answered(&p, 7), "reject-once");
-        let sheet = "/app/attachments/s1/texts.md";
-        assert_eq!(ask_to_read(&p, 8, "read_0", Some(sheet)), "allow-once");
-        // A request that names no file is refused, unless its call named one before.
-        assert_eq!(ask_to_read(&p, 9, "read_1", None), "reject-once");
-        p.print(&format!(
-            "{}\n",
-            json!({
-                "jsonrpc": "2.0",
-                "method": "session/update",
-                "params": {
-                    "sessionId": "sess-review",
-                    "update": {
-                        "sessionUpdate": "tool_call",
-                        "toolCallId": "read_2",
-                        "title": "Read file",
-                        "kind": "read",
-                        "status": "pending",
-                        "rawInput": { "path": "/app/attachments/s1/texts.md" }
-                    }
-                }
-            })
-        ));
-        assert_eq!(ask_to_read(&p, 10, "read_2", None), "allow-once");
         p.end();
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
     fn a_cursor_reviewer_stops_when_ask_mode_is_refused() {
+        let folder = reviewer_folder();
         let (p, agent) = play(
             "cursor",
             Launch {
-                cwd: PathBuf::from("/app/assistant"),
+                cwd: folder.clone(),
                 own_folder: true,
                 model: None,
-                read_dirs: vec![
-                    PathBuf::from("/app/attachments/s1"),
-                    PathBuf::from("/work/project"),
-                ],
                 unattended: Some(Access::Reviewer),
                 ..options()
             },
@@ -1235,6 +1186,7 @@ mod tests {
             .iter()
             .any(|e| { matches!(e, Event::Error(text) if text.contains("could not read only")) }));
         p.end();
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

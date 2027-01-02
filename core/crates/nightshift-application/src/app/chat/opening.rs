@@ -4,7 +4,9 @@ use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::character::Applied;
 use nightshift_domain::chat::{self as domain, Purpose, State};
 
-use super::{folder_for, token, Chat, ChatError, Live, Stored, Summary};
+use super::{
+    folder_for, token, Chat, ChatError, Live, Stored, Summary, ASSISTANT_FOLDER, REVIEWER_FOLDER,
+};
 use crate::app::projects;
 
 /// How much of the first message becomes the conversation's title.
@@ -125,7 +127,7 @@ impl Chat {
     }
 
     /// Start the conversation of a reviewer of what agents are told, called `title`. It works in the
-    /// app's own folder, where no file of `project` is given to it.
+    /// reviewers' folder, where no file of `project` is given to it.
     ///
     /// # Errors
     /// The host offers no chat, the project is not in the person's list, or the session cannot be
@@ -168,12 +170,12 @@ impl Chat {
     ) -> Result<Summary, ChatError> {
         let project = project.map(|id| projects::Ids::read().replaced(&id).unwrap_or(id));
         let (cwd, name) = match project.as_deref() {
-            None => (self.own_folder()?, None),
+            None => (self.own_folder(ASSISTANT_FOLDER)?, None),
             Some(id) => folder_for(Some(id))
                 .ok_or_else(|| ChatError::Invalid(crate::app::find::no_project(id)))?,
         };
         let cwd = if purpose == Purpose::Audit {
-            self.own_folder()?
+            self.own_folder(REVIEWER_FOLDER)?
         } else {
             cwd
         };

@@ -55,19 +55,8 @@ pub struct Launch<'a> {
     /// Folders beside the working one the agent reads, such as the one the conversation's
     /// attachments are kept in.
     pub add_dirs: &'a [String],
-    /// A reviewer of what agents are told: it is given none of the person's files and only reads.
+    /// A reviewer of what agents are told: it has its message, and no file, tool or server besides.
     pub is_reviewer: bool,
-}
-
-/// The permission rule that lets everything under the folder `dir` be read. A rule writes a full
-/// path after two slashes, and a Windows drive as its letter: `//c/Users`.
-fn reading(dir: &str) -> String {
-    let path = dir.replace('\\', "/");
-    let path = match path.split_once(":/") {
-        Some((drive, rest)) => format!("{}/{rest}", drive.to_lowercase()),
-        None => path.trim_start_matches('/').to_owned(),
-    };
-    format!("Read(//{path}/**)")
 }
 
 /// The command line: streaming JSON both ways, permissions asked through the app's tool, the
@@ -86,12 +75,8 @@ pub fn arguments(l: &Launch) -> Vec<String> {
     .map(str::to_owned)
     .to_vec();
     if l.is_reviewer {
-        // Safe mode loads none of the person's files, and no MCP server either, so no one is asked:
-        // what is not allowed from the start is refused.
-        args.push("--safe-mode".to_owned());
-        args.extend(crate::host::hosts::reading_options("claude"));
-        args.push("--allowedTools".to_owned());
-        args.extend(l.add_dirs.iter().map(|dir| reading(dir)));
+        // Safe mode loads none of the person's files and no MCP server. An empty list of tools is none.
+        args.extend(["--safe-mode", "--tools", ""].map(str::to_owned));
     } else {
         args.extend([
             "--mcp-config".to_owned(),

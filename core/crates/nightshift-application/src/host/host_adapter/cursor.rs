@@ -114,7 +114,7 @@ impl HostAdapter for Cursor {
     fn asks_first(&self, project: &Path) -> Option<PathBuf> {
         let file = cursor_config_dir()?.join("cli-config.json");
         let own = settings(&file)?;
-        let shared = settings(&project.join(".cursor").join("cli.json"));
+        let shared = settings(&cursor_folder_settings(project));
         asks(&own, shared.as_ref()).then_some(file)
     }
 
@@ -476,6 +476,12 @@ pub(super) fn cursor_cli_observed(from: u32) -> Option<CursorCli> {
         pid = crate::system::process::parent(&pid)?;
     }
     None
+}
+
+/// The file that holds the settings Cursor's CLI takes from the folder it works in.
+#[must_use]
+pub fn cursor_folder_settings(folder: &Path) -> PathBuf {
+    folder.join(".cursor").join("cli.json")
 }
 
 /// The folder Cursor's CLI keeps its settings in.

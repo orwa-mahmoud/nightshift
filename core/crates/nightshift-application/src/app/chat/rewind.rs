@@ -66,6 +66,9 @@ impl Chat {
             effort: from.effort.clone(),
         };
         let new = self.open(&seat, from.purpose, from.project_id.clone(), None)?;
+        if from.purpose == Purpose::Audit {
+            self.copy_review(id, &new.id)?;
+        }
         // The new conversation shows, and is told, what came before the message.
         let carried = domain::transcript_before(&self.read_transcript(id)?, said_before);
         self.with_store(|store| {

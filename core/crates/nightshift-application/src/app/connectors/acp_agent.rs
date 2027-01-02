@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 
 use crate::host::chat_wire::acp::{self, Host};
+use crate::host::host_adapter::cursor_folder_settings;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{trust_command, Answer, Event, State};
 use nightshift_domain::scheduled::Access;
@@ -43,8 +44,6 @@ struct AcpState {
     said: Said,
     queue: VecDeque<Outgoing>,
     pending: BTreeMap<u64, Sender<Result<Value, String>>>,
-    /// The last `session/update` of each tool call, by `toolCallId`.
-    calls: BTreeMap<String, Value>,
 }
 
 pub(super) struct AcpAgent {
@@ -61,6 +60,24 @@ pub(super) struct AcpAgent {
     hooks: Arc<Hooks>,
 }
 
+/// Writes the settings that keep a Cursor reviewer to its message into `folder`, which the app made for
+/// reviewers.
+fn deny_everything_in(folder: &Path) -> Result<(), String> {
+    let file = cursor_folder_settings(folder);
+    let written = file
+        .parent()
+        .map_or(Ok(()), crate::system::fs::create_dir_all)
+        .and_then(|()| {
+            crate::system::write::replace_private(&file, &acp::reviewer_settings().to_string())
+        });
+    written.map_err(|e| {
+        format!(
+            "the settings that keep the reviewer to its texts could not be written to {}: {e}",
+            file.display()
+        )
+    })
+}
+
 impl AcpAgent {
     pub(super) fn launch(
         host: Host,
@@ -73,11 +90,13 @@ impl AcpAgent {
             .iter()
             .any(|(k, v)| k == acp::GEMINI_KEY_ENV && !v.is_empty());
         let reviewer = l.unattended == Some(Access::Reviewer);
-        let folder = acp::session_folder(host, &l.cwd, &l.read_dirs, reviewer);
+        if reviewer && host == Host::Cursor {
+            deny_everything_in(&l.cwd)?;
+        }
         let (proc, stdout) = Proc::new(spawner(
             &l.command,
-            &acp::arguments(host, key, l.own_folder, reviewer, &l.read_dirs),
-            folder,
+            &acp::arguments(host, key, l.own_folder, reviewer),
+            &l.cwd,
             &l.env,
         )?);
         let me = Arc::new_cyclic(|me| Self {
@@ -171,7 +190,7 @@ impl AcpAgent {
     /// Opens the conversation, or goes on with the one named: its id, and what the agent answered.
     fn open_conversation(&self) -> Result<(String, Value), String> {
         let l = &self.launch;
-        let cwd = self.folder().to_string_lossy();
+        let cwd = l.cwd.to_string_lossy();
         let initialized = self.call("initialize", &acp::initialize_params(self.host))?;
         self.takes_images
             .store(acp::takes_images(&initialized), Ordering::SeqCst);
@@ -234,7 +253,7 @@ impl AcpAgent {
         }
         let words =
             crate::host::hosts::field(self.host.key(), "UNTRUSTED_WORDS").unwrap_or_default();
-        let cwd = self.folder().to_string_lossy();
+        let cwd = self.launch.cwd.to_string_lossy();
         let folder = acp::untrusted_folder(error, &words, &cwd)?;
         let cli = crate::host::cli::typed(self.host.key());
         if cli.is_empty() {
@@ -273,15 +292,6 @@ impl AcpAgent {
 
     fn reviewer(&self) -> bool {
         self.launch.unattended == Some(Access::Reviewer)
-    }
-
-    fn folder(&self) -> &Path {
-        acp::session_folder(
-            self.host,
-            &self.launch.cwd,
-            &self.launch.read_dirs,
-            self.reviewer(),
-        )
     }
 
     /// The next message to send, as the prompt's parameters, and the agent marked busy with it;
@@ -443,17 +453,6 @@ impl AcpAgent {
 
     /// Publishes the events of a session update, keeping the text of the turn as it grows.
     fn on_update(&self, data: &Value) {
-        if let Some(update) = data.pointer("/params/update") {
-            if let Some(id) = update
-                .get("toolCallId")
-                .and_then(Value::as_str)
-                .filter(|id| !id.is_empty())
-            {
-                lock(&self.state)
-                    .calls
-                    .insert(id.to_owned(), update.clone());
-            }
-        }
         if self.host == Host::Cursor && !lock(&self.state).open {
             return;
         }
@@ -524,18 +523,9 @@ impl AcpAgent {
         let server = &self.launch.server;
         let result = match (self.host, method) {
             (_, "session/request_permission") => acp::permission(self.host, params).map(|p| {
+                // A reviewer has all it needs in its message.
                 let allow = if self.reviewer() {
-                    let latest = params
-                        .pointer("/toolCall/toolCallId")
-                        .and_then(Value::as_str)
-                        .and_then(|id| lock(&self.state).calls.get(id).cloned());
-                    acp::reviewer_allows(
-                        self.host,
-                        params,
-                        self.folder(),
-                        &self.launch.read_dirs,
-                        latest.as_ref(),
-                    )
+                    false
                 } else {
                     let tools: Vec<&str> = self
                         .launch

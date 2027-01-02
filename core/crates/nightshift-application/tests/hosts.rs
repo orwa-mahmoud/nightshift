@@ -3423,6 +3423,50 @@ fn heard(lines: &Arc<Mutex<Vec<String>>>, count: usize) -> Vec<Value> {
         .collect()
 }
 
+#[test]
+fn a_reviewer_is_handed_the_texts_and_works_in_an_empty_folder_without_tools() {
+    use nightshift_application::app::told::{Of, Scope, Told};
+    let computer = Computer::new("review-texts");
+    computer.install_all();
+    let rule = "Always answer in short words.";
+    let rules = computer.home().join(".claude").join("CLAUDE.md");
+    std::fs::create_dir_all(rules.parent().expect("a folder")).expect("the folder is made");
+    std::fs::write(&rules, format!("{rule}\n")).expect("the rules are written");
+    let (inner, started, lines) = hearing_spawner();
+    let folders = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&folders);
+    let spawner: Spawner = Arc::new(move |command, args, cwd, env| {
+        seen.lock().unwrap().push(cwd.to_path_buf());
+        inner(command, args, cwd, env)
+    });
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("claude").expect("a seat");
+    let about = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    let scope = Scope {
+        of: Of::Session(about.id),
+        every_agent: false,
+    };
+    let review = Told::new(&chat)
+        .review(&scope, &seat, "Overlap", "en")
+        .expect("the review starts");
+
+    let handed = heard(&lines, 1)[0]["message"]["content"].to_string();
+    assert!(handed.contains(rule), "{handed}");
+    let args = started.lock().unwrap()[0].1.clone();
+    assert_eq!(flag_value(&args, "--tools").as_deref(), Some(""));
+    assert!(!args.contains(&"--add-dir".to_owned()), "{args:?}");
+    let folder = folders.lock().unwrap()[0].clone();
+    let holds = std::fs::read_dir(&folder)
+        .expect("the folder reads")
+        .count();
+    assert_eq!(holds, 0, "{} holds something", folder.display());
+    // The person reads what was asked, not the whole of the texts again.
+    let said = kept_of(&chat, &review, "message");
+    assert!(!said[0].to_string().contains(rule), "{said:?}");
+}
+
 /// The kept events of a conversation of one kind, as JSON.
 fn kept_of(chat: &Chat, id: &str, kind: &str) -> Vec<Value> {
     chat.detail(id).expect("the session reads")["events"]
