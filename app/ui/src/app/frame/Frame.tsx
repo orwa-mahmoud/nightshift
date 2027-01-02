@@ -66,6 +66,8 @@ export const Frame = () => {
   const dock = settings.data?.settings.dock ?? { side: DOCK_SIDES.left, visibility: DOCK_VISIBILITY.shown };
   const side: DockSide = phone ? DOCK_SIDES.bottom : dock.side;
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
+  // A dock that hides itself lies over the page while it is revealed, and takes no room from it.
+  const topDock = side === DOCK_SIDES.top && dock.visibility !== DOCK_VISIBILITY.autoHide ? dock.visibility : undefined;
   const assistantPlace = settings.data?.settings.assistantPlace ?? DEFAULT_ASSISTANT_PLACE;
   const panel = useChatPanel();
   const beside = useBeside();
@@ -125,7 +127,7 @@ export const Frame = () => {
       <Tour />
       <LeaveQuestion />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
-      <div className={classes.strip} data-dock={reserved ? side : "none"}>
+      <div className={classes.strip} data-dock={reserved ? side : "none"} data-top-dock={topDock}>
         <div className={classes.stripColumn} data-dock={reserved ? side : "none"}>
           <header className={classes.bar} data-page-bar data-crowded={crowded || undefined}>
             {PageIcon !== undefined && <PageIcon size={18} stroke={1.7} className={classes.pageIcon} aria-hidden />}
