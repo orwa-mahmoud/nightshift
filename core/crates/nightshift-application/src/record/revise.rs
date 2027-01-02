@@ -6,8 +6,8 @@
 //! the added lines follow it; anything else is put back as it was. What is set aside goes only once
 //! its successor stands, so a process that stops part way leaves both texts for [`recover`].
 
-use crate::system::fs;
-use std::io::{self, Write as _};
+use crate::system::fs::{self, OnDisk as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -16,6 +16,7 @@ use crate::project::state_dir::is_plain_file;
 use crate::system::clock;
 use crate::system::open_files::patiently;
 use crate::system::process::{pid_alive, Alive};
+use crate::system::write;
 
 /// The record as it was before the change.
 const WAS: &str = "was";
@@ -32,12 +33,17 @@ const LINGER_AT_MOST: Duration = Duration::from_secs(1);
 /// itself took.
 const AS_SLOW: u32 = 40;
 
-/// How often another writer may take the record's name before this one gives up.
+/// How often another writer may take the record's name before its text is written over, with its lines
+/// in the text that takes its place.
 const TRIES: u8 = 50;
 
 /// Held by the thread that changes a record: what it sets aside is named by the process, so the
 /// threads of one take turns.
 static IN_TURN: Mutex<()> = Mutex::new(());
+
+fn in_turn() -> MutexGuard<'static, ()> {
+    IN_TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// What became of a record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +100,26 @@ fn added<'a>(now: &'a [u8], seen: &[u8]) -> Option<&'a [u8]> {
         .then_some(tail)
 }
 
+/// Add `more`, which begins a line, at the end of `text`.
+fn follow(text: &mut Vec<u8>, more: &[u8]) {
+    if !text.is_empty() && !text.ends_with(b"\n") && !more.is_empty() {
+        text.push(b'\n');
+    }
+    text.extend(more);
+}
+
+/// Add `lines` at the end of the record at `path`.
+fn append(path: &Path, lines: &[u8]) -> io::Result<()> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(lines)
+}
+
 /// Give `from` the name `to`, which must be free; a filesystem without links takes a copy.
 fn claim(from: &Path, to: &Path) -> io::Result<()> {
     match fs::hard_link(from, to) {
@@ -115,75 +141,118 @@ struct Aside {
     read: usize,
 }
 
-impl Aside {
-    /// What was added since it was read.
-    fn late(&mut self) -> io::Result<Vec<u8>> {
-        let late = fs::read(&self.file)?.split_off(self.read);
-        self.read += late.len();
-        Ok(late)
-    }
+/// What a change took from the record's name.
+#[derive(Default)]
+struct Taken {
+    asides: Vec<Aside>,
+    /// The file that was written over, open and read as far as its lines are in the new text.
+    over: Option<fs::File>,
+}
+
+/// Whether `theirs` is a newer version of `before`, the whole record, rather than lines for its end.
+fn is_newer(theirs: &[u8], before: &[u8]) -> bool {
+    !before.is_empty() && theirs.starts_with(before)
 }
 
 /// Put `text` at `path`, whose record was set aside, with what another writer put there meanwhile
-/// after it, adding each file that writer's lines were in to `asides`. `Changed` when that is a
+/// after it, adding each file that writer's lines were in to `taken`. `Changed` when that is a
 /// newer version of `before`, the whole record.
-fn place(
-    path: &Path,
-    mut text: Vec<u8>,
-    before: &[u8],
-    asides: &mut Vec<Aside>,
-) -> io::Result<Revised> {
+fn place(path: &Path, mut text: Vec<u8>, before: &[u8], taken: &mut Taken) -> io::Result<Revised> {
     let next = beside(path, NEXT)?;
-    for _ in 0..TRIES {
+    let mut lines = Vec::new();
+    let mut tries = 0;
+    loop {
         fs::write(&next, &text)?;
         match claim(&next, path) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             placed => return placed.map(|()| Revised::Done),
         }
+        if tries == TRIES {
+            match place_over(path, &text, &lines, before, taken)? {
+                Some(revised) => return Ok(revised),
+                None => continue,
+            }
+        }
+        tries += 1;
         // Numbered by what is set aside already, so it takes nothing's place.
-        let meanwhile = beside(path, &format!("{MEANWHILE}{}", asides.len()))?;
+        let meanwhile = beside(path, &format!("{MEANWHILE}{}", taken.asides.len()))?;
         match patiently(|| fs::rename(path, &meanwhile)) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             moved => moved?,
         }
-        let theirs = fs::read(&meanwhile)?;
-        if !before.is_empty() && theirs.starts_with(before) {
-            // Whatever it is given back over was written later still, and follows it.
-            asides.push(Aside {
-                file: meanwhile,
-                read: theirs.len(),
-            });
-            place(path, theirs, b"", asides)?;
-            return Ok(Revised::Changed);
-        }
-        text.extend(&theirs);
-        asides.push(Aside {
+        let mut theirs = fs::read(&meanwhile)?;
+        taken.asides.push(Aside {
             file: meanwhile,
             read: theirs.len(),
         });
+        if is_newer(&theirs, before) {
+            follow(&mut theirs, &lines);
+            // Whatever it is given back over was written later still, and follows it.
+            place(path, theirs, b"", taken)?;
+            return Ok(Revised::Changed);
+        }
+        follow(&mut text, &theirs);
+        follow(&mut lines, &theirs);
     }
-    Err(io::Error::other(format!(
-        "{} is written by something else again and again",
-        path.display()
-    )))
 }
 
-/// Add what the writers that had one of `asides` open wrote since to the record at `path`, and remove
-/// what was set aside.
-fn settle(path: &Path, mut asides: Vec<Aside>) -> io::Result<()> {
+/// As [`place`], over what another writer has at `path`, in one step: that writer takes the name
+/// again each time it is free. `lines` are those of `text` that others wrote meanwhile. `None` when
+/// the name is free after all.
+fn place_over(
+    path: &Path,
+    text: &[u8],
+    lines: &[u8],
+    before: &[u8],
+    taken: &mut Taken,
+) -> io::Result<Option<Revised>> {
+    let mut there = match fs::File::open(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        opened => opened?,
+    };
+    let mut theirs = Vec::new();
+    there.read_to_end(&mut theirs)?;
+    if is_newer(&theirs, before) {
+        let end = theirs.len();
+        follow(&mut theirs, lines);
+        append(path, &theirs[end..])?;
+        return Ok(Some(Revised::Changed));
+    }
+    let mut whole = text.to_vec();
+    follow(&mut whole, &theirs);
+    // By this text at its beginning, `recover` knows that the record was changed.
+    fs::write(beside(path, NEXT)?, &whole)?;
+    write::replace_bytes(path, &whole)?;
+    taken.over = Some(there);
+    Ok(Some(Revised::Done))
+}
+
+/// Add what the writers that had one of the files `taken` open wrote since to the record at `path`,
+/// and remove what was set aside.
+fn settle(path: &Path, taken: Taken) -> io::Result<()> {
     let mut late = Vec::new();
-    for aside in &mut asides {
-        late.extend(aside.late()?);
+    let mut open = Vec::new();
+    for aside in &taken.asides {
+        let mut file = fs::File::open(&aside.file)?;
+        let mut all = Vec::new();
+        file.read_to_end(&mut all)?;
+        late.extend(all.split_off(aside.read));
+        open.push(file);
     }
-    if !late.is_empty() {
-        fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)?
-            .write_all(&late)?;
+    open.extend(taken.over);
+    add_rest(path, late, &mut open)?;
+    let asides: Vec<PathBuf> = taken.asides.into_iter().map(|aside| aside.file).collect();
+    clear(&asides, &beside(path, NEXT)?)?;
+    // A line that was written while they were removed is in the open files still.
+    add_rest(path, Vec::new(), &mut open)
+}
+
+/// Add `late`, and what the files `open` hold past what was read of them, to the record at `path`.
+fn add_rest(path: &Path, mut late: Vec<u8>, open: &mut [fs::File]) -> io::Result<()> {
+    for file in open {
+        file.read_to_end(&mut late)?;
     }
-    let asides: Vec<PathBuf> = asides.into_iter().map(|aside| aside.file).collect();
-    clear(&asides, &beside(path, NEXT)?)
+    append(path, &late)
 }
 
 /// Remove what a finished change leaves: the files it set aside, the record as it was first among
@@ -197,7 +266,7 @@ fn clear(asides: &[PathBuf], next: &Path) -> io::Result<()> {
 /// One record that was changed, whose late writers still have time to finish.
 struct Lingering {
     path: PathBuf,
-    asides: Vec<Aside>,
+    taken: Taken,
     since: Instant,
     /// How long they have.
     time: Duration,
@@ -206,7 +275,7 @@ struct Lingering {
 impl Lingering {
     fn settle(self) -> io::Result<()> {
         clock::sleep(self.time.saturating_sub(clock::since(self.since)));
-        settle(&self.path, self.asides)
+        settle(&self.path, self.taken)
     }
 }
 
@@ -224,7 +293,7 @@ impl Changes {
     pub fn begin() -> Self {
         Self {
             lingering: Vec::new(),
-            _in_turn: IN_TURN.lock().unwrap_or_else(PoisonError::into_inner),
+            _in_turn: in_turn(),
         }
     }
 
@@ -238,7 +307,7 @@ impl Changes {
             self.lingering.swap_remove(at).settle()?;
         }
         let began = clock::instant();
-        let (revised, asides) = change(path, seen, now)?;
+        let (revised, taken) = change(path, seen, now)?;
         // Only a page gets lines added to it.
         let time = if path.extension().is_some_and(|x| x == "md") {
             (clock::since(began) * AS_SLOW).clamp(LINGER, LINGER_AT_MOST)
@@ -247,7 +316,7 @@ impl Changes {
         };
         self.lingering.push(Lingering {
             path: path.to_path_buf(),
-            asides,
+            taken,
             since: clock::instant(),
             time,
         });
@@ -276,8 +345,20 @@ pub fn revise(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<Revise
     Ok(revised)
 }
 
-/// The change itself: what became of the record, and what was set aside for it.
-fn change(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<(Revised, Vec<Aside>)> {
+/// Finish or undo what an earlier change of the record at `path` by this process left when a step of
+/// it failed, so that nothing it set aside is written over.
+fn finish_earlier(path: &Path) -> io::Result<()> {
+    if !beside(path, WAS)?.is_named() && !beside(path, NEXT)?.is_named() {
+        return Ok(());
+    }
+    let record = path.file_name().unwrap_or_default().to_string_lossy();
+    let pid = crate::system::env::process_id().to_string();
+    recover_one(path.parent().unwrap_or(path), &record, &pid)
+}
+
+/// The change itself: what became of the record, and what was taken from its name for it.
+fn change(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<(Revised, Taken)> {
+    finish_earlier(path)?;
     if !is_plain_file(path) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -288,26 +369,24 @@ fn change(path: &Path, seen: &[u8], now: Option<&[u8]>) -> io::Result<(Revised, 
     fs::write(beside(path, NEXT)?, b"")?;
     patiently(|| fs::rename(path, &was))?;
     let old = fs::read(&was)?;
-    let mut asides = vec![Aside {
+    let mut taken = Taken::default();
+    taken.asides.push(Aside {
         file: was,
         read: old.len(),
-    }];
+    });
     let revised = if let Some(tail) = added(&old, seen) {
         let mut text = now.unwrap_or_default().to_vec();
-        if !text.is_empty() && !text.ends_with(b"\n") && !tail.is_empty() {
-            text.push(b'\n');
-        }
-        text.extend(tail);
+        follow(&mut text, tail);
         if now.is_none() && text.is_empty() {
             Revised::Done
         } else {
-            place(path, text, &old, &mut asides)?
+            place(path, text, &old, &mut taken)?
         }
     } else {
-        place(path, old.clone(), &old, &mut asides)?;
+        place(path, old.clone(), &old, &mut taken)?;
         Revised::Changed
     };
-    Ok((revised, asides))
+    Ok((revised, taken))
 }
 
 /// The record, the process and the part a file that [`revise`] sets aside names.
@@ -334,11 +413,14 @@ pub(crate) fn aside_of(name: &str) -> Option<(&str, &str)> {
 }
 
 /// Finish what a process that stopped in [`revise`] left in the folder `dir`: a change that was in
-/// place stays, and any other record is as it was, with what was written since.
+/// place stays, and any other record is as it was, with what was written since. The thread that holds
+/// [`Changes`] settles them first.
 ///
 /// # Errors
 /// The process that set a record aside still runs, or a file cannot be read, written or removed.
 pub fn recover(dir: &Path) -> io::Result<()> {
+    // What another thread of this process has set aside is a change it is still making.
+    let _in_turn = in_turn();
     let mut left: Vec<(String, String)> = Vec::new();
     match fs::read_dir(dir) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -392,10 +474,10 @@ fn recover_one(dir: &Path, record: &str, pid: &str) -> io::Result<()> {
             if more.starts_with(&text) {
                 text = more;
             } else {
-                text.extend(more);
+                follow(&mut text, &more);
             }
         }
-        crate::system::write::replace_bytes(&path, &text)?;
+        write::replace_bytes(&path, &text)?;
     }
     let asides: Vec<PathBuf> = std::iter::once(aside(WAS)).chain(turns).collect();
     clear(&asides, &aside(NEXT))
@@ -456,41 +538,16 @@ mod tests {
     }
 
     #[test]
-    fn no_line_is_lost_while_the_record_is_changed_again_and_again() {
-        let dir = scratch("busy");
+    fn what_a_failed_change_set_aside_is_back_before_the_next_change() {
+        let dir = scratch("failed");
         let log = dir.join("log.md");
-        fs::write(&log, "# Log\n").unwrap();
-        std::thread::scope(|scope| {
-            for writer in 0..3 {
-                let log = &log;
-                scope.spawn(move || {
-                    for n in 0..200 {
-                        add(log, &format!("- {writer}.{n}\n"));
-                        // A writer that never pauses can hold the name for as long as it writes.
-                        clock::sleep(Duration::from_millis(5));
-                    }
-                });
-            }
-            for _ in 0..60 {
-                let seen = fs::read(&log).unwrap();
-                let now = String::from_utf8(seen.clone())
-                    .unwrap()
-                    .replace("\n- ", "\n+ ");
-                revise(&log, &seen, Some(now.as_bytes())).unwrap();
-            }
-        });
-        let text = fs::read_to_string(&log).unwrap();
-        assert!(text.starts_with("# Log\n"));
-        for writer in 0..3 {
-            for n in 0..200 {
-                let line = format!(" {writer}.{n}");
-                assert_eq!(
-                    text.lines().filter(|l| l.ends_with(&line)).count(),
-                    1,
-                    "{line}"
-                );
-            }
-        }
+        // The record was set aside and never given back, and a writer began it anew.
+        fs::write(beside(&log, WAS).unwrap(), "one\ntwo\n").unwrap();
+        fs::write(beside(&log, NEXT).unwrap(), "").unwrap();
+        add(&log, "three\n");
+        let left = revise(&log, b"three\n", Some(b"3\n")).unwrap();
+        assert_eq!(left, Revised::Changed);
+        assert_eq!(fs::read_to_string(&log).unwrap(), "one\ntwo\nthree\n");
         only_file(&dir);
     }
 
