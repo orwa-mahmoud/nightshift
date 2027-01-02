@@ -105,8 +105,10 @@ with its text, to change or delete where it is yours. A paused or finished shift
 conversation from its worker record, its session lines, or the conversation Start kept. A shift nobody
 has worked says so.
 **Look for overlap** there has an agent you choose read those texts, or those of every agent in the
-project, and say what is said twice, contradicts or is out of date. It only reads. Each edit it proposes is
-made when you accept it, and not at all once those lines have changed.
+project, and say what is said twice, contradicts or, as the texts themselves show, is out of date. The texts go
+to it in its message. It works in an empty folder of the app's own, without your project, and with its
+program's tools and web search switched off as far as that program allows. Each edit it proposes is made when
+you accept it, and not at all once those lines have changed.
 
 **What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. With full
 access it runs its commands without a request. Below that it asks about each command, and the request names each

@@ -11,7 +11,7 @@ use crate::app::connectors;
 use super::{
     domain, folder_for, number, text, value, values, Agent, Answer, Arc, Chat, ChatError, Event,
     Hooks, Launch, Path, PathBuf, Pending, Purpose, State, Summary, Value, ASSISTANT_FOLDER,
-    QUESTION_TOOL,
+    QUESTION_TOOL, REVIEWER_FOLDER,
 };
 
 /// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.
@@ -63,12 +63,21 @@ impl Chat {
         .join("\n\n")
     }
 
-    /// The project a reviewer looks into, to check what the texts say of it.
-    pub(in crate::app) fn reviewed_folder(summary: &Summary) -> Option<PathBuf> {
-        (summary.purpose == Purpose::Audit)
-            .then(|| folder_for(summary.project_id.as_deref()))
-            .flatten()
-            .map(|(folder, _)| PathBuf::from(folder))
+    /// The folder the agent of `summary` works in, kept as `cwd`, and those it reads besides: what the
+    /// person attaches, and the files of a chosen skill where the skill is. A reviewer reads no file,
+    /// and a review kept from a folder that held more goes on in the reviewers' own.
+    fn folders_of(
+        &self,
+        summary: &Summary,
+        cwd: String,
+    ) -> Result<(String, Vec<PathBuf>), ChatError> {
+        if summary.purpose == Purpose::Audit {
+            return Ok((self.own_folder(REVIEWER_FOLDER)?, Vec::new()));
+        }
+        let read_dirs = std::iter::once(self.attachments_folder(&summary.id))
+            .chain(self.chosen_folders(&summary.skills)?)
+            .collect();
+        Ok((cwd, read_dirs))
     }
 
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
@@ -89,6 +98,7 @@ impl Chat {
                 l.unattended,
             )
         };
+        let (cwd, read_dirs) = self.folders_of(&summary, cwd)?;
         let instructions = [
             Some(Self::instructions_for(&summary, unattended.is_some())),
             handoff,
@@ -125,7 +135,9 @@ impl Chat {
         })?;
         let launch = Launch {
             command: crate::host::cli::of(&summary.host),
-            own_folder: Path::new(&cwd) == self.folder.join(ASSISTANT_FOLDER),
+            own_folder: [ASSISTANT_FOLDER, REVIEWER_FOLDER]
+                .iter()
+                .any(|own| Path::new(&cwd) == self.folder.join(own)),
             cwd: PathBuf::from(&cwd),
             model,
             effort,
@@ -149,12 +161,7 @@ impl Chat {
             instructions,
             instructions_file: self.instructions_file(id),
             env,
-            // It reads the files of a chosen skill where the skill is, and a reviewer those of the
-            // project it does not work in.
-            read_dirs: std::iter::once(attachments)
-                .chain(self.chosen_folders(&summary.skills)?)
-                .chain(Self::reviewed_folder(&summary))
-                .collect(),
+            read_dirs,
             unattended,
         };
         // This launch becomes the current one before its agent can say anything.
@@ -264,10 +271,14 @@ impl Chat {
             let Some(message) = resending else {
                 return Ok(());
             };
-            let brief = [self.act(id, true)?, self.tell_skills(id, true)?]
-                .into_iter()
-                .flatten()
-                .reduce(|first, next| format!("{first}\n\n{next}"));
+            let brief = [
+                self.under_review(id)?,
+                self.act(id, true)?,
+                self.tell_skills(id, true)?,
+            ]
+            .into_iter()
+            .flatten()
+            .reduce(|first, next| format!("{first}\n\n{next}"));
             let agent = self.launch(id)?;
             agent.send(&Self::briefed(&message, brief.as_deref()));
             Ok(())

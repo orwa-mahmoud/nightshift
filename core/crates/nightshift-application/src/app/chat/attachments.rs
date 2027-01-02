@@ -26,6 +26,10 @@ use super::{Chat, ChatError};
 const FOLDER: &str = "attachments";
 /// The folder each conversation's instructions are written in, one file each.
 const INSTRUCTIONS_FOLDER: &str = "instructions";
+/// The files a review keeps in its conversation's folder: the texts as its reader is given them, and
+/// the texts and the accepted edits as the app reads them.
+const SHEET: &str = "texts.md";
+const REVIEW: &str = "review.json";
 /// The media type an attached folder is named by.
 const FOLDER_TYPE: &str = "inode/directory";
 /// The media type of a Markdown record, and of a file whose type nothing names.
@@ -130,6 +134,33 @@ impl Chat {
     /// which its agent is given to read.
     pub(in crate::app) fn attachments_folder(&self, id: &str) -> PathBuf {
         self.folder.join(FOLDER).join(id)
+    }
+
+    /// The texts of the review `id`, as its reader is given them.
+    pub(in crate::app) fn sheet_file(&self, id: &str) -> PathBuf {
+        self.attachments_folder(id).join(SHEET)
+    }
+
+    /// The record of the review `id`: its texts and the edits the person accepted.
+    pub(in crate::app) fn review_file(&self, id: &str) -> PathBuf {
+        self.attachments_folder(id).join(REVIEW)
+    }
+
+    /// Give the conversation `to` what the review `from` keeps.
+    pub(super) fn copy_review(&self, from: &str, to: &str) -> Result<(), ChatError> {
+        let folder = self.attachments_folder(to);
+        crate::system::fs::create_dir_all(&folder)
+            .and_then(|()| {
+                crate::system::fs::copy(self.sheet_file(from), self.sheet_file(to))?;
+                crate::system::fs::copy(self.review_file(from), self.review_file(to))
+            })
+            .map(drop)
+            .map_err(|e| {
+                ChatError::Store(format!(
+                    "the review {from} could not be copied to {}: {e}",
+                    folder.display()
+                ))
+            })
     }
 
     /// The file a conversation's agent is handed its instructions in, beside its attachments.
