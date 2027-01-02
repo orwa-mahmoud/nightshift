@@ -21,7 +21,7 @@ const BUILDER = emptyShift("night-builder-cc33", { role: AGENT_ROLES.builder, nu
 const SHIFT = emptyShift("night", { state: SHIFT_STATES.ended, items: ITEMS, models: [ran(FABLE), ran(OPUS)], agents: [BUILDER] });
 
 const Who = ({ shift, seats, work = NOBODY }: Readonly<{ shift: ShiftDetail; seats: readonly CastSeat[]; work?: AtWork }>) => {
-  const factsOf = useItemFacts({ shift, work, pace: paceOf([], null), cast: castOf([], seats) });
+  const factsOf = useItemFacts({ shift, work, pace: paceOf([], null, 0), cast: castOf([], seats) });
   return shift.items.map((one) => <p key={one.id} data-testid="who">{factsOf(one).who}</p>);
 };
 const who = (shift: ShiftDetail, seats: readonly CastSeat[], work?: AtWork): readonly string[] => {

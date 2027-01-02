@@ -35,6 +35,7 @@ use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::session_spend::{self, RanOn};
+use nightshift_domain::shift_history::Stretch;
 use nightshift_domain::shift_records::{
     self as records, AgentRole, Sender, SessionTime, ShiftItem, ShiftState, Tokens,
 };
@@ -175,6 +176,8 @@ pub struct Shift {
     pub work: Vec<ModelWork>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
+    /// Each of its own sessions that says when it ran and how long it was paused.
+    pub sessions: Vec<Stretch>,
     /// When the first session its receipts record began.
     pub first_session: Option<i64>,
     /// When it was last worked on, by one of its agents too.
@@ -449,6 +452,11 @@ fn load(
     };
     let kept: Vec<String> = segments.into_iter().collect();
     let tokens = session_spend::whole(&kept, &own);
+    let sessions = own
+        .iter()
+        .filter_map(|line| session_spend::parse(line))
+        .filter_map(|session| Stretch::of(&session))
+        .collect();
     let recorded = last_work_in(table, dir)?;
     // A finished shift also worked up to where its last session ends, whatever closed it.
     let last_work = if state == ShiftState::Ended {
@@ -498,6 +506,7 @@ fn load(
         work,
         working_seconds: worked.working,
         paused_seconds: worked.paused,
+        sessions,
         first_session: worked.first,
         last_work,
         live_name: who.live_name,

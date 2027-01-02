@@ -299,7 +299,7 @@ fn worked_line(history: &History) -> String {
     let Some((elapsed, paused)) = history.seconds(crate::system::clock::epoch_now()) else {
         return String::new();
     };
-    if history.pauses.is_empty() {
+    if history.pauses.is_empty() || !history.is_measured() {
         return String::new();
     }
     let words = |s: i64| duration(&s.to_string());
