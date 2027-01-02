@@ -565,7 +565,7 @@ fn cursor_binds_with_the_claude_copy_beside_its_own_and_not_with_two_of_its_own(
             "abc\n/t.jsonl\n\n\ncursor\n",
         );
         let home = f.project.join("home");
-        let rows: String = [own, other]
+        let rows: Vec<String> = [own, other]
             .iter()
             .map(|copy| {
                 let root = home.join(copy);
@@ -578,7 +578,7 @@ fn cursor_binds_with_the_claude_copy_beside_its_own_and_not_with_two_of_its_own(
                 format!("{now}\tcursor\tabc\t{}\t0.76.0\n", root.display())
             })
             .collect();
-        f.file("runtime/hook-copies", &rows);
+        f.file("runtime/hook-copies", &rows.concat());
         let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
         command
             .args(["start-preflight", "--phase", "bind", "--project"])

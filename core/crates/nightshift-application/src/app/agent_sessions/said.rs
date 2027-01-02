@@ -402,7 +402,7 @@ mod tests {
     fn a_packed_codex_session_is_read_back_from_its_end_to_its_beginning() {
         let codex = agent_of("codex").expect("Codex has an adapter");
         let said: Vec<String> = (0..300).map(|n| format!("{TIME}{n}")).collect();
-        let lines: String = said
+        let lines: Vec<String> = said
             .iter()
             .map(|at| {
                 let line = json!({ "timestamp": at, "type": "response_item", "payload": {
@@ -414,7 +414,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("ns-packed-said-{}", std::process::id()));
         fs::create_dir_all(&folder).expect("a folder");
         let file = folder.join("rollout-2026-12-20T09-00-00-1111.jsonl.zst");
-        let packed = compress_to_vec(lines.as_bytes(), CompressionLevel::Fastest);
+        let packed = compress_to_vec(lines.concat().as_bytes(), CompressionLevel::Fastest);
         fs::write(&file, &packed).expect("the record is written");
 
         let last = read(codex, &file, Which::Last).expect("it reads");

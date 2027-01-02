@@ -319,8 +319,8 @@ pub fn recorded(block: &[String]) -> Choices {
             continue;
         };
         let category = Category::parse(target).filter(|c| {
-            !out.categories.contains_key(c)
-                && !(*c == Category::Events && means_events_folder(block))
+            !(out.categories.contains_key(c)
+                || (*c == Category::Events && means_events_folder(block)))
         });
         match category {
             Some(c) => {
