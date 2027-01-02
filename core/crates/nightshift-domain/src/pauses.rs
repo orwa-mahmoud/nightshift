@@ -105,6 +105,15 @@ impl Records {
         [start, work, resume].into_iter().flatten().min()
     }
 
+    /// Whether a record says when the work went on after the pause at `at`: a resume, or the mark
+    /// Start made. Without one the pause ends at the first work recorded after it, which is where
+    /// that work was closed and not where it began.
+    #[must_use]
+    pub fn names_resume(&self, at: i64) -> bool {
+        self.resumed_at(at)
+            .is_some_and(|to| self.resumes.contains(&to) || self.starts.contains(&to))
+    }
+
     /// When the pause that has not ended began; `None` while work goes on.
     #[must_use]
     pub fn open_since(&self) -> Option<i64> {
@@ -115,7 +124,9 @@ impl Records {
             .min()
     }
 
-    fn next_pause(&self, at: i64) -> Option<i64> {
+    /// When the first pause after `at` began, whatever its reason.
+    #[must_use]
+    pub fn next_pause(&self, at: i64) -> Option<i64> {
         self.pauses
             .iter()
             .map(|(p, _)| *p)

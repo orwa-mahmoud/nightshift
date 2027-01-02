@@ -12,7 +12,7 @@ use nightshift_domain::events::Kind;
 use nightshift_domain::layout::{MARKS_FILE, PAUSES_FILE, RESUMES_FILE};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch;
-use nightshift_domain::shift_history::{History, PauseWhy};
+use nightshift_domain::shift_history::{History, PauseWhy, Stretch};
 use nightshift_domain::shift_records::{self, Markers, ShiftState};
 
 use crate::host::usage;
@@ -244,6 +244,8 @@ pub struct Files<'a> {
     pub ended: &'a Path,
     /// Whether the shift is done: its end is then when it finished, or when its readings end.
     pub finished: bool,
+    /// The shift's own sessions, which measure a pause that no record of a resume ends.
+    pub sessions: &'a [Stretch],
 }
 
 /// When the last of the `marks` was made.
@@ -282,11 +284,12 @@ pub fn read_files(files: &Files<'_>) -> History {
         .flatten()
         .and_then(|at| at.trim().parse().ok())
         .or_else(|| last_mark(&text(MARKS_FILE)).filter(|_| files.finished));
-    let mut history = History::read(
+    let mut history = History::read_beside(
         &text(MARKS_FILE),
         &text(RESUMES_FILE),
         &text(PAUSES_FILE),
         (planned, finished),
+        files.sessions,
     );
     // Start has prepared the shift to go on, and nothing has worked yet.
     if files.usage.join(usage::PAUSE_OPEN).holds_file() {
@@ -298,6 +301,7 @@ pub fn read_files(files: &Files<'_>) -> History {
                 .is_some();
             if lasts {
                 last.to = None;
+                last.measured = true;
             }
         }
     }
@@ -310,7 +314,8 @@ pub fn read_files(files: &Files<'_>) -> History {
     history
 }
 
-/// The history of the live shift `site` works on.
+/// The history of the live shift `site` works on. Every resume of a shift at work is recorded, so
+/// its pauses need no session to measure them.
 #[must_use]
 pub fn read(site: &Site) -> History {
     let at = |key: &str| site.path(key).unwrap_or_default();
@@ -319,6 +324,7 @@ pub fn read(site: &Site) -> History {
         policy: &at("shift-policy"),
         ended: &at("ended"),
         finished: state(site) == ShiftState::Ended,
+        sessions: &[],
     })
 }
 

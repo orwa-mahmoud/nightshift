@@ -3,7 +3,7 @@ import type { Night } from "./night";
 import { MINUTE_MS } from "@core/time";
 import { useMemo } from "react";
 import { useNow } from "@shared/hooks/use-now";
-import { countedTo, momentsOfAgent, ownModelOf, paceOf, paceOfAgent } from "./shift-insights";
+import { momentsOfAgent, ownModelOf, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
@@ -19,8 +19,7 @@ export const useShiftNight = (data: ShiftDetail | undefined, timeline: Night | u
   const pace = useMemo(
     () => {
       if (data !== undefined && data.parentId !== null) return paceOfAgent(own, data, now);
-      const until = data === undefined ? null : countedTo(data, now);
-      return paceOf(events, until);
+      return paceOf(events, data ?? null, now);
     },
     [events, own, data, now],
   );

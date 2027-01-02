@@ -195,8 +195,11 @@ pub(super) fn summary(project: &Path, shift: &Shift) -> Value {
     if let Some(at) = worked.last {
         told["lastActiveAt"] = json!(utc_text(at));
     }
-    if worked.paused > 0 {
-        told["stoodStillSeconds"] = json!(worked.paused);
+    match worked.paused {
+        Some(paused) if paused > 0 => told["stoodStillSeconds"] = json!(paused),
+        // It started and was paused, and no record says for how long.
+        None if worked.started.is_some() => told["stoodStillSeconds"] = Value::Null,
+        _ => {}
     }
     if let Some(why) = shift.gone {
         told["gone"] = json!(value("LEAVE_REASONS", why.key()));
@@ -282,7 +285,7 @@ pub(super) fn history_json(h: &History, now: i64) -> Value {
         "startedAt": h.started.map(utc_text),
         "finishedAt": h.finished.map(utc_text),
         "elapsedSeconds": time.map(|(elapsed, _)| elapsed),
-        "pausedSeconds": time.map(|(_, paused)| paused),
+        "pausedSeconds": time.filter(|_| h.is_measured()).map(|(_, paused)| paused),
         "pauses": h.pauses.iter().map(pause_json).collect::<Vec<_>>(),
     })
 }

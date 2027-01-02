@@ -107,6 +107,7 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
         policy: &at("shift-policy")?,
         ended: &at("ended")?,
         finished: shift.standing() == ShiftState::Ended,
+        sessions: &shift.sessions,
     })))
 }
 
@@ -115,8 +116,9 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
 pub struct Worked {
     pub started: Option<i64>,
     pub last: Option<i64>,
-    /// The seconds between both in which it was paused.
-    pub paused: i64,
+    /// The seconds between both in which it was paused; `None` when its records do not say how
+    /// long a pause lasted.
+    pub paused: Option<i64>,
 }
 
 /// When `shift` started and was last worked on; neither for one that never started, and for an
@@ -141,7 +143,9 @@ pub fn worked(shift: &Shift) -> Result<Worked, RecordError> {
             .last_work
             .or(history.finished)
             .map(|at| at.min(stopped)),
-        paused: paused.map_or(0, |(_, paused)| paused),
+        paused: history
+            .is_measured()
+            .then(|| paused.map_or(0, |(_, paused)| paused)),
     })
 }
 

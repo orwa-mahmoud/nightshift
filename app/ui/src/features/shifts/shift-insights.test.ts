@@ -1,15 +1,15 @@
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
-import { AGENT_ROLES, MODEL_RUNS, SHIFT_STATES, type ModelWork } from "@contracts/shifts";
+import { AGENT_ROLES, MODEL_RUNS, PAUSE_REASONS, SHIFT_STATES, type ModelWork } from "@contracts/shifts";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { emptyShift } from "../../../test/shift";
-import { allTokens, byStanding, countedTo, modelTotals, momentsOfAgent, paceOf, paceOfAgent, sumOfModels, withAgents } from "./shift-insights";
+import { allTokens, byStanding, modelTotals, momentsOfAgent, paceOf, paceOfAgent, sumOfModels, tookOf, withAgents } from "./shift-insights";
 
 const at = (minute: number) => `2026-12-06T04:${String(minute).padStart(2, "0")}:00+04:00`;
 const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null });
 
 describe("a shift's pace", () => {
-  it("reads how long the night took, how long its items would have taken one after another, and the most at once", () => {
+  it("reads how long its items would have taken one after another, and the most at once, where an agent worked beside the Coordinator", () => {
     const pace = paceOf([
       event(TIMELINE_KINDS.clockOut, 40),
       event(TIMELINE_KINDS.start, 0),
@@ -20,36 +20,60 @@ describe("a shift's pace", () => {
       event(TIMELINE_KINDS.itemFinished, 30, "b"),
       event(TIMELINE_KINDS.itemFinished, 35, "c"),
       event(TIMELINE_KINDS.decisionParked, 12),
-    ]);
+    ], { state: SHIFT_STATES.ended, startedAt: at(0), lastActiveAt: at(40) }, 0);
     expect(pace.tookSeconds).toBe(40 * 60);
-    expect(pace.oneAfterAnotherSeconds).toBe((20 + 25 + 25) * 60);
-    expect(pace.peak).toBe(3);
-    // The counts are the records' own: an answer with no recorded time has no event to count.
+    // The Coordinator left "a" for "c" at 10; the agent was at "b" beside both.
+    expect(pace.oneAfterAnotherSeconds).toBe((10 + 25 + 25) * 60);
+    expect(pace.peak).toBe(2);
+  });
+
+  it("credits one agent that went between its items with no time worked side by side", () => {
+    const pace = paceOf(
+      [
+        event(TIMELINE_KINDS.start, 0),
+        event(TIMELINE_KINDS.itemStarted, 0, "a"),
+        event(TIMELINE_KINDS.itemStarted, 10, "b"),
+        event(TIMELINE_KINDS.itemStarted, 20, "a"),
+        event(TIMELINE_KINDS.itemFinished, 30, "a"),
+        event(TIMELINE_KINDS.itemStarted, 30, "b"),
+        event(TIMELINE_KINDS.itemFinished, 40, "b"),
+      ],
+      { state: SHIFT_STATES.ended, startedAt: at(0), lastActiveAt: at(40) },
+      0,
+    );
+    expect([pace.tookSeconds, pace.oneAfterAnotherSeconds, pace.peak]).toEqual([40 * 60, 40 * 60, 1]);
   });
 
   it("leaves a pause out of the item that was in hand", () => {
-    const pace = paceOf([event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.clockOut, 10), event(TIMELINE_KINDS.decisionParked, 20), event(TIMELINE_KINDS.start, 50), event(TIMELINE_KINDS.itemFinished, 55, "a"), event(TIMELINE_KINDS.clockOut, 55)]);
+    const pace = paceOf([event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.clockOut, 10), event(TIMELINE_KINDS.decisionParked, 20), event(TIMELINE_KINDS.start, 50), event(TIMELINE_KINDS.itemFinished, 55, "a"), event(TIMELINE_KINDS.clockOut, 55)], null, 0);
     expect(pace.oneAfterAnotherSeconds).toBe(15 * 60);
   });
 
+  it("leaves a pause of the shift out of its time and out of the item that was in hand, so that both agree", () => {
+    const history = { startedAt: at(0), finishedAt: at(50), elapsedSeconds: 50 * 60, pausedSeconds: 30 * 60, pauses: [{ from: at(10), to: at(40), why: PAUSE_REASONS.owner, said: null }] };
+    const pace = paceOf([event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 50, "a")], { state: SHIFT_STATES.ended, startedAt: at(0), lastActiveAt: at(50), stoodStillSeconds: 30 * 60, history }, 0);
+    expect([pace.tookSeconds, pace.oneAfterAnotherSeconds]).toEqual([20 * 60, 20 * 60]);
+  });
+
   it("ends at the clock-out, whatever is parked in a talk after it", () => {
-    const pace = paceOf([event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.clockOut, 20), event(TIMELINE_KINDS.decisionParked, 50)]);
-    expect([pace.endAt, pace.tookSeconds]).toEqual([at(20), 20 * 60]);
+    const pace = paceOf([event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.clockOut, 20), event(TIMELINE_KINDS.decisionParked, 50)], null, 0);
+    expect(pace.endAt).toBe(at(20));
   });
 
   it("stops an item's time when its last agent ended and the Coordinator is at another, and goes on when somebody is at it again", () => {
     const events = [event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.agentJoined, 1, "a"), event(TIMELINE_KINDS.itemStarted, 5, "b"), event(TIMELINE_KINDS.agentEnded, 10, "a")];
-    const until = { shift: Date.parse(at(50)), items: Date.parse(at(50)) };
-    const left = paceOf(events, until);
+    const running = { state: SHIFT_STATES.armed };
+    const now = Date.parse(at(50));
+    const left = paceOf(events, running, now);
     expect([...left.workingSince.keys()]).toEqual(["b"]);
     expect([...left.begun]).toEqual(["a", "b"]);
     expect(left.oneAfterAnotherSeconds).toBe((10 + 45) * 60);
-    const again = paceOf([...events, event(TIMELINE_KINDS.agentJoined, 30, "a")], until);
+    const again = paceOf([...events, event(TIMELINE_KINDS.agentJoined, 30, "a")], running, now);
     expect(again.workingSince.get("a")).toBe(at(30));
     expect(again.oneAfterAnotherSeconds).toBe((10 + 20 + 45) * 60);
   });
 
-  it("counts a resumed shift's stretches, not the gap between them, and ends at its last work, not an answer given later", () => {
+  it("ends at its last work, not an answer given later", () => {
     const pace = paceOf([
       event(TIMELINE_KINDS.start, 0),
       event(TIMELINE_KINDS.itemFinished, 10, "a"),
@@ -58,9 +82,7 @@ describe("a shift's pace", () => {
       event(TIMELINE_KINDS.itemStarted, 30, "b"),
       event(TIMELINE_KINDS.itemFinished, 45, "b"),
       event(TIMELINE_KINDS.decisionAnswered, 55),
-    ]);
-    // From 0 to the clock-out at 12, then from the next work at 30 to 45; the answers at 20 and 55 are the person's.
-    expect(pace.tookSeconds).toBe((12 + 15) * 60);
+    ], null, 0);
     expect(pace.endAt).toBe(at(45));
   });
 
@@ -72,13 +94,12 @@ describe("a shift's pace", () => {
       event(TIMELINE_KINDS.itemStarted, 40, "a"),
       event(TIMELINE_KINDS.decisionParked, 42, "a"),
       event(TIMELINE_KINDS.itemFinished, 45, "a"),
-    ]);
+    ], null, 0);
     expect(pace.startAt).toBe(at(40));
-    expect(pace.tookSeconds).toBe(5 * 60);
   });
 
   it("names the items started and not yet finished, with the moment each started", () => {
-    const pace = paceOf([event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 12, "b")]);
+    const pace = paceOf([event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 12, "b")], null, 0);
     expect([...pace.workingSince.entries()]).toEqual([["b", at(12)]]);
   });
 });
@@ -88,24 +109,24 @@ describe("the time of a shift nobody ended", () => {
   const events = [event(TIMELINE_KINDS.start, 0), event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 10, "b")];
 
   it("runs on to now with the item in hand, though nothing was recorded since that item started", () => {
-    const pace = paceOf(events, countedTo({ state: SHIFT_STATES.armed }, ms(50)));
+    const pace = paceOf(events, { state: SHIFT_STATES.armed, startedAt: at(0) }, ms(50));
     expect([pace.tookSeconds, pace.oneAfterAnotherSeconds, pace.peak]).toEqual([50 * 60, 50 * 60, 1]);
   });
 
   it("runs on through a usage limit, while the item in hand stops where the work did, whatever the watchman records since", () => {
-    const waits = countedTo({ state: SHIFT_STATES.armed, idleSince: at(30) }, ms(50));
-    const pace = paceOf([...events, event(TIMELINE_KINDS.agentJoined, 40, null)], waits);
+    const waits = { state: SHIFT_STATES.armed, idleSince: at(30), startedAt: at(0) };
+    const pace = paceOf([...events, event(TIMELINE_KINDS.agentJoined, 40, null)], waits, ms(50));
     expect([pace.tookSeconds, pace.oneAfterAnotherSeconds]).toEqual([50 * 60, 30 * 60]);
   });
 
   it("stops with the work once whoever worked it is gone, and with the last record once it ended", () => {
-    const gone = countedTo({ state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed, idleSince: at(30) }, ms(50));
-    expect(paceOf(events, gone).tookSeconds).toBe(30 * 60);
-    expect(paceOf(events, countedTo({ state: SHIFT_STATES.ended }, ms(50))).tookSeconds).toBe(10 * 60);
+    const gone = { state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed, idleSince: at(30), startedAt: at(0) };
+    expect(tookOf(gone, ms(50))).toBe(30 * 60);
+    expect(tookOf({ state: SHIFT_STATES.ended, startedAt: at(0), lastActiveAt: at(10) }, ms(50))).toBe(10 * 60);
   });
 
-  it("does not count on after a clock-out", () => {
-    expect(paceOf([...events, event(TIMELINE_KINDS.clockOut, 20)], countedTo({ state: SHIFT_STATES.armed }, ms(50))).tookSeconds).toBe(20 * 60);
+  it("is not said for a shift that was paused for a time no record says", () => {
+    expect(tookOf({ state: SHIFT_STATES.ended, startedAt: at(0), lastActiveAt: at(50), stoodStillSeconds: null }, ms(50))).toBeNull();
   });
 });
 
