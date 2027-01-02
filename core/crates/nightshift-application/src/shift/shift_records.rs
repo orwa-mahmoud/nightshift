@@ -271,10 +271,35 @@ pub fn record_reason(site: &Site, code: &str, detail: &str) -> io::Result<()> {
     fs::write(Path::new(&file), format!("{code}\n{}\n", detail.trim_end()))
 }
 
+/// The plugin copies that answered the latest session of `host` within the last `window` seconds
+/// and get in each other's way: `(root, version)` once each, in byte order. Empty when one copy
+/// answered, or when the copies were installed for different hosts: those share each event, as
+/// `hooks::once` says, so every record is written once.
+#[must_use]
+pub fn clashing_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)> {
+    let copies = hook_copies(site, host, window);
+    let owners: Vec<String> = copies
+        .iter()
+        .map(|(root, _)| crate::host::hosts::installing_host(Path::new(root)))
+        .collect();
+    let clash = |a: usize, b: usize| {
+        a != b
+            && (owners[a] == owners[b]
+                || [&owners[a], &owners[b]]
+                    .iter()
+                    .any(|owner| *owner == crate::host::hosts::ANY_HOST))
+    };
+    copies
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| (0..copies.len()).any(|other| clash(*at, other)))
+        .map(|(_, copy)| copy.clone())
+        .collect()
+}
+
 /// The plugin copies that answered the latest session of `host` within the last `window`
 /// seconds: `(root, version)` once each, in byte order.
-#[must_use]
-pub fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)> {
+fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)> {
     let Some(text) = site
         .path("hook-copies")
         .filter(|p| crate::project::state_dir::is_plain_file(p))
@@ -322,9 +347,9 @@ pub fn hook_copies(site: &Site, host: &str, window: i64) -> Vec<(String, String)
 
 /// Record that the plugin copy at `root` answered a hook of `host` in `session`, at most once a
 /// minute per copy, as `epoch<TAB>host<TAB>session<TAB>root<TAB>version`. Two copies answering one
-/// session leave two roots under one session id, which Start refuses and Doctor names. Appends, so
-/// two copies writing at once keep each other's line; past 500 lines the record is cut back to
-/// its last day. Nothing without a session or where the record is a link.
+/// session leave two roots under one session id; Start refuses and Doctor names those that clash.
+/// Appends, so two copies writing at once keep each other's line; past 500 lines the record is cut
+/// back to its last day. Nothing without a session or where the record is a link.
 ///
 /// # Errors
 /// The record cannot be read, appended to or cut back.

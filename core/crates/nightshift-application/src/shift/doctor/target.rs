@@ -316,7 +316,7 @@ pub(super) fn artifact_receipts(r: &mut Report, site: &Site) -> bool {
 /// A warning for each host where more than one Nightshift copy answered one session.
 pub(super) fn duplicate_copies(r: &mut Report, site: &Site) {
     for host in crate::host::hosts::names() {
-        let copies = shift_records::hook_copies(site, host, 86400);
+        let copies = shift_records::clashing_copies(site, host, 86400);
         if copies.len() > 1 {
             let named: Vec<String> = copies
                 .iter()

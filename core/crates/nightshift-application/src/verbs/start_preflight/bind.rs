@@ -101,7 +101,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         o.host.clone()
     };
     v.ok(&format!("session-host {host}"));
-    let copies = shift_records::hook_copies(site, &host, COPIES_WINDOW);
+    let copies = shift_records::clashing_copies(site, &host, COPIES_WINDOW);
     if copies.len() > 1 {
         let named: Vec<String> = copies
             .iter()

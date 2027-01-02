@@ -544,6 +544,59 @@ fn two_copies_answering_refuse_the_bind_and_take_the_start_back() {
         .exists());
 }
 
+/// Cursor loads the copy installed for Claude Code beside its own, and the two share each event.
+/// Two copies installed for Cursor do not.
+#[test]
+fn cursor_binds_with_the_claude_copy_beside_its_own_and_not_with_two_of_its_own() {
+    let own = ".cursor/plugins/cache/market/nightshift/one";
+    for (name, other, binds) in [
+        ("bind-shared", ".claude/plugins/cache/nightshift/one", true),
+        ("bind-clash", ".cursor/plugins/local/nightshift", false),
+    ] {
+        let f = Fixture::new(name);
+        f.file("state-version", "5\n");
+        f.file(
+            "shifts/night/punch-list.md",
+            "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+        );
+        f.file("shifts/night/runtime/.shift-armed", "");
+        f.file(
+            "shifts/night/runtime/.shift-session",
+            "abc\n/t.jsonl\n\n\ncursor\n",
+        );
+        let home = f.project.join("home");
+        let rows: String = [own, other]
+            .iter()
+            .map(|copy| {
+                let root = home.join(copy);
+                std::fs::create_dir_all(&root).expect("a plugin copy");
+                let root = root.canonicalize().expect("the copy's folder");
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .expect("after the epoch")
+                    .as_secs();
+                format!("{now}\tcursor\tabc\t{}\t0.76.0\n", root.display())
+            })
+            .collect();
+        f.file("runtime/hook-copies", &rows);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(["start-preflight", "--phase", "bind", "--project"])
+            .arg(&f.project)
+            .env_remove("NIGHTSHIFT_SHIFT")
+            .env("HOME", &home)
+            .env("USERPROFILE", &home);
+        crate::support::without_conversation_ids(&mut command);
+        let out = command.output().expect("ns runs");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.success(), binds, "{text}");
+        let armed = f
+            .project
+            .join(".nightshift/shifts/night/runtime/.shift-armed");
+        assert_eq!(armed.exists(), binds, "{text}");
+    }
+}
+
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
