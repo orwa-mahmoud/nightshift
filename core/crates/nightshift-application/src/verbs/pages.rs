@@ -9,7 +9,7 @@ use crate::planning::drafts;
 use crate::planning::plans;
 use crate::project::site::Site;
 use crate::project::workspace::workspace_root;
-use crate::receipt::receipts_index::{redraw_filed, write_index};
+use crate::receipt::receipts_index::{redraw_filed, restate_filed, write_index};
 use crate::record::decision_pages;
 use crate::record::history::{filed_indexes, history_table};
 use crate::record::snags;
@@ -99,7 +99,8 @@ fn tidied(list: &std::path::Path) -> bool {
     report(done.map_err(|why| format!("{}: {why}", list.display())))
 }
 
-/// Bring each filed shift's home page up to date with its list.
+/// Bring each filed shift's home page, and the states in its receipts index, up to date with its
+/// list.
 fn filed_homes(site: &Site, root: &std::path::Path) -> Result<(), String> {
     let folders = crate::filing::filed_shift::folders(root).map_err(|e| e.to_string())?;
     for dir in folders {
@@ -109,6 +110,12 @@ fn filed_homes(site: &Site, root: &std::path::Path) -> Result<(), String> {
             continue;
         };
         punch_file::home(&list).map_err(|e| format!("{}: {e}", list.display()))?;
+        if let Some(receipts) =
+            crate::filing::filed_shift::in_folder(site.table(), &dir, "receipts")
+        {
+            restate_filed(&receipts, &punch_file::shown(&list))
+                .map_err(|e| format!("{}: {e}", receipts.display()))?;
+        }
     }
     Ok(())
 }

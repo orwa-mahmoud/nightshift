@@ -434,6 +434,14 @@ fn an_item_closed_while_filing_makes_no_draft_and_says_so_in_the_filed_list() {
         .find(|line| line.contains("cc33") || line.contains("3. Paint"))
         .unwrap_or_else(|| panic!("item 3 is on the page:\n{page}"));
     assert!(moved.contains("moved to drafts"), "{page}");
+    let index = read(&f, "archive/night/receipts/README.md");
+    let row = index
+        .lines()
+        .find(|line| line.contains("02-paint-bb22.md"))
+        .unwrap_or_else(|| panic!("item 2 is in the index:\n{index}"));
+    assert!(row.contains("| not needed |"), "{index}");
+    let history = read(&f, "archive/history-index.md");
+    assert!(history.contains("open items: cc33\n"), "{history}");
 }
 
 #[test]

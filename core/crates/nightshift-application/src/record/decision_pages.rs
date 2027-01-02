@@ -23,7 +23,6 @@ use crate::record::revise::{revise, Revised, ATTEMPTS};
 use crate::record::shared_text::kept;
 use crate::rules::labels::{Labels, PRIORITIES};
 use crate::shift::shift_records;
-use crate::system::lock::PidLock;
 use crate::system::write;
 
 /// What happened to the parking lot's bullets.
@@ -277,8 +276,7 @@ pub fn shift_page(site: &Site) -> Result<(), String> {
     if is_link || !(lot.holds_file() || dir.holds_folder()) {
         return Ok(());
     }
-    let lock = site.path("lock").ok_or("no lock path")?;
-    let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    let _held = site.hold(10).ok_or("the site lock is held")?;
     drawn(&lot, |_| Ok(lot_page(site, &lot, &import(site)?)))
 }
 
@@ -340,8 +338,7 @@ fn lot_page(site: &Site, lot: &Path, imported: &Import) -> String {
 /// # Errors
 /// The page could not be read or written.
 pub fn filed_page(site: &Site, dir: &Path) -> Result<(), String> {
-    let lock = site.path("lock").ok_or("no lock path")?;
-    let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    let _held = site.hold(10).ok_or("the site lock is held")?;
     let records = sources(dir, &paths(dir, &["receipts", "inbox/decisions"]));
     let priorities = Labels::of(Some(site), PRIORITIES);
     for list in filed_shift::lists(dir) {

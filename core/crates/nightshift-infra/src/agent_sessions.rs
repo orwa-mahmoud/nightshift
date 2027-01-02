@@ -102,12 +102,15 @@ fn asked(content: &Value) -> Option<String> {
     }
 }
 
-/// The records at the beginning of the file at `path`, one a line, as far as they are read there.
+/// The records at the beginning of the file at `path`, packed or not, one a line, as far as they are
+/// read there.
 fn beginning(path: &Path) -> io::Result<impl Iterator<Item = Value>> {
-    Ok(BufReader::new(File::open(path)?.take(BEGINNING))
-        .split(b'\n')
-        .map_while(Result::ok)
-        .filter_map(|line| serde_json::from_slice(&line).ok()))
+    Ok(
+        BufReader::new(crate::agent_records::open(path)?.take(BEGINNING))
+            .split(b'\n')
+            .map_while(Result::ok)
+            .filter_map(|line| serde_json::from_slice(&line).ok()),
+    )
 }
 
 /// The records at the end of the file at `path`, the last one first.

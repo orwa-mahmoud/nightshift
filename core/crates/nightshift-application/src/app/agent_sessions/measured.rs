@@ -14,7 +14,7 @@ use crate::system::{disk_use, fs, write};
 /// The file in the person's own data folder that keeps the sizes.
 const FILE: &str = "agent-sessions.json";
 /// The version of what is kept; another one is measured anew.
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
 
 /// A file or a folder as it was: when it changed last, in nanoseconds since 1970, and its length.
 #[derive(Debug, Clone, PartialEq, Eq)]

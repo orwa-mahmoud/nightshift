@@ -6,7 +6,7 @@ use std::time::Duration;
 use nightshift_domain::ports::locks::{Held, Names};
 use nightshift_domain::ports::processes::Alive;
 
-use super::{clock, ports, process};
+use super::{clock, fs, ports, process};
 
 /// How often a busy lock is tried by what must not keep an agent waiting: about four seconds.
 pub const SHORT_WAIT: u32 = 20;
@@ -29,9 +29,18 @@ pub struct PidLock {
 }
 
 impl PidLock {
-    /// Claim the lock at `dir`, breaking one whose holder is gone; each of `tries` waits 0.2s.
+    /// Claim the lock at `dir`, breaking one whose holder is gone; each of `tries` waits 0.2s. The
+    /// folder it goes in is made when it is not there.
     #[must_use]
     pub fn acquire(dir: &Path, tries: u32) -> Option<Self> {
+        make_folder_of(dir)?;
+        Self::take(dir, tries, Names::Process)
+    }
+
+    /// The same for a lock in a folder that can be moved away meanwhile, which is never made again:
+    /// None once it is gone.
+    #[must_use]
+    pub fn acquire_where_kept(dir: &Path, tries: u32) -> Option<Self> {
         Self::take(dir, tries, Names::Process)
     }
 
@@ -39,6 +48,7 @@ impl PidLock {
     /// and that process's start together.
     #[must_use]
     pub fn acquire_for_long(dir: &Path, tries: u32) -> Option<Self> {
+        make_folder_of(dir)?;
         Self::take(dir, tries, Names::ProcessAndStart)
     }
 
@@ -46,6 +56,19 @@ impl PidLock {
         let held = ports().locks.take(dir, tries, names)?;
         Some(Self { _held: held })
     }
+}
+
+/// Make the folder the lock at `dir` goes in; `None` when it cannot be made, which is told.
+fn make_folder_of(dir: &Path) -> Option<()> {
+    let folder = dir.parent()?;
+    if let Err(e) = fs::create_dir_all(folder) {
+        eprintln!(
+            "ns: the lock folder {} was not created: {e}",
+            folder.display()
+        );
+        return None;
+    }
+    Some(())
 }
 
 /// Whether a process that still runs holds the lock at `dir`.

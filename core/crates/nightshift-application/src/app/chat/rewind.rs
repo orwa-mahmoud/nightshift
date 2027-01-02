@@ -52,9 +52,7 @@ impl Chat {
         let said_before = before.iter().filter(|v| is_person(v)).count();
         // The host's own fork is used only when the whole conversation ran on this host: a move
         // after that message too leaves its turns in a conversation the host no longer resumes.
-        let moved = events.iter().map(parsed).any(|v| {
-            v["kind"] == "switch" && matches!(v["what"].as_str(), Some("host" | "connection"))
-        });
+        let moved = events.iter().map(parsed).any(|v| moves_host(&v));
         let fork = host_session
             .filter(|_| !moved && crate::host_registry::chat_forks(&from.host))
             .zip(last_host_turn(&before));
@@ -66,6 +64,9 @@ impl Chat {
             effort: from.effort.clone(),
         };
         let new = self.open(&seat, from.purpose, from.project_id.clone(), None)?;
+        if from.purpose == Purpose::Audit {
+            self.copy_review(id, &new.id)?;
+        }
         // The new conversation shows, and is told, what came before the message.
         let carried = domain::transcript_before(&self.read_transcript(id)?, said_before);
         self.with_store(|store| {
@@ -128,6 +129,11 @@ impl Chat {
         let site = crate::project::site::Site::open(project, Some(name)).ok()?;
         Some(crate::shift::handoff::brief(&site))
     }
+}
+
+/// Whether `event` moved the conversation to another host, or to another connection of its own.
+fn moves_host(event: &Value) -> bool {
+    event["kind"] == "switch" && matches!(event["what"].as_str(), Some("host" | "connection"))
 }
 
 /// The host's own name for the last turn in `events`, which a fork is made through.

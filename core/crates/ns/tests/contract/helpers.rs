@@ -13,7 +13,14 @@ use serde_json::{json, Value};
 
 use crate::support::{native_hook, run, Fixture, HookCall};
 
-/// A shift at work in the conversation `s1`, whose process is `session` when it has one.
+/// The conversation of `f`'s shift, which no other test names: an agent another test started would
+/// answer for it.
+fn conversation(f: &Fixture) -> String {
+    let folder = f.project.file_name().expect("the project's name");
+    folder.to_string_lossy().into_owned()
+}
+
+/// A shift at work in its conversation, whose process is `session` when it has one.
 fn at_work(name: &str, session: Option<u32>) -> Fixture {
     nightshift_application::connect(nightshift_infra::adapters());
     let f = Fixture::new(name);
@@ -31,7 +38,11 @@ fn at_work(name: &str, session: Option<u32>) -> Fixture {
     std::fs::write(&transcript, "").expect("a transcript");
     f.file(
         "shifts/night/runtime/.shift-session",
-        &format!("s1\n{}\n{pid}\n{start}\nclaude\n", transcript.display()),
+        &format!(
+            "{}\n{}\n{pid}\n{start}\nclaude\n",
+            conversation(&f),
+            transcript.display()
+        ),
     );
     f
 }
@@ -61,7 +72,7 @@ fn look(f: &Fixture) {
 /// The hook `hook` of the shell call `id` that runs `command`, with what else its payload says.
 fn call(f: &Fixture, hook: &str, id: &str, command: &str, more: &Value) {
     let mut payload = json!({
-        "session_id": "s1", "tool_name": "Bash", "tool_use_id": id,
+        "session_id": conversation(f), "tool_name": "Bash", "tool_use_id": id,
         "cwd": f.project, "tool_input": { "command": command },
     });
     for (key, value) in more.as_object().expect("an object") {
@@ -207,6 +218,58 @@ fn an_agent_a_script_left_running_is_noticed_until_it_is_gone_and_a_persons_own_
     };
     assert_eq!(one.ended, Some(Ended::Unknown));
     assert!(one.to.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_program_of_a_builder_is_no_helper_and_the_agent_it_starts_is_one() {
+    use std::os::unix::process::CommandExt as _;
+    let f = at_work("helpers-builder", None);
+    let bin = f.project.join("bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let (agent, asked) = (bin.join("agy"), bin.join("codex"));
+    std::fs::write(&asked, "sleep 60;\n").expect("the stand-in of the one it asks");
+    let script = format!(
+        "if (fork) {{ sleep 60; }} else {{ exec 'perl', '{}', 'exec', 'Is it safe'; }}\n",
+        asked.display()
+    );
+    std::fs::write(&agent, script).expect("the stand-in of the Builder's CLI");
+    // As a launch does: one process waits for the agent's program to say how it ended.
+    let mut launched = Command::new("sh")
+        .args(["-c", "( exec perl \"$0\" -p Build aa11 ); exit $?"])
+        .arg(&agent)
+        .process_group(0)
+        .spawn()
+        .expect("it starts");
+    let pid = launched.id();
+    let runtime = "shifts/night/agents/builder-aa11/runtime";
+    f.file(
+        &format!("{runtime}/agent"),
+        "parent=night\nitem=aa11\nhost=antigravity\n",
+    );
+    f.file(
+        &format!("{runtime}/.shift-lease"),
+        &format!(
+            "\nantigravity\n1\nantigravity.1.1.1.1\n{pid}\n{}\n",
+            process::start_time(&pid.to_string())
+        ),
+    );
+
+    let from = Instant::now();
+    let is_there = || helpers(&f).iter().any(|helper| helper.host == "codex");
+    while !is_there() && from.elapsed() < Duration::from_secs(20) {
+        look(&f);
+    }
+    let found = helpers(&f);
+    let is_ended = process::end_group(pid, process::Signal::Kill);
+    launched.wait().expect("it is gone");
+
+    assert!(is_ended, "the stand-ins were ended");
+    let told: Vec<_> = found
+        .iter()
+        .map(|helper| (&*helper.host, helper.item.as_deref()))
+        .collect();
+    assert_eq!(told, [("codex", Some("aa11"))]);
 }
 
 #[test]

@@ -422,15 +422,17 @@ fn facts_of(site: &Site, root: &Path, dir: &Path, folders: &[PathBuf]) -> Facts 
         .and_then(goal_of)
         .filter(|g| !g.is_empty())
         .unwrap_or_else(|| title.clone());
-    let items = punch.as_deref().map_or_default(punch::items);
+    let listed = punch.as_deref().unwrap_or_default();
+    let items = punch::items(listed);
     let ticked = items
         .iter()
         .filter(|i| i.state == ItemState::Ticked)
         .count();
     let open: Vec<String> = items
         .iter()
-        .filter(|i| i.state != ItemState::Ticked)
-        .map(code_of)
+        .enumerate()
+        .filter(|(nth, i)| i.state != ItemState::Ticked && !punch::item_is_closed(listed, *nth))
+        .map(|(_, i)| code_of(i))
         .collect();
     let ended = record(table, dir, "ended");
     let shift_id = policy_id(&policy)

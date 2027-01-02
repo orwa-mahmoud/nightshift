@@ -23,7 +23,7 @@ use crate::project::workspace::workspace_root;
 use crate::rules::rules_loader::{ingest, json_text};
 use crate::shift::unfinished::{self, Unfinished};
 use crate::shift::watchman_start::{watching, Watching};
-use crate::system::lock::{PidLock, SHORT_WAIT};
+use crate::system::lock::SHORT_WAIT;
 use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::freed::Freed;
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
@@ -456,10 +456,9 @@ impl Applied {
 /// The lock cannot be held, or the leftovers cannot be found again.
 pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Applied, String> {
     let site = Site::open(workspace, None).map_err(|e| e.to_string())?;
-    let lock = site
-        .path("lock")
-        .ok_or("this workspace keeps no site lock")?;
-    let _held = PidLock::acquire(&lock, SHORT_WAIT).ok_or("another writer holds the site lock")?;
+    let _held = site
+        .hold(SHORT_WAIT)
+        .ok_or("another writer holds the site lock")?;
     let again = find(workspace, named)?;
     let mut done = Applied::default();
     let mut logs: BTreeSet<String> = BTreeSet::new();
@@ -469,7 +468,7 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
         .filter(|f| matches!(f.verdict, Verdict::Take(_)))
     {
         // The lock this pass holds is its own, never a leftover.
-        if before.path == lock {
+        if site.path("lock").as_ref() == Some(&before.path) {
             continue;
         }
         let now = again.found.iter().find(|f| f.path == before.path);

@@ -29,6 +29,19 @@ const UNATTENDED_APPROVAL: &str = "never";
 const FULL_SANDBOX: &str = "danger-full-access";
 const READ_SANDBOX: &str = "read-only";
 const REVIEWER: &str = "user";
+/// The features of Codex that reach past the message a reviewer of what agents are told is given.
+const REVIEWER_LACKS: [&str; 10] = [
+    "shell_tool",
+    "unified_exec",
+    "view_image",
+    "memories",
+    "apps",
+    "plugins",
+    "multi_agent",
+    "browser_use",
+    "computer_use",
+    "image_generation",
+];
 const TEXT_LIMIT: usize = 2_000;
 /// How many things said are asked for at once.
 const ITEMS_AT_ONCE: usize = 200;
@@ -105,10 +118,17 @@ pub fn thread(id: u64, t: &Thread) -> Value {
         Some(nightshift_domain::scheduled::Access::Reviewer) => {
             params["approvalPolicy"] = json!(UNATTENDED_APPROVAL);
             params["sandbox"] = json!(READ_SANDBOX);
-            // Codex has no setting that leaves out the person's own `AGENTS.md`.
+            // Codex has no setting that leaves out the person's own `AGENTS.md`, nor one that leaves
+            // out every MCP server of theirs.
+            let off: Map<String, Value> = REVIEWER_LACKS
+                .iter()
+                .map(|feature| ((*feature).to_owned(), json!(false)))
+                .collect();
             params["config"] = json!({
                 "project_doc_max_bytes": 0,
                 "skills": { "include_instructions": false },
+                "web_search": "disabled",
+                "features": off,
             });
         }
         None => {}
@@ -1040,6 +1060,12 @@ mod tests {
         let full = at(Some(Access::Full));
         assert_eq!(full["approvalPolicy"], "never");
         assert_eq!(full["sandbox"], "danger-full-access");
+        let reviewer = at(Some(Access::Reviewer));
+        assert_eq!(reviewer["approvalPolicy"], "never");
+        assert_eq!(reviewer["sandbox"], "read-only");
+        assert_eq!(reviewer["config"]["web_search"], "disabled");
+        assert_eq!(reviewer["config"]["features"]["shell_tool"], false);
+        assert!(reviewer["config"]["mcp_servers"].is_null());
         let asked = at(None);
         assert_eq!(asked["approvalPolicy"], "untrusted");
         assert!(asked["config"]["sandbox_workspace_write"].is_null());

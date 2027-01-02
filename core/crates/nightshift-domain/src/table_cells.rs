@@ -22,6 +22,23 @@ pub fn split(row: &str) -> Vec<&str> {
     cells
 }
 
+/// The table row `line` with `text` in its cell `at`, counted from zero, and every other cell and its
+/// line end as they were; `line` itself when it has no such cell.
+#[must_use]
+pub fn with_cell(line: &str, at: usize, text: &str) -> String {
+    let set = format!(" {} ", cell(text));
+    let row = line.trim_end_matches(['\r', '\n']);
+    let Some(inner) = row.strip_prefix('|').and_then(|r| r.strip_suffix('|')) else {
+        return line.to_owned();
+    };
+    let mut cells = split(inner);
+    let Some(old) = cells.get_mut(at) else {
+        return line.to_owned();
+    };
+    *old = &set;
+    format!("|{}|{}", cells.join("|"), &line[row.len()..])
+}
+
 #[cfg(test)]
 mod tests {
     use super::{cell, split};

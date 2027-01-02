@@ -19,6 +19,7 @@ use crate::rules::rules_check;
 use crate::shift::deadline;
 use crate::shift::deadline::Ask;
 use crate::shift::shift_log;
+use nightshift_domain::agent_line::IN_BACKGROUND;
 use nightshift_domain::punch;
 
 use super::moving::asked;
@@ -241,10 +242,7 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
         crate::system::env::set_var(crate::attestation::APP_ACT, act);
     }
     let pid = launched?;
-    if let Err(e) = shift_log::append(
-        site,
-        &format!("shift {} started in the background (pid {pid})", r.name),
-    ) {
+    if let Err(e) = shift_log::append(site, &format!("shift {} {IN_BACKGROUND}{pid})", r.name)) {
         eprintln!("start-shift: the shift log was not written: {e}");
     }
     ok(&format!("worker started for {} (pid {pid})", r.name));

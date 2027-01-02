@@ -125,10 +125,24 @@ impl Site {
     }
 
     /// The lock over every record of the project, tried `tries` times; `None` while another process
-    /// holds it.
+    /// holds it, and once the records folder is gone: one that was moved away is never made again.
     #[must_use]
     pub fn hold(&self, tries: u32) -> Option<PidLock> {
-        PidLock::acquire(&self.path("lock")?, tries)
+        let lock = self.path("lock")?;
+        let folder = lock.parent()?;
+        if folder != self.state().root() {
+            match crate::system::fs::create_dir(folder) {
+                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                    eprintln!(
+                        "ns: the lock folder {} was not created: {e}",
+                        folder.display()
+                    );
+                    return None;
+                }
+                _ => {}
+            }
+        }
+        PidLock::acquire_where_kept(&lock, tries)
     }
 
     /// Whether this layout keeps each shift in its own shift folder.

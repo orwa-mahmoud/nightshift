@@ -382,7 +382,7 @@ fn result_of(line: &Value, call: &str) -> Option<String> {
 /// this reads, or holds no result for that call: the output is then unavailable, not empty.
 #[must_use]
 pub fn output(transcript: &Path, call: &str, offset: usize, limit: usize) -> Option<Output> {
-    if call.is_empty() || !crate::project::state_dir::is_plain_file(transcript) {
+    if call.is_empty() || !crate::system::agent_records::is_kept(transcript) {
         return None;
     }
     let whole = crate::record::growing_file::first_to_last(transcript, |lines| {

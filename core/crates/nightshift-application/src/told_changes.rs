@@ -4,6 +4,7 @@
 //! looks each time.
 
 use std::collections::BTreeMap;
+use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -49,9 +50,22 @@ impl Lately {
     fn stands(&self, folder: &Path, looked: Instant, now: Instant) -> bool {
         now.duration_since(looked) < LOOK_AGAIN
             && self.all.is_none_or(|at| at < looked)
-            && !self.paths.iter().any(|(path, at)| {
-                *at >= looked && (path.starts_with(folder) || folder.starts_with(path))
-            })
+            && !self.told_of(folder).any(|at| at >= looked)
+    }
+
+    /// When each change in `folder`, to it or to a folder above it was told. Paths sort by their parts,
+    /// so those in a folder follow it.
+    fn told_of<'a>(&'a self, folder: &'a Path) -> impl Iterator<Item = Instant> + 'a {
+        let above = folder
+            .ancestors()
+            .skip(1)
+            .filter_map(|path| self.paths.get(path));
+        let within = self
+            .paths
+            .range::<Path, _>((Bound::Included(folder), Bound::Unbounded))
+            .take_while(move |(path, _)| path.starts_with(folder))
+            .map(|(_, at)| at);
+        above.chain(within).copied()
     }
 }
 

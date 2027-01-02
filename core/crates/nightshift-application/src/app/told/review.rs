@@ -12,16 +12,11 @@ use nightshift_domain::told_review::{self as review, Edit, Passage, Text};
 use serde_json::{json, Value};
 
 use super::{files, length, read, settings, text_of, Entry, Listing, Talk, Told, ToldError};
-use crate::app::chat::Chat;
 use crate::app::contract::value;
 use crate::host::hosts;
 use crate::host_registry;
 use crate::system::fs;
 use crate::system::write;
-
-/// The file the reviewer reads, and the one that keeps the texts as they were given.
-const SHEET: &str = "texts.md";
-const RECORD: &str = "review.json";
 
 /// Whose list is reviewed.
 #[derive(Debug, Clone)]
@@ -219,7 +214,7 @@ impl Told {
         let folder = self.chat.attachments_folder(&session.id);
         let texts: Vec<Text> = reviewed.iter().map(|r| r.text.clone()).collect();
         fs::create_dir_all(&folder).map_err(|e| not_kept(&folder, &e))?;
-        let sheet = folder.join(SHEET);
+        let sheet = self.chat.sheet_file(&session.id);
         write::replace_private(&sheet, &review::sheet(&texts)).map_err(|e| not_kept(&sheet, &e))?;
         self.keep_review(
             &session.id,
@@ -228,21 +223,13 @@ impl Told {
                 accepted: Vec::new(),
             },
         )?;
-        let looks_in = Chat::reviewed_folder(&session);
-        self.chat.send(
-            &session.id,
-            &review::request(
-                &sheet.display().to_string(),
-                texts.len(),
-                looks_in.map(|f| f.display().to_string()).as_deref(),
-                language,
-            ),
-        )?;
+        self.chat
+            .send(&session.id, &review::request(texts.len(), language))?;
         Ok(session.id)
     }
 
     fn keep_review(&self, id: &str, record: &Record) -> Result<(), ToldError> {
-        let path = self.chat.attachments_folder(id).join(RECORD);
+        let path = self.chat.review_file(id);
         let texts: Vec<Value> = record.texts.iter().map(Reviewed::to_json).collect();
         let kept = json!({ "texts": texts, "accepted": record.accepted });
         write::replace_private(&path, &kept.to_string()).map_err(|e| not_kept(&path, &e))
@@ -252,7 +239,7 @@ impl Told {
         if self.chat.session(id)?.purpose != Purpose::Audit {
             return Err(ToldError::NotFound);
         }
-        let path = self.chat.attachments_folder(id).join(RECORD);
+        let path = self.chat.review_file(id);
         let damaged = || ToldError::Unreadable(format!("{} is not a review", path.display()));
         let kept: Value = serde_json::from_str(&read(&path)?).map_err(|_| damaged())?;
         let list = |key: &str| kept.get(key).and_then(Value::as_array).ok_or_else(damaged);

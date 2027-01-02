@@ -214,15 +214,6 @@ impl PidLock {
         if HELD.with_borrow(|held| held.iter().any(|h| h == dir)) {
             return Some(Self::new(dir, true));
         }
-        if let Some(parent) = dir.parent() {
-            if let Err(e) = fs::create_dir_all(parent) {
-                eprintln!(
-                    "ns: the lock folder {} was not created: {e}",
-                    parent.display()
-                );
-                return None;
-            }
-        }
         let mut n = 0;
         while n < tries {
             n += 1;

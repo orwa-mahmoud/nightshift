@@ -119,7 +119,7 @@ starts, and the ones nobody told Nightshift about. Those show as helpers.
   read while they answer.
 - **A command that runs another agent,** such as `codex exec …`, is seen as it begins and as it ends.
 - **An agent a script left in the background** is found by its process, which the shift's watchman looks for
-  every half minute.
+  every half minute. The program of an agent that `ns start-agent` started is that agent, and no helper.
 - **Agents a script of the shift ran by the hundred** are over between two looks. The Coordinator puts them on
   record itself with `ns record-agents`: how many they were, their model, from when to when, and their tokens.
 - **A subagent of the conversation** shows by its name and its task, where the host keeps its own record of it.
@@ -145,7 +145,8 @@ Every agent is told so when it starts, the Coordinator about the shift's own wor
 that keeps what must stay: `keep/<role>-<item>/` in the shift's folder, outside the worktree. The result of an
 experiment or a benchmark goes there. It is archived with the shift, and Git does not share it.
 
-The Coordinator decides about two things. It is told of each once, and the folder goes once it has decided:
+The Coordinator decides about two things. It is told of each file and each program once, again only
+when there is another one, and the folder goes once it has decided:
 
 - **Changes nobody committed.** It commits and merges what still counts, or discards it. Later items build on
   the merged work, so what was left out of it is usually worth nothing any more.

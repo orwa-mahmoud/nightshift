@@ -32,7 +32,7 @@ use crate::shift::shift_log;
 use crate::shift::status;
 use crate::shift::waiting::{self, Agents};
 use crate::system::clock;
-use crate::system::lock::{PidLock, SHORT_WAIT};
+use crate::system::lock::SHORT_WAIT;
 use nightshift_domain::gate::DEFAULT_REMINDER_LIMIT;
 use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
@@ -543,9 +543,7 @@ fn end_left_behind(base: &Site, session: &str) {
     for shift in base.each_shift() {
         let stopped = shift.is_live() && shift.path("stop").is_some_and(|s| s.holds_file());
         if stopped && !pulse::holds(&shift, session) && turn::unattended(&shift) {
-            let _held = shift
-                .path("lock")
-                .and_then(|l| PidLock::acquire(&l, SHORT_WAIT));
+            let _held = shift.hold(SHORT_WAIT);
             if !crate::verbs::stop_shift::end_unattended(&shift) {
                 shift_log::note(&shift, "the stopped shift could not be clocked out");
             }
@@ -624,17 +622,13 @@ fn decide(hook: &Hook) -> Answer {
     if hook.adapter.stop_released(&hook.input.stop_status) {
         return Answer::Release;
     }
-    let lock_path = gate.path("lock");
     let stop_present = || gate.path("stop").is_some_and(|s| s.holds_file());
     // STOP is an owner capability: the shift's own conversation always clocks out on it.
     if stop_present() {
         if !own {
             return Answer::Release;
         }
-        let _held = lock_path
-            .as_ref()
-            .filter(|_| gate.site.state().root().holds_folder())
-            .and_then(|l| PidLock::acquire(l, SHORT_WAIT));
+        let _held = gate.site.hold(SHORT_WAIT);
         return gate.honor_stop();
     }
     // Another host's own copy owns a conversation this copy only overhears.
@@ -644,29 +638,16 @@ fn decide(hook: &Hook) -> Answer {
     if let Some(answer) = not_owned(&gate, &caller) {
         return answer;
     }
-    owned(
-        &gate,
-        lock_path.as_deref(),
-        unreadable,
-        punch_file.as_deref(),
-    )
+    owned(&gate, unreadable, punch_file.as_deref())
 }
 
 /// The gate for the conversation that owns the shift, under the site lock: catch the usage marks
 /// up, then the release order, the limit and stall checks, and the reminder.
-fn owned(
-    gate: &Gate<'_>,
-    lock_path: Option<&Path>,
-    unreadable: bool,
-    punch_file: Option<&Path>,
-) -> Answer {
+fn owned(gate: &Gate<'_>, unreadable: bool, punch_file: Option<&Path>) -> Answer {
     let hook = gate.hook;
     let stop_present = || gate.path("stop").is_some_and(|s| s.holds_file());
     // One writer per site from here: an unlockable site is decided unlocked.
-    let _held = lock_path
-        .as_ref()
-        .filter(|_| gate.site.state().root().holds_folder())
-        .and_then(|l| PidLock::acquire(l, SHORT_WAIT));
+    let _held = gate.site.hold(SHORT_WAIT);
     if !unreadable {
         catch_up_usage(gate);
         worktree_cleanup::start(&gate.site, false);

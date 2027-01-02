@@ -198,6 +198,37 @@ fn the_end_of_the_shift_waits_once_for_the_decision() {
     assert!(wt.join("half.txt").is_file());
 }
 
+/// The files decide whether the question is new: fewer of them ask nothing, and one more is asked
+/// about also when the sentence only counts it.
+#[test]
+fn only_a_file_the_coordinator_was_not_told_of_is_asked_about() {
+    const ASKED: &str = "stays for you to decide";
+    let f = shift("whole-anew", ONE);
+    let wt = built(&f);
+    merged(&f);
+    tick(&f, "night", "aa11");
+    let change = |name: &str| {
+        crate::support::write_record(wt.join(name), "half\n").expect("an edit");
+    };
+    for n in 1..=7 {
+        change(&format!("f{n}.txt"));
+    }
+    kept(&f, &wt);
+    let told = hook(&f, "pulse");
+    assert!(told.contains(ASKED), "{told}");
+
+    fs::remove_file(wt.join("f7.txt")).expect("taken back");
+    kept(&f, &wt);
+    let fewer = hook(&f, "pulse");
+    assert!(!fewer.contains(ASKED), "{fewer}");
+
+    fs::remove_file(wt.join("f6.txt")).expect("taken back");
+    change("f8.txt");
+    kept(&f, &wt);
+    let other = hook(&f, "pulse");
+    assert!(other.contains(ASKED), "{other}");
+}
+
 #[test]
 fn with_the_setting_off_nobody_is_told_and_nothing_goes() {
     let f = shift("whole-off", ONE);

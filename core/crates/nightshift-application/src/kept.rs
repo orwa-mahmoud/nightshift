@@ -49,9 +49,11 @@ impl<T> Read<T> {
         let (Some(then), Some(now)) = (self.stamp, now) else {
             return false;
         };
-        then.hash == now.hash
-            && (self.lasts && then.is_settled
-                || clock::since(self.at) < JUST_READ && told_changes::stands(dir, self.at))
+        then.hash == now.hash && (self.lasts && then.is_settled || self.is_just_read(dir))
+    }
+
+    fn is_just_read(&self, dir: &Path) -> bool {
+        clock::since(self.at) < JUST_READ && told_changes::stands(dir, self.at)
     }
 }
 
@@ -88,8 +90,18 @@ impl<K: Ord, T: Clone> Kept<K, T> {
             return Ok(just.answer.as_ref().clone());
         }
         let at = clock::instant();
-        let stamp = stamp_of(dir);
-        if let Some(was) = place.as_mut().filter(|was| was.answers(dir, stamp)) {
+        // What does not last is read again whatever its folder says, and that of a shift at work is
+        // long to look through.
+        let passes = place.as_ref().is_some_and(|was| !was.lasts);
+        let stamp = if passes { None } else { stamp_of(dir) };
+        let answers = |was: &&mut Read<T>| {
+            if passes {
+                was.is_just_read(dir)
+            } else {
+                was.answers(dir, stamp)
+            }
+        };
+        if let Some(was) = place.as_mut().filter(answers) {
             if was.lasts {
                 was.at = at;
             }
@@ -122,6 +134,55 @@ impl<K: Ord, T: Clone> Kept<K, T> {
         } else {
             read()
         }
+    }
+
+    /// What `key` names, for an answer made from whole folders, which cost more to look through than to
+    /// read: as it was last read for as long as `stands` says, else as `read` reads it. `stands` names
+    /// none for an answer that is not to answer again. Kept only by a program that hears of the changes.
+    pub(crate) fn while_untold<E>(
+        &self,
+        key: K,
+        stands: impl FnOnce(&T) -> Option<Holding<'_>>,
+        read: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        if !told_changes::listens() {
+            return read();
+        }
+        let asked = clock::instant();
+        let place = Arc::clone(held(&self.0).entry(key).or_default());
+        let mut place = held(&place);
+        let answers = |was: &&Read<T>| {
+            was.at > asked || stands(&was.answer).is_some_and(|holding| holding.holds(was.at))
+        };
+        if let Some(was) = place.as_ref().filter(answers) {
+            return Ok(was.answer.as_ref().clone());
+        }
+        *place = None;
+        let at = clock::instant();
+        let answer = read()?;
+        *place = Some(Read {
+            stamp: None,
+            lasts: false,
+            at,
+            answer: Arc::new(answer.clone()),
+        });
+        Ok(answer)
+    }
+}
+
+/// How long an answer made from whole folders holds.
+pub(crate) struct Holding<'a> {
+    /// The folders it was made from: a change told in one of them ends it.
+    pub folders: &'a [PathBuf],
+    /// The longest it holds with no change told, when the moment says some of it too.
+    pub at_most: Option<Duration>,
+}
+
+impl Holding<'_> {
+    /// Whether an answer read at `at` holds still.
+    fn holds(&self, at: Instant) -> bool {
+        self.at_most.is_none_or(|most| clock::since(at) < most)
+            && self.folders.iter().all(|dir| told_changes::stands(dir, at))
     }
 }
 

@@ -3,16 +3,19 @@
 
 use crate::system::fs;
 use nightshift_domain::words::pattern;
+use std::convert::Infallible;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use nightshift_domain::calendar::{civil_from_days, days_from_civil};
 use regex::Regex;
 use serde_json::Value;
 
-use crate::project::state_dir::is_plain_file;
+use crate::kept::{look_again, Kept};
 use crate::record::growing_file;
+use crate::system::agent_records::{self, OpenRecord};
+use crate::told_changes;
 
 static USER: LazyLock<Regex> =
     LazyLock::new(|| pattern(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"user""#));
@@ -48,7 +51,7 @@ const CLAUDE_TAIL_LINES: usize = 400;
 const CODEX_TAIL_BYTES: u64 = 1_048_576;
 
 fn tail_lines(path: &Path, lines: usize) -> Option<Vec<String>> {
-    if !is_plain_file(path) {
+    if !agent_records::is_kept(path) {
         return None;
     }
     let mut tail: Vec<String> =
@@ -57,12 +60,23 @@ fn tail_lines(path: &Path, lines: usize) -> Option<Vec<String>> {
     Some(tail)
 }
 
-fn tail_bytes(path: &Path, bytes: u64) -> Option<String> {
-    if !is_plain_file(path) {
+/// The record at `path`, open, with how much it holds; `None` when it is no plain file.
+fn opened(path: &Path) -> Option<(Box<dyn OpenRecord>, u64)> {
+    if !agent_records::is_kept(path) {
         return None;
     }
-    let mut file = fs::File::open(path).ok()?;
-    let size = file.metadata().ok()?.len();
+    let mut file = agent_records::open(path).ok()?;
+    let size = file.seek(SeekFrom::End(0)).ok()?;
+    Some((file, size))
+}
+
+fn tail_bytes(path: &Path, bytes: u64) -> Option<String> {
+    let (file, size) = opened(path)?;
+    last_bytes(file, size, bytes)
+}
+
+/// The last `bytes` of `file`, which holds `size`.
+fn last_bytes(mut file: Box<dyn OpenRecord>, size: u64, bytes: u64) -> Option<String> {
     file.seek(SeekFrom::Start(size.saturating_sub(bytes)))
         .ok()?;
     let mut buf = Vec::new();
@@ -301,10 +315,28 @@ pub fn claude_live_subagents(transcript: &Path, since: std::time::SystemTime) ->
         .count()
 }
 
+/// Whether each subagent had finished when its transcript was last read, by that transcript.
+static FINISHED: Kept<PathBuf, bool> = Kept::new();
+
 /// A subagent's transcript ends in its final reply: its last assistant turn stopped at the end of
 /// the turn, and nothing was handed to it after.
 #[must_use]
 pub fn claude_subagent_finished(agent: &Path) -> bool {
+    if !told_changes::listens() {
+        return ends_in_a_reply(agent);
+    }
+    // Nobody tells of a change to an agent's own files.
+    look_again(agent);
+    let Ok(finished) = FINISHED.or_read(
+        agent.to_path_buf(),
+        agent,
+        |_| true,
+        || Ok::<_, Infallible>(ends_in_a_reply(agent)),
+    );
+    finished
+}
+
+fn ends_in_a_reply(agent: &Path) -> bool {
     let Some(lines) = tail_lines(agent, CLAUDE_TAIL_LINES) else {
         return false;
     };
@@ -338,9 +370,9 @@ pub fn tail_of_lines(record: &Path, bytes: u64) -> Option<String> {
 /// that several append to. A file shorter than that was started anew, and counts from its start.
 #[must_use]
 pub fn tail_of_lines_from(record: &Path, from: u64, bytes: u64) -> Option<String> {
-    let size = fs::metadata(record).ok()?.len();
+    let (file, size) = opened(record)?;
     let written = if from > size { size } else { size - from };
-    let text = tail_bytes(record, bytes.min(written))?;
+    let text = last_bytes(file, size, bytes.min(written))?;
     let cut = written > bytes;
     Some(match text.split_once('\n') {
         Some((_, whole)) if cut => whole.to_owned(),

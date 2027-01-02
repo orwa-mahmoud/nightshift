@@ -1,5 +1,5 @@
 .page {
-  block-size: calc(100vh - 140px);
+  block-size: calc(100vh - 140px - var(--top-dock-room));
 }
 
 /* The scene, its lists and its controls: what fills the screen when asked to. */

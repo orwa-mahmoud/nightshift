@@ -13,6 +13,10 @@ pub const COORDINATOR: &str = "the Coordinator";
 pub const STARTED: &str = "started";
 pub const RESUMED: &str = "resumed";
 
+/// What the line that says a shift's Coordinator was started without a conversation holds, up to
+/// the id of the process.
+pub const IN_BACKGROUND: &str = "started in the background (pid ";
+
 /// A line as it is written now: the role, its number, the item, and what happened.
 static LINE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(

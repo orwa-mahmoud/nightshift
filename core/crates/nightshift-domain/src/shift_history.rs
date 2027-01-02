@@ -1,9 +1,11 @@
 //! When a shift was worked and when it was paused, read from its usage records: the first mark is
 //! its start, a pause with one of the reasons below is the shift leaving its work, and the first
 //! tool call after it is the shift going on. A usage limit inside a session is no pause of the
-//! shift.
+//! shift. Where no record names the moment the work went on, the sessions open through the pause
+//! say how long it lasted.
 
 use crate::pauses::{Reading, Records};
+use crate::session_spend::{self, Spend};
 
 /// Why a shift left its work with items still to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +87,67 @@ pub struct Pause {
     pub why: PauseWhy,
     /// What the owner said as they stopped it.
     pub said: Option<String>,
+    /// Whether the records say how long it lasted. One they do not ends at the first work recorded
+    /// after it, which is later than the moment the work went on.
+    pub measured: bool,
+}
+
+/// One session of a shift: when it ran, and how many of those seconds it says nothing worked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stretch {
+    pub from: i64,
+    pub to: i64,
+    pub paused: i64,
+}
+
+impl Stretch {
+    /// The stretch of each session among the recorded `lines`.
+    #[must_use]
+    pub fn of_lines(lines: &[&str]) -> Vec<Self> {
+        let sessions = lines.iter().filter_map(|line| session_spend::parse(line));
+        sessions.filter_map(|session| Self::of(&session)).collect()
+    }
+
+    /// The stretch of a session; `None` for one that leaves out when it ran or how long it was
+    /// paused.
+    #[must_use]
+    pub fn of(session: &Spend) -> Option<Self> {
+        let whole = |count: Option<u64>| count.and_then(|n| i64::try_from(n).ok());
+        Some(Self {
+            from: whole(session.started_at)?,
+            to: whole(session.ended_at)?,
+            paused: whole(session.paused_seconds)?,
+        })
+    }
+}
+
+/// When the work went on after the pause at `from`, and whether the records say so. A pause no
+/// resume ends lasted as long as the sessions open through it say they were paused, each for no
+/// more than the time it shares with the pause and once only; `sessions` keeps what is left of
+/// theirs.
+fn went_on(records: &Records, sessions: &mut [Stretch], from: i64) -> (Option<i64>, bool) {
+    let to = records.resumed_at(from);
+    let Some(seen) = to.filter(|_| !records.names_resume(from)) else {
+        return (to, true);
+    };
+    let until = records.next_pause(from).map_or(seen, |next| next.min(seen));
+    let mut stood = 0;
+    let mut told = false;
+    for session in sessions.iter_mut() {
+        let shared = session.to.min(until) - session.from.max(from);
+        if shared <= 0 {
+            continue;
+        }
+        let paused = session.paused.min(shared);
+        session.paused -= paused;
+        stood += paused;
+        told = true;
+    }
+    if told {
+        (Some(from + stood.min(until - from)), true)
+    } else {
+        (to, false)
+    }
 }
 
 /// A shift's start, its pauses in order, and its end.
@@ -134,8 +197,22 @@ impl History {
         marks: &str,
         resumes: &str,
         pauses: &str,
-        (started, finished): (Option<i64>, Option<i64>),
+        ends: (Option<i64>, Option<i64>),
     ) -> Self {
+        Self::read_beside(marks, resumes, pauses, ends, &[])
+    }
+
+    /// [`Self::read`], beside the shift's own `sessions`, which measure a pause that no record of a
+    /// resume ends.
+    #[must_use]
+    pub fn read_beside(
+        marks: &str,
+        resumes: &str,
+        pauses: &str,
+        (started, finished): (Option<i64>, Option<i64>),
+        sessions: &[Stretch],
+    ) -> Self {
+        let mut sessions = sessions.to_vec();
         let records = Records::read(
             marks,
             resumes,
@@ -150,18 +227,21 @@ impl History {
         all.sort_by_key(|(at, _, _)| *at);
         let mut out: Vec<Pause> = Vec::new();
         for (from, why, said) in all {
+            let (to, measured) = went_on(&records, &mut sessions, from);
             // A second stop of a shift nobody resumed is the same pause.
             if out.last().is_some_and(|p| p.to.is_none_or(|to| to >= from)) {
                 if let Some(last) = out.last_mut() {
-                    last.to = records.resumed_at(from);
+                    last.to = to;
+                    last.measured = measured;
                 }
                 continue;
             }
             out.push(Pause {
                 from,
-                to: records.resumed_at(from),
+                to,
                 why,
                 said,
+                measured,
             });
         }
         Self {
@@ -175,6 +255,13 @@ impl History {
     #[must_use]
     pub fn open(&self) -> Option<&Pause> {
         self.pauses.last().filter(|p| p.to.is_none())
+    }
+
+    /// Whether the records say how long every pause lasted: only then is the paused time of
+    /// [`Self::seconds`] the shift's own, and not more than it.
+    #[must_use]
+    pub fn is_measured(&self) -> bool {
+        self.pauses.iter().all(|p| p.measured)
     }
 
     /// Seconds from the start to the end, to the open pause, or to `now` while it works, and how
@@ -200,7 +287,7 @@ impl History {
 
 #[cfg(test)]
 mod tests {
-    use super::{last_recorded_work, History, PauseWhy};
+    use super::{last_recorded_work, History, PauseWhy, Stretch};
 
     const MARKS: &str = "100\tarm\t\t\t\n200\t1. One\t\ttick\t\n300\t2. Two\t\tpause\t\n900\t\t\tresume\t\n1500\t2. Two\t\tpause\t\n9000\t\t\tresume\t\n";
 
@@ -231,6 +318,24 @@ mod tests {
         );
         assert_eq!(h.open().map(|p| p.from), Some(9500));
         assert_eq!(h.seconds(1_000_000), Some((9400, 610)));
+    }
+
+    #[test]
+    fn a_pause_no_resume_ends_lasts_as_long_as_its_sessions_were_paused() {
+        // Stopped at 300 and gone on at 700; the only record after it is the tick at 5000 that
+        // closed the work, and the session that did that work says it was paused for 400 seconds.
+        let marks = "100\tarm\t\t\t\n200\t1. One\t\ttick\t\n310\t2. Two\t\tpause\t\n5000\t2. Two\t\ttick\t\n";
+        let pauses = "300\towner stop-work\n";
+        let ends = (None, Some(5000));
+        let session = |from, to, paused| Stretch { from, to, paused };
+        let sessions = [session(200, 310, 10), session(310, 5000, 390)];
+        let told = History::read_beside(marks, "", pauses, ends, &sessions);
+        assert_eq!(told.pauses[0].to, Some(700));
+        assert!(told.is_measured());
+        assert_eq!(told.seconds(9000), Some((4900, 400)));
+        let untold = History::read(marks, "", pauses, ends);
+        assert_eq!(untold.pauses[0].to, Some(5000));
+        assert!(!untold.is_measured());
     }
 
     #[test]

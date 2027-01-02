@@ -173,7 +173,7 @@ fn search(site: &Site, asked: &Asked) -> Option<usize> {
     let transcripts: BTreeSet<PathBuf> = sessions(site)
         .iter()
         .filter_map(|session| crate::host::observed::transcript_of(session))
-        .filter(|t| crate::project::state_dir::is_plain_file(t))
+        .filter(|t| crate::system::agent_records::is_kept(t))
         .collect();
     for transcript in transcripts {
         kept_here = true;

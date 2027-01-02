@@ -20,7 +20,7 @@ use crate::record::decisions_table::{cell, link, Rows};
 use crate::record::shared_text::kept;
 use crate::record::{named_files, record_files, trail};
 use crate::system::clock::{local_now, today, Precision};
-use crate::system::lock::{PidLock, LONG_WAIT};
+use crate::system::lock::LONG_WAIT;
 use crate::system::write;
 
 /// The logs a project keeps: a shift's and its own.
@@ -369,8 +369,7 @@ pub fn give_file(site: &Site, log: &Path, (name, id): (&str, &str)) -> Result<Pa
 /// This layout keeps no log, the lock is busy, or the snag could not be written.
 pub fn add(site: &Site, in_hand: Option<&Site>, snag: Snag) -> Result<PathBuf, String> {
     let log = log_of(site, in_hand).ok_or("this workspace keeps no snag log")?;
-    let lock = site.path("lock").ok_or("no lock path")?;
-    let _held = PidLock::acquire(&lock, LONG_WAIT).ok_or("the site lock is held")?;
+    let _held = site.hold(LONG_WAIT).ok_or("the site lock is held")?;
     let site = in_hand.unwrap_or(site);
     let file = store(site, &log, snag)?;
     if let Err(why) = draw_held(site, &log) {
@@ -487,7 +486,6 @@ pub fn draw(site: &Site) -> Result<(), String> {
     if logs.is_empty() {
         return Ok(());
     }
-    let lock = site.path("lock").ok_or("no lock path")?;
-    let _held = PidLock::acquire(&lock, LONG_WAIT).ok_or("the site lock is held")?;
+    let _held = site.hold(LONG_WAIT).ok_or("the site lock is held")?;
     logs.iter().try_for_each(|log| draw_held(site, log))
 }

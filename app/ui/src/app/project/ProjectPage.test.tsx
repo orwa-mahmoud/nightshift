@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { PROJECT_PATHS } from "@contracts/projects";
 import { leftToRight } from "@core/direction";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
+import { useProjects } from "@shared/projects/use-projects";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -56,6 +57,35 @@ describe("an address that names a project by another of its folders", () => {
     renderWithProviders(<RouterProvider router={router} />);
     await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1/plans/tidy", search: "?item=3" }); });
     expect(await screen.findByText("The plan")).toBeInTheDocument();
+  });
+});
+
+describe("a project whose folder goes while one of its pages is open", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says so in the page's place, and the page is back with the folder", async () => {
+    let state = "ready";
+    stubFetch(() => Response.json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/work/harbor", state }] }));
+    const ReadAgain = () => {
+      const projects = useProjects();
+      return <button type="button" onClick={() => void projects.refetch()}>Read again</button>;
+    };
+    const pages = [{ path: "/projects/:projectId/shifts/:shiftId", element: <p>The shift</p> }];
+    const router = createMemoryRouter([{ element: <><ReadAgain /><ProjectAddress /></>, children: pages }], { initialEntries: ["/projects/p1/shifts/night?section=log"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    expect(await screen.findByText("The shift")).toBeInTheDocument();
+
+    state = "missing";
+    fireEvent.click(screen.getByRole("button", { name: "Read again" }));
+    const gone = await screen.findByTestId("project-gone");
+    expect(gone).toHaveTextContent("/work/harbor");
+    expect(within(gone).getByRole("link")).toHaveAttribute("href", PROJECTS_LIST_PATH);
+    expect(screen.queryByText("The shift")).toBeNull();
+
+    state = "ready";
+    fireEvent.click(screen.getByRole("button", { name: "Read again" }));
+    expect(await screen.findByText("The shift")).toBeInTheDocument();
+    expect(router.state.location).toMatchObject({ pathname: "/projects/p1/shifts/night", search: "?section=log" });
   });
 });
 

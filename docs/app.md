@@ -79,6 +79,10 @@ shows what would happen before anything changes. A project whose folder is not t
 its page, with the buttons that put it right. The command is
 [`ns records-folder`](setup.md#keep-the-records-in-another-folder).
 
+When a project's own folder is moved, deleted or on a drive that is disconnected, each open page of the project
+says within a few seconds that the folder is not there, and its conversations say so too. Put the folder back
+and the page you were on returns by itself.
+
 **Remove project…**, in the same menu of the project's card on **Projects**, takes a project off the list and
 leaves every file where it is, or deletes its Nightshift files too. Before anything is deleted the app names
 the folder, counts what is in it, points out the worktrees whose work is saved nowhere else, and asks you to
@@ -105,8 +109,10 @@ with its text, to change or delete where it is yours. A paused or finished shift
 conversation from its worker record, its session lines, or the conversation Start kept. A shift nobody
 has worked says so.
 **Look for overlap** there has an agent you choose read those texts, or those of every agent in the
-project, and say what is said twice, contradicts or is out of date. It only reads. Each edit it proposes is
-made when you accept it, and not at all once those lines have changed.
+project, and say what is said twice, contradicts or, as the texts themselves show, is out of date. The texts go
+to it in its message. It works in an empty folder of the app's own, without your project, and with its
+program's tools and web search switched off as far as that program allows. Each edit it proposes is made when
+you accept it, and not at all once those lines have changed.
 
 **What Codex may do without asking** is Codex's own setting, in a conversation and in a council alike. With full
 access it runs its commands without a request. Below that it asks about each command, and the request names each
@@ -285,6 +291,8 @@ A session is read only while you have it open, and nothing of it is copied into 
   before, and it works only once you send a message. It works for Claude Code, Codex and Antigravity. Cursor
   takes up no session of its own command line or editor, only one that a program held through its agent
   protocol.
+- An old Codex session, whose file Codex has compressed, reads like any other. When a session's file is damaged,
+  the page says that it cannot be read.
 - A Cursor session shows neither the times of its steps nor what its tools answered, since Cursor keeps neither.
   One that was held through its agent protocol cannot be read, and the page says so.
 

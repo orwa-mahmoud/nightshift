@@ -11,11 +11,12 @@ import { OpenFindings, WaitingDecisions } from "@shared/projects/WaitingLines";
 import { CardTitle } from "@shared/table/CardTitle";
 import { useFormat } from "@shared/format";
 import { useNow } from "@shared/hooks/use-now";
-import { MINUTE_MS, SECOND_MS } from "@core/time";
+import { MINUTE_MS } from "@core/time";
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { tokensOf } from "./receipt-tokens";
+import { tookOf } from "./shift-insights";
 import { isDoneUnrecorded, standingKey, STANDING_COLOURS, standingOf } from "@shared/shifts/standing";
 
 type Words = TFunction<typeof NAMESPACES.shifts>;
@@ -82,11 +83,13 @@ const ShiftTimes = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
   const runs = standingOf(shift) === SHIFT_STATES.armed;
   const now = useNow(runs && startedAt !== undefined, MINUTE_MS);
   const lastActive = lastActiveOf(shift);
-  const until = runs || lastActive === undefined ? now : Date.parse(lastActive);
+  const took = tookOf(shift, now);
   const facts: { readonly name: string; readonly value: string }[] = [];
   if (startedAt !== undefined) facts.push({ name: tCommon("columns.created"), value: format.shortDateTime(startedAt) });
   if (lastActive !== undefined) facts.push({ name: tCommon("columns.updated"), value: format.shortDateTime(lastActive) });
-  if (startedAt !== undefined && (runs || lastActive !== undefined)) facts.push({ name: t("duration"), value: format.duration(Math.max(0, until - Date.parse(startedAt)) / SECOND_MS - (shift.stoodStillSeconds ?? 0)) });
+  // Paused for a time no record says, it has no duration to show.
+  const unsaid = shift.stoodStillSeconds === null;
+  if (took !== null || unsaid) facts.push({ name: t("duration"), value: unsaid ? t("hero.noTime") : format.duration(took) });
   if (!isDoneUnrecorded(shift)) {
     // A shift that worked and counted no tokens kept no usage record; it did not work for free.
     const unrecorded = spentBy(shift) === 0 && worked > 0;

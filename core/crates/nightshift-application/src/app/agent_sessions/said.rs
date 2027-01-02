@@ -1,12 +1,13 @@
 //! What was said in one session: read from its end, back part by part and on as it grows, never the
 //! whole of it at once. Nothing of it is kept.
 
-use std::io;
+use std::io::{self, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::chat::Event;
+use nightshift_domain::codex_rollout::is_packed;
 use nightshift_domain::ports::agent_sessions::{AgentSessions, Session, Words};
 use serde_json::{json, Value};
 
@@ -17,7 +18,8 @@ use crate::app::control_room::{AtWork, ControlRoom};
 use crate::app::projects;
 use crate::host::{accounts, host_adapter};
 use crate::record::growing_file::{self, Placed};
-use crate::system::fs::{self, OnDisk as _};
+use crate::system::agent_records;
+use crate::system::fs::OnDisk as _;
 
 /// A part has no more than this many things said, and is read from no more than this much of the
 /// record, unless nothing was found in it.
@@ -124,7 +126,13 @@ fn gathered(
 
 /// The part of the record at `file` between `floor` and `end`, of which the last is read first.
 fn read(agent: &dyn AgentSessions, file: &Path, which: Which) -> io::Result<Part> {
-    let size = fs::metadata(file)?.len();
+    // An agent unpacks a record before it adds to it.
+    let grows = !is_packed(&agent_records::kept(file));
+    if !grows && matches!(which, Which::After(_)) {
+        return Ok(Part::default());
+    }
+    let mut record = agent_records::open(file)?;
+    let size = record.seek(SeekFrom::End(0))?;
     let (floor, end) = match which {
         Which::Last => (0, size),
         Which::Before(at) => (0, place(at)?.min(size)),
@@ -133,14 +141,16 @@ fn read(agent: &dyn AgentSessions, file: &Path, which: Which) -> io::Result<Part
     };
     let goes_on = matches!(which, Which::After(at) if place(at)? == floor);
     let read = if floor < end {
-        growing_file::back_from(file, Some(end), |lines| gathered(agent, lines, floor, end))?
+        growing_file::back_from(record, Some(end), |lines| {
+            gathered(agent, lines, floor, end)
+        })?
     } else {
         Gathered::none(end)
     };
     Ok(Part {
         events: read.lines.into_iter().rev().flatten().collect(),
         before: (read.first > 0).then(|| read.first.to_string()),
-        end: Some(read.last.to_string()),
+        end: grows.then(|| read.last.to_string()),
         afresh: !goes_on || read.first > floor,
     })
 }
@@ -370,4 +380,52 @@ pub fn open(agent: &str, id: &str, chat: &Chat, room: &ControlRoom) -> Result<Su
         said: last.events,
     })
     .map_err(OpenError::Chat)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use ruzstd::encoding::{compress_to_vec, CompressionLevel};
+    use serde_json::json;
+
+    use super::{agent_of, read, Part, Which};
+
+    const TIME: &str = "2026-12-20T09:00:00Z";
+
+    /// The time of each thing said, in the order of the part.
+    fn times(part: &Part) -> Vec<&str> {
+        part.events.iter().map(|(at, _)| at.as_str()).collect()
+    }
+
+    #[test]
+    fn a_packed_codex_session_is_read_back_from_its_end_to_its_beginning() {
+        let codex = agent_of("codex").expect("Codex has an adapter");
+        let said: Vec<String> = (0..300).map(|n| format!("{TIME}{n}")).collect();
+        let lines: Vec<String> = said
+            .iter()
+            .map(|at| {
+                let line = json!({ "timestamp": at, "type": "response_item", "payload": {
+                    "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "Swept" }],
+                } });
+                format!("{line}\n")
+            })
+            .collect();
+        let folder = std::env::temp_dir().join(format!("ns-packed-said-{}", std::process::id()));
+        fs::create_dir_all(&folder).expect("a folder");
+        let file = folder.join("rollout-2026-12-20T09-00-00-1111.jsonl.zst");
+        let packed = compress_to_vec(lines.concat().as_bytes(), CompressionLevel::Fastest);
+        fs::write(&file, &packed).expect("the record is written");
+
+        let last = read(codex, &file, Which::Last).expect("it reads");
+        assert_eq!(last.end, None, "nothing is added to a packed record");
+        let before = last.before.as_deref().expect("there is more before");
+        let first = read(codex, &file, Which::Before(before)).expect("it reads");
+        assert_eq!(first.before, None);
+        assert_eq!([times(&first), times(&last)].concat(), said);
+
+        fs::write(&file, &packed[..packed.len() / 2]).expect("the record is cut");
+        assert!(read(codex, &file, Which::Last).is_err());
+        fs::remove_dir_all(&folder).expect("the folder goes");
+    }
 }

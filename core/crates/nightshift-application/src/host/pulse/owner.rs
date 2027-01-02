@@ -5,9 +5,9 @@ use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
 
 use super::{
-    armed, epoch_now, exists, fs, inbox, is_plain_file, parking_entries, plain, Path, PidLock,
-    Site, ASK_OWNER_WAITING, MESSAGE_AGENT, MESSAGE_EARLIER_AGENT, MESSAGE_OWNER,
-    REVIEW_DISPOSITIONS, SHORT_WAIT,
+    armed, epoch_now, exists, fs, inbox, is_plain_file, parking_entries, plain, Path, Site,
+    ASK_OWNER_WAITING, MESSAGE_AGENT, MESSAGE_EARLIER_AGENT, MESSAGE_OWNER, REVIEW_DISPOSITIONS,
+    SHORT_WAIT,
 };
 
 /// The owner's messages this session has not been shown, from the messages file's unseen bytes:
@@ -109,10 +109,7 @@ pub(super) fn ask_owner_notice(site: &Site) -> String {
     let (Some(seen), Some(lot)) = (site.path("ask-owner-seen"), parking_entries(site)) else {
         return String::new();
     };
-    let Some(lock_path) = site.path("lock") else {
-        return String::new();
-    };
-    let Some(_held) = PidLock::acquire(&lock_path, SHORT_WAIT) else {
+    let Some(_held) = site.hold(SHORT_WAIT) else {
         return String::new();
     };
     ask_owner_tick(&seen, &lot, crate::rules::ask_owner::wait(site))

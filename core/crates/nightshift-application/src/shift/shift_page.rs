@@ -299,7 +299,7 @@ fn worked_line(history: &History) -> String {
     let Some((elapsed, paused)) = history.seconds(crate::system::clock::epoch_now()) else {
         return String::new();
     };
-    if history.pauses.is_empty() {
+    if history.pauses.is_empty() || !history.is_measured() {
         return String::new();
     }
     let words = |s: i64| duration(&s.to_string());
@@ -335,18 +335,16 @@ fn pauses_section(history: &History) -> String {
 
 fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Path) -> String {
     let mut out = String::new();
-    let items = nightshift_domain::punch::items(punch_text);
-    let records = nightshift_domain::shift_records::items(Some(punch_text));
+    let items = nightshift_domain::shift_records::standings(punch_text, "ticked");
     let done = items
         .iter()
-        .filter(|i| i.state.as_str() == "ticked")
+        .filter(|(i, _)| i.state.as_str() == "ticked")
         .count();
     put!(out, "- Items: {done} done, {} total\n", items.len());
     let private = private_evidence(site, receipts);
     let rows: Vec<String> = items
         .iter()
-        .enumerate()
-        .map(|(at, it)| {
+        .map(|(it, state)| {
             let id = (!it.id.is_empty()).then_some(it.id.as_str());
             let base = crate::receipt::receipts::base(site, &it.label, id);
             let cellv = match rel {
@@ -355,9 +353,6 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
                 }
                 _ => String::new(),
             };
-            let state = records
-                .get(at)
-                .map_or(it.state.as_str(), |record| record.home_state("ticked"));
             format!(
                 "| {} | {} | {} |",
                 escape(&it.label),

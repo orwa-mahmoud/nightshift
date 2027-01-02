@@ -13,8 +13,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use cursor::{
-    cursor_launch, cursor_model_missing, cursor_model_safe, cursor_resume_command, cursor_store,
-    cursor_worker_id, cursor_worker_ran, cursor_worker_write, CursorLaunch, CursorStore,
+    cursor_folder_settings, cursor_launch, cursor_model_missing, cursor_model_safe,
+    cursor_resume_command, cursor_store, cursor_worker_id, cursor_worker_ran, cursor_worker_write,
+    CursorLaunch, CursorStore,
 };
 use nightshift_domain::allowance::Reading;
 use nightshift_domain::asked_agent::one_request;
@@ -34,6 +35,7 @@ use crate::shift::shift_records::session_line;
 pub use antigravity::Antigravity;
 pub(crate) use claude::read_transcript;
 pub use claude::{Claude, CLAUDE_STREAM_ARGS};
+pub(crate) use codex::rollout_folder;
 pub use codex::{codex_outside_git, resume_args, unattended_args, Codex, CODEX_READS_INPUT};
 
 /// Hook-time behaviour that differs between hosts. Every method has the behaviour most hosts

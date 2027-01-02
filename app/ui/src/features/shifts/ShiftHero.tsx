@@ -144,6 +144,11 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
   const unrecorded = isDoneUnrecorded(shift);
   /** What stands where the time would, for a shift nobody worked. */
   const unworked = t(unrecorded ? "hero.noTime" : "hero.notStarted");
+  /** The time it took; where the records do not say, that they do not. */
+  const timeSaid = (): string => {
+    if (neverWorked(shift)) return unworked;
+    return took === null ? t("hero.noTime") : format.duration(took);
+  };
   const sequential = pace.oneAfterAnotherSeconds;
   // Whenever items were worked side by side, however little that saved.
   const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
@@ -171,7 +176,7 @@ export const ShiftHero = ({ projectId, shift, pace, work, cast }: Readonly<{ pro
       <Section title={t("hero.time")}>
         <Group gap="sm">
           <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-            {neverWorked(shift) ? unworked : format.duration(took)}
+            {timeSaid()}
           </Text>
           {saving !== null && (
             <Badge color="teal" variant="light" leftSection={<IconBolt size={12} />}>

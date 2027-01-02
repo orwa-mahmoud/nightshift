@@ -3,6 +3,11 @@ plans/*/plan-record.md merge=union
 shifts/*/plan-record.md merge=union
 staging/records/*.md merge=union
 
+# So is an event stream or a list of keys, and readers count a line that is there twice once.
+/events/*.jsonl merge=union
+/roster/*.jsonl merge=union
+/shifts/*/runtime/events/*.jsonl merge=union
+
 # Nightshift draws these pages again from the records they list.
 # Git keeps the lines of both sides, and the next drawing puts a page right.
 /decisions.md merge=union

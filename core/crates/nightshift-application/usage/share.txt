@@ -9,6 +9,12 @@ Categories: plans, decisions, receipts, evidence, events, catalogs, rules. Each 
 keys; a path is a file or folder inside {records}/. Whether a path is shared is what Git's ignore
 rules make of it, asked of Git itself.
 
+events is the event history: each shift's events and log, the actions signed outside a shift
+(events/) and the public keys their signatures are checked with (roster/). Where it is shared
+already and says nothing of those two, ns share lets them in first, in Nightshift's own block, and
+so do a new conversation and a signature. One a line of yours leaves out by its name stays out.
+Write a path that has a category's name with a / at its end: events/ is the folder alone.
+
 The repository asked is the one that holds the records: {records}/'s own when it has one with a
 remote, else the one the project is in. A repository inside {records}/ with no remote is a private
 backup: it shares nothing, and --apply refuses beside it.

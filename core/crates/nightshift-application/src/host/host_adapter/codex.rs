@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::allowance::{self as said, Reading};
+use nightshift_domain::codex_rollout;
 use nightshift_domain::control_room::{Conversation, Doing};
 use nightshift_domain::conversation_size::ConversationSize;
 
@@ -21,19 +22,18 @@ use crate::shift::gate_usage;
 
 /// The variable that names the thread to what its agent runs.
 const THREAD: &str = "CODEX_THREAD_ID";
-/// The length of a thread's id, which ends its rollout's name.
-const ID_LENGTH: usize = 36;
 
-/// The thread whose rollout `path` is.
-fn rollout_thread(path: &Path) -> Option<String> {
-    let name = path.file_name()?.to_str()?;
-    let stem = name.strip_prefix("rollout-")?.strip_suffix(".jsonl")?;
-    let id = stem.get(stem.len().checked_sub(ID_LENGTH)?..)?;
-    Some(id.to_owned())
+/// The thread that a process which holds `path` open works. Codex unpacks a rollout before it goes on
+/// with the thread, so one that reads a packed rollout works none.
+fn worked_thread(path: &Path) -> Option<String> {
+    if codex_rollout::is_packed(path) {
+        return None;
+    }
+    codex_rollout::thread_of(path.file_name()?.to_str()?).map(str::to_owned)
 }
 
 /// The folder a rollout's first line says its thread works in.
-fn rollout_folder(record: &Path) -> Option<String> {
+pub(crate) fn rollout_folder(record: &Path) -> Option<String> {
     let first = crate::record::growing_file::first_to_last(record, |lines| lines.next()).ok()??;
     let begun: serde_json::Value = serde_json::from_str(&first).ok()?;
     begun["payload"]["cwd"].as_str().map(str::to_owned)
@@ -90,7 +90,7 @@ impl HostAdapter for Codex {
     /// Codex keeps the rollout of each thread it holds open.
     fn held_by(&self, _at: &Settings, agent: &Held<'_>) -> Vec<Conversation> {
         agent
-            .open_records(rollout_thread)
+            .open_records(worked_thread)
             .into_iter()
             .map(|(id, record)| Conversation {
                 id,

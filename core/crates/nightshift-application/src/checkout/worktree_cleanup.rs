@@ -11,7 +11,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::agent_name_parts;
-use nightshift_domain::worktree_keep::{Choice, Keep, Pending, Place};
+use nightshift_domain::worktree_keep::{self, Choice, Keep, Pending, Place};
 
 use crate::checkout::checkouts;
 use crate::checkout::made_again;
@@ -47,7 +47,9 @@ const WHY: &str = "why";
 const LOOKED: &str = "looked";
 /// What the Coordinator decides about it, by its word.
 const CHOICE: &str = "choice";
-/// The reason to stay the Coordinator was last told of.
+/// The files or programs that decision is about, as JSON.
+const ASKS: &str = "asks";
+/// What the Coordinator was last told of, as [`ASKS`] has it.
 const TOLD: &str = "told";
 
 /// How long a worktree that stayed is left before the shift looks at it again.
@@ -406,37 +408,66 @@ fn keep(record: &Path, looked: &Looked, why: &str) -> std::io::Result<()> {
         Fate::Kept(why) => (why.key(), why.choice()),
         _ => ("", None),
     };
-    records::set(record, KEPT, why)?;
-    records::set(record, NEXT, &looked.next().unwrap_or_default())?;
-    records::set(record, WHY, key)?;
-    records::set(record, CHOICE, choice.map_or("", Choice::word))?;
-    records::set(record, LOOKED, &clock::epoch_now().to_string())?;
+    let asks = match &looked.fate {
+        Fate::Kept(why) if choice.is_some() => serde_json::to_string(&why.asks())?,
+        _ => String::new(),
+    };
+    let next = looked.next().unwrap_or_default();
+    let at = clock::epoch_now().to_string();
+    let now = clock::local_now(clock::Precision::Second);
+    let mut fields = vec![
+        (KEPT, why),
+        (NEXT, next.as_str()),
+        (WHY, key),
+        (CHOICE, choice.map_or("", Choice::word)),
+        (ASKS, asks.as_str()),
+        (LOOKED, at.as_str()),
+    ];
     if why.is_empty() {
-        let now = clock::local_now(clock::Precision::Second);
-        records::set(record, REMOVED, &now)?;
+        fields.push((REMOVED, now.as_str()));
     }
-    Ok(())
+    records::set_each(record, &fields)
 }
 
 /// Whether two reasons to stay are one: a program that was started again has another number.
 fn alike(one: &str, other: &str) -> bool {
-    let words = |text: &str| text.replace(|c: char| c.is_ascii_digit(), "");
     one == other
-        || one.starts_with(nightshift_domain::worktree_keep::OCCUPIED) && words(one) == words(other)
+        || one.starts_with(worktree_keep::OCCUPIED)
+            && worktree_keep::unnumbered(one) == worktree_keep::unnumbered(other)
 }
 
-/// The worktree the Coordinator has to decide about, as its `record` tells it; `None` when there is
-/// nothing to decide, or it was told already.
-pub(crate) fn untold(record: &Path) -> Option<(Choice, String)> {
+/// What the Coordinator has to decide about a worktree and was not told of.
+pub(crate) struct Untold {
+    pub choice: Choice,
+    /// Why the worktree stays, in words.
+    pub why: String,
+    /// What [`told`] notes once it is said.
+    pub asks: String,
+}
+
+/// What the Coordinator has to decide about the worktree of `record`; `None` when there is nothing
+/// to decide, or it was told of each file or program in it already.
+pub(crate) fn untold(record: &Path) -> Option<Untold> {
     let choice = Choice::from_word(&records::field(record, CHOICE)?)?;
     let why = records::field(record, KEPT)?;
+    let asks = records::field(record, ASKS).unwrap_or_default();
     let told = records::field(record, TOLD).unwrap_or_default();
-    (!alike(&told, &why)).then_some((choice, why))
+    let list = |text: &str| serde_json::from_str::<Vec<String>>(text).ok();
+    let known = match (list(&asks), list(&told)) {
+        (Some(asks), Some(told)) => !worktree_keep::asks_anew(&asks, &told),
+        // A record of an earlier release has the reason in words.
+        _ => alike(&told, &why),
+    };
+    (!known).then(|| Untold {
+        choice,
+        asks: if asks.is_empty() { why.clone() } else { asks },
+        why,
+    })
 }
 
-/// Note that the Coordinator was told `why` the worktree of `record` stays.
-pub(crate) fn told(record: &Path, why: &str) -> std::io::Result<()> {
-    records::set(record, TOLD, why)
+/// Note that the Coordinator was told what the worktree of `record` `asks`.
+pub(crate) fn told(record: &Path, asks: &str) -> std::io::Result<()> {
+    records::set(record, TOLD, asks)
 }
 
 /// Keep what came of `looked` in its worktree's record, and say it in the shift log when it is

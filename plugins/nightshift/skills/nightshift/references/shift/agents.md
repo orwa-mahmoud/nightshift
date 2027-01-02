@@ -182,7 +182,7 @@ so when it starts, with its own folder in `$SHIFT/keep/`, yours included: what m
 is no code goes there, and is archived with the shift. When you hand an agent an experiment, a benchmark or
 a report, say in its brief that the result belongs there.
 
-Two things you decide, and are told of once:
+Two things you decide. You are told of each file and each program once, again only when there is another one:
 
 - **Changes nobody committed**, in a worktree whose work is merged. Look at them with the `git status` and
   `git diff` of that worktree. Later items build on top of the merged work, so what was left out of it

@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::assignment_resolve::Unready;
-use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
+use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind, SETTLES_IN};
 
 use crate::crew::tool_selection;
 use crate::host::accounts;
@@ -99,7 +99,7 @@ pub fn stays_up(pid: u32) -> bool {
     let settle: u64 = crate::system::env::var("NIGHTSHIFT_WORKER_SETTLE_SECONDS")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(5);
+        .unwrap_or(u64::from(SETTLES_IN));
     let alive = || process::pid_alive(&pid.to_string()) == process::Alive::Yes;
     for _ in 0..settle {
         if !alive() {

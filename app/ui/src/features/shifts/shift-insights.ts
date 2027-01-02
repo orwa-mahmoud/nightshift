@@ -1,5 +1,5 @@
 import { placeOf } from "@shared/agents/use-host-name";
-import type { AgentRole, ModelWork, ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
+import type { AgentRole, ModelWork, ShiftDetail, ShiftModel, ShiftPause, ShiftSummary, TokenCount } from "@contracts/shifts";
 import { MODEL_RUNS, SHIFT_STATES } from "@contracts/shifts";
 import { tokensOf } from "./receipt-tokens";
 import { agentOfMoment } from "./floor/replay";
@@ -15,7 +15,7 @@ import { placeInList } from "@shared/shifts/standing";
 export interface ShiftPace {
   readonly startAt: string | null;
   readonly endAt: string | null;
-  /** From the first moment to clock-out, or to now while it runs. */
+  /** How long it took without its pauses, up to now while it runs; null when its records do not say. */
   readonly tookSeconds: number | null;
   /** Every item's own time added up: how long the items would have taken one after another. */
   readonly oneAfterAnotherSeconds: number | null;
@@ -72,20 +72,6 @@ const workOf = (moments: readonly Moment[]): readonly Moment[] => {
   return work.length === 0 ? own : work;
 };
 
-/** The time a shift was on, stretch by stretch: each runs from its first moment to its clock-out, and the gap before a resumed stretch is not counted. */
-const stretchesMs = (work: readonly Moment[], endMs: number | undefined): number => {
-  let total = 0;
-  let from: number | undefined;
-  for (const { event, ms } of work) {
-    from ??= ms;
-    if (event.kind === TIMELINE_KINDS.clockOut) {
-      total += ms - from;
-      from = undefined;
-    }
-  }
-  return from === undefined || endMs === undefined ? total : total + endMs - from;
-};
-
 /** The moments a shift nobody ended is counted to: its own time, and the time of the items it has in hand. */
 interface CountedTo {
   readonly shift: number;
@@ -102,14 +88,36 @@ export const countedTo = (shift: Pick<ShiftSummary, "state" | "gone" | "idleSinc
   return { shift: shift.gone === undefined ? now : items, items };
 };
 
+/** What of a shift says how long it took. */
+type Timed = Pick<ShiftSummary, "state" | "gone" | "idleSince" | "startedAt" | "lastActiveAt" | "stoodStillSeconds">;
+
+/**
+ * How long a shift took: from its start to its last work, or to where one nobody ended is counted, without its
+ * pauses. Every screen that says a shift's time says this one. Null for a shift that never started, and for one
+ * whose records do not say how long a pause lasted.
+ */
+export const tookOf = (shift: Timed, now: number): number | null => {
+  const { startedAt, lastActiveAt, stoodStillSeconds = 0 } = shift;
+  if (startedAt === undefined || stoodStillSeconds === null) return null;
+  const until = countedTo(shift, now)?.shift ?? (lastActiveAt === undefined ? null : Date.parse(lastActiveAt));
+  return until === null ? null : Math.max(0, (until - Date.parse(startedAt)) / SECOND_MS - stoodStillSeconds);
+};
+
 /** A stretch in which an item was worked, in milliseconds. */
 type Worked = readonly [from: number, to: number];
 
+/** The pauses of a shift as stretches; one that has not ended has no end. */
+const stretchesOf = (pauses: readonly ShiftPause[]): readonly Worked[] => pauses.map(({ from, to }): Worked => [Date.parse(from), to === null ? Number.POSITIVE_INFINITY : Date.parse(to)]);
+
+/** The parts of a stretch that lie in none of the `pauses`. */
+const outside = (stretch: Worked, pauses: readonly Worked[]): readonly Worked[] =>
+  pauses.reduce<readonly Worked[]>((parts, [paused, wentOn]) => parts.flatMap(([from, to]): Worked[] => [[from, Math.min(to, paused)], [Math.max(from, wentOn), to]]).filter(([from, to]) => from < to), [stretch]);
+
 /**
- * When each item was worked, from its moments in order. One that agents worked is worked while any of them
- * is at it, and while it is the one the Coordinator took up last; once neither holds its time stops, done
- * or not. One whose records name no agent is worked from its start until it closes. No item is worked
- * between a clock-out and the shift's next moment.
+ * When each item was worked, from its moments in order: while an agent is at it, and while it is the one
+ * the Coordinator took up last. Once neither holds its time stops, done or not, so two items are worked at
+ * one time only where the records name somebody at each of them. No item is worked between a clock-out and
+ * the shift's next moment.
  */
 class ItemClock {
   readonly done: { readonly itemId: string; readonly worked: Worked }[] = [];
@@ -130,7 +138,7 @@ class ItemClock {
       const before = this.#lead;
       this.#lead = itemId;
       this.#begin(itemId, moment);
-      if (before !== null && this.#agents.has(before)) this.#settle(before, ms);
+      if (before !== null) this.#settle(before, ms);
     } else if (kind === TIMELINE_KINDS.agentJoined) {
       this.#agents.set(itemId, (this.#agents.get(itemId) ?? new Set()).add(agent));
       this.#begin(itemId, moment);
@@ -171,22 +179,26 @@ class ItemClock {
   }
 }
 
-/** How a shift went. `until` says to when one nobody ended is counted. */
-export const paceOf = (events: readonly NightEvent[], until: CountedTo | null = null): ShiftPace => {
+/** What a shift's records say of its time beside its moments. */
+type Told = Timed & Pick<ShiftDetail, "history">;
+
+/** How a shift went, from its moments and what its records say of its time; null for a shift not read yet. `now` is to when one nobody ended is counted. */
+export const paceOf = (events: readonly NightEvent[], shift: Told | null, now: number): ShiftPace => {
   const moments = momentsOf(events);
   const clock = new ItemClock();
   for (const moment of moments) clock.see(moment);
   const work = workOf(moments);
   const first = work.at(0) ?? moments.at(0);
   const last = work.at(-1) ?? moments.at(-1);
-  const on = last?.event.kind === TIMELINE_KINDS.clockOut ? null : until;
+  const on = shift === null || last?.event.kind === TIMELINE_KINDS.clockOut ? null : countedTo(shift, now);
   const inHand = on === null ? [] : [...clock.open.values()].filter(({ ms }) => ms < on.items).map(({ ms }): Worked => [ms, on.items]);
-  const worked = [...clock.done.map((stretch) => stretch.worked), ...inHand];
+  const pauses = stretchesOf(shift?.history?.pauses ?? []);
+  const worked = [...clock.done.map((stretch) => stretch.worked), ...inHand].flatMap((stretch) => outside(stretch, pauses));
   const oneAfterAnother = worked.reduce((sum, [from, to]) => sum + (to - from) / SECOND_MS, 0);
   return {
-    startAt: first?.event.at ?? null,
-    endAt: last?.event.at ?? null,
-    tookSeconds: first === undefined || last === undefined ? null : stretchesMs(work, Math.max(last.ms, on?.shift ?? last.ms)) / SECOND_MS,
+    startAt: shift?.startedAt ?? first?.event.at ?? null,
+    endAt: shift?.lastActiveAt ?? last?.event.at ?? null,
+    tookSeconds: shift === null ? null : tookOf(shift, now),
     oneAfterAnotherSeconds: worked.length === 0 ? null : oneAfterAnother,
     peak: peakOf(worked),
     workingSince: new Map([...clock.open].map(([itemId, { event }]) => [itemId, event.at])),

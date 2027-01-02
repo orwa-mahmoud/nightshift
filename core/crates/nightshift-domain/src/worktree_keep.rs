@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::loop_guard::fingerprint;
+
 /// What still needs a worktree after its work was merged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pending {
@@ -171,6 +173,32 @@ impl Keep {
         }
     }
 
+    /// What the Coordinator decides on there, one entry for each file, program or command; none when
+    /// there is no [`Self::choice`].
+    #[must_use]
+    pub fn asks(&self) -> Vec<String> {
+        let each = |what: &str, of: &[String]| -> Vec<String> {
+            of.iter().map(|one| format!("{what}: {one}")).collect()
+        };
+        let mut all = match self {
+            Self::Changed(files) => each("changed", files),
+            Self::Unchecked(files) => each("unchecked", files),
+            Self::CopyChanged(files) => each("copy", files),
+            Self::Unfinished(command) => vec![format!("unfinished: {command}")],
+            Self::Occupied(by) => by
+                .iter()
+                .map(|one| format!("program: {}", unnumbered(one)))
+                .collect(),
+            _ => Vec::new(),
+        };
+        if all.len() > SPELLED {
+            let rest = all.split_off(SPELLED);
+            let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+            all.push(format!("rest: {}", fingerprint(&rest)));
+        }
+        all
+    }
+
     /// The files it stays for, relative to it; none when it stays for something else.
     #[must_use]
     pub fn files(&self) -> &[String] {
@@ -201,6 +229,29 @@ impl Keep {
                 )
         )
     }
+}
+
+/// How many entries [`Keep::asks`] spells out before one stands for all the others.
+const SPELLED: usize = 200;
+
+/// `text` without its digits: a program that was started again has another number.
+#[must_use]
+pub fn unnumbered(text: &str) -> String {
+    text.replace(|c: char| c.is_ascii_digit(), "")
+}
+
+/// Whether `asks` has an entry that is not among those `told` already.
+#[must_use]
+pub fn asks_anew(asks: &[String], told: &[String]) -> bool {
+    let mut told: Vec<&String> = told.iter().collect();
+    asks.iter()
+        .any(|one| match told.iter().position(|known| *known == one) {
+            Some(at) => {
+                told.swap_remove(at);
+                false
+            }
+            None => true,
+        })
 }
 
 /// The branch that holds a commit which was on none, named by the commit's short form.

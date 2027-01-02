@@ -691,8 +691,8 @@ export interface ShiftSummary {
   readonly startedAt?: string;
   /** When its Coordinator or one of its agents last worked on it, as an ISO time. Only on a shift somebody worked on, and whose records say when. */
   readonly lastActiveAt?: string;
-  /** The seconds between both in which it was paused. Only there for a shift that was. */
-  readonly stoodStillSeconds?: number;
+  /** The seconds between both in which it was paused. Only there for a shift that was; null when its records do not say how long a pause lasted. */
+  readonly stoodStillSeconds?: number | null;
   /** How many subagents work inside its sessions now that none of its records names, counted as its computer use counts them. Only there while there are some. */
   readonly subagents?: number;
   readonly title: string;
@@ -865,7 +865,7 @@ export type PauseReason = (typeof PAUSE_REASONS)[keyof typeof PAUSE_REASONS];
 export interface ShiftPause {
   /** When it began, as an ISO time. */
   readonly from: string;
-  /** When the first work after it came; null while there is none. */
+  /** When the work went on after it; null while it has not. */
   readonly to: string | null;
   readonly why: PauseReason;
   /** What the owner said as they stopped it. */
@@ -878,7 +878,7 @@ export interface ShiftHistory {
   readonly finishedAt: string | null;
   /** From the start to the end, to the pause that stands, or to now; null for a shift that never started. */
   readonly elapsedSeconds: number | null;
-  /** How much of that it was paused. */
+  /** How much of that it was paused; null also when its records do not say how long a pause lasted. */
   readonly pausedSeconds: number | null;
   readonly pauses: readonly ShiftPause[];
 }

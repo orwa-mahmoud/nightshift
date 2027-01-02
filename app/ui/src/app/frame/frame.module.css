@@ -39,6 +39,13 @@
 .column[data-dock="left"] { padding-inline-start: var(--side-room); }
 .column[data-dock="right"] { padding-inline-end: var(--side-room); }
 
+/*
+ * A top dock keeps its own room above the page card, as tall as the dock and the gap around it. The
+ * strip stays in place while the page scrolls, so a collapsed dock's button keeps its room too.
+ */
+:global(:root):has(.strip[data-top-dock="shown"]) { --top-dock-room: 72px; }
+:global(:root):has(.strip[data-top-dock="collapsed"]) { --top-dock-room: 60px; }
+
 /* What an agent makes the app say over the page: at the window's foot, in its middle and clear of a dock there. */
 .said {
   --said-foot: 24px;
@@ -59,7 +66,7 @@
 }
 
 /* A conversation on screen has its message box at the foot, so the notice stands below the window's bar. */
-.notice[data-at="top"] { inset-block: calc(var(--top-strip) + 8px) auto; }
+.notice[data-at="top"] { inset-block: calc(var(--page-top) + 8px) auto; }
 
 /* An agent moved the screen. While another waits too, this stands above that notice's one line. */
 .moved {
@@ -75,7 +82,7 @@
 .scroller {
   composes: room;
   position: fixed;
-  inset: var(--top-strip) 0 0;
+  inset: var(--page-top) 0 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -88,7 +95,8 @@
 
 /*
  * A page that fills the window, such as a conversation: it names nothing in the page card, so it takes
- * the strip's room too, and reads on a plain surface instead of the background.
+ * the strip's room too, and reads on a plain surface instead of the background. That surface runs up
+ * behind a top dock, and what is on the page starts below the dock.
  */
 .scroller:has([data-fill-page]) {
   inset-block-start: 0;
@@ -97,17 +105,17 @@
 
 .content:has([data-fill-page]) {
   height: 100%;
-  padding-block-end: var(--mantine-spacing-md);
+  padding-block: calc(var(--top-dock-room) + var(--mantine-spacing-xs)) var(--mantine-spacing-md);
 }
 
 /* The page's last rows keep a bottom dock's room. */
 .content[data-dock="bottom"] { padding-block-end: var(--dock-room); }
 
-/* The strip at the top of the window; the page card sits in it at the start of the page's column, level with a top dock. */
+/* The strip at the top of the window, below a top dock; the page card sits in it at the start of the page's column. */
 .strip {
   composes: room;
   position: fixed;
-  inset: 0 0 auto;
+  inset: var(--top-dock-room) 0 auto;
   z-index: var(--layer-page-bar);
   height: var(--top-strip);
   pointer-events: none;

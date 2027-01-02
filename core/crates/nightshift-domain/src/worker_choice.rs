@@ -1,6 +1,9 @@
 //! The model and effort a headless worker runs with: each host's own spelling of them, a
 //! passthrough option winning over the common one, and model ids that carry an effort.
 
+/// How many seconds a worker is watched after its launch before it counts as started.
+pub const SETTLES_IN: u32 = 5;
+
 /// A model or effort name that can be one argv word: not empty, no leading dash, at most 120
 /// characters, and only the host CLIs' token alphabet.
 #[must_use]

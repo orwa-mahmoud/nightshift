@@ -378,10 +378,7 @@ fn clear(site: &Site, mark: &str) {
     else {
         return;
     };
-    let Some(lock) = site.path("lock") else {
-        return;
-    };
-    let Some(_held) = crate::system::lock::PidLock::acquire(&lock, 20) else {
+    let Some(_held) = site.hold(crate::system::lock::SHORT_WAIT) else {
         return;
     };
     let Ok(entries) = fs::read_dir(&dir) else {

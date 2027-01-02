@@ -2076,3 +2076,56 @@ fn turning_signing_on_after_the_share_offer_accepts_it() {
         "{kept}"
     );
 }
+
+/// The ignore file of a project whose block shares the events of its shifts and says nothing of the
+/// project's own signed actions and keys.
+const SHARED_SHIFT_EVENTS: &str = "/*\n!/.gitignore\n!/.gitattributes\n!/state-version\n!/plans/\n\n\
+# nightshift sharing — begin\n# choice events shared\n!/shifts/\n/shifts/*\n!/shifts/*/\n/shifts/*/*\n\
+!/shifts/*/runtime/\n/shifts/*/runtime/*\n!/shifts/*/runtime/events/\n\
+!/shifts/*/runtime/shift-log.md\n# nightshift sharing — end\n";
+
+#[test]
+fn a_teammate_checks_a_signature_in_a_project_that_already_shares_its_event_history() {
+    let w = World::new("shared-history");
+    let (alice, bob) = (Person::new(&w.root, "alice"), Person::new(&w.root, "bob"));
+    let (a, b) = (w.clone("clone-a"), w.clone("clone-b"));
+    crate::support::write_record(a.join(".nightshift/.gitignore"), SHARED_SHIFT_EVENTS)
+        .expect("the ignore file is written");
+    let present = Presence::Confirmed;
+    let approves = |item: &str| {
+        with(&w, &alice, &a, "attest-alice", |ctx| {
+            ops::record(ctx, Signer::Person(present), &approve(item)).expect("alice approves");
+        });
+    };
+    with(&w, &alice, &a, "attest-alice", |ctx| {
+        ops::register(ctx, present, Some("alice"), "laptop", None).expect("alice registers")
+    });
+    approves("aa01");
+    commit_and_push(&a, "Approve the first item");
+
+    // The same stream grows on two branches, and Git joins them by itself.
+    git(&a, &["checkout", "-q", "-b", "side"]);
+    approves("aa02");
+    git(&a, &["commit", "-q", "-am", "Approve the second item"]);
+    git(&a, &["checkout", "-q", "-"]);
+    approves("aa03");
+    git(&a, &["commit", "-q", "-am", "Approve the third item"]);
+    git(&a, &["merge", "-q", "--no-edit", "side"]);
+    git(&a, &["push", "-q", "origin", "HEAD:main"]);
+
+    pull(&b);
+    let seen = verified_actions(&bob, &b, "item.approve");
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    for action in &seen {
+        assert_eq!(
+            action["verification"],
+            Verification::Verified.word(),
+            "{action}"
+        );
+    }
+    let secret = secret_of(&alice).expect("alice holds a key");
+    for file in git(&b, &["ls-files"]).lines() {
+        let text = fs::read_to_string(b.join(file)).unwrap_or_default();
+        assert!(!holds_secret(&text, &secret), "{file}");
+    }
+}
