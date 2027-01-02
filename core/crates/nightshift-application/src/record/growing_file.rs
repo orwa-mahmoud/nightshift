@@ -1,8 +1,9 @@
 //! Reading a file that grows for as long as a session lasts, such as a host's transcript, which
 //! reaches hundreds of megabytes: what was added to it, or its lines one by one from either end,
-//! and never the whole of it at once. Undecodable bytes are replaced.
+//! and never the whole of it at once. A record that its agent packed reads as it was before. Undecodable
+//! bytes are replaced.
 
-use crate::system::fs::File;
+use crate::system::agent_records::{self, OpenRecord};
 use std::io::{self, BufRead as _, BufReader, Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 
@@ -18,7 +19,7 @@ fn text(bytes: &[u8]) -> String {
 /// # Errors
 /// The file cannot be read.
 pub fn added(path: &Path, from: u64) -> io::Result<Vec<u8>> {
-    let mut file = File::open(path)?;
+    let mut file = agent_records::open(path)?;
     file.seek(SeekFrom::Start(from))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
@@ -33,7 +34,7 @@ pub fn first_to_last<T>(
     path: &Path,
     read: impl FnOnce(&mut dyn Iterator<Item = String>) -> T,
 ) -> io::Result<T> {
-    let lines = BufReader::new(File::open(path)?)
+    let lines = BufReader::new(agent_records::open(path)?)
         .split(b'\n')
         .map(|line| line.map(|bytes| text(&bytes)));
     unless_it_fails(lines, read)
@@ -48,7 +49,7 @@ pub fn last_to_first<T>(
     read: impl FnOnce(&mut dyn Iterator<Item = String>) -> T,
 ) -> io::Result<T> {
     unless_it_fails(
-        Backwards::open(path, None)?.map(|line| Ok(line?.text)),
+        Backwards::open(agent_records::open(path)?, None)?.map(|line| Ok(line?.text)),
         read,
     )
 }
@@ -61,17 +62,17 @@ pub struct Placed {
     pub text: String,
 }
 
-/// What `read` makes of the lines before the byte `end`, or before the end of the file, the last one
+/// What `read` makes of the lines of `file` before the byte `end`, or before its end, the last one
 /// first. Only what it comes to is read from the disk.
 ///
 /// # Errors
 /// As [`first_to_last`].
 pub fn back_from<T>(
-    path: &Path,
+    file: Box<dyn OpenRecord>,
     end: Option<u64>,
     read: impl FnOnce(&mut dyn Iterator<Item = Placed>) -> T,
 ) -> io::Result<T> {
-    unless_it_fails(Backwards::open(path, end)?, read)
+    unless_it_fails(Backwards::open(file, end)?, read)
 }
 
 /// What `read` makes of `lines`, or the error it met: `read` sees the lines end there.
@@ -88,7 +89,7 @@ fn unless_it_fails<T, L>(
 
 /// The lines of a file from its end.
 struct Backwards {
-    file: File,
+    file: Box<dyn OpenRecord>,
     /// Where `held` begins in the file.
     at: u64,
     /// What is read and not given yet.
@@ -99,8 +100,7 @@ struct Backwards {
 }
 
 impl Backwards {
-    fn open(path: &Path, end: Option<u64>) -> io::Result<Self> {
-        let mut file = File::open(path)?;
+    fn open(mut file: Box<dyn OpenRecord>, end: Option<u64>) -> io::Result<Self> {
         let size = file.seek(SeekFrom::End(0))?;
         let at = end.map_or(size, |end| end.min(size));
         let mut lines = Self {
@@ -168,7 +168,7 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
-    use super::{added, back_from, first_to_last, last_to_first, BLOCK};
+    use super::{added, agent_records, back_from, first_to_last, last_to_first, BLOCK};
 
     fn file(name: &str, holds: &[u8]) -> PathBuf {
         let path = std::env::temp_dir().join(format!("ns-growing-{name}-{}", std::process::id()));
@@ -211,7 +211,8 @@ mod tests {
     fn the_lines_before_a_place_are_read_with_where_they_begin() {
         let path = file("before", b"one\ntwo\nthree\n");
         let before = |end| {
-            back_from(&path, end, |lines| {
+            let file = agent_records::open(&path).expect("it opens");
+            back_from(file, end, |lines| {
                 lines.map(|line| (line.at, line.text)).collect::<Vec<_>>()
             })
             .expect("it reads")

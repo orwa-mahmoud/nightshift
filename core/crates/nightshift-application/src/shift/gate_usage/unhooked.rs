@@ -14,6 +14,7 @@ use crate::project::state_dir::is_plain_file;
 use crate::receipt::receipts_index;
 use crate::shift::shift_log;
 use crate::shift::shift_records as records;
+use crate::system::agent_records;
 use crate::system::lock::PidLock;
 
 /// The running totals the last mark at or before `end` holds: `(total, host totals)`.
@@ -50,7 +51,7 @@ fn readable_rows(site: &Site) -> Vec<PathBuf> {
                 c.first().copied().unwrap_or(""),
                 c.get(3).copied().unwrap_or(""),
             );
-            (usage::read_kind(source).is_some() && is_plain_file(Path::new(path)))
+            (usage::read_kind(source).is_some() && agent_records::is_kept(Path::new(path)))
                 .then(|| PathBuf::from(path))
         })
         .collect()

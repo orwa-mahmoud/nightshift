@@ -2,24 +2,18 @@
 //! databases, which name the sessions and keep what they share.
 
 use std::collections::{HashMap, HashSet};
-use std::io;
+use std::io::{self, BufRead as _, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::agent_sessions::{first_words, id_at_start};
+use nightshift_domain::agent_sessions::first_words;
 use nightshift_domain::chat::Event;
+use nightshift_domain::codex_rollout::{is_packed, thread_of, KEEPS};
 use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Tie, Words};
 use nightshift_domain::said;
 use serde_json::Value;
 
-use super::{asked, beginning, entries, store, text, Gathered};
+use super::{asked, beginning, entries, store, text, Gathered, BEGINNING};
 
-const ROLLOUT: &str = "rollout-";
-const PLAIN: &str = ".jsonl";
-/// The ending of a rollout that is compressed.
-const COMPRESSED: &str = ".jsonl.zst";
-/// How long the moment in a rollout's name is, with the mark after it.
-const MOMENT: usize = "2027-01-02T03-04-05-".len();
-const KEEPS: [&str; 2] = ["sessions", "archived_sessions"];
 /// The folders that keep something of a session under its id.
 const BESIDE: [&str; 3] = [
     "generated_images",
@@ -32,13 +26,6 @@ const SAID: &str = "thread_history_";
 const DATABASE: &str = ".sqlite";
 
 pub struct Codex;
-
-/// The session a rollout's file name names.
-fn session_of(name: &str) -> Option<&str> {
-    let rest = name.strip_prefix(ROLLOUT)?;
-    let id = rest.strip_suffix(COMPRESSED).or(rest.strip_suffix(PLAIN))?;
-    id_at_start(id.get(MOMENT..)?)
-}
 
 /// The newest database of `home` whose name begins with `beginning`.
 fn database(home: &Path, beginning: &str) -> Option<PathBuf> {
@@ -103,29 +90,31 @@ enum Begins {
     InItself,
     /// In the record of this other session, which it was forked from.
     In(String),
-    /// In another's, which its compressed record does not show.
-    Elsewhere,
+    /// Where its record cannot be read, so it may be in another's.
+    Untold,
 }
 
-/// Where the record of `session` begins. `by_themselves` are those whose compressed record is known to
-/// hold all of it.
+/// The session that the one of `record` was forked from, which has the beginning of its conversation.
+fn origin(record: &Path) -> io::Result<Option<String>> {
+    let mut first = Vec::new();
+    BufReader::new(crate::agent_records::open(record)?.take(BEGINNING))
+        .read_until(b'\n', &mut first)?;
+    let first: Option<Value> = serde_json::from_slice(&first).ok();
+    Ok(first.and_then(|first| text(&first, "/payload/history_base/thread_id")))
+}
+
+/// Where the record of `session` begins. `by_themselves` are those known to hold all of it, so that
+/// their compressed record need not be opened.
 fn begins(session: &Session, by_themselves: &HashSet<String>) -> Begins {
     let Some(record) = &session.record else {
         return Begins::InItself;
     };
-    if record.extension().is_some_and(|ending| ending == "zst") {
-        return if by_themselves.contains(&session.id) {
-            Begins::InItself
-        } else {
-            Begins::Elsewhere
-        };
+    if is_packed(record) && by_themselves.contains(&session.id) {
+        return Begins::InItself;
     }
-    match beginning(record) {
-        Ok(mut lines) => lines
-            .next()
-            .and_then(|first| text(&first, "/payload/history_base/thread_id"))
-            .map_or(Begins::InItself, Begins::In),
-        Err(_) => Begins::Elsewhere,
+    match origin(record) {
+        Ok(origin) => origin.map_or(Begins::InItself, Begins::In),
+        Err(_) => Begins::Untold,
     }
 }
 
@@ -147,7 +136,7 @@ fn tie(sessions: &mut [Session], said: Option<&Path>) -> Result<(), String> {
             Begins::In(origin) => {
                 origins.insert(origin);
             }
-            Begins::Elsewhere => last_untold = last_untold.max(started(session)),
+            Begins::Untold => last_untold = last_untold.max(started(session)),
         }
     }
     for session in sessions {
@@ -169,9 +158,12 @@ fn gather(folder: &Path, gathered: &mut Gathered, unknown: &mut usize) -> io::Re
     for entry in found {
         if entry.is_folder {
             gather(&entry.path, gathered, unknown)?;
-        } else if let Some(id) = session_of(&entry.name) {
+        } else if let Some(id) = thread_of(&entry.name) {
             let session = gathered.session(id);
-            session.record = Some(entry.path.clone());
+            // Where both forms are, only the plain one is written to.
+            if session.record.as_deref().is_none_or(is_packed) {
+                session.record = Some(entry.path.clone());
+            }
             session.paths.push(entry.path);
         } else {
             *unknown += 1;
@@ -230,12 +222,11 @@ impl AgentSessions for Codex {
         Ok(installed.then_some(found))
     }
 
-    /// One that Codex has packed is read by Codex alone.
+    /// A compressed one that was forked from another is asked of Codex, which reads the two together.
     fn transcript(&self, session: &Session) -> Option<PathBuf> {
-        session
-            .record
-            .clone()
-            .filter(|at| at.extension().is_some_and(|ending| ending == "jsonl"))
+        let record = session.record.clone()?;
+        let is_forked = is_packed(&record) && matches!(origin(&record), Ok(Some(_)));
+        (!is_forked).then_some(record)
     }
 
     fn said(&self, line: &Value, _at: u64) -> Vec<Event> {
@@ -248,10 +239,10 @@ impl AgentSessions for Codex {
 
     fn words(&self, session: &Session) -> io::Result<Words> {
         let mut words = Words::default();
-        let Some(record) = self.transcript(session) else {
+        let Some(record) = &session.record else {
             return Ok(words);
         };
-        for line in beginning(&record)? {
+        for line in beginning(record)? {
             let said: &Value = &line["payload"];
             if line["type"] == "session_meta" {
                 words.folder = text(said, "/cwd");

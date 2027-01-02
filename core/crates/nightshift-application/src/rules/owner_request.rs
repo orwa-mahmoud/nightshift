@@ -44,6 +44,7 @@ use crate::host::hosts;
 use crate::host::limits;
 use crate::project::site::Site;
 use crate::rules::rule_change;
+use crate::system::agent_records;
 use crate::system::clock;
 use crate::system::lock::PidLock;
 use crate::system::write;
@@ -258,7 +259,7 @@ pub fn hear(
         session,
         prompt,
         repeats,
-        fs::length(record),
+        agent_records::written(record),
         |since| agent_wrote(record, since),
     )
 }
@@ -343,7 +344,7 @@ pub fn pass(site: &Site, caller: Caller, asked: &Proposal) -> io::Result<Result<
     let transcript = Path::new(if set(CHAT_ENV) { "" } else { caller.transcript });
     let now = Since {
         at: clock::epoch_now(),
-        record: fs::length(transcript),
+        record: agent_records::written(transcript),
     };
     let live = live(site);
     with_conversation(site, &name, |talk| {

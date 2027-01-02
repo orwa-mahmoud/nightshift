@@ -3,11 +3,13 @@
 use crate::system::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::codex_rollout;
 use nightshift_domain::usage as domain;
 use nightshift_domain::{usage_read, usage_scan};
 
 use crate::project::state_dir::is_plain_file;
 use crate::record::growing_file;
+use crate::system::agent_records;
 
 /// One reading of the bytes a Claude Code transcript gained since `offset`, as
 /// `usage_read::claude` prints it, up to its last finished line. A transcript that shrank is read
@@ -56,10 +58,21 @@ fn unfinished(appended: &[u8]) -> usize {
 /// rollout last named before it.
 #[must_use]
 pub fn read_codex(rollout: &Path) -> Option<String> {
-    if !is_plain_file(rollout) {
+    if !agent_records::is_kept(rollout) {
         return None;
     }
-    growing_file::last_to_first(rollout, |lines| codex_reading(lines)).ok()?
+    growing_file::last_to_first(rollout, |lines| codex_reading(lines)).unwrap_or_else(|e| {
+        unread(rollout, &e);
+        None
+    })
+}
+
+/// Says that what a session used is not counted from its record at `path`, and why.
+fn unread(path: &Path, why: &std::io::Error) {
+    eprintln!(
+        "ns: what {} says was used cannot be read: {why}",
+        path.display()
+    );
 }
 
 const TOKEN_COUNT: &str = "\"token_count\"";
@@ -97,16 +110,18 @@ pub fn read_kind(source: &str) -> Option<&'static str> {
     }
 }
 
-/// What `read` makes of the lines of the transcript at `path`, one by one; `None` when it is not a
-/// plain file or cannot be read.
+/// What `read` makes of the lines of the transcript at `path`, packed or not, one by one; `None` when
+/// it is not a plain file or cannot be read.
 pub(super) fn of_lines<T>(
     path: &Path,
     read: impl FnOnce(&mut dyn Iterator<Item = String>) -> T,
 ) -> Option<T> {
-    if !is_plain_file(path) {
+    if !agent_records::is_kept(path) {
         return None;
     }
-    growing_file::first_to_last(path, read).ok()
+    growing_file::first_to_last(path, read)
+        .inspect_err(|e| unread(path, e))
+        .ok()
 }
 
 /// The counter on the first `lines` lines of a transcript.
@@ -162,8 +177,48 @@ pub fn limit_intervals(path: &Path, source: &str) -> String {
 }
 
 /// The name a run's table of readings keeps the transcript at `path` under: its path, spelled one way,
-/// as Windows takes both `/` and `\\` between folders and a host may write either.
+/// as Windows takes both `/` and `\\` between folders and a host may write either, and as the plain form
+/// of one is named, so that a transcript its host packed later stays the same.
 #[must_use]
 pub fn transcript_id(path: &Path) -> String {
-    path.components().collect::<PathBuf>().display().to_string()
+    codex_rollout::plain_form(path)
+        .components()
+        .collect::<PathBuf>()
+        .display()
+        .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use ruzstd::encoding::{compress_to_vec, CompressionLevel};
+
+    use super::{read_codex, transcript_id};
+
+    #[test]
+    fn a_rollout_that_codex_packed_later_counts_the_same_under_the_same_name() {
+        let folder = std::env::temp_dir().join(format!("ns-packed-usage-{}", std::process::id()));
+        fs::create_dir_all(&folder).expect("a folder");
+        let plain = folder.join("rollout-2026-12-20T09-00-00-1111.jsonl");
+        let packed = plain.with_extension("jsonl.zst");
+        let lines = concat!(
+            "{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-6.3-astra\"}}\n",
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":",
+            "{\"input_tokens\":1000,\"cached_input_tokens\":900,\"output_tokens\":30,\"reasoning_output_tokens\":6}}}}\n",
+        );
+        fs::write(&plain, lines).expect("the rollout is written");
+        let before = read_codex(&plain);
+        assert!(before.is_some());
+        fs::remove_file(&plain).expect("the plain one goes");
+        fs::write(
+            &packed,
+            compress_to_vec(lines.as_bytes(), CompressionLevel::Fastest),
+        )
+        .expect("it is packed");
+        assert_eq!(read_codex(&plain), before, "by the name that was kept");
+        assert_eq!(read_codex(&packed), before);
+        assert_eq!(transcript_id(&packed), transcript_id(&plain));
+        fs::remove_dir_all(&folder).expect("the folder goes");
+    }
 }

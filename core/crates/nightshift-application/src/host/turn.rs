@@ -16,6 +16,7 @@ use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::record::records;
 use crate::shift::shift_records::{pulse_epoch, session_line};
+use crate::system::agent_records;
 use crate::system::clock::{epoch_now, seconds_since};
 use crate::system::process::{self, Alive};
 
@@ -75,7 +76,8 @@ fn last_sign(site: &Site) -> i64 {
 /// transcript since. `None` when it left no sign.
 #[must_use]
 pub fn last_work(site: &Site) -> Option<i64> {
-    let written = transcript(site, &session_line(site, 1)).and_then(|t| fs::written_at(&t));
+    let written = transcript(site, &session_line(site, 1))
+        .and_then(|t| fs::written_at(agent_records::kept(&t)));
     pulse_epoch(site).max(written).map(|at| at.min(epoch_now()))
 }
 

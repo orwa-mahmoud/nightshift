@@ -7,6 +7,7 @@ use crate::system::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::codex_rollout::{is_of, KEEPS};
 use nightshift_domain::conversation_size::{self as domain, ConversationSize};
 
 use crate::host::observed;
@@ -15,6 +16,7 @@ use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::record::growing_file;
 use crate::shift::shift_records;
+use crate::system::agent_records;
 
 /// The file in a shift's usage folder that keeps what the conversation held when Start checked the
 /// shift: its tokens, a tab, and the conversation's id.
@@ -97,20 +99,24 @@ pub(crate) fn claude_transcript(config: &Path, session: &str) -> Option<PathBuf>
 #[must_use]
 pub fn codex(home: &Path, thread: &str) -> Option<ConversationSize> {
     let rollout = codex_rollout(home, thread)?;
-    growing_file::first_to_last(&rollout, |lines| domain::codex(lines)).ok()?
+    growing_file::first_to_last(&rollout, |lines| domain::codex(lines)).unwrap_or_else(|e| {
+        eprintln!("ns: {} cannot be read: {e}", rollout.display());
+        None
+    })
 }
 
-/// Where Codex, whose folder is `home`, records the conversation `thread`.
+/// Where Codex, whose folder is `home`, records the conversation `thread`, packed or not.
 pub(crate) fn codex_rollout(home: &Path, thread: &str) -> Option<PathBuf> {
     if !observed::named(thread) {
         return None;
     }
-    rollout_of(&home.join("sessions"), &format!("-{thread}.jsonl"))
+    KEEPS
+        .iter()
+        .find_map(|folder| rollout_of(&home.join(folder), thread))
 }
 
-/// The rollout under `dir`, in whatever day folder it is, whose name ends in `ending`; a link is
-/// not one.
-fn rollout_of(dir: &Path, ending: &str) -> Option<PathBuf> {
+/// The rollout of `thread` under `dir`, in whatever day folder it is; a link is not one.
+fn rollout_of(dir: &Path, thread: &str) -> Option<PathBuf> {
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
         let Ok(entries) = fs::read_dir(&folder) else {
@@ -119,14 +125,14 @@ fn rollout_of(dir: &Path, ending: &str) -> Option<PathBuf> {
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            let is_named_rollout = name.starts_with("rollout-") && name.ends_with(ending);
+            let is_named_rollout = is_of(&name, thread);
             if entry
                 .file_type()
                 .is_ok_and(nightshift_domain::ports::files::Kind::is_dir)
             {
                 folders.push(path);
             } else if is_named_rollout && is_plain_file(&path) {
-                return Some(path);
+                return Some(agent_records::kept(&path));
             }
         }
     }
@@ -139,6 +145,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use nightshift_domain::conversation_size::ConversationSize;
+    use ruzstd::encoding::{compress_to_vec, CompressionLevel};
 
     use super::{claude, codex};
 
@@ -320,5 +327,28 @@ mod tests {
             None,
             "no thread, no record, though a rollout's name ends as an empty id's would"
         );
+    }
+
+    /// Codex packs an old rollout, in the folder it is in or among the archived ones, and unpacks it
+    /// when the conversation goes on.
+    #[test]
+    fn a_packed_codex_conversation_is_read_until_it_goes_on_in_its_plain_form() {
+        let home = folder("codex-packed");
+        let thread = "019b2c3d-4e5f-7a8b-9c0d-1e2f3a4b5c6d";
+        let whole = record("conversation", "codex-conversation.jsonl");
+        let plain = home.join(format!(
+            "archived_sessions/rollout-2026-12-20T09-00-00-{thread}.jsonl"
+        ));
+        let packed = plain.with_extension("jsonl.zst");
+        put(&packed, "");
+        fs::write(
+            &packed,
+            compress_to_vec(whole.as_bytes(), CompressionLevel::Fastest),
+        )
+        .expect("the packed record is written");
+        let tokens = || codex(&home, thread).map(|size| size.tokens);
+        assert_eq!(tokens(), Some(12_500));
+        put(&plain, &whole.replace("12500", "13500"));
+        assert_eq!(tokens(), Some(13_500), "the plain one is newer");
     }
 }

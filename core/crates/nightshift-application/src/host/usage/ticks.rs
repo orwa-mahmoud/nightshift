@@ -8,7 +8,7 @@ use nightshift_domain::usage_scan;
 use super::transcripts::{of_lines, read_kind, transcript_spent};
 use super::{host_totals, table, total};
 use crate::project::site::Site;
-use crate::project::state_dir::is_plain_file;
+use crate::system::agent_records;
 use crate::system::clock::epoch_now;
 
 /// A segment row's columns, as the table writes them.
@@ -49,7 +49,9 @@ pub(super) fn readable(site: &Site) -> Vec<Row> {
     rows(site)
         .unwrap_or_default()
         .into_iter()
-        .filter(|row| read_kind(&row.source).is_some() && is_plain_file(Path::new(&row.path)))
+        .filter(|row| {
+            read_kind(&row.source).is_some() && agent_records::is_kept(Path::new(&row.path))
+        })
         .filter(|row| {
             let fresh = !seen.contains(&row.path);
             seen.push(row.path.clone());
@@ -102,7 +104,7 @@ pub fn late_tick(site: &Site, label: &str, since: i64) -> Option<String> {
         )
     }) {
         let path = Path::new(&row.path);
-        if row.cur.is_empty() || !is_plain_file(path) {
+        if row.cur.is_empty() || !agent_records::is_kept(path) {
             continue;
         }
         if let Some(at) = first_tick(path, label, since, true) {

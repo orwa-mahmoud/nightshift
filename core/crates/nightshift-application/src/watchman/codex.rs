@@ -3,12 +3,11 @@
 //! errors and resets.
 
 use crate::system::fs::OnDisk as _;
-use std::io::BufRead as _;
 use std::path::{Path, PathBuf};
 
 use crate::crew::agent_news::{self, News};
 use crate::host::codex_chat;
-use crate::host::host_adapter::{resume_args, unattended_args, CODEX_READS_INPUT};
+use crate::host::host_adapter::{resume_args, rollout_folder, unattended_args, CODEX_READS_INPUT};
 use crate::host::hosts;
 use crate::host::limits;
 use crate::host::limits::CodexTurn;
@@ -18,6 +17,7 @@ use crate::shift::progress;
 use crate::shift::revival::Revival;
 use crate::shift::shift_records::{self, session_line};
 use crate::shift::watch;
+use nightshift_domain::codex_rollout;
 use nightshift_domain::progress::Snapshot;
 use nightshift_domain::session_words::codex_identity_kind;
 
@@ -93,10 +93,7 @@ fn rollout(w: &Watch) -> String {
 
 /// The folder the conversation of `rollout` was started in, as the rollout's first line has it.
 fn started_in(rollout: &str) -> Option<PathBuf> {
-    let file = crate::system::fs::File::open(rollout).ok()?;
-    let first = std::io::BufReader::new(file).lines().next()?.ok()?;
-    let meta: serde_json::Value = serde_json::from_str(&first).ok()?;
-    let dir = PathBuf::from(meta.pointer("/payload/cwd")?.as_str()?);
+    let dir = PathBuf::from(rollout_folder(Path::new(rollout))?);
     dir.holds_folder().then_some(dir)
 }
 
@@ -133,7 +130,9 @@ fn answer(w: &Watch) -> String {
 
 /// Name `session` as the one the shift is worked in. Whether it was recorded.
 fn record_session(w: &Watch, session: &str) -> bool {
-    let transcript = codex_chat::rollout(session).map_or_default(|r| r.display().to_string());
+    // Codex unpacks the rollout of a conversation it goes on with, so the plain form is where it writes.
+    let transcript = codex_chat::rollout(session)
+        .map_or_default(|r| codex_rollout::plain_form(&r).display().to_string());
     let caller = Caller {
         host: w.host.to_owned(),
         ..Caller::default()

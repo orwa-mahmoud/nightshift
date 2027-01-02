@@ -12,6 +12,7 @@ use crate::shift::idle;
 use crate::shift::progress;
 use crate::shift::shift_records;
 use crate::shift::watch;
+use crate::system::agent_records;
 use crate::system::clock;
 use nightshift_domain::progress::Snapshot;
 
@@ -48,9 +49,7 @@ fn begins_within() -> Duration {
 
 /// Whether the turn in `rollout` wrote nothing for the idle window.
 pub(super) fn is_stuck(w: &Watch, rollout: &Path) -> bool {
-    let quiet = crate::system::fs::metadata(rollout)
-        .and_then(|m| m.modified())
-        .ok();
+    let quiet = crate::system::fs::modified(agent_records::kept(rollout));
     let window = u64::try_from(idle::window(&w.site) * 60).unwrap_or(u64::MAX);
     quiet
         .and_then(|at| crate::system::clock::age(at).ok())
@@ -110,7 +109,10 @@ pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
         return Woken::Silent("Codex keeps no record of it".to_owned());
     };
     let before = progress::read(&w.site).snapshot;
-    let from = crate::system::fs::length(&rollout);
+    let from = match agent_records::length(&rollout) {
+        Ok(length) => length,
+        Err(why) => return Woken::Silent(format!("Codex's record of it cannot be read: {why}")),
+    };
     let asked = clock::epoch_now();
     let message = format!("{} {words}", owner_request::WATCHMAN);
     if let Err(why) = codex_chat::queue(chat, &message) {

@@ -1,10 +1,14 @@
 //! What the watchman asks of the agent it watches, and what came of starting or ending it.
 
+use std::path::Path;
+
 use crate::crew::agent_news::News;
 use crate::host::hosts;
 use crate::shift::idle;
 use crate::shift::lease;
 use crate::shift::shift_records;
+use crate::system::agent_records;
+use crate::system::fs::OnDisk as _;
 use crate::system::process;
 use crate::system::process::Alive;
 
@@ -89,10 +93,10 @@ pub(crate) trait WatchHost {
 pub struct Baseline(Option<u64>);
 
 fn size(path: &str) -> Option<u64> {
-    crate::system::fs::metadata(path)
-        .ok()
-        .filter(crate::system::fs::Metadata::is_file)
-        .map(|m| m.len())
+    let path = Path::new(path);
+    agent_records::kept(path)
+        .holds_file()
+        .then(|| agent_records::length(path).ok())?
 }
 
 impl Baseline {
