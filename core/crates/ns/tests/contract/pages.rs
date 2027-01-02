@@ -246,6 +246,37 @@ fn filed_closed_shown(name: &str, one_file: bool) {
     assert!(!row.contains("| open |"), "{page}");
 }
 
+/// The receipts index of a filed shift follows the shift's list: only the state of an item changes.
+#[test]
+fn a_filed_receipts_index_shows_an_item_closed_as_already_done() {
+    let f = Fixture::new("pages-filed-index");
+    f.file("state-version", "5\n");
+    f.file(
+        "archive/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Parse A | B.** <!-- id: bb22 -->\n  - Closed as already done on 2026-12-12\n",
+    );
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
+    f.file("archive/night/receipts/01-one-aa11.md", "# 1. One.\n");
+    f.file(
+        "archive/night/receipts/02-parse-a-b-bb22.md",
+        "# 2. Parse A | B.\n",
+    );
+    let index = "# Receipts — 2026-12-12\n\n[All shifts](../../history-index.md)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | ticked | — | **—** | **5m 0s working** | [./01-one-aa11.md](./01-one-aa11.md) |\n| 2. Parse A \\| B. | open | — | **—** | **—** | [./02-parse-a-b-bb22.md](./02-parse-a-b-bb22.md) |\n| **Totals** |  |  | **—** | **5m 0s working** |  |\n\nTook 5m 0s.\n";
+    f.file("archive/night/receipts/README.md", index);
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["pages", "--project"])
+        .arg(&f.project)
+        .output()
+        .expect("ns runs");
+    assert!(done.status.success(), "{done:?}");
+    let page = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/archive/night/receipts/README.md"),
+    )
+    .expect("the index");
+    assert_eq!(page, index.replace("| open |", "| already done |"));
+}
+
 /// A layout-4 home page keeps a `|` in an item's title when the state is patched.
 #[test]
 fn a_filed_one_file_home_page_keeps_a_pipe_in_an_item_title() {

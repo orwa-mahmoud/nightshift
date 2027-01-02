@@ -254,6 +254,8 @@ fn file_closed_records(
     (o, t): (&Opts, &Target),
 ) -> Result<(), Fatal> {
     let open = receipts::item_names(site, false);
+    // Read before the list itself is filed.
+    let list = crate::shift::punch_file::text(site);
     let prefiled = pages_under(&t.group, true);
     let mut lines: Vec<String> = Vec::new();
     file_records(site, f, t, (rotate, &open), &mut lines)?;
@@ -279,7 +281,7 @@ fn file_closed_records(
             site,
             &f.dest,
             &receipts_index::shift_date(site),
-            &open,
+            &list,
         ) {
             eprintln!("{VERB}: the archive index was not written: {e}");
         }

@@ -4,7 +4,7 @@
 use crate::shift::punch_file::text;
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,8 @@ use nightshift_domain::database;
 use nightshift_domain::list_files::{CONTRACT_FILE, ONE_FILE_LIST};
 use nightshift_domain::receipt_cells::{time_cell, Cells};
 use nightshift_domain::receipts_index::{self as index, Interval, Row};
+use nightshift_domain::shift_records::standings;
+use nightshift_domain::table_cells;
 use nightshift_domain::timeline::{timeline, Colours};
 
 use crate::project::site::Site;
@@ -23,6 +25,9 @@ use crate::system::write;
 
 /// The shift's drawn timeline, beside its receipts index.
 pub const TIMELINE_FILE: &str = "timeline.svg";
+
+/// The index's word for an item whose box is ticked.
+const TICKED: &str = "ticked";
 
 /// The model colours the timeline uses.
 const COLOURS: &str = include_str!("../../../../../plugins/nightshift/lib/model-colours.tsv");
@@ -168,6 +173,44 @@ fn item_of(receipt: &Path) -> String {
 pub fn redraw_filed(dir: &Path) {
     let receipts: Vec<PathBuf> = filed_receipts(dir).into_iter().map(|(_, r)| r).collect();
     database_draw(dir, &receipts);
+}
+
+/// Bring the state of each item in a filed receipts folder's index up to date with the punch list
+/// `list`. Nothing else of the index changes, and a folder without one gets none.
+///
+/// # Errors
+/// The index could not be read or written.
+pub fn restate_filed(dir: &Path, list: &str) -> io::Result<()> {
+    let index_file = dir.join("README.md");
+    if !is_plain_file(&index_file) {
+        return Ok(());
+    }
+    let page = fs::read_to_string(&index_file)?;
+    let states = states_by_receipt(dir, list);
+    let mut in_table = false;
+    let text: String = page
+        .split_inclusive('\n')
+        .map(|line| {
+            in_table = line.starts_with("| Item | State |") || (in_table && line.starts_with('|'));
+            linked_receipt(line)
+                .filter(|_| in_table)
+                .and_then(|name| states.get(name))
+                .map_or_else(
+                    || line.to_owned(),
+                    |state| table_cells::with_cell(line, 1, state),
+                )
+        })
+        .collect();
+    if text == page {
+        return Ok(());
+    }
+    write::replace(&index_file, &text)
+}
+
+/// The name of the receipt the index row `line` links to.
+fn linked_receipt(line: &str) -> Option<&str> {
+    let (_, link) = line.split_once("| [./")?;
+    link.split_once("](").map(|(name, _)| name)
 }
 
 /// Whether the picture an agent drew of the whole shift is newer than every item's facts.
@@ -626,7 +669,7 @@ fn gather(
         BTreeSet::new()
     };
     let mut g = Gathered::new(private);
-    for item in nightshift_domain::punch::items(punch) {
+    for (item, state) in standings(punch, TICKED) {
         let id = (!item.id.is_empty()).then_some(item.id.as_str());
         let receipt = dir.join(format!(
             "{}.md",
@@ -639,14 +682,7 @@ fn gather(
             unless_damaged(&receipt, refresh(&receipt))?;
         }
         let cells = usage_cells(&receipt);
-        g.add(
-            dir,
-            &receipt,
-            &item.label,
-            item.state.as_str(),
-            owner,
-            &cells,
-        );
+        g.add(dir, &receipt, &item.label, state, owner, &cells);
     }
     Ok(g)
 }
@@ -731,12 +767,24 @@ fn filed_receipts(dir: &Path) -> Vec<(String, PathBuf)> {
     keyed.into_iter().map(|(_, l, p)| (l, p)).collect()
 }
 
-/// Write the index of a filed receipts folder from the receipts it holds; `open` names the
-/// receipts whose item is still open. A folder with no item receipt gets no index.
+/// How the item of each receipt in `dir` stands in the punch list `list`, by the receipt's name.
+fn states_by_receipt(dir: &Path, list: &str) -> BTreeMap<String, &'static str> {
+    standings(list, TICKED)
+        .into_iter()
+        .filter_map(|(item, state)| {
+            let receipt = crate::receipt::receipts::of_item(dir, &item.label, &item.id)?;
+            let name = receipt.file_name()?.to_string_lossy().into_owned();
+            Some((name, state))
+        })
+        .collect()
+}
+
+/// Write the index of a filed receipts folder from the receipts it holds, each item standing as the
+/// punch list `list` has it. A folder with no item receipt gets no index.
 ///
 /// # Errors
 /// A receipt's navigation line could not be written.
-pub fn write_archive_index(site: &Site, dir: &Path, date: &str, open: &[String]) -> io::Result<()> {
+pub fn write_archive_index(site: &Site, dir: &Path, date: &str, list: &str) -> io::Result<()> {
     let index_file = dir.join("README.md");
     if !is_plain_folder(dir) || index_file.is_link() {
         return Ok(());
@@ -746,16 +794,13 @@ pub fn write_archive_index(site: &Site, dir: &Path, date: &str, open: &[String])
         owner if owner.is_empty() => crate::filing::filed_shift::live_name(site.table(), filed)?,
         owner => owner,
     };
+    let states = states_by_receipt(dir, list);
     let mut g = Gathered::new(private_evidence(site, dir));
     for (label, receipt) in filed_receipts(dir) {
         let name = receipt
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
-        let state = if open.contains(&name) {
-            "open"
-        } else {
-            "ticked"
-        };
+        let state = states.get(&name).copied().unwrap_or(TICKED);
         g.add(dir, &receipt, &label, state, &owner, &usage_cells(&receipt));
     }
     if g.rows.is_empty() {

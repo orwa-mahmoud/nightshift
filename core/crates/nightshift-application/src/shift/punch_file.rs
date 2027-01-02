@@ -1002,25 +1002,12 @@ pub fn home_due(path: &Path) -> io::Result<Option<String>> {
 /// The home page of a list kept in one file, with each item's state as the list has it now.
 fn one_file_home(path: &Path, page: &str) -> io::Result<String> {
     let text = lossy(path)?;
-    let listed = punch::items(&text);
-    let records = nightshift_domain::shift_records::items(Some(&text));
+    let listed = nightshift_domain::shift_records::standings(&text, "ticked");
     let done = listed
         .iter()
-        .filter(|item| item.state == ItemState::Ticked)
+        .filter(|(item, _)| item.state == ItemState::Ticked)
         .count();
-    let states: Vec<&str> = listed
-        .iter()
-        .enumerate()
-        .map(|(at, item)| {
-            let record = records.get(at);
-            nightshift_domain::shift_records::home_state(
-                item.state,
-                record.and_then(|r| r.closing),
-                record.is_some_and(|r| r.moved.is_some()),
-                "ticked",
-            )
-        })
-        .collect();
+    let states: Vec<&str> = listed.iter().map(|(_, state)| *state).collect();
     Ok(patch_item_states(page, done, listed.len(), &states))
 }
 
@@ -1037,7 +1024,9 @@ fn patch_item_states(page: &str, done: usize, total: usize, states: &[&str]) -> 
         } else if line.starts_with("| --- |") {
             in_table = true;
         } else if in_table && line.starts_with('|') {
-            patched = states.get(row).map(|state| state_cell(line, state));
+            patched = states
+                .get(row)
+                .map(|state| nightshift_domain::table_cells::with_cell(line, 1, state));
             row += 1;
         } else if !line.trim().is_empty() {
             in_table = false;
@@ -1045,36 +1034,6 @@ fn patch_item_states(page: &str, done: usize, total: usize, states: &[&str]) -> 
         out.push_str(patched.as_deref().unwrap_or(line));
     }
     out
-}
-
-/// The cells of a table row, split on `|` that a `\` does not escape.
-fn table_cells(line: &str) -> Vec<&str> {
-    let mut cells = Vec::new();
-    let mut start = 0;
-    let bytes = line.as_bytes();
-    for (at, byte) in bytes.iter().enumerate() {
-        if *byte == b'|' && (at == 0 || bytes[at - 1] != b'\\') {
-            cells.push(&line[start..at]);
-            start = at + 1;
-        }
-    }
-    cells.push(&line[start..]);
-    cells
-}
-
-/// The table row `line` with its state cell set to `state`.
-fn state_cell(line: &str, state: &str) -> String {
-    let ending = if line.ends_with('\n') { "\n" } else { "" };
-    let bare = line.trim_end_matches(['\r', '\n']);
-    let parts = table_cells(bare);
-    if parts.len() < 5 {
-        return line.to_owned();
-    }
-    format!(
-        "|{}| {state} |{}|{ending}",
-        parts[1],
-        parts[3..parts.len() - 1].join("|")
-    )
 }
 
 /// Write the way through the list into its files: from the contract to the first item, from each
