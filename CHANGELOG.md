@@ -3,6 +3,19 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.76.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.75.0...v0.76.0) (2027-01-02)
+
+
+### Features
+
+* a session of any agent is read in the app and followed while it works ([25845b9](https://github.com/orwa-mahmoud/nightshift/commit/25845b947a38270d8d18d50a5e424425b90fe99c))
+* a storage bay draws every agent's sessions by the room they take ([83a5f91](https://github.com/orwa-mahmoud/nightshift/commit/83a5f916a2b234a88a0676751e24d0a17a0dc314))
+* chosen sessions of agents go to the Trash from the list ([c2662c9](https://github.com/orwa-mahmoud/nightshift/commit/c2662c9156181509941ef9969644c3abe0cbca8a))
+* run core 0.16.0 ([#550](https://github.com/orwa-mahmoud/nightshift/issues/550)) ([226c6d4](https://github.com/orwa-mahmoud/nightshift/commit/226c6d49dbc62c40c54f69b90df96f0373f13915))
+* show the computer in the Control Room ([f0183d5](https://github.com/orwa-mahmoud/nightshift/commit/f0183d57a82665b547c5b3f6c5d00bb046aa03ec))
+* tell what runs on the computer and whose it is ([e780627](https://github.com/orwa-mahmoud/nightshift/commit/e7806272dea632970d0a82b7f90b9707d6b6e789))
+* the Control Room tells what needs the person, by limits they set ([849887c](https://github.com/orwa-mahmoud/nightshift/commit/849887cd48a51ae4425d88c49a8a715a11625d05))
+
 ## [0.75.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.74.0...v0.75.0) (2027-01-01)
 
 
