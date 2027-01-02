@@ -164,6 +164,33 @@ describe("the folder a project keeps its records in, from the app", () => {
       await start();
     });
 
+    // Windows moves no folder while something in it is watched.
+    it.skipIf(process.platform === "win32")("tells an open screen when the whole project goes, and when it is back with other records", async () => {
+      const away = join(root, "away");
+      const shiftPath = SHIFT_PATHS.shift.replace(":projectId", projectIdOf(project)).replace(":shiftId", "tidy-logs");
+      const titleNow = async () => ((await (await call(app, shiftPath)).json()) as ShiftDetail).title;
+      const title = await titleNow();
+      await followed(app, join(project, ".nightshift", LOG), `.nightshift/${LOG}`);
+      const told = async (change: () => Promise<unknown>) => {
+        const list = await nextEvent(app, (event) => event.type === EVENT_TYPES.projectsChanged);
+        const records = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.projectId === projectIdOf(project));
+        await change();
+        await Promise.all([list.event, records.event]);
+        list.close();
+        records.close();
+      };
+
+      await told(() => rename(project, away));
+      expect((await listed()).state).toBe("missing");
+      expect((await call(app, shiftPath)).status).toBe(HTTP_STATUS.notFound);
+
+      const file = join(away, ".nightshift", "shifts", "tidy-logs", "contract.md");
+      await writeFile(file, (await readFile(file, "utf8")).replace(title, "Sweep the logs"));
+      await told(() => rename(away, project));
+      expect((await listed()).state).toBe("ready");
+      expect(await titleNow()).toBe("Sweep the logs");
+    });
+
     it("says what a move does and changes nothing, then moves the records under an open screen", async () => {
       const preview = await change("move", "night-notes", false);
       expect(preview, preview.said).toMatchObject({ able: true, done: false, from: shown(join(project, ".nightshift")), to: shown(join(project, "night-notes")) });

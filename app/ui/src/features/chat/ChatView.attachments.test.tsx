@@ -131,7 +131,15 @@ describe("files and records in a message", () => {
   it("opens a conversation whose project is off the list, says so, and offers none of its records", async () => {
     listed = [];
     open();
-    expect(await screen.findByTestId("chat-off-list")).toBeInTheDocument();
+    expect(await screen.findByTestId("chat-project-note")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Write a message" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attach a record" })).toBeNull();
+  });
+
+  it("says that the folder of a conversation's project is not there, and offers none of its records", async () => {
+    listed = [{ id: "p1", name: "harbor", path: "/work/harbor", state: "missing" }];
+    open();
+    expect(await screen.findByTestId("chat-project-note")).toHaveTextContent("/work/harbor");
     expect(screen.getByRole("textbox", { name: "Write a message" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Attach a record" })).toBeNull();
   });

@@ -366,6 +366,13 @@ fn read_projects(w: &mut Watched) -> bool {
     changed
 }
 
+/// Whether the folder of a listed project, or of its records, went or came back since the projects were
+/// last read. The system does not tell that of every folder: one can go with a folder above it or with
+/// its drive, and a folder that is not there is not watched.
+fn one_moved(w: &Watched) -> bool {
+    w.listed.iter().any(|p| !projects::stands(p))
+}
+
 /// Whether a listed project waits for its records folder or for its link to be accepted.
 fn one_waits(w: &Watched) -> bool {
     w.listed.iter().any(|p| p.records.trouble.is_some())
@@ -751,14 +758,19 @@ impl Following {
         }) {
             let mut changed: Vec<PathBuf> = paths.iter().map(|path| real_path(path)).collect();
             own.told(&changed);
-            let found = own.changed(shared.events.is_heard(), || at_work(&list));
+            let mut has_moved = false;
+            let found = own.changed(shared.events.is_heard(), || {
+                has_moved = one_moved(&list) && read_projects(&mut list);
+                at_work(&list)
+            });
             tell_readers(&list, &found);
             changed.extend(found);
-            if changed.is_empty() {
+            if changed.is_empty() && !has_moved {
                 continue;
             }
-            let are_other_projects = Self::moves_projects(&list, list_file.as_deref(), &changed)
-                && read_projects(&mut list);
+            let are_other_projects = has_moved
+                || Self::moves_projects(&list, list_file.as_deref(), &changed)
+                    && read_projects(&mut list);
             if are_other_projects {
                 projects_changed(shared, &list, &mut sent);
             }
@@ -791,20 +803,33 @@ impl Following {
 }
 
 /// Remembers the shifts of the project `p`, kept in `state`, unless they were remembered from there
-/// already; whether they were remembered from another folder until now.
+/// already; whether they are remembered anew.
 fn remember_project(p: &projects::Summary, state: &Path, sent: &mut Sent) -> bool {
     let before = sent.from.insert(p.id.clone(), state.to_path_buf());
     if before.as_deref() == Some(state) {
         return false;
     }
     remember_shifts(&p.id, Path::new(&p.path), sent);
-    before.is_some()
+    true
+}
+
+/// Forgets the projects that are not among the ready ones any more, each by its id with the records
+/// folder it had.
+fn forget_gone(w: &Watched, sent: &mut Sent) -> Vec<(String, PathBuf)> {
+    let (ready, gone) = std::mem::take(&mut sent.from)
+        .into_iter()
+        .partition(|(id, _)| w.ready.iter().any(|(p, _)| p.id == *id));
+    sent.from = ready;
+    gone.into_iter().collect()
 }
 
 /// Tells the screens the project list changed, once each conversation goes by its project's id of
-/// now, reloads the schedules, and remembers the shifts of each project that is new to the list or
-/// keeps its records in another folder now, whose open pages read everything again.
+/// now, reloads the schedules, and remembers the shifts of each project that became ready or keeps its
+/// records in another folder now. The open pages of those, and of each project that is ready no more,
+/// read everything again.
 fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
+    // What was read of a project before its folder went says nothing of the one that came back.
+    told_changes::all_changed();
     if let Err(e) = shared.chat.follow_projects() {
         eprintln!("ns ui: following the projects of the conversations failed: {e:?}");
     }
@@ -812,6 +837,10 @@ fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
         .events
         .publish(&json!({ "type": value("EVENT_TYPES", "projectsChanged"), "at": nightshift_application::system::clock::utc_millis() }));
     reload_schedules(shared);
+    for (id, state) in forget_gone(w, sent) {
+        let records = nightshift_application::project::paths::shown(&state);
+        records_changed(shared, &id, &[records]);
+    }
     for (p, state) in &w.ready {
         if remember_project(p, state, sent) {
             all_records_changed(shared, p);
@@ -929,6 +958,46 @@ mod tests {
         super::list_again(&mut list, std::slice::from_ref(&quay));
         assert!(watches(&list, &dusk), "all of it when its folder changed");
         std::fs::remove_dir_all(&root).expect("the folders are removed");
+    }
+
+    /// The system does not tell that a whole project went, nor that it came back.
+    #[test]
+    fn a_project_whose_folder_goes_or_comes_back_is_found_moved() {
+        nightshift_application::connect(nightshift_infra::adapters());
+        let root = std::env::temp_dir().join(format!("ns-events-moved-{}", std::process::id()));
+        let (here, away) = (root.join("harbor"), root.join("away"));
+        std::fs::create_dir_all(here.join(".nightshift")).expect("the project is made");
+        std::fs::write(here.join(".nightshift").join("state-version"), "5\n")
+            .expect("its layout is written");
+        let mut project = project_at(&here);
+        project.records.folder = here.join(".nightshift").to_string_lossy().into_owned();
+        let mut list = watched(Vec::new());
+        list.listed = vec![project];
+
+        assert!(!super::one_moved(&list));
+        std::fs::rename(&here, &away).expect("the project goes");
+        assert!(super::one_moved(&list));
+        list.listed[0].state = projects::State::Missing;
+        assert!(!super::one_moved(&list), "it is known to be away");
+        std::fs::rename(&away, &here).expect("the project comes back");
+        assert!(super::one_moved(&list));
+        std::fs::remove_dir_all(&root).expect("the folders are removed");
+    }
+
+    /// Its pages are told once that it went, and its shifts are remembered anew when it is back.
+    #[test]
+    fn a_project_that_is_ready_no_more_is_forgotten_with_its_folder() {
+        let [harbor, quay] = ["/work/harbor", "/work/quay"].map(PathBuf::from);
+        let mut sent = super::Sent::default();
+        sent.from.insert("harborlight".to_owned(), harbor.clone());
+        sent.from.insert("quay".to_owned(), quay.clone());
+        let list = watched(vec![(project_at(&harbor), harbor)]);
+        assert_eq!(
+            super::forget_gone(&list, &mut sent),
+            [("quay".to_owned(), quay)]
+        );
+        assert!(super::forget_gone(&list, &mut sent).is_empty());
+        assert!(sent.from.contains_key("harborlight"));
     }
 
     /// A browser hands a named event only to listeners for that name, and the app listens by type.
