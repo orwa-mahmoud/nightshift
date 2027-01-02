@@ -364,7 +364,8 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{launch, Control, Hooks, Launch, Outgoing, Pipes, Spawner};
-    use nightshift_domain::chat::{Answer, ContextReport, Event, State};
+    use crate::host::cli;
+    use nightshift_domain::chat::{trust_command, Answer, ContextReport, Event, State};
     use nightshift_domain::scheduled::Access;
 
     /// A recorded agent: the test writes what it prints and reads what the connector sends it.
@@ -1247,13 +1248,14 @@ mod tests {
         let untrusted = json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required: /work is not trusted.", "data": { "workspacePath": "/work" } });
         let unnamed =
             json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required" });
+        let cli = cli::typed("cursor");
         let trust = Event::TrustNeeded {
             folder: "/work".into(),
-            command: "cd \"/work\"\nagent".into(),
+            command: trust_command("/work", &cli),
         };
         let trust_cwd = Event::TrustNeeded {
             folder: "/work/project".into(),
-            command: "cd \"/work/project\"\nagent".into(),
+            command: trust_command("/work/project", &cli),
         };
         for (host, error, wanted) in [
             ("cursor", &signed_out, Event::SignInNeeded),

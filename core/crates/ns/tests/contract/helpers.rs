@@ -13,7 +13,14 @@ use serde_json::{json, Value};
 
 use crate::support::{native_hook, run, Fixture, HookCall};
 
-/// A shift at work in the conversation `s1`, whose process is `session` when it has one.
+/// The conversation of `f`'s shift, which no other test names: an agent another test started would
+/// answer for it.
+fn conversation(f: &Fixture) -> String {
+    let folder = f.project.file_name().expect("the project's name");
+    folder.to_string_lossy().into_owned()
+}
+
+/// A shift at work in its conversation, whose process is `session` when it has one.
 fn at_work(name: &str, session: Option<u32>) -> Fixture {
     nightshift_application::connect(nightshift_infra::adapters());
     let f = Fixture::new(name);
@@ -31,7 +38,11 @@ fn at_work(name: &str, session: Option<u32>) -> Fixture {
     std::fs::write(&transcript, "").expect("a transcript");
     f.file(
         "shifts/night/runtime/.shift-session",
-        &format!("s1\n{}\n{pid}\n{start}\nclaude\n", transcript.display()),
+        &format!(
+            "{}\n{}\n{pid}\n{start}\nclaude\n",
+            conversation(&f),
+            transcript.display()
+        ),
     );
     f
 }
@@ -61,7 +72,7 @@ fn look(f: &Fixture) {
 /// The hook `hook` of the shell call `id` that runs `command`, with what else its payload says.
 fn call(f: &Fixture, hook: &str, id: &str, command: &str, more: &Value) {
     let mut payload = json!({
-        "session_id": "s1", "tool_name": "Bash", "tool_use_id": id,
+        "session_id": conversation(f), "tool_name": "Bash", "tool_use_id": id,
         "cwd": f.project, "tool_input": { "command": command },
     });
     for (key, value) in more.as_object().expect("an object") {

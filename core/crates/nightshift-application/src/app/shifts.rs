@@ -394,6 +394,16 @@ impl<'a> Sessions<'a> {
     }
 }
 
+/// The last moment of work: the `recorded` one, else where the last session ends. A finished shift
+/// also worked up to there, whatever closed it.
+fn last_moment(state: ShiftState, recorded: Option<i64>, session: Option<i64>) -> Option<i64> {
+    if state == ShiftState::Ended {
+        recorded.max(session)
+    } else {
+        recorded.or(session)
+    }
+}
+
 fn load(
     table: &LayoutTable,
     project: &Path,
@@ -452,18 +462,8 @@ fn load(
     };
     let kept: Vec<String> = segments.into_iter().collect();
     let tokens = session_spend::whole(&kept, &own);
-    let sessions = own
-        .iter()
-        .filter_map(|line| session_spend::parse(line))
-        .filter_map(|session| Stretch::of(&session))
-        .collect();
-    let recorded = last_work_in(table, dir)?;
-    // A finished shift also worked up to where its last session ends, whatever closed it.
-    let last_work = if state == ShiftState::Ended {
-        recorded.max(worked.last)
-    } else {
-        recorded.or(worked.last)
-    };
+    let sessions = Stretch::of_lines(&own);
+    let last_work = last_moment(state, last_work_in(table, dir)?, worked.last);
     let beside = match who.role {
         Role::Agent(_) if !is_told => worked.working,
         _ => 0,

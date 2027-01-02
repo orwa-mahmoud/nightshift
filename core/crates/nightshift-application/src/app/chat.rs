@@ -755,6 +755,7 @@ mod tests {
     use super::{Chat, Event, Purpose, Summary};
     use crate::app::catalog::{Bridge, Sink};
     use crate::app::connectors::Spawner;
+    use crate::host::cli;
 
     struct Quiet;
 
@@ -820,7 +821,7 @@ mod tests {
             "{transcript}"
         );
         assert!(
-            transcript.contains(&format!("cd \"{cwd}\"; agent")),
+            transcript.contains(&format!("cd \"{cwd}\"; {}", cli::typed("cursor"))),
             "{transcript}"
         );
         assert!(!transcript.contains("the turn failed"), "{transcript}");

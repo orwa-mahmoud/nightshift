@@ -5,7 +5,7 @@
 //! say how long it lasted.
 
 use crate::pauses::{Reading, Records};
-use crate::session_spend::Spend;
+use crate::session_spend::{self, Spend};
 
 /// Why a shift left its work with items still to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +101,13 @@ pub struct Stretch {
 }
 
 impl Stretch {
+    /// The stretch of each session among the recorded `lines`.
+    #[must_use]
+    pub fn of_lines(lines: &[&str]) -> Vec<Self> {
+        let sessions = lines.iter().filter_map(|line| session_spend::parse(line));
+        sessions.filter_map(|session| Self::of(&session)).collect()
+    }
+
     /// The stretch of a session; `None` for one that leaves out when it ran or how long it was
     /// paused.
     #[must_use]

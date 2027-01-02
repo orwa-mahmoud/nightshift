@@ -996,7 +996,7 @@ mod tests {
             super::forget_gone(&list, &mut sent),
             [("quay".to_owned(), quay)]
         );
-        assert!(super::forget_gone(&list, &mut sent).is_empty());
+        assert_eq!(super::forget_gone(&list, &mut sent), []);
         assert!(sent.from.contains_key("harborlight"));
     }
 
