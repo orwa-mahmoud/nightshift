@@ -209,8 +209,8 @@ pub fn restate_filed(dir: &Path, list: &str) -> io::Result<()> {
 
 /// The name of the receipt the index row `line` links to.
 fn linked_receipt(line: &str) -> Option<&str> {
-    let (_, link) = line.split_once("| [./")?;
-    link.split_once("](").map(|(name, _)| name)
+    let (_, target) = line.split_once("| [./")?;
+    target.split_once("](").map(|(name, _)| name)
 }
 
 /// Whether the picture an agent drew of the whole shift is newer than every item's facts.

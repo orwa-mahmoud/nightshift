@@ -106,10 +106,10 @@ impl Packed {
 struct Unpacked {
     packed: Packed,
     chunk: Vec<u8>,
-    /// The last of what was unpacked, which ends at the place `unpacked`.
+    /// The last of what was unpacked, which ends at the place `read`.
     held: VecDeque<u8>,
     holds: usize,
-    unpacked: u64,
+    read: u64,
     /// How long it is, once its end was seen.
     size: Option<u64>,
     /// Where the next read begins.
@@ -124,7 +124,7 @@ impl Unpacked {
             chunk: vec![0; CHUNK],
             held: VecDeque::new(),
             holds,
-            unpacked: 0,
+            read: 0,
             size: None,
             at: 0,
         })
@@ -132,20 +132,20 @@ impl Unpacked {
 
     /// Where what is held begins.
     fn held_from(&self) -> u64 {
-        self.unpacked - self.held.len() as u64
+        self.read - self.held.len() as u64
     }
 
     /// Unpacks a little more. Whether there was any.
     fn go_on(&mut self) -> io::Result<bool> {
         let read = self.packed.unpack(&mut self.chunk)?;
         if read == 0 {
-            self.size = Some(self.unpacked);
+            self.size = Some(self.read);
             return Ok(false);
         }
         self.held.extend(&self.chunk[..read]);
         self.held
             .drain(..self.held.len().saturating_sub(self.holds));
-        self.unpacked += read as u64;
+        self.read += read as u64;
         Ok(true)
     }
 
@@ -167,9 +167,9 @@ impl Read for Unpacked {
         if self.at < self.held_from() {
             self.packed.start_again()?;
             self.held.clear();
-            self.unpacked = 0;
+            self.read = 0;
         }
-        while self.at >= self.unpacked {
+        while self.at >= self.read {
             if !self.go_on()? {
                 return Ok(0);
             }
