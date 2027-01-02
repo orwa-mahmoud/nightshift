@@ -440,7 +440,7 @@ fn still_tracked_then_follow(c: &Clones) {
         "{follow}"
     );
     assert_eq!(
-        path_entry(&ns(a, home_a, &["share"]), "plans").get("choice"),
+        path_entry(&ns(a, home_a, &["share"]), "plans/").get("choice"),
         Some(&Value::from("shared"))
     );
     let (_, err, code) = ns_raw(a, home_a, &["share", "--set", "plans=category"]);
@@ -2184,4 +2184,48 @@ fn the_list_of_secrets_follows_the_projects_settings_beside_its_only_shift() {
     a.write(older, "# Older\n\npassword=example-only-value\n");
     let state = ns(&a.project, &a.home, &["share"]);
     assert!(seemed(&state, older).is_none(), "{state}");
+}
+
+/// A project whose owner wrote the lines that share its event history shares the signed actions and
+/// the keys with the next conversation, and each of the two can still be kept apart.
+#[test]
+fn an_event_history_shared_by_the_persons_own_lines_takes_in_the_signed_actions_and_keys() {
+    let s = Scratch::new("events-by-hand");
+    let [a, _b] = team(&s, Kept::WithTheCode);
+    let signed = || a.holding(&["an-example-signature"]);
+    let line = "{\"signature\":\"an-example-signature\"}\n";
+    a.write("events/a.jsonl", line);
+    a.write("roster/a.jsonl", line);
+    let shipped = a.read(".gitignore");
+    a.hook("session-start", "true");
+    assert_eq!(a.read(".gitignore"), shipped, "nothing shares the events");
+
+    let own = format!(
+        "{shipped}\n# mine\n!/shifts/*/runtime/\n/shifts/*/runtime/*\n!/shifts/*/runtime/events/\n!/shifts/*/runtime/shift-log.md\n"
+    );
+    a.write(".gitignore", &own);
+    a.hook("session-start", "true");
+    let whole = a.read(".gitignore");
+    assert!(whole.starts_with(&own), "{whole}");
+    let both = [
+        ".nightshift/events/a.jsonl".to_owned(),
+        ".nightshift/roster/a.jsonl".to_owned(),
+    ];
+    assert_eq!(signed(), both);
+    a.hook("session-start", "true");
+    assert_eq!(a.read(".gitignore"), whole, "a second time adds nothing");
+
+    let keep = |target: &str| {
+        let choice = format!("{target}=personal");
+        ns(&a.project, &a.home, &["share", "--set", &choice, "--apply"]);
+    };
+    keep("events/");
+    let state = ns(&a.project, &a.home, &["share"]);
+    assert_eq!(category(&state, "events")["choice"], "shared", "{state}");
+    assert_eq!(path_entry(&state, "events/")["choice"], "personal");
+    assert_eq!(path_entry(&state, "roster")["choice"], "shared");
+    assert_eq!(signed(), both[1..]);
+
+    keep("events");
+    assert!(signed().is_empty(), "{:?}", signed());
 }

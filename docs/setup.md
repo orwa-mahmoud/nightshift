@@ -82,6 +82,12 @@ A teammate clones it into the project's folder as `.nightshift`, or to the place
 link](#keep-the-records-in-another-folder) names. From then on everything works as it does with
 records in the project's repository. `ns share` names the repository that holds the records and shows what it shares.
 
+Sharing the **Event history** gives your team the step-by-step log of each shift, the actions signed outside a
+shift (`events/`) and the list of public keys (`roster/`), so a teammate can check a signature. A project that
+already shares it takes the last two in by itself, with the next conversation, signature or look at what it
+shares; commit and push as usual. A line of your own that leaves one of them out stays in force, and each has a
+choice of its own. Private keys are never in the records: they stay in your keychain or your user folder.
+
 Records written before you share may name your computer: a path of your home folder, or the id of one of your
 conversations. They may also hold a password, key or token. Before the first push, `ns share` lists the ones that name this computer, and, while `takeOutSecrets` is true, those whose text seems to hold a secret, with the kind and the line and never the value, and `ns share --clean <file or folder> --apply`
 writes the ones you name without them. In the app, the project's **Settings → What your team

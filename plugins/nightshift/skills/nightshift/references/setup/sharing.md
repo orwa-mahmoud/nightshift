@@ -22,6 +22,12 @@ are treated the same. The first `--apply` that newly shares, while signing is of
 part goes into the project so the team can check a signature. Saying no runs `ns share --offer declined`
 and changes nothing else; it is not offered again.
 
+`events` is the event history: each shift's events and log, the actions signed outside a shift (`events/`) and the
+list of public keys (`roster/`), so a teammate can check a signature. Where the events of the shifts are shared
+already, the next conversation, signature or `ns share` lets the other two in too. A line of the owner's that names
+one of them keeps it out. `ns share --set events/=personal` and `--set roster=personal` keep one apart, each with
+its preview; with the `/`, `events/` is the folder, not the category. Private keys are never in the records.
+
 ## Records that name this computer
 
 What Nightshift writes into a shared record holds no path of the owner's home folder and no real

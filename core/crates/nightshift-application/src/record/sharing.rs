@@ -10,17 +10,25 @@ use crate::system::fs::OnDisk as _;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::STATE_VERSION_FILE;
+use nightshift_domain::events::stream_name;
+use nightshift_domain::layout::{RowKind, LAYOUT_VERSION, STATE_VERSION_FILE};
 use nightshift_domain::path_text::is_absolute;
+use nightshift_domain::sharing::{
+    recorded, split, with_project_history, Category, Choice, Target, PROJECT_HISTORY,
+};
+use nightshift_domain::state_kind::StateKind;
 
 use crate::checkout::git;
 use crate::project::paths::shown;
 use crate::project::setup;
-use crate::project::state_dir::is_plain_folder;
+use crate::project::site::Site;
+use crate::project::state_dir::{self, is_plain_folder};
 use crate::project::workspace::records_folder;
 
 /// The ignore file Git reads in a folder.
 pub const IGNORE_FILE: &str = ".gitignore";
+/// The name a question to Git gives one instance of a `*` segment that has none on disk yet.
+pub const PROBE: &str = "_";
 /// The file that tells Git how to merge the records of a folder.
 const MERGE_FILE: &str = ".gitattributes";
 /// How the shared records merge, as a project that shares its first ones gets it.
@@ -725,6 +733,105 @@ fn with_merges(text: &str) -> Option<String> {
         .collect();
     let gap = if text.ends_with('\n') { "" } else { "\n" };
     (!missing.is_empty()).then(|| format!("{text}{gap}{}\n", missing.join("\n")))
+}
+
+/// The path `key` has in the layout `version`, without a trailing `/`, and whether it is a folder.
+#[must_use]
+pub fn pattern(site: &Site, version: u32, key: &str) -> Option<(String, bool)> {
+    let path = site.table().path_at(version, key)?;
+    let dir = site
+        .table()
+        .rows()
+        .iter()
+        .filter(|r| r.key == key && r.since <= version && r.kind.resolves())
+        .max_by_key(|r| r.since)
+        .is_some_and(|r| matches!(r.kind, RowKind::Dir | RowKind::Group));
+    Some((path.trim_end_matches('/').to_owned(), dir))
+}
+
+/// What the person's own lines share of the event history while Git leaves one of the project's own
+/// `folders` of it out; empty when they share none of it, or all.
+fn shared_by_hand(site: &Site, folders: &[String]) -> Result<Vec<Target>, String> {
+    let repo = Repo::of(site.workspace());
+    if repo.backup || !repo.holds_state() {
+        return Ok(Vec::new());
+    }
+    let targets: Vec<Target> = Category::Events
+        .keys()
+        .iter()
+        .copied()
+        .filter(|key| !PROJECT_HISTORY.contains(key))
+        .filter_map(|key| pattern(site, LAYOUT_VERSION, key))
+        .map(|(path, dir)| Target {
+            path,
+            dir,
+            literal: false,
+            choice: Choice::Shared,
+        })
+        .collect();
+    let stream = stream_name(PROBE);
+    let of_shifts: Vec<String> = targets
+        .iter()
+        .map(|t| {
+            let at = t.path.replace('*', PROBE);
+            repo.from_top(&if t.dir { format!("{at}/{stream}") } else { at })
+        })
+        .collect();
+    let of_project: Vec<String> = folders
+        .iter()
+        .map(|folder| repo.from_top(&format!("{folder}/{stream}")))
+        .collect();
+    let ignored = ignored_now(&repo, &[of_shifts.clone(), of_project.clone()].concat())?;
+    let by_hand = of_shifts.iter().all(|p| !ignored.contains(p))
+        && of_project.iter().any(|p| ignored.contains(p));
+    Ok(if by_hand { targets } else { Vec::new() })
+}
+
+/// Has a shared event history take in the signed actions of the project and the public keys they are
+/// checked with, when the records hold either: the lines go into Nightshift's block of the ignore file,
+/// and every line of the person's stays. Answers whether the file changed.
+///
+/// # Errors
+/// Git cannot answer, or a file cannot be read or written.
+fn take_in_project_history(site: &Site) -> Result<bool, String> {
+    let records = site.state().root();
+    let folders: Vec<String> = PROJECT_HISTORY
+        .iter()
+        .filter_map(|key| pattern(site, LAYOUT_VERSION, key))
+        .map(|(path, _)| path)
+        .filter(|path| records.join(path).holds_folder())
+        .collect();
+    if folders.is_empty() || state_dir::kind_of(records) != StateKind::Current {
+        return Ok(false);
+    }
+    let text = ignore_text(records)?;
+    if text.is_empty() {
+        return Ok(false);
+    }
+    let chosen = recorded(&split(&text).1)
+        .categories
+        .contains_key(&Category::Events);
+    let by_hand = if chosen {
+        Vec::new()
+    } else {
+        shared_by_hand(site, &folders)?
+    };
+    let Some(whole) = with_project_history(&text, &folders, &by_hand) else {
+        return Ok(false);
+    };
+    write_merges(records)?;
+    write_ignore(records, &whole)?;
+    Ok(true)
+}
+
+/// Keep what a shared event history covers whole, as [`take_in_project_history`] does, and say on
+/// stderr when it could not be: it must not stop the work it goes with. Answers whether what Git
+/// shares changed.
+pub(crate) fn share_whole_history(site: &Site) -> bool {
+    take_in_project_history(site).unwrap_or_else(|why| {
+        eprintln!("nightshift: the event history is shared without the signed actions of the project and its keys: {why}");
+        false
+    })
 }
 
 #[cfg(test)]

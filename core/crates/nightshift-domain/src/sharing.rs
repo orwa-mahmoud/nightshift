@@ -15,6 +15,10 @@ pub const END: &str = "# nightshift sharing — end";
 /// How the block records one choice, ahead of the lines that carry it out.
 const CHOICE_LINE: &str = "# choice ";
 
+/// The layout keys of the event history that are the project's own, outside every shift: the signed
+/// actions, and the public keys their signatures are checked with.
+pub const PROJECT_HISTORY: [&str; 2] = ["workspace-events", "roster"];
+
 /// The kinds of records a project may share, in the order they are offered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
@@ -106,7 +110,7 @@ impl Category {
                 "archive",
             ],
             Self::Evidence => &["evidence"],
-            Self::Events => &["events", "shift-log"],
+            Self::Events => &["events", "shift-log", "workspace-events", "roster"],
             Self::Catalogs => &[
                 "catalog-shifts",
                 "catalog-evidence",
@@ -233,6 +237,21 @@ pub fn inside_path(raw: &str, records: &str) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
+/// The state path `path` as a choice names it: with a `/` at its end when a category has its name.
+#[must_use]
+pub fn path_target(path: &str) -> String {
+    if Category::parse(path).is_some() {
+        format!("{path}/")
+    } else {
+        path.to_owned()
+    }
+}
+
+/// The line of a block that records the choice of `target`.
+fn choice_line(target: &str, choice: Choice) -> String {
+    format!("{CHOICE_LINE}{target} {}", choice.word())
+}
+
 /// Each line of the ignore file, and whether it is of Nightshift's block, its markers included. A
 /// block without its closing line, as a merge can leave one, ends at the first empty line: what
 /// follows is the person's.
@@ -268,7 +287,24 @@ pub fn split(text: &str) -> (Vec<String>, Vec<String>) {
     (person, block)
 }
 
-/// The choices a block records.
+/// Whether the ignore line `line` lets in or leaves out the path `path` itself, and no other.
+fn names_itself(line: &str, path: &str) -> bool {
+    line.trim_end().trim_start_matches('!').trim_matches('/') == path
+}
+
+/// Whether a block that records a choice under the word `events` means the project's folder of that
+/// name alone: it has a line for that folder and none for the events of the shifts.
+fn means_events_folder(block: &[String]) -> bool {
+    let name = Category::Events.word();
+    let in_shifts = format!("/{name}/");
+    block.iter().any(|l| names_itself(l, name))
+        && !block
+            .iter()
+            .any(|l| l.ends_with(&in_shifts) && !names_itself(l, name))
+}
+
+/// The choices a block records. A word a category has is the category's the first time, and the
+/// path's of that name after it.
 #[must_use]
 pub fn recorded(block: &[String]) -> Choices {
     let mut out = Choices::default();
@@ -282,12 +318,17 @@ pub fn recorded(block: &[String]) -> Choices {
         let Some(choice) = Choice::parse(word) else {
             continue;
         };
-        match Category::parse(target) {
+        let category = Category::parse(target).filter(|c| {
+            !out.categories.contains_key(c)
+                && !(*c == Category::Events && means_events_folder(block))
+        });
+        match category {
             Some(c) => {
                 out.categories.insert(c, choice);
             }
             None => {
-                out.paths.insert(target.to_owned(), choice);
+                out.paths
+                    .insert(target.trim_end_matches('/').to_owned(), choice);
             }
         }
     }
@@ -338,6 +379,18 @@ pub struct Target {
     pub dir: bool,
     pub literal: bool,
     pub choice: Choice,
+}
+
+impl Target {
+    /// The ignore line that carries out the choice.
+    fn line(&self) -> String {
+        let open = match self.choice {
+            Choice::Shared => "!",
+            Choice::Personal => "",
+        };
+        let slash = if self.dir { "/" } else { "" };
+        format!("{open}/{}{slash}", escaped(&self.path, self.literal))
+    }
 }
 
 /// Whether one segment of a layout pattern names `name`: `*` is any one name, and `usage-*` a
@@ -464,23 +517,17 @@ fn escaped(path: &str, named: bool) -> String {
 pub fn block(choices: &Choices, targets: &[Target], closed: &dyn Fn(&str) -> bool) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for (category, choice) in &choices.categories {
-        lines.push(format!(
-            "{CHOICE_LINE}{} {}",
-            category.word(),
-            choice.word()
-        ));
+        lines.push(choice_line(category.word(), *choice));
     }
     for (path, choice) in &choices.paths {
-        lines.push(format!("{CHOICE_LINE}{path} {}", choice.word()));
+        lines.push(choice_line(&path_target(path), *choice));
     }
     let mut opened: BTreeSet<String> = BTreeSet::new();
     let mut shared: Vec<&str> = Vec::new();
     let mut personal: Vec<&str> = Vec::new();
     for t in targets {
-        let slash = if t.dir { "/" } else { "" };
-        let name = escaped(&t.path, t.literal);
         if t.choice == Choice::Personal {
-            lines.push(format!("/{name}{slash}"));
+            lines.push(t.line());
             personal.push(&t.path);
             continue;
         }
@@ -490,10 +537,54 @@ pub fn block(choices: &Choices, targets: &[Target], closed: &dyn Fn(&str) -> boo
             closed,
         };
         folders.open_above(t, &mut opened, &mut lines);
-        lines.push(format!("!/{name}{slash}"));
+        lines.push(t.line());
         shared.push(&t.path);
     }
     lines
+}
+
+/// The ignore file `text` once the event history it shares takes in `folders`, the project's own
+/// folders of [`PROJECT_HISTORY`]; `None` when it shares no event history, or its block already says
+/// where each folder goes. `by_hand` is what the person's own lines share of the event history with no
+/// choice recorded for it, empty when they do not. A folder one of the person's lines leaves out by its
+/// name stays out, as a choice of its own.
+#[must_use]
+pub fn with_project_history(text: &str, folders: &[String], by_hand: &[Target]) -> Option<String> {
+    let (person, mut block) = split(text);
+    match recorded(&block).categories.get(&Category::Events) {
+        Some(Choice::Shared) => {}
+        None if !by_hand.is_empty() => {
+            block.push(choice_line(Category::Events.word(), Choice::Shared));
+            block.extend(by_hand.iter().map(Target::line));
+        }
+        _ => return None,
+    }
+    let unsaid: Vec<&String> = folders
+        .iter()
+        .filter(|folder| !block.iter().any(|l| names_itself(l, folder)))
+        .collect();
+    if unsaid.is_empty() {
+        return None;
+    }
+    for folder in unsaid {
+        let last = person.iter().rev().find(|l| names_itself(l, folder));
+        let choice = if last.is_some_and(|l| !l.starts_with('!')) {
+            block.push(choice_line(&path_target(folder), Choice::Personal));
+            Choice::Personal
+        } else {
+            Choice::Shared
+        };
+        block.push(
+            Target {
+                path: folder.clone(),
+                dir: true,
+                literal: true,
+                choice,
+            }
+            .line(),
+        );
+    }
+    Some(with_block(text, &block))
 }
 
 /// What decides whether a folder above a shared target needs opening.
@@ -735,6 +826,59 @@ mod tests {
             with_block("/*\n", &["/x".to_owned()]),
             format!("/*\n\n{BEGIN}\n/x\n{END}\n")
         );
+    }
+
+    /// An ignore file whose block holds `lines`, after the person's `own`.
+    fn file(own: &str, lines: &[&str]) -> String {
+        format!("{own}\n{BEGIN}\n{}\n{END}\n", lines.join("\n"))
+    }
+
+    #[test]
+    fn a_shared_event_history_takes_in_the_folders_of_the_project_once() {
+        let folders = ["events".to_owned(), "roster".to_owned()];
+        let shared = ["# choice events shared", "!/shifts/*/runtime/events/"];
+        let text = file("/*\n", &shared);
+        let whole = with_project_history(&text, &folders, &[]).expect("it lacks both");
+        assert_eq!(
+            whole,
+            file("/*\n", &[shared[0], shared[1], "!/events/", "!/roster/"])
+        );
+        assert_eq!(with_project_history(&whole, &folders, &[]), None);
+
+        let personal = text.replace("events shared", "events personal");
+        assert_eq!(with_project_history(&personal, &folders, &[]), None);
+        assert_eq!(with_project_history("/*\n", &folders, &[]), None);
+    }
+
+    #[test]
+    fn a_folder_the_person_left_out_by_name_stays_out_of_a_shared_event_history() {
+        let folders = ["events".to_owned(), "roster".to_owned()];
+        let shared = ["# choice events shared", "!/shifts/*/runtime/events/"];
+        let whole = with_project_history(&file("/*\n/roster/\n", &shared), &folders, &[])
+            .expect("the actions are not covered yet");
+        let choices = recorded(&split(&whole).1);
+        assert_eq!(choices.categories[&Category::Events], Choice::Shared);
+        assert_eq!(choices.paths["roster"], Choice::Personal);
+        assert!(whole.contains("\n!/events/\n"), "{whole}");
+        assert!(!whole.contains("!/roster/"), "{whole}");
+    }
+
+    #[test]
+    fn the_folder_of_signed_actions_is_told_from_the_event_history() {
+        let mut choices = Choices::default();
+        choices.set("events", "shared", STATE_FOLDER).unwrap();
+        choices.set("events/", "personal", STATE_FOLDER).unwrap();
+        let lines = block(
+            &choices,
+            &[target("shifts/*/runtime/events", true, Choice::Shared)],
+            &|_| false,
+        );
+        assert_eq!(recorded(&lines), choices);
+
+        let folder_alone = ["# choice events shared", "!/events/"].map(str::to_owned);
+        let read = recorded(&folder_alone);
+        assert!(read.categories.is_empty(), "{read:?}");
+        assert_eq!(read.paths["events"], Choice::Shared);
     }
 
     #[test]

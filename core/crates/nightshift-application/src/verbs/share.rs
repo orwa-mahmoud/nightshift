@@ -4,7 +4,8 @@
 //! the records: the project's, the records folder's own, or another one around it. A change
 //! rewrites only Nightshift's own block of that folder's `.gitignore`, keeps every line the person
 //! wrote, and checks the index again afterwards. Nothing here stages, untracks, commits, pushes or
-//! touches a remote. Shared rules, plans and catalogs that others
+//! touches a remote. An event history already shared takes in the project's signed actions and keys
+//! first, in that same block. Shared rules, plans and catalogs that others
 //! changed since the person's last start are listed, and a start names them. A record that names this
 //! computer, by a path of it or a conversation's id, is listed, and so is one whose text seems to hold
 //! a password, key or token, with the kind and the line and never the value. `--clean` writes the
@@ -25,9 +26,6 @@ pub use instructions::{changed_by_others, followed_changes};
 pub(super) use state::{state, Project};
 
 const USAGE: &str = include_str!("../../usage/share.txt");
-
-/// The name a probe gives one instance of a `*` segment, for a key with no instance on disk yet.
-const PROBE: &str = "_";
 
 /// The layout key of the folder that holds the filed shifts.
 const ARCHIVE: &str = "archive";
@@ -352,7 +350,14 @@ pub fn run(args: &[String]) -> u8 {
         return 0;
     }
     let project = asked.project.clone().unwrap_or_else(super::default_project);
-    let p = match Project::open(&project) {
+    let opened = Project::open(&project).and_then(|p| {
+        if git_sharing::share_whole_history(&p.site) {
+            Project::open(&project)
+        } else {
+            Ok(p)
+        }
+    });
+    let p = match opened {
         Ok(p) => p,
         Err(e) => return fail(&e, 1),
     };

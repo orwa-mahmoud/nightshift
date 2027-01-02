@@ -3,7 +3,8 @@
 //! the contract and the gates themselves, with one line telling the model to reload the skill and its receipt. Every conversation in
 //! the project, one that works a shift included, is told once, and again after a compaction, where
 //! decisions and drafts are kept and how to record one, unless the project's `conversations.recordDecisions` is off. Every start puts the ready-made
-//! catalog entries of a newer copy where the person's other agents read them.
+//! catalog entries of a newer copy where the person's other agents read them, and has a shared event history take in the
+//! project's signed actions and keys.
 
 use crate::system::fs::OnDisk as _;
 use std::fmt::Write as _;
@@ -17,6 +18,7 @@ use crate::host::pulse;
 use crate::installed::plugin;
 use crate::project::site::Site;
 use crate::receipt::receipts;
+use crate::record::sharing;
 use crate::rules::prefs;
 use crate::shift::active;
 use crate::shift::shift_records;
@@ -29,6 +31,12 @@ const SETTING: &str = "recordDecisions";
 
 pub fn run(hook: &Hook) -> u8 {
     crate::rules::catalog::share_or_say(hook.plugin_root.as_deref());
+    if let Some(site) = hook
+        .workspace()
+        .and_then(|workspace| Site::open(&workspace, None).ok())
+    {
+        sharing::share_whole_history(&site);
+    }
     let line = [reloads(hook), records(hook)]
         .into_iter()
         .flatten()
