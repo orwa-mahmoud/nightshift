@@ -1,6 +1,6 @@
 //! What the Coordinator decides about a worktree whose work is merged: changes in it that nobody
-//! committed, and a program still at work in it. It is told of each once, in its conversation and
-//! before the shift ends, and the worktree goes once it has decided.
+//! committed, and a program still at work in it. It is told of each file and each program once, in
+//! its conversation and before the shift ends, and the worktree goes once it has decided.
 
 use std::path::{Path, PathBuf};
 
@@ -46,9 +46,7 @@ fn question(shift: &str, agent: &str, path: &str, choice: Choice, why: &str) -> 
 pub fn notice(site: &Site) -> String {
     let asked: Vec<_> = done(site)
         .into_iter()
-        .filter_map(|(agent, _, record)| {
-            untold(&record).map(|(what, why)| (agent, record, what, why))
-        })
+        .filter_map(|(agent, _, record)| untold(&record).map(|asked| (agent, record, asked)))
         .collect();
     if asked.is_empty() || enabled(site) != Ok(true) {
         return String::new();
@@ -56,12 +54,12 @@ pub fn notice(site: &Site) -> String {
     let shift = site.selected_shift().unwrap_or_default();
     asked
         .into_iter()
-        .map(|(agent, record, choice, why)| {
-            if let Err(e) = told(&record, &why) {
+        .map(|(agent, record, asked)| {
+            if let Err(e) = told(&record, &asked.asks) {
                 eprintln!("ns: {} was not written: {e}", record.display());
             }
             let path = records::field(&record, "path").unwrap_or_default();
-            question(&shift, &agent, &path, choice, &why)
+            question(&shift, &agent, &path, asked.choice, &asked.why)
         })
         .collect::<Vec<_>>()
         .join("\n")

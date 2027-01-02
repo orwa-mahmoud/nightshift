@@ -145,7 +145,8 @@ Every agent is told so when it starts, the Coordinator about the shift's own wor
 that keeps what must stay: `keep/<role>-<item>/` in the shift's folder, outside the worktree. The result of an
 experiment or a benchmark goes there. It is archived with the shift, and Git does not share it.
 
-The Coordinator decides about two things. It is told of each once, and the folder goes once it has decided:
+The Coordinator decides about two things. It is told of each file and each program once, again only
+when there is another one, and the folder goes once it has decided:
 
 - **Changes nobody committed.** It commits and merges what still counts, or discards it. Later items build on
   the merged work, so what was left out of it is usually worth nothing any more.
