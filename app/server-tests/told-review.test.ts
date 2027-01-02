@@ -68,7 +68,7 @@ describe("a second model's review of what an agent is told", () => {
     const found = await done(sessionId);
     const args = JSON.parse(await readFile(join(root, "args.json"), "utf8")) as string[];
     expect(args).toContain("--safe-mode");
-    expect(args[args.indexOf("--tools") + 1]).toBe("Read,Glob,Grep");
+    expect(args[args.indexOf("--tools") + 1], "every tool is closed").toBe("");
     expect(found.findings.map(({ about, places }) => [about, places[0]?.path, places[0]?.words])).toEqual([
       ["contradiction", rules, "Indent with tabs.\nIndent with two spaces."],
       ["overlap", rules, "Every commit says why."],
