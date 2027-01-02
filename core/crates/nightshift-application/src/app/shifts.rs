@@ -465,7 +465,7 @@ fn load(
     if who.role == Role::Shift {
         // One whose end nobody saw is counted to the last moment of a shift that is over.
         let last = (state != ShiftState::Armed).then(|| last_work.unwrap_or(0));
-        let noticed = helpers::kept_in(&at(helpers::RECORDS)?)?;
+        let noticed = helpers::kept_in(&at(helpers::RECORDS)?, &at("shift-log")?)?;
         model_work::add_helpers(&mut work, &noticed, last.unwrap_or_else(clock::epoch_now));
     }
     Ok(Shift {

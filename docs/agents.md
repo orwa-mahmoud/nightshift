@@ -119,7 +119,7 @@ starts, and the ones nobody told Nightshift about. Those show as helpers.
   read while they answer.
 - **A command that runs another agent,** such as `codex exec …`, is seen as it begins and as it ends.
 - **An agent a script left in the background** is found by its process, which the shift's watchman looks for
-  every half minute.
+  every half minute. The program of an agent that `ns start-agent` started is that agent, and no helper.
 - **Agents a script of the shift ran by the hundred** are over between two looks. The Coordinator puts them on
   record itself with `ns record-agents`: how many they were, their model, from when to when, and their tokens.
 - **A subagent of the conversation** shows by its name and its task, where the host keeps its own record of it.

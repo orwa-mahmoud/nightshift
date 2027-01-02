@@ -101,14 +101,18 @@ fn of(site: &Site, key: &str) -> io::Result<Option<Helper>> {
 /// # Errors
 /// A record is there and cannot be read.
 pub fn all(site: &Site) -> io::Result<Vec<Helper>> {
-    folder(site).map_or_else(|| Ok(Vec::new()), |folder| kept_in(&folder))
+    match (folder(site), of_shift(site).path("shift-log")) {
+        (Some(folder), Some(log)) => kept_in(&folder, &log),
+        _ => Ok(Vec::new()),
+    }
 }
 
-/// Every helper on record in `folder`, a filed shift's too, the first to begin first.
+/// Every helper on record in `folder`, a filed shift's too, the first to begin first. `log` is the
+/// log of the same shift: a record of a program it says Nightshift launched is none of a helper.
 ///
 /// # Errors
-/// A record is there and cannot be read.
-pub fn kept_in(folder: &Path) -> io::Result<Vec<Helper>> {
+/// A record or the log is there and cannot be read.
+pub fn kept_in(folder: &Path, log: &Path) -> io::Result<Vec<Helper>> {
     if !folder.holds_folder() {
         return Ok(Vec::new());
     }
@@ -117,6 +121,10 @@ pub fn kept_in(folder: &Path) -> io::Result<Vec<Helper>> {
     for key in files {
         let text = record_files::text(&folder.join(&key))?;
         found.extend(text.and_then(|text| Helper::parse(&key, &text)));
+    }
+    if found.iter().any(|one| one.noticed == Noticed::Process) {
+        let log = record_files::text(log)?.unwrap_or_default();
+        helpers::leave_out_launched(&mut found, &log);
     }
     found.sort_by(|a, b| (a.from, &a.key).cmp(&(b.from, &b.key)));
     Ok(found)
@@ -400,6 +408,16 @@ struct Seat {
     item: Option<String>,
     session: String,
     pids: Vec<u32>,
+    /// What Nightshift started for it, when it did.
+    launched: Option<Launched>,
+}
+
+/// The process Nightshift started an agent by. The agent's own program is this one or, where this
+/// one waits for it and records how it ended, the one below it.
+struct Launched {
+    pid: u32,
+    /// The host the agent was started on.
+    host: String,
 }
 
 /// Every conversation at work on the shift, its Coordinator's first. A subagent works in the one that
@@ -420,6 +438,16 @@ fn seats(site: &Site) -> Vec<Seat> {
                 .filter(|session| !session.is_empty())
                 .unwrap_or_else(|| session_line(&run, 1));
             let of_agent = |name| agents::worker_result(site, &run.selected_shift()?, name);
+            // A conversation a person opened holds its lease without a nonce.
+            let launched = leased
+                .as_ref()
+                .filter(|lease| !lease.nonce.is_empty())
+                .map(|lease| (lease.pid.clone(), lease.host.clone()))
+                .or_else(|| of_agent("pid").zip(of_agent("host")))
+                .and_then(|(pid, host)| {
+                    let pid = pid.trim().parse().ok()?;
+                    Some(Launched { pid, host })
+                });
             let pids = leased
                 .map(|lease| (lease.pid, lease.start))
                 .into_iter()
@@ -436,6 +464,7 @@ fn seats(site: &Site) -> Vec<Seat> {
                 item: given(&run),
                 session,
                 pids,
+                launched,
                 run,
             }
         })
@@ -460,26 +489,43 @@ struct Found<'a> {
 /// Where the process `found` belongs among `seats`.
 enum Place<'a> {
     Of(&'a Seat),
-    /// Nightshift started it, or it is a seat itself.
+    /// Nightshift started it, or it is a seat itself or the program of one.
     Known,
     /// Nothing above it says.
     Loose,
 }
 
-fn place<'a>(table: &[Row], pid: u32, seats: &'a [Seat]) -> Place<'a> {
+/// Where `one` of the processes `found` belongs.
+fn place<'a>(table: &[Row], found: &[Found<'_>], one: &Found<'_>, seats: &'a [Seat]) -> Place<'a> {
     let is_seat = |pid: u32| seats.iter().find(|seat| seat.pids.contains(&pid));
-    if is_seat(pid).is_some() {
+    if is_seat(one.row.pid).is_some() {
         return Place::Known;
     }
-    for up in process::parents(table, pid) {
+    // Whether an agent's program stands above it: then that one started it.
+    let mut is_below_agent = false;
+    for up in process::parents(table, one.row.pid) {
+        is_below_agent |= found.iter().any(|other| other.row.pid == up.pid);
         if let Some(seat) = is_seat(up.pid) {
-            return Place::Of(seat);
+            return if !is_below_agent && is_own_program(one, up.pid, seat) {
+                Place::Known
+            } else {
+                Place::Of(seat)
+            };
         }
         if up.name == NIGHTSHIFT {
             return Place::Known;
         }
     }
     Place::Loose
+}
+
+/// Whether `one`, the first agent's program below the process `top` of `seat`, is the program of that
+/// seat's own agent: `top` is what Nightshift started for it, and `one` runs on the host it was
+/// started on, through whatever wrapper, or is what `top` itself runs.
+fn is_own_program(one: &Found<'_>, top: u32, seat: &Seat) -> bool {
+    seat.launched.as_ref().is_some_and(|launched| {
+        launched.pid == top && (launched.host == one.asked.host || one.row.parent == top)
+    })
 }
 
 /// The processes that answer one request each. A CLI that starts itself again is one agent.
@@ -601,7 +647,7 @@ fn look_at_processes(site: &Site) -> io::Result<()> {
     let seats = seats(site);
     let (mut mine, mut loose) = (Vec::new(), Vec::new());
     for one in &found {
-        match place(&table, one.row.pid, &seats) {
+        match place(&table, &found, one, &seats) {
             Place::Of(seat) => mine.push((one, seat)),
             Place::Known => {}
             Place::Loose => loose.push(one),

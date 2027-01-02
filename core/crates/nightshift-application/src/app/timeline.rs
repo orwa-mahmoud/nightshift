@@ -243,10 +243,12 @@ pub struct AllowanceTold {
 /// shift is at work and its process is gone, and until the shift's last moment when that is over.
 fn helpers_of(
     live: Option<&Site>,
-    folder: &Path,
+    table: &LayoutTable,
+    dir: &Path,
     records: &Records,
 ) -> Result<Vec<Helper>, RecordError> {
-    let mut found = helpers::kept_in(folder)?;
+    let at = |key: &str| in_folder(table, dir, key);
+    let mut found = helpers::kept_in(&at(helpers::RECORDS)?, &at("shift-log")?)?;
     let at_work = live.filter(|site| site.is_live());
     let last = || {
         let ended = shift_timeline::build(records, kind_word);
@@ -314,7 +316,8 @@ pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> 
                 .ok()
                 .filter(|_| archive.is_none())
                 .as_ref(),
-            &in_folder(table, &dir, helpers::RECORDS)?,
+            table,
+            &dir,
             &records,
         )?,
         shift_id: id,
