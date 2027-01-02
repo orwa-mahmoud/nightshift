@@ -69,6 +69,16 @@ fn give_up(chat: &str, message: &str) -> Option<String> {
     }
 }
 
+/// Why `chat` was silent once the time to begin a turn has passed; `None` when a turn took `message`
+/// at the last moment. `is_taken` says that one was already given that time again.
+fn overdue(chat: &str, message: &str, is_taken: bool) -> Option<String> {
+    if is_taken {
+        Some("Codex took the message and began no turn".to_owned())
+    } else {
+        give_up(chat, message)
+    }
+}
+
 /// Whether the shift moved since `before`, or since the message was `asked` for.
 fn has_moved(w: &Watch, before: &Snapshot, asked: i64) -> bool {
     w.plain("ended")
@@ -135,10 +145,7 @@ pub(super) fn wake(w: &Watch, chat: &str, words: &str) -> Woken {
         if turn != CodexTurn::Waited || crate::system::clock::instant() < until {
             continue;
         }
-        if is_taken {
-            return Woken::Silent("Codex took the message and began no turn".to_owned());
-        }
-        if let Some(why) = give_up(chat, &message) {
+        if let Some(why) = overdue(chat, &message, is_taken) {
             return Woken::Silent(why);
         }
         is_taken = true;

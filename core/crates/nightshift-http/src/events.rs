@@ -741,6 +741,22 @@ impl Following {
         sent
     }
 
+    /// What the app's own look at the folders finds changed, and whether a project's folder went away
+    /// or came back.
+    fn looked(shared: &Shared, own: &mut OwnLook, list: &mut Watched) -> (Vec<PathBuf>, bool) {
+        let mut has_moved = false;
+        let found = own.changed(shared.events.is_heard(), || {
+            has_moved = one_moved(list) && read_projects(list);
+            at_work(list)
+        });
+        (found, has_moved)
+    }
+
+    /// Whether what `changed` makes the list of projects another one, which `list` then holds.
+    fn brings_projects(list: &mut Watched, list_file: Option<&Path>, changed: &[PathBuf]) -> bool {
+        Self::moves_projects(list, list_file, changed) && read_projects(list)
+    }
+
     /// Sends what each change brings until the notifications end; `missed` as [`Self::begun`] takes it.
     fn follow(self, shared: &Shared, missed: bool) {
         let Self {
@@ -758,33 +774,21 @@ impl Following {
         }) {
             let mut changed: Vec<PathBuf> = paths.iter().map(|path| real_path(path)).collect();
             own.told(&changed);
-            let mut has_moved = false;
-            let found = own.changed(shared.events.is_heard(), || {
-                has_moved = one_moved(&list) && read_projects(&mut list);
-                at_work(&list)
-            });
+            let (found, has_moved) = Self::looked(shared, &mut own, &mut list);
             tell_readers(&list, &found);
             changed.extend(found);
             if changed.is_empty() && !has_moved {
                 continue;
             }
-            let are_other_projects = has_moved
-                || Self::moves_projects(&list, list_file.as_deref(), &changed)
-                    && read_projects(&mut list);
+            let are_other_projects =
+                has_moved || Self::brings_projects(&mut list, list_file.as_deref(), &changed);
             if are_other_projects {
                 projects_changed(shared, &list, &mut sent);
             }
             Self::reload_own(shared, &list, &changed);
+            let schedules = schedules.as_deref();
             for (p, state) in &list.ready {
-                project_changes(
-                    shared,
-                    p,
-                    state,
-                    &changed,
-                    &watching,
-                    schedules.as_deref(),
-                    &mut sent,
-                );
+                project_changes(shared, p, state, &changed, &watching, schedules, &mut sent);
             }
             let moved: Vec<PathBuf> = changed
                 .into_iter()
