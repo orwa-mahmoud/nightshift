@@ -13,14 +13,14 @@ import { PlansPanel } from "@features/plans/PlansPanel";
 import { useProjectsNow } from "@features/projects/ProjectNow";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
-import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
+import { Alert, Anchor, Group, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_SHARING_PART, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_PART_PARAM, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, PROJECTS_LIST_PATH, SETTING_PARAM, SETTINGS_PARTS, type ProjectTab } from "@shared/project-tabs";
+import { InPageBar, PageAction } from "@shared/ui/PageActions";
+import { FORMER_SHARING_PART, HISTORY_VIEW_PARAM, isHistoryUsageView, isProjectTab, PROJECT_PART_PARAM, PROJECT_TAB_PARAM, PROJECT_TABS, projectComputerPath, projectSetUpPath, projectTabPath, SETTING_PARAM, SETTINGS_PARTS, type ProjectTab } from "@shared/project-tabs";
 import { IconAdjustments, IconArchive, IconBooks, IconBug, IconChartBar, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes, IconRocket } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { Section } from "@shared/ui/Section";
@@ -36,6 +36,7 @@ import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
+import { ProjectHeading } from "./ProjectHeading";
 import { ProjectSettingsTab } from "./ProjectSettingsTab";
 import { useProjectNames } from "@shared/project-names";
 import { projectById, useProjects } from "@shared/projects/use-projects";
@@ -130,7 +131,6 @@ const OpenProject = () => {
   /** The parts that say how many in them wait for the person. */
   const openIn: Readonly<Partial<Record<ProjectTab, number>>> = { decisions: now?.openDecisions.total ?? 0, findings: now?.openFindings.total ?? 0 };
   const { t: tHealth } = useTranslation(NAMESPACES.health);
-  const { t: tProjects } = useTranslation(NAMESPACES.projects);
   const panel = useChatPanel();
 
   useAction(
@@ -190,13 +190,7 @@ const OpenProject = () => {
     [ready, projectId, navigate],
   );
 
-  const heading = project !== undefined && (
-    <PageHeading
-      name={name}
-      trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
-      info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
-    />
-  );
+  const heading = project !== undefined && <ProjectHeading project={project} />;
   if (project?.state === PROJECT_STATES.older) {
     return (
       <Stack gap="lg">
@@ -224,19 +218,6 @@ const OpenProject = () => {
         <div data-testid="project-not-set-up">
           <StateView state={{ kind: "empty", icon: IconRocket, title: tHealth("notSetUpTitle"), message: tHealth("notSetUp"), action: { label: tHealth("setUp"), to: projectSetUpPath(projectId) } }} />
         </div>
-      </Stack>
-    );
-  }
-  if (project?.state === PROJECT_STATES.missing) {
-    return (
-      <Stack gap="lg">
-        {heading}
-        <Stack gap="sm" align="center" data-testid="project-gone">
-          <StateView state={{ kind: "empty", message: tProjects("gone", { path: project.path }) }} />
-          <Button component={Link} to={PROJECTS_LIST_PATH}>
-            {tProjects("goneGo")}
-          </Button>
-        </Stack>
       </Stack>
     );
   }

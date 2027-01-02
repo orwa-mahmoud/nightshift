@@ -79,6 +79,10 @@ shows what would happen before anything changes. A project whose folder is not t
 its page, with the buttons that put it right. The command is
 [`ns records-folder`](setup.md#keep-the-records-in-another-folder).
 
+When a project's own folder is moved, deleted or on a drive that is disconnected, each open page of the project
+says within a few seconds that the folder is not there, and its conversations say so too. Put the folder back
+and the page you were on returns by itself.
+
 **Remove project…**, in the same menu of the project's card on **Projects**, takes a project off the list and
 leaves every file where it is, or deletes its Nightshift files too. Before anything is deleted the app names
 the folder, counts what is in it, points out the worktrees whose work is saved nowhere else, and asks you to

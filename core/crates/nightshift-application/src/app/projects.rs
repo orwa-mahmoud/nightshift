@@ -198,6 +198,9 @@ fn cut_short(project: &Path, records: &Path) -> bool {
 
 /// How the project in `folder` stands, with its records where `records` says.
 fn state_of(folder: &Path, records: &Records) -> State {
+    if !folder.holds_folder() {
+        return State::Missing;
+    }
     match records.trouble.as_ref().map(|t| t.kind) {
         Some(TroubleKind::Unaccepted) => State::LinkWaits,
         Some(TroubleKind::Gone | TroubleKind::BadLink) => State::RecordsGone,
@@ -218,13 +221,11 @@ fn summary(project: &Project) -> Summary {
     let path = &project.path;
     let folder = Path::new(path);
     let mut records = Records::of(folder);
-    let state = if folder.holds_folder() {
-        state_of(folder, &records)
-    } else {
+    let state = state_of(folder, &records);
+    if state == State::Missing {
         // The project itself is what has to come back; nothing is wrong with its choice until then.
         records.trouble = None;
-        State::Missing
-    };
+    }
     Summary {
         id: id_of(path),
         other_ids: project.also.iter().map(|other| id_of(other)).collect(),
@@ -233,6 +234,17 @@ fn summary(project: &Project) -> Summary {
         records,
         state,
     }
+}
+
+/// Whether the project is as `was` says, as far as its folders tell: the list and the project's link
+/// are not read for a ready one, so every project can be asked about often.
+#[must_use]
+pub fn stands(was: &Summary) -> bool {
+    let folder = Path::new(&was.path);
+    if was.state == State::Ready {
+        return folder.holds_folder() && Path::new(&was.records.folder).holds_folder();
+    }
+    state_of(folder, &was.records) == was.state
 }
 
 /// The listed projects by the ids they and their other folders go by.

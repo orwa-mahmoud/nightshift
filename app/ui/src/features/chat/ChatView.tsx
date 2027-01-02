@@ -8,7 +8,6 @@ import type { AgentEntry } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
-import { useIsOffList } from "@shared/projects/use-projects";
 import { useAskBefore, useSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -41,6 +40,7 @@ import { useAppLinks } from "./use-app-links";
 import { useFollowEnd } from "./use-follow-end";
 import { ChatBody, isKeptNoMore, leadsNowhere } from "./ChatBody";
 import { SwitchOver } from "./SwitchOver";
+import { useChatProject } from "./use-chat-project";
 import { useContextActions } from "./use-context-actions";
 import { useMessageAttachments } from "./use-message-attachments";
 import { useSessionSkills } from "./use-session-skills";
@@ -91,21 +91,21 @@ const startOn = ({ host, connection, model, effort }: Chosen, askBefore: Approva
 
 interface ChatTopProps {
   readonly header: Omit<ComponentProps<typeof ChatHeader>, "options">;
-  readonly isOffList: boolean;
+  /** Why nothing of its project can be reached; null while it can. */
+  readonly projectNote: string | null;
   readonly onSeat: (update: ChangeSessionRequest) => void;
   readonly onProblem: (cause: unknown) => void;
 }
 
-/** What stands over a conversation: its header, who its agent acts as, and a word when its project is on no list. */
-const ChatTop = ({ header, isOffList, onSeat, onProblem }: ChatTopProps) => {
-  const { t } = useTranslation(NAMESPACES.chat);
+/** What stands over a conversation: its header, who its agent acts as, and a word when its project cannot be reached. */
+const ChatTop = ({ header, projectNote, onSeat, onProblem }: ChatTopProps) => {
   const plain = usePlainView();
   const { session } = header;
   return (
     <div className={classes.column}>
       <ChatHeader {...header} options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={onSeat} onProblem={onProblem} /></ChatOptions>} />
       {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
-      {isOffList && <Text size="sm" c="dimmed" role="note" data-testid="chat-off-list">{t("offList")}</Text>}
+      {projectNote !== null && <Text size="sm" c="dimmed" role="note" data-testid="chat-project-note">{projectNote}</Text>}
     </div>
   );
 };
@@ -187,9 +187,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   );
   /** The conversation the attachments are kept in: the one open, or the one started here for them. */
   const attachmentSession = sessionId ?? startedId;
-  const isOffList = useIsOffList(session?.projectId ?? null);
-  // Records belong to a project on the list: the assistant's conversations have none to attach.
-  const recordProject = isOffList ? null : (session?.projectId ?? projectId ?? null);
+  // Records belong to a project that can be reached: the assistant's conversations have none to attach.
+  const { note: projectNote, recordProject } = useChatProject(session?.projectId ?? null, projectId);
   const { files, attachFiles, attachChoice } = useMessageAttachments({ sessionId, ensureSession, takesRecords: recordProject !== null });
 
   const send = (text: string, attachments: readonly string[]) => {
@@ -253,7 +252,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
       {/* In the panel, whose header already names the assistant, a conversation shows its heading once it has its own title. */}
       {(place !== "panel" || session !== null) && !isGone && (
-        <ChatTop header={{ session, sessionId, place, purpose, working, waits: waits > 0, onMove }} isOffList={isOffList} onSeat={move.change} onProblem={(cause) => { setError(failure(cause)); }} />
+        <ChatTop header={{ session, sessionId, place, purpose, working, waits: waits > 0, onMove }} projectNote={projectNote} onSeat={move.change} onProblem={(cause) => { setError(failure(cause)); }} />
       )}
       <ChatBody
         turns={{ session, sessionId, thread: fromEvents ? thread : null, transcript: legacy, showTools, links, actions: turnActions }}
