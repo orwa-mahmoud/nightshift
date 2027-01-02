@@ -3,6 +3,19 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.77.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.76.0...v0.77.0) (2027-01-02)
+
+
+### Features
+
+* a shared event history holds the signed actions and public keys ([83792e4](https://github.com/orwa-mahmoud/nightshift/commit/83792e4d0c6be67e247c0dc9f4af2b327851a4cd))
+* run core 0.17.0 ([#555](https://github.com/orwa-mahmoud/nightshift/issues/555)) ([d1451fb](https://github.com/orwa-mahmoud/nightshift/commit/d1451fb84b9d354fdb8d99185bdfaf9c6f5956b0))
+
+
+### Bug Fixes
+
+* ask once about the same uncommitted files in a merged worktree ([c09a4fa](https://github.com/orwa-mahmoud/nightshift/commit/c09a4fa0d8b0e84a225312aac4c701b55205bcd9))
+
 ## [0.76.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.75.0...v0.76.0) (2027-01-02)
 
 
