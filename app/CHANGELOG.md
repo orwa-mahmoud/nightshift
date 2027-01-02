@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.16.0...app-v0.17.0) (2027-01-02)
+
+
+### Features
+
+* a shared event history holds the signed actions and public keys ([83792e4](https://github.com/orwa-mahmoud/nightshift/commit/83792e4d0c6be67e247c0dc9f4af2b327851a4cd))
+
+
+### Bug Fixes
+
+* **app:** a top dock keeps its own room above the page card ([a1b204a](https://github.com/orwa-mahmoud/nightshift/commit/a1b204ad660246a998511b146e9b9da816b6910a))
+* compressed Codex sessions open as a chat and count in usage ([1168d2b](https://github.com/orwa-mahmoud/nightshift/commit/1168d2bfd35ee38a430e55bd4e8af928b5f211f1))
+* show at once that an open project's folder went, and bring its page back ([6aa2ace](https://github.com/orwa-mahmoud/nightshift/commit/6aa2ace99581e6d6f1db12fec92121777243ce5c))
+* show one time for a shift on its page and in the lists ([8cd7a8f](https://github.com/orwa-mahmoud/nightshift/commit/8cd7a8f16219e0bce0f6f3ffd12e1e226c752074))
+
 ## [0.16.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.15.0...app-v0.16.0) (2027-01-01)
 
 
