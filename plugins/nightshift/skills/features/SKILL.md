@@ -50,8 +50,9 @@ Reading and answering changes nothing. Do what the feature does only when the ow
 - **records-folder** — The project's records can be kept under another name or in another place, inside or outside
   the project, moved there whole, started fresh, or switched to a folder that already holds some.
   → `ns records-folder --help`, docs setup.md, app: the project's menu, Storage location
-- **sharing** — Shares plans, decisions, receipts, catalogs and rules with a team through Git, by category or by
-  file, and shows what is private, sensitive or names this computer before anything is shared. A password, key or token in
+- **sharing** — Shares plans, decisions, receipts, evidence, event history, catalogs and rules with a team through
+  Git, by category or by file. The event history holds the signed actions and the public keys too, so a teammate can
+  check a signature. It shows what is private, sensitive or names this computer before anything is shared. A password, key or token in
   shared records is replaced with `…` while a shift runs; older files that seem to hold one are listed without the
   value and cleaned only when the owner names them. It never commits.
   → `ns share --help`, ref setup/sharing.md, docs setup.md, settings `takeOutSecrets`, `useOwnSecretList`, `alsoTakeOutSecrets`, `neverTakeOutSecrets`

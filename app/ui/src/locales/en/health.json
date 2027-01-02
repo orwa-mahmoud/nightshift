@@ -696,7 +696,7 @@
       "decisions": "Questions a shift asked, and the answers.",
       "receipts": "What each shift delivered, item by item.",
       "evidence": "Screenshots and results that show the work.",
-      "events": "The step-by-step log of each shift.",
+      "events": "The step-by-step log of each shift, the actions signed outside a shift, and the public keys that check the signatures.",
       "catalogs": "Only the entries you changed for this project alone. The catalogs for all your projects are not here.",
       "rules": "The project's Nightshift settings."
     }

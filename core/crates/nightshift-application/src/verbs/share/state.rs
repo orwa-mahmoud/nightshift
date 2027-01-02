@@ -25,7 +25,7 @@ use crate::receipt::receipts_index::{
 };
 use crate::record::shared_records;
 use crate::record::shared_records::{Fixed, Holding, Seeming};
-use crate::record::sharing::{self as git_sharing, OwnCommits, Repo, Tree};
+use crate::record::sharing::{self as git_sharing, OwnCommits, Repo, Tree, PROBE};
 use nightshift_domain::catalog::{self, GENERAL};
 use nightshift_domain::decision::file_id;
 use nightshift_domain::layout::{
@@ -42,7 +42,7 @@ use nightshift_domain::words::is_digits;
 use serde_json::{json, Value};
 
 use super::instructions::instructions;
-use super::{ARCHIVE, PROBE};
+use super::ARCHIVE;
 
 /// A project as sharing reads it: its site, repository, tree and the shipped tables.
 pub(in crate::verbs) struct Project {
@@ -91,16 +91,7 @@ impl Project {
 
     /// The path `key` has in this layout, without a trailing `/`, and whether it is a folder.
     pub(super) fn pattern(&self, key: &str) -> Option<(String, bool)> {
-        let path = self.site.table().path_at(self.version, key)?;
-        let dir = self
-            .site
-            .table()
-            .rows()
-            .iter()
-            .filter(|r| r.key == key && r.since <= self.version && r.kind.resolves())
-            .max_by_key(|r| r.since)
-            .is_some_and(|r| matches!(r.kind, RowKind::Dir | RowKind::Group));
-        Some((path.trim_end_matches('/').to_owned(), dir))
+        git_sharing::pattern(&self.site, self.version, key)
     }
 
     /// What `targets` mean to share: a named path as it is, a pattern as the paths it names on disk.
@@ -1013,7 +1004,7 @@ fn category_state(
             let shared = !hidden(ignored, &rel);
             if !rel.split('/').any(|s| s == PROBE) {
                 paths.push(json!({
-                    "path": rel, "key": key, "choice": choice_word(shared),
+                    "path": sharing::path_target(&rel), "key": key, "choice": choice_word(shared),
                     "git": git_state(p, tracked, ignored, &rel),
                     "ownChoice": choices.paths.contains_key(&rel),
                 }));
@@ -1022,10 +1013,11 @@ fn category_state(
         patterns.push(pattern);
     }
     for named in choices.paths.keys() {
-        let listed = paths.iter().any(|v| v["path"] == named.as_str());
+        let target = sharing::path_target(named);
+        let listed = paths.iter().any(|v| v["path"] == target.as_str());
         if !listed && patterns.iter().any(|pat| sharing::covers(pat, named)) {
             paths.push(json!({
-                "path": named, "key": p.key_of(named).unwrap_or_default(),
+                "path": target, "key": p.key_of(named).unwrap_or_default(),
                 "choice": choice_word(!hidden(ignored, named)),
                 "git": git_state(p, tracked, ignored, named), "ownChoice": true,
             }));

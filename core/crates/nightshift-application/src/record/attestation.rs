@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 use crate::project::scratch::Scratch;
 use crate::project::site::Site;
 use crate::record::older_records::ShiftAt;
+use crate::record::sharing::share_whole_history;
 use crate::shift::events::{append_in, Note};
 
 /// The program every signature goes through.
@@ -485,7 +486,8 @@ pub fn roster(site: &Site) -> Result<(Vec<Line>, Vec<String>), String> {
     Ok((lines, unreadable))
 }
 
-/// Append `line` to `writer`'s roster stream, ending a line an interruption cut short first.
+/// Append `line` to `writer`'s roster stream, ending a line an interruption cut short first. Where the
+/// project shares its event history, the roster goes with it.
 ///
 /// # Errors
 /// The stream cannot be written.
@@ -511,7 +513,9 @@ pub fn append_roster(site: &Site, writer: &str, line: &Line) -> Result<(), Strin
         .and_then(|mut f| {
             f.write_all(format!("{}{}\n", if torn { "\n" } else { "" }, line.text()).as_bytes())
         })
-        .map_err(|e| format!("{} cannot be written: {e}", file.display()))
+        .map_err(|e| format!("{} cannot be written: {e}", file.display()))?;
+    share_whole_history(site);
+    Ok(())
 }
 
 /// The events folders actions live in: the workspace's own and each shift's.
@@ -549,7 +553,8 @@ pub fn actions(site: &Site) -> Result<(Merged, BTreeMap<String, String>), String
 }
 
 /// Append `signed` to `writer`'s stream: the shift's when `run` names one, else the workspace's.
-/// Recording the same action again changes nothing.
+/// Recording the same action again changes nothing. Where the project shares its event history, the
+/// workspace's stream goes with it.
 ///
 /// # Errors
 /// The stream cannot be written, or the layout keeps no such stream.
@@ -573,15 +578,17 @@ pub fn append_action(
         reason: &reason,
         data: signed.data(),
     };
-    append_in(&dir, writer, note, Some(p.action_id.clone()))
-        .map(|e| e.is_some())
-        .map_err(|e| {
-            format!(
-                "the action {} was not recorded in {}: {e}",
-                p.action_id,
-                dir.display()
-            )
-        })
+    let recorded = append_in(&dir, writer, note, Some(p.action_id.clone())).map_err(|e| {
+        format!(
+            "the action {} was not recorded in {}: {e}",
+            p.action_id,
+            dir.display()
+        )
+    })?;
+    if run.is_none() {
+        share_whole_history(site);
+    }
+    Ok(recorded.is_some())
 }
 
 fn plan_files(site: &Site) -> Vec<PathBuf> {
