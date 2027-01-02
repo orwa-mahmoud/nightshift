@@ -4,10 +4,15 @@
 //! line, and is shown as not known.
 
 use std::fmt::Write as _;
+use std::ops::RangeInclusive;
 
+use crate::agent_line::{AgentLine, IN_BACKGROUND};
+use crate::leaving;
 use crate::naming;
 use crate::punch::Item;
+use crate::scheduled;
 use crate::shift_records::Tokens;
+use crate::worker_choice::SETTLES_IN;
 
 /// How an agent was noticed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -223,6 +228,63 @@ impl Helper {
     }
 }
 
+/// The longest between the shift log's line of a launch and the start of the program it launched, in
+/// seconds. No agent is up and has started another one in that time.
+const LAUNCHES_WITHIN: i64 = 4;
+
+/// One launch of an agent's program by Nightshift, as the shift log tells it.
+struct Launch {
+    /// The epoch seconds its program may have begun in.
+    began: RangeInclusive<i64>,
+    /// The item and the host of the agent; `None` for the Coordinator, whose line names neither.
+    agent: Option<(String, String)>,
+}
+
+impl Launch {
+    /// The launch that `line` of the shift log tells of, when it tells of one.
+    fn read(line: &str) -> Option<Self> {
+        let (when, message) = line.trim().split_once(" · ")?;
+        if let Some(said) = AgentLine::parse(message) {
+            // A subagent is no program of its own.
+            if !said.said.contains(" (pid ") {
+                return None;
+            }
+            let host = leaving::took(&said)?.seat?.host;
+            let at = scheduled::parse_stamp(when)?;
+            return Some(Self {
+                began: at - 1..=at + LAUNCHES_WITHIN,
+                agent: Some((said.item, host)),
+            });
+        }
+        if !message.contains(IN_BACKGROUND) {
+            return None;
+        }
+        // This line is written once the program has settled.
+        let at = scheduled::parse_stamp(when)? - i64::from(SETTLES_IN);
+        Some(Self {
+            began: at - LAUNCHES_WITHIN..=at + 1,
+            agent: None,
+        })
+    }
+
+    /// Whether the process on the record `helper` is the program this launch began.
+    fn began(&self, helper: &Helper) -> bool {
+        helper.noticed == Noticed::Process
+            && self.began.contains(&helper.from)
+            && match &self.agent {
+                Some((item, host)) => helper.item.as_ref() == Some(item) && helper.host == *host,
+                None => helper.item.is_none(),
+            }
+    }
+}
+
+/// Leaves out of `found` each process that is the program of an agent Nightshift started itself, as
+/// the shift's `log` tells: that agent has records of its own, and is no helper.
+pub fn leave_out_launched(found: &mut Vec<Helper>, log: &str) {
+    let launches: Vec<Launch> = log.lines().filter_map(Launch::read).collect();
+    found.retain(|helper| !launches.iter().any(|launch| launch.began(helper)));
+}
+
 /// The words of `text`, in lower case.
 fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
@@ -308,6 +370,56 @@ mod tests {
         assert_eq!(Helper::parse("p-41-7", &over.text()), Some(over));
         assert!(!helper().text().contains("tokens"));
         assert_eq!(Helper::parse("x", "host=codex\n"), None);
+    }
+
+    #[test]
+    fn the_program_of_an_agent_nightshift_started_is_no_helper_and_what_it_starts_is_one() {
+        let log = "\
+2027-01-01 01:00:00 (UTC+00:00) · shift night started in the background (pid 30)
+2027-01-01 02:00:00 (UTC+00:00) · Builder of item k7q2 started (pid 40, worktree /w (old)) · codex model gpt-5.6
+2027-01-01 03:00:00 (UTC+00:00) · Builder of item k7q2 resumed (pid 50, worktree /w) · codex/work model gpt-5.6
+2027-01-01 04:00:00 (UTC+00:00) · Reviewer of item k7q2 started (subagent a1, reading /w) · codex
+";
+        let at = |hour: i64, seconds: i64| {
+            let day = crate::calendar::utc_epoch("2027-01-01T00:00:00Z").expect("a moment");
+            day + hour * 3600 + seconds
+        };
+        let noticed = |key: &str, from: i64, item: Option<&str>| Helper {
+            key: key.into(),
+            from,
+            item: item.map(str::to_owned),
+            ..helper()
+        };
+        let mut found = vec![
+            noticed("coordinator", at(1, -6), None),
+            noticed("started", at(2, 1), Some("k7q2")),
+            noticed("resumed", at(3, 0), Some("k7q2")),
+            noticed("of-the-coordinator", at(1, 20), None),
+            noticed("of-the-builder", at(2, 30), Some("k7q2")),
+            noticed("on-another-item", at(2, 1), Some("tax1")),
+            noticed("beside-a-subagent", at(4, 1), Some("k7q2")),
+            Helper {
+                host: "claude".into(),
+                ..noticed("on-another-host", at(2, 1), Some("k7q2"))
+            },
+            Helper {
+                noticed: Noticed::Question,
+                ..noticed("a-question", at(2, 1), Some("k7q2"))
+            },
+        ];
+        leave_out_launched(&mut found, log);
+        let left: Vec<&str> = found.iter().map(|helper| &*helper.key).collect();
+        assert_eq!(
+            left,
+            [
+                "of-the-coordinator",
+                "of-the-builder",
+                "on-another-item",
+                "beside-a-subagent",
+                "on-another-host",
+                "a-question",
+            ]
+        );
     }
 
     #[test]
