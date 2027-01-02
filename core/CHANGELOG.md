@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.17.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.16.0...core-v0.17.0) (2027-01-02)
+
+
+### Features
+
+* a shared event history holds the signed actions and public keys ([83792e4](https://github.com/orwa-mahmoud/nightshift/commit/83792e4d0c6be67e247c0dc9f4af2b327851a4cd))
+
+
+### Bug Fixes
+
+* ask once about the same uncommitted files in a merged worktree ([c09a4fa](https://github.com/orwa-mahmoud/nightshift/commit/c09a4fa0d8b0e84a225312aac4c701b55205bcd9))
+* compressed Codex sessions open as a chat and count in usage ([1168d2b](https://github.com/orwa-mahmoud/nightshift/commit/1168d2bfd35ee38a430e55bd4e8af928b5f211f1))
+* keep every line and raise no false error when a busy record is changed ([cadbf4a](https://github.com/orwa-mahmoud/nightshift/commit/cadbf4aee76a01c061febd903dc3f0e5940fbc82))
+* keep the reader of "Look for overlap" to the texts it compares ([d9c939a](https://github.com/orwa-mahmoud/nightshift/commit/d9c939a5403d5e86904534871a51c0b8c3d10804))
+* leave no empty records folder where a project was moved from ([993bf05](https://github.com/orwa-mahmoud/nightshift/commit/993bf05a58a137ad31d656e5b3f672a79dbf0e19))
+* show at once that an open project's folder went, and bring its page back ([6aa2ace](https://github.com/orwa-mahmoud/nightshift/commit/6aa2ace99581e6d6f1db12fec92121777243ce5c))
+* show each agent of a shift once, not again as a helper ([5756bae](https://github.com/orwa-mahmoud/nightshift/commit/5756baeb1493208fed8c819359230792158a511e))
+* show how an item was closed in the receipts index, the morning page and the history ([e26de47](https://github.com/orwa-mahmoud/nightshift/commit/e26de47d965108f4727cef5be5ba8508b372677c))
+* show one time for a shift on its page and in the lists ([8cd7a8f](https://github.com/orwa-mahmoud/nightshift/commit/8cd7a8f16219e0bce0f6f3ffd12e1e226c752074))
+* start a shift in Cursor with Nightshift installed for Claude Code too ([c21ab12](https://github.com/orwa-mahmoud/nightshift/commit/c21ab1258105d271e64252e788ebe16a8d7c8466))
+
+
+### Performance Improvements
+
+* list again only the record folders a change is in ([69b0b93](https://github.com/orwa-mahmoud/nightshift/commit/69b0b930df3ed931f7e3de0ea71b1b42674f3b63))
+* read only the projects that changed for the projects page ([c4a6282](https://github.com/orwa-mahmoud/nightshift/commit/c4a6282b77bc338adf6f8fe795486a59f3892a25))
+
 ## [0.16.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.15.0...core-v0.16.0) (2027-01-01)
 
 
