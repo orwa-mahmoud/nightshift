@@ -5,6 +5,7 @@
 
 use crate::system::fs;
 use crate::system::fs::OnDisk as _;
+use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -13,6 +14,7 @@ use crate::project::site::Site;
 use crate::project::state_dir::is_plain_file;
 use crate::shift::shift_log;
 use crate::shift::watch;
+use crate::system::agent_records;
 use crate::system::process;
 
 /// Programs that are work in themselves: a tree running one is busy.
@@ -187,7 +189,7 @@ pub fn window(site: &Site) -> i64 {
 }
 
 fn transcript_bytes(transcript: &str) -> u64 {
-    crate::system::fs::length(transcript)
+    agent_records::written(Path::new(transcript))
 }
 
 /// The verdict over one sample: busy, still pending inside the window, due, or unreadable.

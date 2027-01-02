@@ -486,7 +486,9 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     r.area = "watchman";
     session::watchman(&mut r, site, &seen);
     session::liveness(&mut r, site);
-    if !seen.transcript.is_empty() && !Path::new(&seen.transcript).holds_file() {
+    if !seen.transcript.is_empty()
+        && !crate::system::agent_records::kept(Path::new(&seen.transcript)).holds_file()
+    {
         r.warn(said!(
             "transcriptUnreadable",
             "recorded transcript/rollout path is not a readable file"

@@ -287,6 +287,8 @@ A session is read only while you have it open, and nothing of it is copied into 
   before, and it works only once you send a message. It works for Claude Code, Codex and Antigravity. Cursor
   takes up no session of its own command line or editor, only one that a program held through its agent
   protocol.
+- An old Codex session, whose file Codex has compressed, reads like any other. When a session's file is damaged,
+  the page says that it cannot be read.
 - A Cursor session shows neither the times of its steps nor what its tools answered, since Cursor keeps neither.
   One that was held through its agent protocol cannot be read, and the page says so.
 

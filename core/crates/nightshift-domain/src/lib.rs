@@ -42,6 +42,7 @@ pub mod chosen_skills;
 pub mod cksum;
 pub mod cleanup;
 pub mod closest;
+pub mod codex_rollout;
 pub mod commit_policy;
 pub mod competition;
 pub mod competition_edit;

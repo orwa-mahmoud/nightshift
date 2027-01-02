@@ -6,6 +6,7 @@ use nightshift_domain::owner_request::{self as domain, Heard, Since};
 use serde_json::Value;
 
 use crate::host::limits;
+use crate::system::agent_records;
 use crate::system::clock;
 
 /// How much of the end of a host's record of a conversation is read, in bytes.
@@ -123,7 +124,7 @@ pub(super) fn in_record(record: &str, heard: &Heard) -> Option<bool> {
 /// All the conversation's own agent wrote from `since` on, as the host's `record` holds it; `None`
 /// when that cannot be read whole.
 pub(super) fn agent_wrote(record: &Path, since: Since) -> Option<String> {
-    let new = crate::system::fs::length(record).checked_sub(since.record)?;
+    let new = agent_records::written(record).checked_sub(since.record)?;
     let record = limits::tail(record, new.min(RECORD_TAIL)).filter(|_| new <= RECORD_TAIL)?;
     let texts: Vec<String> = lines_of(&record)
         .filter(|(author, at, _)| *author == Author::Agent && at.is_none_or(|at| at >= since.at))

@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::ports::agent_sessions::{AgentSessions, Found, Places, Session, Tie, Words};
+use ruzstd::encoding::{compress_to_vec, CompressionLevel};
 use serde_json::json;
 
 use super::{antigravity::Antigravity, claude::Claude, codex::Codex, cursor::Cursor};
@@ -24,10 +25,16 @@ impl Home {
         Self(root)
     }
 
+    /// A file at `path` that holds `text`, packed when its name says so.
     fn write(&self, path: &str, text: &str) -> PathBuf {
         let file = self.0.join(path);
         std::fs::create_dir_all(file.parent().expect("a parent")).expect("the folders are made");
-        std::fs::write(&file, text).expect("the file is written");
+        let holds = if file.extension().is_some_and(|ending| ending == "zst") {
+            compress_to_vec(text.as_bytes(), CompressionLevel::Fastest)
+        } else {
+            text.into()
+        };
+        std::fs::write(&file, holds).expect("the file is written");
         file
     }
 
@@ -209,6 +216,37 @@ fn a_compressed_codex_session_is_named_by_the_list_codex_keeps() {
 }
 
 #[test]
+fn a_compressed_codex_session_that_no_list_names_says_itself_what_it_is_about() {
+    let home = Home::new("codex-unlisted");
+    let meta = json!({ "type": "session_meta", "payload": { "cwd": "/w/hall" } });
+    let asked = json!({ "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "text": "Sweep the hall" }] } });
+    let record = home.write(
+        &format!(".codex/archived_sessions/rollout-2026-12-02T03-04-05-{ID}.jsonl.zst"),
+        &format!("{meta}\n{asked}\n"),
+    );
+    let found = found(&Codex, &home.places(".codex"));
+    let one = session(&found, ID);
+    let said = words(&Codex, one);
+    assert_eq!(
+        (said.title.as_deref(), said.folder.as_deref()),
+        (Some("Sweep the hall"), Some("/w/hall"))
+    );
+    assert_eq!(Codex.transcript(one), Some(record));
+}
+
+#[test]
+fn a_codex_session_in_both_forms_is_one_that_is_read_from_the_plain_one() {
+    let home = Home::new("codex-both");
+    let at = format!(".codex/sessions/2026/12/02/rollout-2026-12-02T03-04-05-{ID}.jsonl");
+    let plain = home.write(&at, "{}\n");
+    home.write(&format!("{at}.zst"), "{}\n");
+    let found = found(&Codex, &home.places(".codex"));
+    let one = session(&found, ID);
+    assert_eq!((found.sessions.len(), one.paths.len()), (1, 2));
+    assert_eq!(one.record, Some(plain));
+}
+
+#[test]
 fn reading_an_agents_database_leaves_nothing_beside_it() {
     let home = Home::new("untouched");
     let file = home.database(
@@ -283,8 +321,19 @@ fn a_codex_session_that_another_goes_on_from_is_tied_to_it() {
 }
 
 #[test]
-fn a_compressed_codex_session_that_may_go_on_from_another_ties_the_older_ones() {
-    let home = forked("codex-packed", "jsonl.zst");
+fn a_compressed_codex_session_that_another_goes_on_from_is_tied_to_it_and_asked_of_codex() {
+    let home = forked("codex-fork-packed", "jsonl.zst");
+    home.database(".codex/thread_history_1.sqlite", SAID);
+    assert_eq!(ties(&home), [Some(Tie::Continued), None, None]);
+    let found = found(&Codex, &home.places(".codex"));
+    assert_eq!(Codex.transcript(session(&found, FORK)), None);
+}
+
+#[test]
+fn a_damaged_codex_session_that_may_go_on_from_another_ties_the_older_ones() {
+    let home = forked("codex-damaged", "jsonl.zst");
+    let packed = format!(".codex/sessions/2027/01/02/rollout-2027-01-02T03-04-05-{FORK}.jsonl.zst");
+    std::fs::write(home.0.join(packed), "damaged").expect("the file is written");
     let first_turn = |at: u32| format!("{SAID} INSERT INTO thread_turns VALUES ('{FORK}', {at});");
     home.database(".codex/thread_history_1.sqlite", &first_turn(9));
     assert_eq!(ties(&home), [Some(Tie::Untold), None, None]);

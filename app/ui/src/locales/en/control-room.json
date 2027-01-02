@@ -213,7 +213,7 @@
     "earlier": "Show what was said before",
     "nothing": "Nothing was said in it yet.",
     "gone": "Its agent keeps this session no longer.",
-    "unreadable": "What was said in this session cannot be read: {{agent}} keeps it in a form that only {{agent}} reads.",
+    "unreadable": "What was said in this session cannot be read: {{agent}} keeps it in a form that only {{agent}} reads, or its file is damaged.",
     "shift": "It works on a shift. Write to it on the page of",
     "terminal": "{{program}} has it open in a terminal. Answer it there; here it is for reading only.",
     "application": "It is open in the {{program}} application. Answer it there; here it is for reading only.",
