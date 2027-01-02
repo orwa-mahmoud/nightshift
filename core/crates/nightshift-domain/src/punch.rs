@@ -292,16 +292,31 @@ pub fn with_item_ticked(text: &str, nth: usize) -> String {
 /// Every top-level item with a label, in list order.
 #[must_use]
 pub fn items(text: &str) -> Vec<Item> {
-    items_section(text)
-        .filter(|line| is_item(line))
-        .filter_map(|line| {
-            Some(Item {
-                state: checkbox(line)?,
-                label: item_label(line),
-                id: item_id(line),
-            })
-        })
+    with_bodies(text)
+        .into_iter()
+        .map(|(item, _)| item)
         .collect()
+}
+
+/// Every item [`items`] lists, each with the lines under it up to the next box or section.
+pub(crate) fn with_bodies(text: &str) -> Vec<(Item, Vec<&str>)> {
+    let mut out: Vec<(Item, Vec<&str>)> = Vec::new();
+    let mut inside = false;
+    for line in items_section(text) {
+        if let Some(state) = checkbox(line) {
+            let label = item_label(line);
+            inside = !label.is_empty();
+            if inside {
+                let id = item_id(line);
+                out.push((Item { state, label, id }, Vec::new()));
+            }
+        } else if line.starts_with("## ") {
+            inside = false;
+        } else if let Some((_, body)) = out.last_mut().filter(|_| inside) {
+            body.push(bare(line));
+        }
+    }
+    out
 }
 
 /// Every id the list's items carry.

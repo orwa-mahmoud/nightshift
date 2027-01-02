@@ -7,9 +7,9 @@ use regex::Regex;
 
 use crate::agent_identity::Seat;
 use crate::carry::{self, Reference};
-use crate::item_closing::Closing;
+use crate::item_closing::{in_body, Closing};
 use crate::plan_records::{worker_in, worker_of_all};
-use crate::punch::{item_line, shift_name, ItemState};
+use crate::punch::{item_line, shift_name, with_bodies, Item, ItemState};
 use crate::shift_timeline::instant;
 
 /// The mark between a filed shift's archive folder and its name, `2026-11-18~export-notes`. Neither
@@ -487,6 +487,20 @@ pub fn home_state(
     }
 }
 
+/// Every item [`crate::punch::items`] lists of the punch list `text`, each with how it stands on a
+/// page, as [`home_state`] says it.
+#[must_use]
+pub fn standings(text: &str, ticked: &'static str) -> Vec<(Item, &'static str)> {
+    with_bodies(text)
+        .into_iter()
+        .map(|(item, body)| {
+            let moved = item.state != ItemState::Ticked && carry::reference_in(&body).is_some();
+            let state = home_state(item.state, in_body(&body), moved, ticked);
+            (item, state)
+        })
+        .collect()
+}
+
 /// The lines of the `## Items` section, up to the next section; `None` without one.
 fn items_block(markdown: &str) -> Option<Vec<&str>> {
     let mut lines = markdown.lines().map(crate::line_ends::bare);
@@ -512,7 +526,7 @@ pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let mut body: Vec<&str> = Vec::new();
     let close = |out: &mut Vec<ShiftItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
-            last.closing = crate::item_closing::in_body(body);
+            last.closing = in_body(body);
             last.owner_marked = crate::item_closing::owner_marked(body);
             last.moved = carry::reference_in(body).filter(|_| last.is_left());
             last.body = body.iter().map(|l| (*l).to_owned()).collect();

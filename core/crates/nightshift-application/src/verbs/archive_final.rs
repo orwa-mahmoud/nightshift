@@ -531,8 +531,10 @@ impl Whole<'_> {
         let Some(dir) = self.in_filed("receipts").filter(|dir| dir.holds_folder()) else {
             return Ok(());
         };
-        let open = self.unfinished_receipts(&dir);
-        receipts_index::write_archive_index(self.site, &dir, &self.day(), &open)
+        let list = self
+            .in_filed("punch-list")
+            .map_or_default(|list| punch_file::shown(&list));
+        receipts_index::write_archive_index(self.site, &dir, &self.day(), &list)
             .map_err(|e| (dir, format!("its index was not written: {e}")))
     }
 
@@ -561,24 +563,5 @@ impl Whole<'_> {
             self.in_filed("shift-policy").as_deref(),
             self.in_filed("usage").as_deref(),
         )
-    }
-
-    /// The names of the filed receipts whose items were not done.
-    fn unfinished_receipts(&self, receipts: &Path) -> Vec<String> {
-        let list = self
-            .in_filed("punch-list")
-            .filter(|f| is_plain_file(f))
-            .and_then(|f| crate::shift::punch_file::read(&f).ok())
-            .unwrap_or_default();
-        let ids: Vec<String> = nightshift_domain::punch::items(&list)
-            .into_iter()
-            .filter(|i| i.state != nightshift_domain::punch::ItemState::Ticked && !i.id.is_empty())
-            .map(|i| format!("-{}.md", i.id))
-            .collect();
-        crate::record::named_files::files(receipts)
-            .iter()
-            .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .filter(|n| ids.iter().any(|id| n.ends_with(id.as_str())))
-            .collect()
     }
 }

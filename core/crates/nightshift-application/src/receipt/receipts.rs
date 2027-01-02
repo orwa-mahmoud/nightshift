@@ -63,6 +63,16 @@ pub fn legacy_file(dir: &Path, label: &str) -> Option<PathBuf> {
         .find(|file| is_plain_file(file))
 }
 
+/// The receipt in `dir` of the item with this label and id, by its id, else by the name its label
+/// gave it; `None` when it has none there.
+#[must_use]
+pub fn of_item(dir: &Path, label: &str, id: &str) -> Option<PathBuf> {
+    (!id.is_empty())
+        .then(|| find_id(dir, id))
+        .flatten()
+        .or_else(|| legacy_file(dir, label))
+}
+
 /// The name an item's receipt carries now: its number (two digits at least, or its place in the
 /// list), its title's slug, then its id.
 #[must_use]
@@ -119,11 +129,7 @@ pub fn base(site: &Site, label: &str, id: Option<&str>) -> String {
     );
     let id = id.as_str();
     let dir = dir(site);
-    let found = (!id.is_empty())
-        .then(|| find_id(&dir, id))
-        .flatten()
-        .or_else(|| legacy_file(&dir, label));
-    if let Some(file) = found {
+    if let Some(file) = of_item(&dir, label, id) {
         let name = file
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());

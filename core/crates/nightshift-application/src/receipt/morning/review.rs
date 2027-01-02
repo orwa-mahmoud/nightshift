@@ -5,7 +5,8 @@ use nightshift_domain::morning_read::{
     collapse_repeats, log_lines, not_fixed, order_review, parked, review, LogLines, Owner, Parked,
     Signaled,
 };
-use nightshift_domain::punch::{item_id_for, ItemState};
+use nightshift_domain::punch::{item_id_for, item_is_closed, ItemState};
+use nightshift_domain::shift_records::standings;
 
 use super::{left_behind, plural, read, some, Page, Section, Signals, DASH, REVIEW_ARTIFACT};
 use crate::crew::agents;
@@ -17,11 +18,10 @@ impl Page<'_> {
     pub(super) fn items_section(&self) -> Section {
         self.punch.as_ref()?;
         let mut sec = Vec::new();
-        for item in self.items() {
+        for (item, state) in standings(self.punch_text(), "ticked") {
             sec.push(format!(
-                "- {} {DASH} {}{}",
+                "- {} {DASH} {state}{}",
                 self.link(&item.label, &item.id),
-                item.state.as_str(),
                 self.trouble(&item.label)
             ));
             match evidence::problems(self.site, self.punch_text(), &item.label) {
@@ -230,7 +230,11 @@ impl Page<'_> {
         for item in self
             .items()
             .iter()
-            .filter(|i| i.state == ItemState::Stopped)
+            .enumerate()
+            .filter(|(nth, i)| {
+                i.state == ItemState::Stopped && !item_is_closed(self.punch_text(), *nth)
+            })
+            .map(|(_, item)| item)
         {
             sec.push(format!(
                 "- {} stopped at its hard budget without being done",
