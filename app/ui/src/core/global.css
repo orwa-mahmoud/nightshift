@@ -16,8 +16,12 @@
   /* How far from the bottom the assistant's button stays at least: on a phone the dock spans that edge. */
   --assistant-floor: 0px;
 
-  /* The strip across the top of the window: the page card sits in it, and so does a top dock. */
+  /* What a top dock takes from the top of the window; the frame sets it while one stands there. */
+  --top-dock-room: 0px;
+  /* The strip that holds the page card, below a top dock. */
   --top-strip: 64px;
+  /* Where the page starts: below the dock and the strip. */
+  --page-top: calc(var(--top-dock-room) + var(--top-strip));
 
   /* The app's surfaces: glass over the page, a nearly opaque one for reading matter, and their edge,
      shadow and lift. Every panel and card reads them from here. */
