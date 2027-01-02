@@ -66,10 +66,8 @@ fn change<T>(site: &Site, with: impl FnOnce(&mut Vec<Room>) -> io::Result<T>) ->
     if file.is_link() {
         return Err(io::Error::other(format!("{} is a link", file.display())));
     }
-    let lock = site
-        .path("lock")
-        .ok_or_else(|| io::Error::other("this layout keeps no lock"))?;
-    let _held = crate::system::lock::PidLock::acquire(&lock, 20)
+    let _held = site
+        .hold(crate::system::lock::SHORT_WAIT)
         .ok_or_else(|| io::Error::other("the project's records are busy"))?;
     let before = rooms(site);
     let mut now = before.clone();

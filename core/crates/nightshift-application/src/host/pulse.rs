@@ -44,7 +44,7 @@ use crate::shift::shift_log;
 use crate::shift::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::shift::shift_records::{receipts, receipts_enabled, session_line};
 use crate::system::clock::{epoch_now, today};
-use crate::system::lock::{PidLock, SHORT_WAIT};
+use crate::system::lock::SHORT_WAIT;
 
 /// Where a pulse keeps the label of the item that comes first and that nobody took up yet.
 const WAITS: &str = "waits";
@@ -244,10 +244,7 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
     if crate::shift::punch_file::count(&punch_file, 'x').is_none() {
         return Ok(());
     }
-    let Some(lock_path) = site.path("lock") else {
-        return Ok(());
-    };
-    let Some(_held) = PidLock::acquire(&lock_path, SHORT_WAIT) else {
+    let Some(_held) = site.hold(SHORT_WAIT) else {
         return Ok(());
     };
     if exists(site.path("stop")) {
@@ -603,7 +600,7 @@ fn receipts_notice(site: &Site) -> Option<String> {
     let dir = site.path("usage")?;
     // An agent that makes several calls at once runs a pulse for each: one tells it of the change,
     // and the others read what that one saw. One that cannot wait leaves it to the next pulse.
-    let _one_at_a_time = PidLock::acquire(&site.path("lock")?, SHORT_WAIT)?;
+    let _one_at_a_time = site.hold(SHORT_WAIT)?;
     let prev_active = previous_get(&dir, "active").unwrap_or_default();
     let prev_ticked: usize = previous_get(&dir, "ticked")
         .filter(|t| nightshift_domain::words::is_digits(t))

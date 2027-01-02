@@ -218,9 +218,7 @@ fn all(site: &Site) -> Vec<PathBuf> {
 
 /// Claim the teardown of `record`: false when it is done, or another process is at it.
 fn claimed(site: &Site, record: &Path) -> bool {
-    let _held = site
-        .path("lock")
-        .and_then(|lock| crate::system::lock::PidLock::acquire(&lock, 20));
+    let _held = site.hold(crate::system::lock::SHORT_WAIT);
     let field = |name| records::field(record, name).unwrap_or_default();
     let busy = field("by").parse().is_ok_and(crate::system::lock::alive);
     let mine = crate::system::env::process_id().to_string();

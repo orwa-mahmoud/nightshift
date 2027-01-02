@@ -193,10 +193,7 @@ pub fn run(args: &[String]) -> u8 {
         }
         return 0;
     }
-    let Some(lock) = site.path("lock") else {
-        return fail("this workspace keeps no site lock", 2);
-    };
-    let Some(held) = PidLock::acquire(&lock, SHORT_WAIT) else {
+    let Some(held) = site.hold(SHORT_WAIT) else {
         let why = said!(
             "historyBusy",
             "another writer holds the site lock; nothing was changed"

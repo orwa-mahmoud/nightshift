@@ -53,7 +53,7 @@ pub fn lift(site: &Site, nonce: &str) -> bool {
 /// The site lock, which orders a watchman that stands down and the turn that brings one back.
 #[must_use]
 pub fn lock(site: &Site) -> Option<PidLock> {
-    PidLock::acquire(&site.path("lock")?, SHORT_WAIT)
+    site.hold(SHORT_WAIT)
 }
 
 /// What moved since the launch `nonce`, in words; `None` when nothing is known to have.

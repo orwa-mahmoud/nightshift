@@ -15,7 +15,7 @@ use crate::shift::fence::{self, Occupant};
 use crate::shift::leaving::{self, LOOKS_EVERY, TURN_ENDS_WITHIN};
 use crate::system::clock;
 use crate::system::fs::OnDisk as _;
-use crate::system::lock::{PidLock, LONG_WAIT};
+use crate::system::lock::LONG_WAIT;
 use nightshift_domain::agent_line;
 
 /// Since when each agent told to stop runs no command.
@@ -78,9 +78,7 @@ fn leaves(site: &Site, agent: &str, idle: &mut Idle) -> bool {
             return false;
         }
     }
-    let _held = one
-        .path("lock")
-        .and_then(|lock| PidLock::acquire(&lock, LONG_WAIT));
+    let _held = one.hold(LONG_WAIT);
     // It may have clocked out itself meanwhile.
     if !one.is_live() {
         return true;

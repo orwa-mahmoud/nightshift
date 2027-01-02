@@ -23,7 +23,6 @@ use crate::record::shared_text::kept;
 use crate::rules::labels;
 use crate::shift::active;
 use crate::system::clock::{local_now, Precision};
-use crate::system::lock::PidLock;
 use crate::system::write;
 use nightshift_domain::carry;
 
@@ -256,14 +255,15 @@ pub fn park_about(site: &Site, label: &str, bullet: &str) -> Result<(), StoreErr
 }
 
 fn park_one(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreError> {
-    let lock = site.path("lock").ok_or_else(|| failed("no lock path"))?;
     // Git says who gets the record, and is asked before the lock.
     let bullet = site.path("parked").map_or_else(
         || bullet.to_owned(),
         |dir| kept(site, &dir.join("decision.md"), bullet),
     );
     let stored = {
-        let _held = PidLock::acquire(&lock, 10).ok_or_else(|| failed("the site lock is held"))?;
+        let _held = site
+            .hold(10)
+            .ok_or_else(|| failed("the site lock is held"))?;
         store_about(site, label, &bullet, &crate::host::who::parked(site))
     };
     match stored {

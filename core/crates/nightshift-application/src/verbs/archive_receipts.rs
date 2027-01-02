@@ -203,10 +203,7 @@ pub(crate) const NOT_REBUILT: &str = "usage not rebuilt";
 
 /// Items worked while no hook ran are read back first, so the filed pages carry their figures.
 fn rebuild(site: &Site) {
-    let Some(held) = site
-        .path("lock")
-        .and_then(|l| lock::PidLock::acquire(&l, lock::FILING_WAIT))
-    else {
+    let Some(held) = site.hold(lock::FILING_WAIT) else {
         eprintln!("{VERB}: {NOT_REBUILT}: the accounting lock is busy");
         return;
     };

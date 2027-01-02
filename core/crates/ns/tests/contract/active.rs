@@ -139,3 +139,21 @@ fn an_item_is_worked_only_once_somebody_took_it_up() {
     sleeper.kill().expect("the sleeper is stopped");
     sleeper.wait().expect("the sleeper is reaped");
 }
+
+/// The app notes what changed in a list as it hears of it, also when the project is moved just then.
+#[test]
+fn holding_the_records_of_a_project_that_was_moved_away_makes_none_at_its_old_place() {
+    let f = Fixture::new("active-moved");
+    f.file("state-version", "5\n");
+    let site = Site::open(&f.project, None).expect("the records");
+    assert!(
+        site.hold(1).is_some(),
+        "its own folder for the lock is made when it is not there"
+    );
+    let away = f.project.with_extension("away");
+    std::fs::rename(&f.project, &away).expect("moved");
+    assert!(site.hold(1).is_none());
+    assert!(!f.project.exists());
+    std::fs::rename(&away, &f.project).expect("back");
+    assert!(site.hold(1).is_some());
+}
